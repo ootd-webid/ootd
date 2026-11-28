@@ -52,3 +52,7 @@ Jalankan `npm ci`, `npm run build:admin`, lalu `npm run start:admin`. Buka hanya
 ### Editor produk panel lokal
 
 Menu Produk kini mendukung tambah/edit, pencarian, filter kategori/status, urutan, 50 item per halaman, status tayang/sembunyi, penanda harga dicek, sampah dan pemulihan 30 hari (kembali sebagai tersembunyi). Validasi produk memakai schema yang sama dengan Next.js; semua operasi memakai sesi admin AAL2 dan RLS. Slug produk lama dipertahankan. Galeri, autofill metadata eksternal, bulk action dan outfit editor belum dipindahkan. Jangan menyatakan CRUD terverifikasi sebelum menguji akun pemilik nyata.
+
+### Galeri foto panel lokal
+
+Editor produk yang sudah tersimpan memuat galeri melalui Storage privat dengan token admin AAL2, memakai object URL lokal untuk pratinjau. Foto JPG/PNG/WebP hingga 5 MB, maksimal enam, dikonversi di browser ke WebP 360/1080 dengan orientasi gambar, batas 32 MP setelah decode dan tanpa pembesaran. Animasi ditolak. Urutan drag/drop atau tombol memakai RPC reorder_product_images; foto pertama menjadi sampul. Upload memakai path UUID dan tidak overwrite; cleanup terbatas pada upload yang gagal secara terkonfirmasi. Validasi browser bukan batas keamanan server; RLS, batas bucket dan constraint DB tetap berlaku. Penghapusan foto lama dan cleanup orphan belum dipindahkan, terutama karena foto dapat direferensikan oleh outfit. Uji upload nyata memerlukan akun pemilik MFA dan data produk.
