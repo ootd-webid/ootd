@@ -32,3 +32,7 @@ Migrasi di supabase/migrations harus sesuai riwayat proyek Supabase; jangan jala
 - Uji klik nyata, redirect, statistik, gambar dan social card pada deployment HTTPS.
 - CI menyimpan laporan Lighthouse mobile JSON dan ringkasan skor pada artifact ootd-browser-and-performance-evidence. Pengukuran lokal tanpa kredensial atau katalog nyata adalah baseline, bukan penerimaan produksi. Target blueprint: performa 90+, aksesibilitas 95+, SEO 95+; target internal best practices 90+. Ulangi pada deployment HTTPS dengan katalog berisi data nyata.
 - Verifikasi domain, pemulihan dan rollback. Jangan menganggap merge sama dengan deployment.
+
+## Migrasi static frontend (tahap 1)
+
+`npm run build:static` membuat `out/static-preview/` tanpa server Next.js. Isi hanya URL dan publishable key Supabase (opsional untuk preview offline). Build ini belum untuk rilis: foto, pembelian, statistik, autentikasi admin dan CRUD belum dipindahkan ke backend Edge Functions/RPC. Tidak ada service key di bundle. Rute detail memakai query string untuk kompatibilitas hosting statis. Font menggunakan fallback sementara; port font asli diperlukan sebelum rilis. Jangan mengaktifkan GitHub Pages deploy sampai alur lengkap, uji RLS/MFA, dan kesesuaian ketentuan GitHub Pages dikonfirmasi. GitHub Pages membatasi situs bisnis/komersial dan menyarankan tidak mengirim kata sandi melalui situs Pages; autentikasi perlu origin yang sesuai. Lihat https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits.
