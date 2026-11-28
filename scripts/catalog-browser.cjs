@@ -16,10 +16,11 @@ const fixture=buildSync({stdin:{contents:`
   for(const width of [360,768,1280]){
    const page=await browser.newPage({viewport:{width,height:900}});
    await page.route(/http:\/\/localhost:3100\/test-catalog(?:\?.*)?$/,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="id"><title>Uji etalase</title><main id="root"></main></html>'}));
-   await page.goto('http://localhost:3100/test-catalog');
+   await page.goto('http://localhost:3100/test-catalog?src=ig');
    for(const name of ['tokens','base','storefront'])await page.addStyleTag({path:'app/styles/'+name+'.css'});
    await page.addScriptTag({content:fixture});
    await page.getByRole('button',{name:'Muat lagi'}).click();
+   await page.locator('a[href="/go/item-0?src=Instagram"]').waitFor();
    assert.equal(await page.locator('article').count(),26);
    await page.getByRole('button',{name:'Simpan Item 0',exact:true}).click();
    await page.getByRole('button',{name:'Tersimpan (1)'}).click();
@@ -39,6 +40,7 @@ const fixture=buildSync({stdin:{contents:`
    await page.addScriptTag({content:fixture});
    await page.getByRole('button',{name:'Semua',exact:true}).waitFor();
    assert.equal(await page.getByRole('button',{name:'Semua',exact:true}).getAttribute('aria-pressed'),'true');
+   await page.locator('a[href="/go/item-0?src=Instagram"]').waitFor();
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    await page.close();
   }
