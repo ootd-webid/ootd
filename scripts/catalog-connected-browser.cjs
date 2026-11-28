@@ -35,7 +35,8 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  await page.route('https://shopee.co.id/item-uji',route=>route.fulfill({body:'Marketplace fixture',contentType:'text/plain'}));
  await page.goto(origin+'/');
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
- await page.getByRole('heading',{name:'Baju Uji',exact:true}).scrollIntoViewIfNeeded();const image=page.getByAltText('Foto baju uji').first();await image.waitFor();
+ assert.ok(await page.getByRole('heading',{level:1,name:'Etalase'}).isVisible());
+ assert.ok(await page.getByRole('heading',{name:'Baju Uji',exact:true}).evaluate(el=>el.getBoundingClientRect().top<innerHeight));const image=page.getByAltText('Foto baju uji').first();await image.waitFor();
  await page.waitForFunction(()=>Array.from(document.images).some(i=>i.alt==='Foto baju uji'&&i.complete&&i.naturalWidth>0));
  assert.ok(edgeRequests>0);assert.equal(await page.getByRole('button',{name:'Terlaris',exact:true}).count(),0);
  await page.getByRole('button',{name:'Simpan Baju Uji'}).click();

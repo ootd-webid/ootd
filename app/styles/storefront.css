@@ -93,3 +93,5 @@ dialog .details-grid {grid-template-columns:1fr}dialog .product-photo,dialog .mi
 .catalog-image-frame{width:100%;position:relative}.catalog-image-frame>.product-photo,.catalog-image-frame>.missing-photo{width:100%}.look-image>.missing-photo{aspect-ratio:3/4;display:grid;place-items:center}
 
 @media(max-width:620px){.look-grid .catalog-image-frame{grid-row:1/4}}
+
+.catalog .section-head h1 {font-size:clamp(28px,4vw,44px)}
