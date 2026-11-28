@@ -30,5 +30,5 @@ Migrasi di supabase/migrations harus sesuai riwayat proyek Supabase; jangan jala
 - CI terbaru hijau, migrasi sinkron dan advisor ditinjau.
 - Uji masuk, TOTP, logout, CRUD produk, foto, kategori, outfit dan ekspor melalui akun pemilik.
 - Uji klik nyata, redirect, statistik, gambar dan social card pada deployment HTTPS.
-- Uji Lighthouse mobile dengan katalog berisi data nyata. Target blueprint: performa 90+, aksesibilitas 95+, SEO 95+.
+- CI menyimpan laporan Lighthouse mobile JSON dan ringkasan skor pada artifact ootd-browser-and-performance-evidence. Pengukuran lokal tanpa kredensial atau katalog nyata adalah baseline, bukan penerimaan produksi. Target blueprint: performa 90+, aksesibilitas 95+, SEO 95+; target internal best practices 90+. Ulangi pada deployment HTTPS dengan katalog berisi data nyata.
 - Verifikasi domain, pemulihan dan rollback. Jangan menganggap merge sama dengan deployment.
