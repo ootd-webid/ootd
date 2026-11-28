@@ -13,7 +13,7 @@ export function photoSize(w:number,h:number,width:number){
  return {width:Math.max(1,Math.round(w*scale)),height:Math.max(1,Math.round(h*scale))};
 }
 export function gallerySlot(positions:number[]){return Array.from({length:6},(_,i)=>i).find(i=>!positions.includes(i));}
-export async function encodePhoto(file:File){
+async function encodeVariants(file:File,widths:number[],ratio:number,limit:number){
  if(!file.size||file.size>maxBytes)throw Error('Ukuran foto maksimal 5 MB.');
  const bytes=new Uint8Array(await file.arrayBuffer());
  const kind=photoKind(bytes);
@@ -24,8 +24,10 @@ export async function encodePhoto(file:File){
  if(kind==='webp')for(let i=12;i+8<=bytes.length;){const n=view.getUint32(i+4,true);if(n>bytes.length-i-8)throw Error('WebP tidak valid.');const chunk=String.fromCharCode(...bytes.slice(i,i+4));if(chunk==='ANIM'||chunk==='ANMF')throw Error('Foto animasi tidak didukung.');i+=8+n+(n%2);}
  const bitmap=await createImageBitmap(new Blob([bytes],{type:file.type}),{imageOrientation:'from-image'});
  try{
-  return await Promise.all([360,1080].map(async width=>{
-   const size=photoSize(bitmap.width,bitmap.height,width),canvas=document.createElement('canvas');canvas.width=size.width;canvas.height=size.height;
+  if(bitmap.width*bitmap.height>limit)throw Error('Resolusi foto melebihi batas.');
+  return await Promise.all(widths.map(async width=>{
+   const scale=Math.min(1,width/bitmap.width,Math.round(width*ratio)/bitmap.height);
+   const size={width:Math.max(1,Math.round(bitmap.width*scale)),height:Math.max(1,Math.round(bitmap.height*scale))},canvas=document.createElement('canvas');canvas.width=size.width;canvas.height=size.height;
    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Browser tidak mendukung pemrosesan foto.');
    ctx.drawImage(bitmap,0,0,size.width,size.height);
    const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',0.82));
@@ -34,3 +36,6 @@ export async function encodePhoto(file:File){
   }));
  }finally{bitmap.close();}
 }
+
+export function encodePhoto(file:File){return encodeVariants(file,[360,1080],1.5,maxPixels);}
+export async function encodeCover(file:File){return (await encodeVariants(file,[1600],1,25_000_000))[0];}
