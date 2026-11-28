@@ -116,9 +116,13 @@ dialog .details-grid {grid-template-columns:1fr}dialog .product-photo,dialog .mi
  .catalog-editorial .product-grid h3 {margin-top:8px}
 }
 .detail-media {position:relative}
-.media-play,.card-video {position:absolute;bottom:8px;left:8px;background:var(--bg);font-size:12px}
-.media-player .product-video {background:#000;aspect-ratio:4/5;object-fit:contain;border-radius:10px}
-.media-player .chip {margin-top:8px}
+.card-video {position:absolute;bottom:8px;left:8px;background:var(--bg);font-size:12px}
+.media-player {width:100%;aspect-ratio:3/4;display:grid;place-items:center;background:var(--surface);border-radius:6px 6px 20% 20%;overflow:hidden}
+.media-player .product-video {display:block;width:100%;height:100%;min-height:0;max-height:none;object-fit:contain;background:#000}
+.media-player .product-video:fullscreen {border-radius:0}
+dialog .details-grid .media-player {max-height:45vh;border-radius:10px}
+.media-sequence {margin-top:8px}
+@media(max-width:620px){dialog .details-grid .media-player {max-height:40vh}}
 @media(max-width:620px){
  .catalog-editorial .product-grid {gap:14px 10px}
  .catalog-editorial .product-grid article h3 {font-size:16px;line-height:1.25}
