@@ -12,7 +12,8 @@
     "build:static": "node scripts/build-static.mjs",
     "build:admin": "node scripts/build-admin.mjs",
     "start:admin": "node scripts/serve-admin.cjs",
-    "build:catalog": "node scripts/build-static.mjs --connected"
+    "build:catalog": "node scripts/build-static.mjs --connected",
+    "build:cloudflare": "node scripts/build-cloudflare.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.8.0",
