@@ -9,6 +9,7 @@ const cats=[{id:id(1),name:'Atasan',position:1,is_visible:true},{id:id(2),name:'
 const products=['Kemeja linen krem','Celana wide leg','Tas bahu mini','Blazer klasik'].map((name,i)=>({id:id(10+i),name,category_id:cats[i%3].id,price:129000+i*35000,affiliate_url:'https://shopee.co.id/demo',marketplace:'shopee',note:'Contoh produk untuk audit tampilan.',sizes:['S','M','L'],colors:['Krem','Hitam'],status:i===3?'draft':'active',price_checked_at:null,deleted_at:null,created_at:'2026-01-0'+(i+1)}));
 const photos=products.map((p,i)=>({id:id(30+i),product_id:p.id,url:p.id+'/'+id(30+i)+'-1080.webp',position:0,alt:p.name}));
 const tables:Record<string,Row[]>={categories:cats,products,product_images:photos,outfit_sets:[{id:id(20),title:'Everyday minimal',description:'Contoh set untuk melihat tata letak.',status:'active',position:0,cover_url:'/foto/'+photos[0].id,outfit_set_items:products.slice(0,2).map((p,i)=>({product_id:p.id,position:i,hotspot_x:35+i*25,hotspot_y:45+i*15}))}],settings:[{key:'hero_title',value:storefrontDefaults.title},{key:'hero_description',value:storefrontDefaults.description},{key:'affiliate_disclosure',value:true}]};
+tables.catalog_activity=products.slice(0,3).map((product,index)=>({product_id:product.id,action:['create','photo','create'][index],actor_email:['nadia','rafi','alya'][index]+'@example.invalid',created_at:product.created_at,products:{name:product.name}}));
 const ok=(data:unknown=null,count?:number)=>({data,error:null,count});
 const fail=()=>({data:null,error:{message:'Operasi demo tidak tersedia.'}});
 class Query {
@@ -16,7 +17,8 @@ class Query {
  constructor(private table:string){}
  select(_columns?:string,_options?:unknown){return this;}
  eq(k:string,v:unknown){this.filters.push(r=>r[k]===v);return this;}
- is(k:string,v:unknown){return this.eq(k,v);}
+ is(k:string,v:unknown){if(this.table==='products'&&k==='product_images'&&v===null){this.filters.push(r=>!tables.product_images.some(p=>p.product_id===r.id));return this;}return this.eq(k,v);}
+ or(value:string){const before=value.split('price_checked_at.lt.')[1];this.filters.push(r=>r.price_checked_at==null||String(r.price_checked_at)<before);return this;}
  in(k:string,v:unknown[]){this.filters.push(r=>v.includes(r[k]));return this;}
  gte(k:string,v:string){this.filters.push(r=>r[k]!=null&&String(r[k])>=v);return this;}
  ilike(k:string,v:string){const needle=v.slice(1,-1).replace(/\\([\\%_])/g,'$1').toLowerCase();this.filters.push(r=>String(r[k]).toLowerCase().includes(needle));return this;}
