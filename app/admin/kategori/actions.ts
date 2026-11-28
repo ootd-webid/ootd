@@ -25,3 +25,15 @@ export async function saveCategory(form: FormData) {
   revalidatePath('/admin/kategori');
   redirect('/admin/kategori?hasil=tersimpan');
 }
+
+export async function moveCategory(previous:string[], ordered:string[]) {
+  const { sb }=await requireAdmin();
+  const ids=z.array(z.uuid()).min(1).max(1000);
+  if (!ids.safeParse(previous).success || !ids.safeParse(ordered).success) return 'Urutan tidak valid.';
+  const result=await sb.rpc('reorder_categories',{previous_ids:previous,ordered_ids:ordered});
+  if (result.error) return 'Daftar berubah atau gagal disimpan. Muat ulang untuk mencoba lagi.';
+  updateTag('storefront');
+  revalidatePath('/');
+  revalidatePath('/admin/kategori');
+  return 'Urutan kategori disimpan.';
+}

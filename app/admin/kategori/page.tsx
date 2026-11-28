@@ -1,3 +1,4 @@
+import { CategoryOrder } from './order';
 import { requireAdmin } from '../../../lib/admin-auth';
 import { saveCategory } from './actions';
 
@@ -13,7 +14,7 @@ function CategoryForm({ category }: { category?: Category }) {
 }
 export default async function Categories({ searchParams }: { searchParams: Promise<{ hasil?: string }> }) {
   const { sb } = await requireAdmin();
-  const { data, error } = await sb.from('categories').select('id,name,position,is_visible').order('position').order('name');
+  const { data, error } = await sb.from('categories').select('id,name,position,is_visible').order('position').order('name').order('id');
   const { hasil } = await searchParams;
   return <><h1>Kategori</h1>
     {hasil === 'tersimpan' && <p role="status">Kategori disimpan.</p>}
@@ -21,8 +22,8 @@ export default async function Categories({ searchParams }: { searchParams: Promi
     {hasil === 'input' && <p role="alert">Isi nama kategori dan urutan berupa bilangan bulat positif atau nol.</p>}
     <h2>Tambah kategori</h2><CategoryForm/>
     <h2>Daftar kategori</h2>
-    {error ? <p role="alert">Daftar kategori gagal dimuat.</p> : data?.map(category =>
+    {error ? <p role="alert">Daftar kategori gagal dimuat.</p> : <CategoryOrder ids={data.map(c=>c.id)}>{data.map(category =>
       <details key={category.id}><summary>{category.name} · {category.is_visible ? 'Tayang' : 'Tersembunyi'}</summary>
-        <CategoryForm category={category}/></details>)}
+        <CategoryForm category={category}/></details>)}</CategoryOrder>}
   </>;
 }

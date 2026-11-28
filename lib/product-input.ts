@@ -5,6 +5,13 @@ const hosts = {
   tokopedia: ['tokopedia.com', 'www.tokopedia.com', 'tk.tokopedia.com', 'tokopedia.link'],
   tiktok_shop: ['shop.tiktok.com', 'vt.tiktok.com', 'vm.tiktok.com', 'www.tiktok.com'],
 };
+export function affiliateMarketplace(value:string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+      url.pathname.length > 1 ? Object.entries(hosts).find(([,list])=>list.includes(url.hostname))?.[0] : undefined;
+  } catch { return undefined; }
+}
 export const productInput = z.object({
   name: z.string().trim().min(1).max(200),
   marketplace: z.enum(['shopee','tokopedia','tiktok_shop']),
@@ -15,10 +22,4 @@ export const productInput = z.object({
   note: z.string().trim().max(3000),
   sizes: z.string().max(500).transform(value => value.split(',').map(x => x.trim()).filter(Boolean)),
   colors: z.string().max(500).transform(value => value.split(',').map(x => x.trim()).filter(Boolean)),
-}).refine(input => {
-  try {
-    const url = new URL(input.affiliate_url);
-    return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
-      hosts[input.marketplace].includes(url.hostname) && url.pathname.length > 1;
-  } catch { return false; }
-}, { path: ['affiliate_url'] });
+}).refine(input => affiliateMarketplace(input.affiliate_url)===input.marketplace, {path:['affiliate_url']});
