@@ -10,7 +10,7 @@ export function cover(look:Look,products:Product[]){
 }
 export function LookCards({looks,products,failed}:{looks:Look[];products:Product[];failed:boolean}){
   if(!looks.length)return <p>{failed?'Koleksi belum dapat dimuat.':'Belum ada outfit set.'}</p>;
-  return <div className="product-grid">{looks.map(l=>{const src=cover(l,products);return <a key={l.id} href={'/outfit/'+l.slug}>{src&&<img className="product-photo" src={src} alt={l.title}/>}<h3>{l.title}</h3><p>{l.outfit_set_items.length} produk</p></a>;})}</div>;
+  return <div className="look-grid">{looks.map(l=>{const src=cover(l,products);return <a key={l.id} href={'/outfit/'+l.slug}>{src?<img className="product-photo" loading="lazy" src={src} alt=""/>:<div className="missing-photo" aria-hidden="true">OOTD</div>}<h3>{l.title}</h3>{l.description&&<p>{l.description}</p>}<p>{l.outfit_set_items.length} produk</p></a>;})}</div>;
 }
 export function LookDetail({look,products}:{look:Look;products:Product[]}){
   const purchase=useRef<HTMLDialogElement>(null);const [selected,setSelected]=useState('');const image=cover(look,products);
