@@ -4,7 +4,7 @@ import {requireAdmin} from './auth';
 import {encodePhoto,gallerySlot} from './photo';
 import {moveItem} from '../lib/admin-ui';
 type Photo={id:string;position:number;url:string;alt:string;src:string};
-export function Gallery({id,disabled=false}:{id:string;disabled?:boolean}){
+export function Gallery({id,disabled=false,onPhotos,onChange}:{id:string;disabled?:boolean;onPhotos?:(photos:Photo[])=>void;onChange?:()=>void}){
  const [photos,setPhotos]=useState<Photo[]>([]),[busy,setBusy]=useState(true),[msg,setMsg]=useState(''),[revision,reload]=useState(0),[ready,setReady]=useState(false),[drag,setDrag]=useState('');
  useEffect(()=>{let active=true;const urls:string[]=[];setBusy(true);setReady(false);setPhotos([]);
  (async()=>{if(!z.uuid().safeParse(id).success)throw Error('Produk tidak valid.');
@@ -21,7 +21,7 @@ export function Gallery({id,disabled=false}:{id:string;disabled?:boolean}){
   if(!active)return;
   next.push({...p,src});
  }
- if(active){setPhotos(next);setReady(true);}
+ if(active){setPhotos(next);onPhotos?.(next);setReady(true);}
  })().catch(()=>{if(active)setMsg('Galeri gagal dimuat. Periksa koneksi dan sesi.');}).finally(()=>{if(active)setBusy(false);});
  return()=>{active=false;urls.forEach(u=>URL.revokeObjectURL(u));};
  },[id,revision]);
@@ -51,7 +51,7 @@ export function Gallery({id,disabled=false}:{id:string;disabled?:boolean}){
     if(r.error){if(r.error.code&&/^\d{5}$/.test(r.error.code))await bucket.remove(uploaded);throw Error('Foto gagal dikonfirmasi. Muat ulang sebelum mengunggah kembali.');}
     saved++;
    }
-   setMsg(saved+' foto disimpan.');
+   setMsg(saved+' foto disimpan.');onChange?.();
   }catch(e){setMsg(saved+' foto dikonfirmasi. '+(e instanceof Error?e.message:'Unggah gagal.'));}
   finally{reload(n=>n+1);setBusy(false);}
  }
