@@ -20,10 +20,10 @@ export async function openProductVideo(path:string,sign:()=>Promise<string>){
  return url;
 }
 async function storeVideo(cache:Cache,key:URL,url:string){
- const headers=await fetch(url,{method:'HEAD'});
+ const headers=await fetch(url,{method:'HEAD',signal:AbortSignal.timeout(2000)});
  const size=Number(headers.headers.get('content-length'));
  if(!headers.ok||size<1||size>videoLimit)return;
- const response=await fetch(url);
+ const response=await fetch(url,{signal:AbortSignal.timeout(4000)});
  if(!response.ok)return;
  const blob=await response.blob();
  if(blob.size>videoLimit||!blob.type.startsWith('video/'))return;
