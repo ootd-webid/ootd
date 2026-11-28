@@ -1,0 +1,3 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {isAdmin,loginSchema} from '../lib/auth-policy';
+test('only trusted app metadata grants admin',()=>{assert.equal(isAdmin(null),false);assert.equal(isAdmin({app_metadata:{role:'user'}}),false);assert.equal(isAdmin({app_metadata:{role:'admin'}}),true);assert.equal(isAdmin({}),false)});
+test('login validation rejects malformed input',()=>{assert.equal(loginSchema.safeParse({email:'bad',password:'123'}).success,false);assert.equal(loginSchema.safeParse({email:'admin@example.com',password:'12345678'}).success,true)});

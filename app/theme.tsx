@@ -1,0 +1,3 @@
+'use client';import {useSyncExternalStore} from 'react';
+const event='ootd-theme';function read(){return localStorage.getItem('ootd-theme')==='dark'?'dark':'light'}function subscribe(fn:()=>void){const sync=()=>{document.documentElement.dataset.theme=read();fn()};sync();window.addEventListener(event,sync);window.addEventListener('storage',sync);return()=>{window.removeEventListener(event,sync);window.removeEventListener('storage',sync)}}
+export default function Theme(){const theme=useSyncExternalStore(subscribe,read,()=> 'light');return <button className="chip" onClick={()=>{localStorage.setItem('ootd-theme',theme==='dark'?'light':'dark');window.dispatchEvent(new Event(event))}}>{theme==='dark'?'Terang':'Gelap'}</button>}
