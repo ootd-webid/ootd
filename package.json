@@ -15,7 +15,8 @@
     "react-dom": "19.2.3",
     "@supabase/ssr": "0.8.0",
     "@supabase/supabase-js": "2.89.0",
-    "zod": "4.2.1"
+    "zod": "4.2.1",
+    "server-only": "0.0.1"
   },
   "devDependencies": {
     "typescript": "5.9.3",
