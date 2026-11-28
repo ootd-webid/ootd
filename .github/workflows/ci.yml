@@ -36,6 +36,8 @@ jobs:
         run: npm run build:catalog
       - name: Private admin build
         run: npm run build:admin
+      - name: Cloudflare Worker assets build
+        run: npm run build:cloudflare
       - name: Production build
         run: npm run build
       - name: Anonymous route and security-header smoke test
