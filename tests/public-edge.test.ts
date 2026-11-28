@@ -1,0 +1,13 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {handler,validDestination,type Backend} from '../supabase/functions/ootd-public/handler';
+const id='11111111-1111-4111-8111-111111111111',product='22222222-2222-4222-8222-222222222222';
+const base='https://example.invalid/functions/v1/ootd-public/';
+const calls:string[]=[];
+const backend:Backend={async photo(i){return {product_id:product,url:product+'/'+i+'-1080.webp'};},async cover(){return false;},async product(){return {affiliate_url:'https://shopee.co.id/item',marketplace:'shopee'};},async sign(p){calls.push(p);return 'https://example.invalid/signed';}};
+const fn=handler('public',backend);
+const get=(path:string,headers:Record<string,string>={apikey:'public'})=>fn(new Request(base+path,{headers}));
+test('edge rejects missing key, foreign origins and methods before signing',async()=>{assert.equal((await get('foto/'+id,{})).status,401);assert.equal((await get('foto/'+id,{apikey:'public',origin:'https://evil.invalid'})).status,403);assert.equal((await fn(new Request(base+'foto/'+id,{method:'POST'}))).status,405);assert.equal((await get('foto/invalid')).status,404);});
+test('edge signs only exact visible photo path, with small size option',async()=>{calls.length=0;const r=await get('foto/'+id+'?size=small');assert.equal(r.status,200);assert.deepEqual(calls,[product+'/'+id+'-360.webp']);assert.equal((await get('sampul/'+id)).status,404);const bad=handler('public',{...backend,async photo(){return {product_id:product,url:'private/other.webp'};}});assert.equal((await bad(new Request(base+'foto/'+id,{headers:{apikey:'public'}}))).status,404);assert.equal(calls.length,1);});
+test('edge resolves approved HTTPS affiliate destinations only',async()=>{assert.equal((await get('go/item')).status,200);for(const url of ['http://shopee.co.id/item','https://shopee.co.id.evil.invalid/item','https://user@shopee.co.id/item','https://shopee.co.id:8080/item'])assert.equal(validDestination(url,'shopee'),false);assert.equal(validDestination('https://shopee.co.id/item','tokopedia'),false);});
+test('edge preflight only serves intended origin',async()=>{const r=await fn(new Request(base+'foto/'+id,{method:'OPTIONS',headers:{origin:'https://ootd.web.id'}}));assert.equal(r.status,204);assert.equal(r.headers.get('access-control-allow-origin'),'https://ootd.web.id');});
