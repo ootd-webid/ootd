@@ -143,3 +143,8 @@ dialog .details-grid .media-player {max-height:45vh;border-radius:10px}
  .detail-purchase{position:sticky;bottom:0;z-index:2;padding-bottom:max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
  .catalog-filter[open] .catalog-popover{position:fixed;inset:auto 0 0;width:100%;padding:18px 16px max(18px,env(safe-area-inset-bottom));border-radius:16px 16px 0 0}
 }
+
+.media-sequence{flex-wrap:nowrap;overflow-x:auto;padding:4px;scroll-padding:4px}
+.media-sequence>.chip{flex-shrink:0}
+.media-sequence .gallery-thumbnail{width:54px;height:54px;padding:3px;border-radius:8px}
+.media-sequence .gallery-thumbnail .product-photo,.media-sequence .gallery-thumbnail .missing-photo{height:44px;width:44px;max-height:none;object-fit:cover;border-radius:4px}

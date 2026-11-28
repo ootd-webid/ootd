@@ -73,7 +73,7 @@ function Details({p,saved,toggle,related=[],full=false,startVideo=false}:{startV
       }}><Photo p={p} index={index} priority={full&&index===0}/></div>}
     </div>
     {total>1&&<div className="chips media-sequence" role="group" aria-label="Galeri produk">
-      {p.product_images.map((image,i)=><button className="chip" key={image.id} aria-label={'Lihat foto '+(i+1)} aria-pressed={index===i} onClick={()=>{setPaused(true);setIndex(i);}}>{i+1}</button>)}
+      {p.product_images.map((image,i)=><button className="chip gallery-thumbnail" key={image.id} aria-label={'Lihat foto '+(i+1)} aria-pressed={index===i} onClick={()=>{setPaused(true);setIndex(i);}}><Photo p={p} index={i} small/></button>)}
       {p.video_path&&<button className="chip" aria-pressed={index===videoIndex} onClick={()=>{setPaused(true);setIndex(videoIndex);}}>▶ Video</button>}
       {videoIndex>1&&index<videoIndex&&<button className="chip" onClick={()=>setPaused(v=>!v)}>{paused?'Lanjutkan foto':'Jeda foto'}</button>}
     </div>}
