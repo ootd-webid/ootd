@@ -23,7 +23,7 @@ export function SavedNav(){
   const {ids}=useFavorites();
   const [active,setActive]=useState(false);
   useEffect(()=>{
-    const sync=()=>setActive(new URL(location.href).searchParams.get('kategori')==='tersimpan'&&Boolean(document.querySelector('[data-catalog-home]')));
+    const sync=()=>{const url=new URL(location.href);const home=Boolean(document.querySelector('[data-catalog-home]'))||(url.pathname==='/'&&!['produk','outfit','halaman'].some(key=>url.searchParams.has(key)));setActive(home&&url.searchParams.get('kategori')==='tersimpan');};
     sync();window.addEventListener('popstate',sync);window.addEventListener('ootd-catalog-filters',sync);
     return()=>{window.removeEventListener('popstate',sync);window.removeEventListener('ootd-catalog-filters',sync);};
   },[]);
