@@ -9,7 +9,7 @@ const fixture=buildSync({stdin:{contents:`
   import {Catalog} from './components/shopping';
   const products=Array.from({length:26},(_,i)=>({id:'item-'+i,slug:'item-'+i,name:'Item '+i,price:50000+i,category_id:'c',marketplace:'shopee',note:'',sizes:[],colors:[],status:'active',price_checked_at:null,created_at:'2026-01-01',popularity:26-i,product_images:[]}));
   createRoot(document.getElementById('root')).render(<Catalog products={products} categories={[{id:'c',slug:'atasan',name:'Atasan'}]} looks={[{id:"look",slug:"look",title:"Look",description:"",cover_url:null,outfit_set_items:[{product_id:"item-0",position:0,hotspot_x:null,hotspot_y:null},{product_id:"item-1",position:1,hotspot_x:null,hotspot_y:null}]}]} failed={false}/>);
-  `,resolveDir:process.cwd(),loader:'tsx'},jsx:'automatic',bundle:true,write:false,define:{'process.env.NODE_ENV':'"production"'}}).outputFiles[0].text;
+  `,resolveDir:process.cwd(),loader:'tsx'},jsx:'automatic',bundle:true,write:false,define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_OOTD_STATIC':'"0"','process.env.NEXT_PUBLIC_OOTD_EDGE_URL':'""'}}).outputFiles[0].text;
 (async()=>{
  const browser=await chromium.launch();
  try{
@@ -18,7 +18,9 @@ const fixture=buildSync({stdin:{contents:`
    await page.route(/http:\/\/localhost:3100\/test-catalog(?:\?.*)?$/,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="id"><title>Uji etalase</title><main id="root"></main></html>'}));
    await page.goto('http://localhost:3100/test-catalog?src=ig');
    for(const name of ['tokens','base','storefront'])await page.addStyleTag({path:'app/styles/'+name+'.css'});
+   const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.addScriptTag({content:fixture});
+   await page.waitForFunction(()=>document.querySelectorAll('article').length===24||document.querySelector('#root')?.textContent?.includes('Etalase'));assert.deepEqual(errors,[]);
    await page.getByRole('button',{name:'Muat lagi'}).click();
    await page.locator('a[href="/go/item-0?src=Instagram"]').waitFor();
    assert.equal(await page.locator('article').count(),26);
