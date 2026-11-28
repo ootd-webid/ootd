@@ -1,8 +1,9 @@
+import {VisitTracker} from './attribution';
 import ThemeToggle from '../app/theme';
 import { Brand } from './brand';
 import { Hanger } from './hanger';
 export function StoreHeader() {
-  return <header className="site-header"><div className="wrap nav">
+  return <header className="site-header"><VisitTracker/><div className="wrap nav">
     <Brand/>
     <nav aria-label="Navigasi utama">
       <a href="/#etalase">Etalase</a><a href="/#looks">Outfit set</a><a href="/tentang">Tentang</a><ThemeToggle/>
