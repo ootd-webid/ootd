@@ -40,7 +40,6 @@ export function Overview({open}:{open:(shortcut:ProductShortcut)=>void}){
   return()=>{alive=false;urls.forEach(url=>URL.revokeObjectURL(url));};
  },[attempt]);
  return <div className="overview">
-  <div className="overview-intro"><p>Kelola etalase dan lihat aktivitas katalog.</p><button className="btn" onClick={()=>open({mode:'new'})}>＋ Tambah produk</button></div>
   {failed?<p role="alert">Ringkasan gagal dimuat. <button className="btn alt" onClick={()=>{setFailed(false);retry(n=>n+1);}}>Coba lagi</button></p>:!summary?<p role="status">Memuat ringkasan…</p>:<>
    <div className="overview-stats">{[['Produk tayang',summary.live],['Draf produk',summary.draft],['Outfit set tayang',summary.outfits]].map(([label,count])=><section key={label}><h2>{label}</h2><strong>{Number(count).toLocaleString('id-ID')}</strong></section>)}</div>
    <div className="overview-grid">
@@ -49,11 +48,11 @@ export function Overview({open}:{open:(shortcut:ProductShortcut)=>void}){
      <div><strong>{p.name}</strong><span className={'catalog-status '+p.status}>{status[p.status]}</span></div><button className="btn alt" onClick={()=>open({id:p.id})}>Edit<span className="overview-sr"> {p.name}</span></button>
     </li>)}</ul>:<p>Belum ada produk.</p>}</section>
     <section className="overview-card overview-review"><h2>Perlu ditinjau</h2>
-     <button onClick={()=>open({mode:'photo'})}><span aria-hidden="true">▧</span>{summary.missing} produk belum punya foto <span aria-hidden="true">→</span></button>
-     <button onClick={()=>open({mode:'price'})}><span aria-hidden="true">◇</span>{summary.stale} harga perlu diperiksa <span aria-hidden="true">→</span></button>
+     {summary.missing===0&&summary.stale===0&&<p>Semua produk siap.</p>}
+     {summary.missing>0&&<button onClick={()=>open({mode:'photo'})}><span aria-hidden="true">▧</span>{summary.missing} produk belum punya foto <span aria-hidden="true">→</span></button>}
+     {summary.stale>0&&<button onClick={()=>open({mode:'price'})}><span aria-hidden="true">◇</span>{summary.stale} harga perlu diperiksa <span aria-hidden="true">→</span></button>}
     </section>
-    <section className="overview-card"><h2>Aktivitas tim</h2>{summary.events.length?<ul className="overview-events">{summary.events.map((event,index)=><li key={index}><span><b>{event.actor_email??'Akun tidak tercatat'}</b> {actions[event.action]??event.action} {event.products?.name??''}</span><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short'})}</time></li>)}</ul>:<p>Belum ada aktivitas tercatat.</p>}</section>
-    <section className="overview-card"><h2>Statistik afiliasi</h2><p className="overview-tracking">Pelacakan belum aktif</p></section>
+    <section className="overview-card"><h2>Aktivitas tim</h2>{summary.events.length?<ul className="overview-events">{summary.events.map((event,index)=><li key={index}><span><b title={event.actor_email??undefined}>{event.actor_email?.split('@')[0]??'Akun tidak tercatat'}</b> {actions[event.action]??event.action} {event.products?.name??''}</span><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short'})}</time></li>)}</ul>:<p>Belum ada aktivitas tercatat.</p>}</section>
    </div>
   </>}
  </div>;
