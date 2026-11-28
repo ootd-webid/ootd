@@ -5,7 +5,7 @@ const project=config.url,origin='https://ootd.web.id';
 const id='11111111-1111-4111-8111-111111111111',second='22222222-2222-4222-8222-222222222222',photo='33333333-3333-4333-8333-333333333333',category='44444444-4444-4444-8444-444444444444';
 const products=[{id,slug:'baju',name:'Baju Uji',price:99000,category_id:category,marketplace:'shopee',note:'Catatan',sizes:['M'],colors:['Biru'],status:'active',price_checked_at:null,created_at:'2026-11-20T00:00:00Z',product_images:[{id:photo,alt:'Foto baju uji',position:0}]},{id:second,slug:'celana',name:'Celana Uji',price:120000,category_id:category,marketplace:'shopee',note:'',sizes:[],colors:[],status:'soldout',price_checked_at:null,created_at:'2026-11-21T00:00:00Z',product_images:[]}];
 const looks=[{id:'55555555-5555-4555-8555-555555555555',slug:'set-uji',title:'Set Uji',description:'Set uji',cover_url:'/foto/'+photo,outfit_set_items:[{product_id:id,position:0,hotspot_x:50,hotspot_y:30},{product_id:second,position:1,hotspot_x:null,hotspot_y:null}]}];
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR2sAAAAASUVORK5CYII=','base64');
+const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect width="60" height="80" fill="#ddd"/></svg>';
 (async()=>{
  const browser=await chromium.launch();try{
  const page=await browser.newPage({viewport:{width:360,height:900}});
@@ -21,7 +21,7 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
   const req=route.request(),u=new URL(req.url()),p=u.pathname;
   const headers={'access-control-allow-origin':origin,'access-control-allow-headers':'apikey,authorization,content-type,x-client-info,range,range-unit,accept-profile','access-control-allow-methods':'GET, OPTIONS','content-type':'application/json'};
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
-  if(p.startsWith('/storage/v1/object/sign/'))return route.fulfill({status:200,contentType:'image/png',body:png});
+  if(p.startsWith('/storage/v1/object/sign/'))return route.fulfill({status:200,contentType:'image/svg+xml',body:svg});
   if(p.includes('/api/kunjungan')){unexpectedVisits++;return route.fulfill({status:404,headers});}
   if(p.startsWith('/functions/v1/ootd-public/')){
    assert.equal(req.headers().apikey,config.publishableKey);
@@ -35,7 +35,7 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
  await page.route('https://shopee.co.id/item-uji',route=>route.fulfill({body:'Marketplace fixture',contentType:'text/plain'}));
  await page.goto(origin+'/');
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
- const image=page.getByAltText('Foto baju uji').first();await image.scrollIntoViewIfNeeded();await image.waitFor();
+ await page.getByRole('heading',{name:'Baju Uji',exact:true}).scrollIntoViewIfNeeded();const image=page.getByAltText('Foto baju uji').first();await image.waitFor();
  await page.waitForFunction(()=>Array.from(document.images).some(i=>i.alt==='Foto baju uji'&&i.complete&&i.naturalWidth>0));
  assert.ok(edgeRequests>0);assert.equal(await page.getByRole('button',{name:'Terlaris',exact:true}).count(),0);
  await page.getByRole('button',{name:'Simpan Baju Uji'}).click();
