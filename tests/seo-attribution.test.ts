@@ -11,7 +11,7 @@ test('metadata has canonical URL and an absolute social image',()=>{
   assert.equal(JSON.stringify(pageMeta('/','OOTD','').twitter).includes('https://ootd.web.id/social-card'),true);
 });
 test('JSON-LD cannot close a script element and does not invent a commercial offer',()=>{
-  const p={id:'1',name:'</script><script>alert(1)</script>',slug:'baju',note:'',product_images:[]} as Product;
+  const p:Product={id:'1',name:'</script><script>alert(1)</script>',slug:'baju',note:'',product_images:[],price:50000,category_id:'c',marketplace:'shopee',sizes:[],colors:[],status:'active',price_checked_at:null,created_at:'2026-11-01',popularity:0};
   const value=productData(p);
   assert.equal('offers' in value,false);
   const json=safeJsonLd(value);
