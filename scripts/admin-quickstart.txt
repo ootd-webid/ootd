@@ -1,0 +1,16 @@
+OOTD - PANEL ADMIN PRIVAT
+
+1. Instal Node.js 22+ dari https://nodejs.org/ jika belum terpasang.
+2. Ekstrak seluruh ZIP ke satu folder; jangan jalankan langsung dari ZIP.
+3. Windows: klik dua kali Buka-Admin.cmd. Browser terbuka otomatis setelah server siap.
+   macOS/Linux: buka terminal di folder ini, jalankan node server.cjs --open.
+4. Pastikan alamat browser http://127.0.0.1:4173.
+5. Masuk dengan akun OOTD yang telah dibuat, diverifikasi, dan diberi role admin oleh pemilik proyek Supabase.
+6. Hubungkan authenticator dan verifikasi kode MFA.
+7. Keluar melalui tombol Keluar, lalu tutup jendela server (Ctrl+C).
+
+Panel hanya mendengarkan alamat loopback. Jangan bagikan atau buka port 4173 ke internet.
+Jangan kirim kata sandi, QR authenticator, kode MFA, atau token ke orang lain.
+Jika akun belum tersedia: https://supabase.com/dashboard/project/iwpnvfoyjxhgaiegnaza/auth/users
+Jika port sudah dipakai, tutup instance OOTD lama atau periksa aplikasi yang memakai port tersebut.
+Jangan masukkan password pada halaman publik GitHub Pages. Data katalog publik dan statistik memiliki tahap rilis tersendiri.

@@ -10,4 +10,6 @@ if(!js||!css||/sb_secret_[A-Za-z0-9_-]+/.test(await readFile(js,'utf8')))throw E
 await writeFile(out+'/index.html','<!doctype html><html lang="id" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>OOTD — Admin privat</title><script src="./theme-init.js"></script><link rel="stylesheet" href="./'+css.slice(out.length+1)+'"></head><body><a href="#main-content" class="skip-link">Lewati ke konten utama</a><div id="root"></div><script type="module" src="./'+js.slice(out.length+1)+'"></script></body></html>');
 await writeFile(out+'/theme-init.js',"try{document.documentElement.dataset.theme=localStorage.getItem('ootd-theme')==='dark'?'dark':'light'}catch{}");
 await cp('scripts/serve-admin.cjs',out+'/server.cjs');
+await cp('scripts/admin-launch.cmd',out+'/Buka-Admin.cmd');
+await cp('scripts/admin-quickstart.txt',out+'/PETUNJUK.txt');
 console.log('Private admin build ready: out/admin-private');
