@@ -32,9 +32,9 @@ jobs:
         run: npm run build
       - name: Anonymous route and security-header smoke test
         run: |
-          npm run start -- --port 3100 > /tmp/ootd-next.log 2>&1 &
+          node node_modules/next/dist/bin/next start --port 3100 > /tmp/ootd-next.log 2>&1 &
           pid=$!
-          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/ootd-next.log' EXIT
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; cat /tmp/ootd-next.log' EXIT
           for i in $(seq 1 30); do
             if curl -fsS http://localhost:3100/adminlogin -o /dev/null; then break; fi
             sleep 1
@@ -68,16 +68,16 @@ jobs:
           /tmp/ootd-browser/node_modules/.bin/playwright install --with-deps chromium
       - name: Responsive and accessibility browser tests
         run: |
-          npm run start -- --port 3100 > /tmp/ootd-browser-next.log 2>&1 &
+          node node_modules/next/dist/bin/next start --port 3100 > /tmp/ootd-browser-next.log 2>&1 &
           pid=$!
-          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/ootd-browser-next.log' EXIT
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; cat /tmp/ootd-browser-next.log' EXIT
           for i in $(seq 1 30); do
             if curl -fsS http://localhost:3100/ -o /dev/null; then break; fi
             sleep 1
           done
           node scripts/browser-smoke.cjs
           node scripts/catalog-browser.cjs
-          export CHROME_PATH="$(node -p \"require('/tmp/ootd-browser/node_modules/playwright').chromium.executablePath()\")"
+          export CHROME_PATH="$(node -p "require('/tmp/ootd-browser/node_modules/playwright').chromium.executablePath()")"
           /tmp/ootd-browser/node_modules/.bin/lighthouse http://localhost:3100/ --quiet --chrome-flags='--headless --no-sandbox' --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=browser-evidence/lighthouse-mobile.json
           node scripts/lighthouse-summary.cjs browser-evidence/lighthouse-mobile.json
       - uses: actions/upload-artifact@v4
