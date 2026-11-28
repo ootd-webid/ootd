@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {z} from 'zod';
 import {requireAdmin} from './auth';
+import {stalePriceDate,type ProductShortcut} from './overview';
 import {Gallery} from './gallery';
 import {productInput,affiliateMarketplace} from '../lib/product-input';
 import {PRODUCT_PAGE_SIZE} from '../lib/admin-ui';
@@ -9,11 +10,22 @@ type Review={source:string;stars:number;text:string};
 type Product={reviews?:Review[];video_path?:string|null;id:string;name:string;affiliate_url:string;marketplace:string;category_id:string;price:number;note:string;sizes:string[];colors:string[];status:string;price_checked_at:string|null;deleted_at:string|null};
 const statuses:Record<string,string>={draft:'Draf',active:'Tayang',hidden:'Tersembunyi',soldout:'Habis'};
 const format=(n:number)=>'Rp'+n.toLocaleString('id-ID');
-export function Products(){
- const [rows,setRows]=useState<Product[]>([]),[categories,setCategories]=useState<Category[]>([]),[count,setCount]=useState(0),[page,setPage]=useState(1),[query,setQuery]=useState(''),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[category,setCategory]=useState(''),[sort,setSort]=useState('baru'),[edit,setEdit]=useState<Product|'new'|null>(null),[pending,setPending]=useState(true),[msg,setMsg]=useState(''),[success,setSuccess]=useState(''),[revision,reload]=useState(0);
+export function Products({shortcut={}}:{shortcut?:ProductShortcut}){
+ const [reviewFilter,setReviewFilter]=useState(shortcut.mode==='photo'||shortcut.mode==='price'?shortcut.mode:'');
+ const [rows,setRows]=useState<Product[]>([]),[categories,setCategories]=useState<Category[]>([]),[count,setCount]=useState(0),[page,setPage]=useState(1),[query,setQuery]=useState(''),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[category,setCategory]=useState(''),[sort,setSort]=useState('baru'),[edit,setEdit]=useState<Product|'new'|null>(shortcut.mode==='new'?'new':null),[pending,setPending]=useState(true),[msg,setMsg]=useState(''),[success,setSuccess]=useState(''),[revision,reload]=useState(0);
+ useEffect(()=>{
+  if(!shortcut.id)return;
+  let alive=true;
+  void (async()=>{const client=await requireAdmin();const result=await client.from('products').select('*').eq('id',shortcut.id).is('deleted_at',null).single();
+   if(result.error)throw Error('Produk tidak tersedia.');if(alive)setEdit(result.data);
+  })().catch(()=>{if(alive)setMsg('Produk tidak tersedia.');});
+  return()=>{alive=false;};
+ },[shortcut.id]);
  useEffect(()=>{let alive=true;setPending(true);setRows([]);setCount(0);setMsg('');
- (async()=>{const sb=await requireAdmin();let q=sb.from('products').select('id,name,affiliate_url,marketplace,category_id,price,note,sizes,colors,status,price_checked_at,deleted_at,reviews,video_path',{count:'exact'});
+ (async()=>{const sb=await requireAdmin();let q=sb.from('products').select('id,name,affiliate_url,marketplace,category_id,price,note,sizes,colors,status,price_checked_at,deleted_at,reviews,video_path,product_images()',{count:'exact'});
  q=status==='sampah'?q.gte('deleted_at',new Date(Date.now()-30*86400000).toISOString()):q.is('deleted_at',null);
+ if(reviewFilter==='photo')q=q.is('product_images',null);
+ if(reviewFilter==='price')q=q.eq('status','active').or('price_checked_at.is.null,price_checked_at.lt.'+stalePriceDate());
  if(status&&status!=='sampah')q=q.eq('status',status);
  if(category)q=q.eq('category_id',category);
  if(search)q=q.ilike('name','%'+search.replace(/[\\%_]/g,'\\$&')+'%');
@@ -21,7 +33,7 @@ export function Products(){
  if(p.error||c.error)throw Error('Daftar produk atau kategori gagal dimuat.');
  if(alive){setRows(p.data);setCategories(c.data);setCount(p.count??0);}
  })().catch(()=>{if(alive)setMsg('Daftar produk gagal dimuat. Periksa sesi dan koneksi.');}).finally(()=>{if(alive)setPending(false);});return()=>{alive=false;};
- },[page,search,status,category,sort,revision]);
+ },[page,search,status,category,sort,revision,reviewFilter]);
  async function save(f:FormData){
   if(pending||!edit)return;setPending(true);setMsg('');setSuccess('');
   try{
@@ -53,11 +65,11 @@ export function Products(){
  <div className="section-head"><span>{count} produk</span><button className="btn" disabled={pending||!categories.length} onClick={()=>{setEdit('new');setMsg('');setSuccess('');}}>Tambah produk</button></div>
  {!pending&&!categories.length&&<p>Tambahkan kategori terlebih dahulu.</p>}
  <form className="category-form panel admin-filters" onSubmit={e=>{e.preventDefault();setSearch(query.trim().slice(0,200));setPage(1);}}>
- <label>Cari produk<input value={query} maxLength={200} onChange={e=>setQuery(e.target.value)}/></label>
+ {reviewFilter&&<p>{reviewFilter==='photo'?'Produk tanpa foto':'Harga perlu diperiksa'}</p>}<label>Cari produk<input value={query} maxLength={200} onChange={e=>setQuery(e.target.value)}/></label>
  <label>Kategori<select value={category} onChange={e=>{setCategory(e.target.value);setPage(1);}}><option value="">Semua kategori</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
  <label>Status<select value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}><option value="">Semua status</option>{Object.entries(statuses).map(([v,l])=><option key={v} value={v}>{l}</option>)}<option value="sampah">Sampah (30 hari)</option></select></label>
  <label>Urutkan<select value={sort} onChange={e=>{setSort(e.target.value);setPage(1);}}><option value="baru">Terbaru</option><option value="nama">Nama</option><option value="harga">Harga terendah</option><option value="harga-tinggi">Harga tertinggi</option></select></label>
- <button className="btn alt" disabled={pending}>Cari</button><button type="button" className="btn alt" onClick={()=>{setQuery('');setSearch('');setStatus('');setCategory('');setSort('baru');setPage(1);}}>Hapus filter</button></form>
+ <button className="btn alt" disabled={pending}>Cari</button><button type="button" className="btn alt" onClick={()=>{setQuery('');setSearch('');setStatus('');setCategory('');setSort('baru');setReviewFilter('');setPage(1);}}>Hapus filter</button></form>
  {pending?<p role="status">Memuat produk…</p>:rows.length?<div className="catalog-scroll product-list"><table><thead><tr><th>Nama</th><th>Kategori</th><th>Harga</th><th>Marketplace</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{rows.map(p=><tr key={p.id}><td>{p.name}</td><td>{categories.find(c=>c.id===p.category_id)?.name??'—'}</td><td>{format(p.price)}</td><td>{p.marketplace}</td><td>{p.deleted_at?'Sampah':statuses[p.status]??p.status}</td><td><div className="admin-row-actions">{p.deleted_at?<button onClick={()=>void change(p,'restore')}>Pulihkan</button>:<><button onClick={()=>{setEdit(p);setMsg('');setSuccess('');}}>Edit</button><button onClick={()=>void change(p,'check')}>Harga dicek</button>{p.status!=='soldout'&&<button onClick={()=>void change(p,p.status==='active'?'hidden':'active')}>{p.status==='active'?'Sembunyikan':'Tayangkan'}</button>}<button onClick={()=>void change(p,'trash')}>Hapus</button></>}</div></td></tr>)}</tbody></table></div>:<section className="empty"><h2>Belum ada produk yang sesuai</h2></section>}
  <nav className="admin-pagination" aria-label="Halaman produk"><span>Halaman {page}</span><button className="btn alt" disabled={pending||page<=1} onClick={()=>setPage(p=>p-1)}>Sebelumnya</button><button className="btn alt" disabled={pending||page*PRODUCT_PAGE_SIZE>=count} onClick={()=>setPage(p=>p+1)}>Berikutnya</button></nav></>}
  </>;

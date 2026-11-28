@@ -31,6 +31,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  const network=[];page.on('request',r=>{if(!r.url().startsWith(origin+'/')&&!r.url().startsWith('blob:')&&!r.url().startsWith('data:'))network.push(r.url());});
  const demo=await page.goto(origin+'/admin-demo');assert.match(demo.headers()['content-security-policy'],/connect-src 'none'/);
  await page.getByRole('heading',{name:'Ringkasan',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Produk terbaru'}).waitFor();await page.getByRole('button',{name:'Tambah produk'}).click();await page.getByRole('heading',{name:'Tambah produk'}).waitFor();await page.getByRole('button',{name:'Ringkasan',exact:true}).click();
  await page.getByRole('button',{name:'Produk',exact:true}).click();await page.getByText('Kemeja linen krem',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Edit',exact:true}).first().click();await page.getByRole('heading',{name:'Edit produk'}).waitFor();await page.getByLabel('Nama produk',{exact:true}).fill('Contoh revisi UI');await page.getByRole('heading',{name:'Contoh revisi UI',exact:true}).waitFor();await page.getByRole('button',{name:'Simpan perubahan'}).click();await page.getByRole('status').filter({hasText:'Produk disimpan.'}).waitFor();
  await page.getByRole('button',{name:'Outfit set',exact:true}).click();await page.getByText('Everyday minimal',{exact:true}).waitFor();
