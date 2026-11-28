@@ -1,0 +1,48 @@
+name: Publish OOTD design preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'app/styles/**'
+      - '.github/workflows/pages.yml'
+permissions:
+  contents: read
+concurrency:
+  group: pages-preview
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stage informational preview only
+        run: |
+          mkdir -p pages-preview/app/styles
+          cp index.html pages-preview/
+          cp app/styles/{tokens,base,storefront}.css pages-preview/app/styles/
+          touch pages-preview/.nojekyll
+          test -s pages-preview/index.html
+          grep -q 'Pratinjau desain' pages-preview/index.html
+          test ! -e pages-preview/README.md
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages-preview
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish informational preview
+        id: deployment
+        uses: actions/deploy-pages@v4
