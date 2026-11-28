@@ -33,3 +33,10 @@
 .category-form label:has([type=checkbox]) { display:flex; align-items:center; min-height:44px; }
 .category-form input:not([type=checkbox]) { max-width:100%; min-height:44px; padding:8px; background:var(--bg); color:var(--ink); border:1px solid var(--mute); border-radius:8px; }
 .admin summary { padding:12px 0; cursor:pointer; border-bottom:1px solid var(--line); }
+.product-form { display:grid; gap:14px; max-width:580px; }
+.product-form label { display:grid; gap:4px; }
+.product-form :is(input,textarea,select) { min-height:44px; background:var(--bg); color:var(--ink); border:1px solid var(--mute); border-radius:8px; padding:8px 12px; font:inherit; }
+.catalog-scroll { overflow-x:auto; }
+.product-list table { border-collapse:collapse; width:100%; }
+.product-list :is(td,th) { padding:10px; text-align:start; border-bottom:1px solid var(--line); }
+.category-form select { min-height:44px; background:var(--bg); color:var(--ink); border:1px solid var(--mute); border-radius:8px; padding:8px; }
