@@ -1,0 +1,15 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readCatalogFilters,relatedProducts} from '../lib/catalog-ui';
+import type {Product,Look} from '../lib/catalog';
+test('valid shared catalogue filters are preserved',()=>{
+  assert.deepEqual(readCatalogFilters(new URLSearchParams('kategori=atasan&urut=rendah&q=linen&cepat=hemat'),['atasan']),{kategori:'atasan',urut:'rendah',q:'linen',cepat:'hemat'});
+});
+test('invalid URL filters recover to defaults',()=>{
+  assert.deepEqual(readCatalogFilters(new URLSearchParams('kategori=invalid&urut=invalid&cepat=invalid'),['atasan']),{kategori:'',urut:'laris',q:'',cepat:''});
+});
+test('recommendations exclude current and unavailable products and deduplicate',()=>{
+  const products=['a','b','c'].map(id=>({id} as Product));
+  const looks=[{outfit_set_items:[{product_id:'a'},{product_id:'b'},{product_id:'removed'}]},{outfit_set_items:[{product_id:'a'},{product_id:'b'}]},{outfit_set_items:[{product_id:'c'}]}] as Look[];
+  assert.deepEqual(relatedProducts('a',products,looks).map(p=>p.id),['b']);
+});
