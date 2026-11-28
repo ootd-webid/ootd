@@ -46,6 +46,17 @@ jobs:
           grep -i 'strict-transport-security:' /tmp/login.headers
           grep -q 'Masuk admin' /tmp/login.html
           grep -q 'nonce=' /tmp/login.html
+          curl -fsS http://localhost:3100/ -o /tmp/home.html
+          grep -q 'property="og:image"' /tmp/home.html
+          grep -q 'name="twitter:card"' /tmp/home.html
+          grep -q 'rel="canonical"' /tmp/home.html
+          curl -fsS -D /tmp/social.headers http://localhost:3100/social-card -o /tmp/social.png
+          grep -i 'content-type: image/png' /tmp/social.headers
+          test "$(od -An -tx1 -N8 /tmp/social.png | tr -d ' \n')" = 89504e470d0a1a0a
+          curl -fsS http://localhost:3100/robots.txt | grep 'Sitemap: https://ootd.web.id/sitemap.xml'
+          test "$(curl -sS -o /tmp/go.html -w '%{http_code}' http://localhost:3100/go/unknown)" = 503
+          grep -q 'Kembali ke etalase' /tmp/go.html
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://example.invalid' http://localhost:3100/api/kunjungan)" = 403
           for route in /admin /admin/ringkasan /admin/unknown; do
             curl -sS -D /tmp/admin.headers "http://localhost:3100$route" -o /dev/null
             grep -E '^HTTP/[^ ]+ 30[2378]' /tmp/admin.headers
