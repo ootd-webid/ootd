@@ -12,12 +12,12 @@ function savedIds():string[]{
 function useFavorites(){
   const [ids,setIds]=useState<string[]>([]);
   useEffect(()=>{const read=()=>setIds(savedIds());read();window.addEventListener('storage',read);window.addEventListener('ootd-favorites',read);return()=>{window.removeEventListener('storage',read);window.removeEventListener('ootd-favorites',read);};},[]);
-  function toggle(id:string){const current=savedIds();const next=current.includes(id)?current.filter(item=>item!==id):[...current,id];setIds(next);try{localStorage.setItem('ootd-saved',JSON.stringify(next));window.dispatchEvent(new Event('ootd-favorites'));}catch{}}
+  function toggle(id:string){const current=ids;const next=current.includes(id)?current.filter(item=>item!==id):[...current,id];setIds(next);try{localStorage.setItem('ootd-saved',JSON.stringify(next));window.dispatchEvent(new Event('ootd-favorites'));}catch{}}
   return {ids,toggle};
 }
 function Photo({p,index=0,small=false}:{p:Product;index?:number;small?:boolean}){
   const image=p.product_images[index];
-  return image?<img className="product-photo" loading="lazy" src={'/foto/'+image.id+(small?'?size=small':'')} alt={image.alt||p.name}/>:<div className="missing-photo" aria-label="Foto belum tersedia">OOTD</div>;
+  return image?<img className="product-photo" loading={small?'lazy':'eager'} decoding="async" src={'/foto/'+image.id+(small?'?size=small':'')} alt={image.alt||p.name}/>:<div className="missing-photo" aria-label="Foto belum tersedia">OOTD</div>;
 }
 function CardPhoto({p,open}:{p:Product;open:()=>void}){
   const [second,setSecond]=useState(false);const start=useRef<number|null>(null);const swiped=useRef(false);

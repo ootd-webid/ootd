@@ -18,5 +18,5 @@ export async function Editor({ id }: { id?:string }) {
     const signed=await sb.storage.from('fashion-images').createSignedUrl(photo.url,900);
     return {id:photo.id,alt:photo.alt,src:signed.data?.signedUrl??''};
   }));
-  return <><Link className="back" href="/admin/produk">← Daftar produk</Link><h1>{id ? 'Ubah produk' : 'Tambah produk'}</h1><ProductForm categories={categories.data} product={product?.data ?? undefined}/>{id && <Gallery id={id} photos={photos}/>}</>;
+  return <><Link className="back" href="/admin/produk">← Daftar produk</Link><h1>{id ? 'Ubah produk' : 'Tambah produk'}</h1>{id&&photos.length===0&&<p>Tambahkan foto produk pada bagian galeri di bawah.</p>}<ProductForm categories={categories.data} product={product?.data ?? undefined}/>{id && <Gallery id={id} photos={photos}/>}</>;
 }

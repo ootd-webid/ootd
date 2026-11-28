@@ -1,0 +1,24 @@
+import type {Look,Product} from './catalog';
+import {customCoverId} from './outfit-cover';
+export function visibleLooks(looks:Look[],products:Product[]){
+  const ids=new Set(products.map(p=>p.id));
+  return looks.flatMap(look=>{
+    const items=look.outfit_set_items.filter(i=>ids.has(i.product_id)).sort((a,b)=>a.position-b.position);
+    return items.length>=2?[{...look,outfit_set_items:items}]:[];
+  });
+}
+export function lookProducts(look:Look,products:Product[]){
+  const byId=new Map(products.map(p=>[p.id,p]));
+  return [...look.outfit_set_items].sort((a,b)=>a.position-b.position).flatMap(i=>{const p=byId.get(i.product_id);return p?[p]:[];});
+}
+export function lookCover(look:Look,products:Product[]){
+  const items=lookProducts(look,products);
+  const stored=look.cover_url;
+  if(customCoverId(stored))return stored;
+  if(stored&&items.some(p=>p.product_images.some(i=>stored==='/foto/'+i.id)))return stored;
+  const first=items.find(p=>p.product_images.length)?.product_images[0];
+  return first?'/foto/'+first.id:null;
+}
+export function coverMatches(look:Look,products:Product[]){
+  return lookCover(look,products)===look.cover_url;
+}

@@ -1,10 +1,13 @@
 import {createClient} from '@supabase/supabase-js';
 import {publicClient} from '../../../lib/catalog';
+import {configured} from '../../../lib/supabase/config';
 import {z} from 'zod';
 export async function GET(req:Request,{params}:{params:Promise<{id:string}>}){
   const {id}=await params;
   if(!z.uuid().safeParse(id).success)return new Response(null,{status:404});
-  const {data}=await publicClient().from('product_images').select('product_id,url').eq('id',id).maybeSingle();
+  if(!configured())return new Response(null,{status:503,headers:{'Cache-Control':'no-store'}});
+  const {data,error}=await publicClient().from('product_images').select('product_id,url').eq('id',id).maybeSingle();
+  if(error)return new Response(null,{status:503,headers:{'Cache-Control':'no-store'}});
   if(!data || data.url!==data.product_id+'/'+id+'-1080.webp')return new Response(null,{status:404});
   if(!process.env.SUPABASE_SECRET_KEY)return new Response(null,{status:503});
   const storage=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SECRET_KEY,{auth:{persistSession:false}});

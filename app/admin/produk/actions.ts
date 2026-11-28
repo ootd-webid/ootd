@@ -15,12 +15,12 @@ export async function saveProduct(_state: string, form: FormData): Promise<strin
   const slug = values.name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'produk';
   const result = id
     ? await sb.from('products').update(values).eq('id',String(id)).is('deleted_at',null).select('id').single()
-    : await sb.from('products').insert({ ...values, slug: slug + '-' + crypto.randomUUID().slice(0,8), price_checked_at: new Date().toISOString() });
+    : await sb.from('products').insert({ ...values, slug: slug + '-' + crypto.randomUUID().slice(0,8), price_checked_at: new Date().toISOString() }).select('id').single();
   if (result.error) return 'Produk gagal disimpan. Periksa kategori dan coba lagi.';
   updateTag('storefront');
   revalidatePath('/');
   revalidatePath('/admin/produk');
-  redirect('/admin/produk?hasil=tersimpan');
+  redirect(id?'/admin/produk?hasil=tersimpan':'/admin/produk/'+result.data!.id+'?hasil=baru');
 }
 
 export async function changeProducts(_state: string, form: FormData): Promise<string> {

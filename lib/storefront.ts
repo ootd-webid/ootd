@@ -1,5 +1,5 @@
 import 'server-only';
-import { createClient } from '@supabase/supabase-js';
+import {publicClient} from './catalog';
 import { unstable_cache } from 'next/cache';
 import { configured } from './supabase/config';
 import { parseStorefrontSettings, storefrontDefaults } from './storefront-config';
@@ -8,9 +8,7 @@ type Category = { id: string; name: string; slug:string };
 async function loadPublicStorefront() {
   if (!configured()) throw new Error('Public Supabase configuration missing');
   // Deliberately no auth cookies, user session or service-role key.
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
+  const sb = publicClient();
   const [settings, categories] = await Promise.all([
     sb.from('settings').select('key,value').in('key',['hero_title','hero_description','affiliate_disclosure']),
     sb.from('categories').select('id,name,slug').eq('is_visible',true).order('position').order('name'),
