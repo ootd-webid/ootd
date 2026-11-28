@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'index.html'
+      - 'adminlogin/index.html'
       - 'app/styles/**'
       - '.github/workflows/pages.yml'
 permissions:
@@ -22,9 +23,10 @@ jobs:
           persist-credentials: false
       - name: Stage informational preview only
         run: |
-          mkdir -p pages-preview/app/styles
+          mkdir -p pages-preview/app/styles pages-preview/adminlogin
           cp index.html pages-preview/
-          cp app/styles/{tokens,base,storefront}.css pages-preview/app/styles/
+          cp adminlogin/index.html pages-preview/adminlogin/
+          cp app/styles/{tokens,base,storefront,admin}.css pages-preview/app/styles/
           touch pages-preview/.nojekyll
           test -s pages-preview/index.html
           grep -q 'Pratinjau desain' pages-preview/index.html
