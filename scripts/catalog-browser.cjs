@@ -31,7 +31,7 @@ const fixture=buildSync({stdin:{contents:`
    await page.getByRole('dialog').getByRole('heading',{name:'Cocok dipadukan dengan'}).waitFor();
    await page.getByRole('dialog').getByRole('link',{name:'Item 1 · Rp50.001'}).waitFor();
    await page.keyboard.press('Escape');assert.equal(await page.getByRole('dialog').count(),0);
-   await page.getByRole('button',{name:'Semua',exact:true}).click();
+   await page.getByRole('button',{name:'Tersimpan (1)',exact:true}).click();
    await page.getByRole('searchbox').fill('Item 25');await page.waitForFunction(()=>new URL(location.href).searchParams.get('q')==='Item 25');
    assert.equal(await page.locator('article').count(),1);
    await page.getByRole('heading',{name:'Item 25',exact:true}).getByRole('link').click();
@@ -40,8 +40,8 @@ const fixture=buildSync({stdin:{contents:`
    await page.goto('http://localhost:3100/test-catalog?kategori=invalid&urut=invalid');
    for(const name of ['tokens','base','storefront'])await page.addStyleTag({path:'app/styles/'+name+'.css'});
    await page.addScriptTag({content:fixture});
-   await page.getByRole('button',{name:'Semua',exact:true}).waitFor();
-   assert.equal(await page.getByRole('button',{name:'Semua',exact:true}).getAttribute('aria-pressed'),'true');
+   await page.getByText('Filter',{exact:false}).filter({hasText:/^Filter/}).first().click();
+   assert.equal(await page.getByLabel('Kategori',{exact:true}).inputValue(),'');
    await page.locator('a[href="/go/item-0?src=Instagram"]').waitFor();
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    await page.close();
