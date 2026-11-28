@@ -75,3 +75,9 @@ Cloudflare Worker `ootd` uses `wrangler.jsonc` and `npm run build:cloudflare` (o
 
 ### Public admin UI sandbox
 `/admin-demo` uses a separate browser bundle with the same dashboard/editor components and an isolated in-memory fixture adapter, no Supabase credentials or network access (CSP connect-src none). Enabled via Worker var ADMIN_DEMO_ENABLED=true; set false in wrangler.jsonc and deploy to disable globally. The demo Settings switches only simulate login and MFA within the sandbox session, and reset on reload. The real admin remains password + MFA AAL2; no RLS changes. Never paste real credentials into the demo. Demo data changes are not persisted.
+
+### Editor produk dan beberapa akun admin
+
+Panel online dan privat lokal menerima akun Supabase yang emailnya sudah dikonfirmasi, memiliki `app_metadata.role=admin`, dan menyelesaikan MFA TOTP (AAL2). Buat akun masing-masing pengelola melalui Supabase Auth dan tetapkan role lewat kontrol admin tepercaya. Panel tidak menerima perubahan role dari browser. Cabut role dan sesi ketika pengelola berhenti. Gunakan akun individual agar riwayat dapat dibedakan.
+
+Simpan draf sebelum mengunggah foto atau video. Video MP4/WebM hingga 25 MB disimpan di bucket privat, dan hanya dapat diputar publik setelah produk terlihat. Ulasan diinput manual dengan sumber marketplace dan bintang 1–5. Rata-rata hanya menghitung ulasan yang dicantumkan. Riwayat privat mencatat pembuat produk dan pengunggah foto/video berdasarkan identitas sesi Supabase. Tindakan sebelum migrasi bisa tidak memiliki riwayat.

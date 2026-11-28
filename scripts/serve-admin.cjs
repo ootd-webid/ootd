@@ -1,6 +1,6 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const root=fs.existsSync(path.join(__dirname,'index.html'))?__dirname:path.resolve('out/admin-private');
-const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src https://iwpnvfoyjxhgaiegnaza.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"};
+const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src https://iwpnvfoyjxhgaiegnaza.supabase.co; media-src https://iwpnvfoyjxhgaiegnaza.supabase.co blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"};
 const {spawn}=require('node:child_process');
 if(Number(process.versions.node.split('.')[0])<22){console.error('Node.js 22+ diperlukan.');process.exit(1);}
 const server=http.createServer((req,res)=>{

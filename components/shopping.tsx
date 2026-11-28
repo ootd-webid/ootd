@@ -1,4 +1,5 @@
 'use client';
+import {publicVideo} from '../static/catalog';
 import {productHref,staticMode} from '../lib/site-paths';
 import {CatalogImage} from './catalog-image';
 import {AffiliateLink} from './attribution';
@@ -29,12 +30,18 @@ function CardPhoto({p,open,priority=false}:{p:Product;open:()=>void;priority?:bo
 function Buy({p,detail=false}:{p:Product;detail?:boolean}){
   return p.status==='soldout'?<button className="btn alt stock-disabled" disabled>Stok habis</button>:<AffiliateLink className="btn" slug={p.slug}>{detail?'Beli di':'Lihat di'} {shops[p.marketplace]}</AffiliateLink>;
 }
+function ProductVideo({path}:{path:string}){
+ const [url,setUrl]=useState(''),[message,setMessage]=useState('');
+ return url?<video controls preload="metadata" src={url} className="product-video"/>:<><button className="btn alt" type="button" onClick={()=>{setMessage('Memuat video…');void publicVideo(path).then(result=>{setUrl(result);setMessage(result?'':'Video belum dapat diputar.');}).catch(()=>setMessage('Video belum dapat diputar.'));}}>Putar video produk</button>{message&&<p role="status">{message}</p>}</>;
+}
 function Details({p,saved,toggle,related=[],full=false}:{p:Product;saved:boolean;toggle:()=>void;related?:Product[];full?:boolean}){
   const [index,setIndex]=useState(0);
   const start=useRef(0);
   return <div className="details-grid"><div><div onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{const delta=e.changedTouches[0].clientX-start.current;if(Math.abs(delta)>40)setIndex(i=>Math.max(0,Math.min(p.product_images.length-1,i+(delta<0?1:-1))));}}><Photo p={p} index={index} priority={full&&index===0}/></div>
     {p.product_images.length>1&&<div className="chips">{p.product_images.map((image,i)=><button className="chip" key={image.id} aria-label={'Lihat foto '+(i+1)} aria-pressed={index===i} onClick={()=>setIndex(i)}>{i+1}</button>)}</div>}</div>
     <div>{full?<h1>{p.name}</h1>:<h2>{p.name}</h2>}<p className="price">{currency(p.price)}</p>{p.price_checked_at&&<p>Harga dicek {new Date(p.price_checked_at).toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta'})}.</p>}<p>Harga bisa berubah di marketplace.</p><p>{p.note}</p>
+    {p.video_path&&<ProductVideo key={p.video_path} path={p.video_path}/>}
+    {!!p.reviews?.length&&<section className="market-reviews"><h3>Ulasan marketplace</h3><p>{(p.reviews.reduce((sum,r)=>sum+r.stars,0)/p.reviews.length).toLocaleString('id-ID',{maximumFractionDigits:1})} dari 5 · {p.reviews.length} ulasan yang dicantumkan</p>{p.reviews.map((r,i)=><blockquote key={i}><p>{r.text}</p><footer>{shops[r.source]} · {r.stars} dari 5 <span aria-hidden="true">{'★'.repeat(Math.max(0,Math.min(5,Number(r.stars)||0)))}</span></footer></blockquote>)}</section>}
     {p.sizes.length>0&&<p>Ukuran · {p.sizes.join(', ')}</p>}{p.colors.length>0&&<p>Warna · {p.colors.join(', ')}</p>}
     <div className="chips"><Buy p={p} detail/><button className="btn alt" aria-pressed={saved} onClick={toggle}>{saved?'Tersimpan':'Simpan'}</button></div><small>Tautan afiliasi</small>
     <p><a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(p.name+' '+shareProduct(p.slug))} target="_blank" rel="noopener noreferrer">Kirim ke WhatsApp</a></p>{related.length>0&&<section className="related-products"><h3>Cocok dipadukan dengan</h3><ul>{related.map(item=><li key={item.id}><a className="text-link" href={productHref(item.slug)}>{item.name} · {currency(item.price)}</a></li>)}</ul></section>}</div></div>;

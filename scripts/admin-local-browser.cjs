@@ -21,7 +21,7 @@ const child=spawn(process.execPath,['out/admin-private/server.cjs'],{stdio:'inhe
    await page.route('https://iwpnvfoyjxhgaiegnaza.supabase.co/**',route=>route.abort());
    await page.goto('http://127.0.0.1:4173/');
    await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
-   assert.equal(await page.getByLabel('Email',{exact:true}).inputValue(),'ootd.web.id@gmail.com');
+   assert.equal(await page.getByLabel('Email',{exact:true}).inputValue(),'');
    assert.equal(await page.getByLabel('Kata sandi',{exact:true}).getAttribute('type'),'password');
    assert.equal(await page.getByRole('navigation',{name:'Navigasi admin'}).count(),0);
    await page.getByRole('button',{name:'Ganti tema'}).click();

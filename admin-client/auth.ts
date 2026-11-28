@@ -1,5 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
-import {isAuthorizedAdmin,loginSchema} from '../lib/auth-policy';
+import {isAdmin,loginSchema} from '../lib/auth-policy';
 export const owner='ootd.web.id@gmail.com';
 export const localOrigin='http://127.0.0.1:4173';
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL||'',key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'';
@@ -7,12 +7,12 @@ export const onlineMode=process.env.NEXT_PUBLIC_OOTD_ADMIN_ONLINE==='1';
 export function allowedAdminOrigin(origin:string,online=onlineMode){return online?origin==='https://ootd.web.id'||origin==='https://ootd.ootd-web-id.workers.dev':origin===localOrigin;}
 export const sb=typeof window!=='undefined'&&allowedAdminOrigin(location.origin)&&url&&key?createClient(url,key,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}}):null;
 export function adminStage(user:{email?:string;app_metadata?:Record<string,unknown>}|null|undefined,aal:string|null|undefined){
- return !isAuthorizedAdmin(user,owner)?'login':aal==='aal2'?'ready':'mfa';
+ return !isAdmin(user)?'login':aal==='aal2'?'ready':'mfa';
 }
 export async function checkAdmin(){
  if(!sb)return 'login';
  const u=await sb.auth.getUser();
- if(u.error||!isAuthorizedAdmin(u.data.user,owner))return 'login';
+ if(u.error||!isAdmin(u.data.user))return 'login';
  const a=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
  if(a.error)throw Error('Verifikasi keamanan gagal.');
  return adminStage(u.data.user,a.data.currentLevel);
@@ -20,9 +20,9 @@ export async function checkAdmin(){
 export async function signIn(email:string,password:string){
  if(!sb)throw Error('Panel belum dikonfigurasi atau origin tidak sah.');
  const p=loginSchema.safeParse({email,password});
- if(!p.success||p.data.email!==owner)throw Error('Email atau kata sandi salah.');
+ if(!p.success)throw Error('Email atau kata sandi salah.');
  const r=await sb.auth.signInWithPassword(p.data);
- if(r.error||!isAuthorizedAdmin(r.data.user,owner)){
+ if(r.error||!isAdmin(r.data.user)){
   if(r.data.session)await sb.auth.signOut({scope:'local'});
   throw Error(r.error?.status===429?'Terlalu banyak percobaan. Coba lagi nanti.':'Email atau kata sandi salah.');
  }

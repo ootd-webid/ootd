@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "npm run build:cloudflare",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
@@ -13,7 +13,8 @@
     "build:admin": "node scripts/build-admin.mjs",
     "start:admin": "node scripts/serve-admin.cjs",
     "build:catalog": "node scripts/build-static.mjs --connected",
-    "build:cloudflare": "node scripts/build-cloudflare.mjs"
+    "build:cloudflare": "node scripts/build-cloudflare.mjs",
+    "build:next": "next build"
   },
   "dependencies": {
     "@supabase/ssr": "0.8.0",
@@ -31,9 +32,9 @@
     "@types/node": "22.19.3",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
+    "esbuild": "0.28.1",
     "tsx": "4.23.9",
-    "typescript": "5.9.3",
-    "esbuild": "0.28.1"
+    "typescript": "5.9.3"
   },
   "engines": {
     "node": ">=22.0.0"

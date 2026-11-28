@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ootd-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -39,7 +42,7 @@ jobs:
       - name: Cloudflare Worker assets build
         run: npm run build:cloudflare
       - name: Production build
-        run: npm run build
+        run: npm run build:next
       - name: Anonymous route and security-header smoke test
         run: |
           node node_modules/next/dist/bin/next start --port 3100 > /tmp/ootd-next.log 2>&1 &
@@ -72,10 +75,18 @@ jobs:
             grep -E '^HTTP/[^ ]+ 30[2378]' /tmp/admin.headers
             grep -i 'location:.*\/adminlogin' /tmp/admin.headers
           done
+      - uses: actions/cache@v4
+        id: chromium
+        with:
+          path: ~/.cache/ms-playwright
+          key: ootd-chromium-${{ runner.os }}-${{ runner.arch }}-playwright-1.56.1
       - name: Install isolated browser test tools
         run: |
           npm install --prefix /tmp/ootd-browser --no-save playwright@1.56.1 axe-core@4.10.3 lighthouse@12.8.2
-          /tmp/ootd-browser/node_modules/.bin/playwright install --with-deps chromium
+          if [ "${{ steps.chromium.outputs.cache-hit }}" != "true" ]; then
+            /tmp/ootd-browser/node_modules/.bin/playwright install chromium
+          fi
+          /tmp/ootd-browser/node_modules/.bin/playwright install-deps chromium
       - name: Responsive and accessibility browser tests
         run: |
           node node_modules/next/dist/bin/next start --port 3100 > /tmp/ootd-browser-next.log 2>&1 &
@@ -85,12 +96,12 @@ jobs:
             if curl -fsS http://localhost:3100/ -o /dev/null; then break; fi
             sleep 1
           done
-          node scripts/browser-smoke.cjs
           node scripts/catalog-browser.cjs
           node scripts/static-browser.cjs
           node scripts/catalog-connected-browser.cjs
           node scripts/admin-local-browser.cjs
           node scripts/cloudflare-browser.cjs
+          node scripts/browser-smoke.cjs
           export CHROME_PATH="$(node -p "require('/tmp/ootd-browser/node_modules/playwright').chromium.executablePath()")"
           /tmp/ootd-browser/node_modules/.bin/lighthouse http://localhost:3100/ --quiet --chrome-flags='--headless --no-sandbox' --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=browser-evidence/lighthouse-mobile.json
           node scripts/lighthouse-summary.cjs browser-evidence/lighthouse-mobile.json

@@ -17,7 +17,7 @@ export async function loadCatalog(){
   if(settings.error||categories.error)throw Error('Etalase gagal dimuat.');
   const products:Product[]=[],looks:Look[]=[];
   for(let offset=0;;offset+=500){
-    const {data,error}=await sb.from('products').select('id,slug,name,price,category_id,marketplace,note,sizes,colors,status,price_checked_at,created_at,product_images(id,alt,position)').order('created_at',{ascending:false}).order('id').range(offset,offset+499);
+    const {data,error}=await sb.from('products').select('id,slug,name,price,category_id,marketplace,note,sizes,colors,status,price_checked_at,created_at,reviews,video_path,product_images(id,alt,position)').order('created_at',{ascending:false}).order('id').range(offset,offset+499);
     if(error)throw Error('Produk gagal dimuat.');
     products.push(...data.map(p=>({...p,popularity:0,product_images:p.product_images.sort((a,b)=>a.position-b.position)})));
     if(data.length<500)break;
@@ -31,4 +31,11 @@ export async function loadCatalog(){
   const categoryIds=new Set(categories.data.map(c=>c.id));
   const visible=products.filter(p=>categoryIds.has(p.category_id)&&['active','soldout'].includes(p.status));
   return {...parseStorefrontSettings(settings.data),categories:categories.data,products:visible,looks:visibleLooks(looks,visible),failed:false};
+}
+
+export async function publicVideo(path:string){
+ if(!url||!key||!/^[-a-f0-9]{36}\/[-a-f0-9]{36}\.(mp4|webm)$/i.test(path))return '';
+ const client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+ const result=await client.storage.from('product-videos').createSignedUrl(path,300);
+ return result.data?.signedUrl??'';
 }
