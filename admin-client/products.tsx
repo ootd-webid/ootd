@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {z} from 'zod';
 import {requireAdmin} from './auth';
+import {Gallery} from './gallery';
 import {productInput,affiliateMarketplace} from '../lib/product-input';
 import {PRODUCT_PAGE_SIZE} from '../lib/admin-ui';
 type Category={id:string;name:string};
@@ -29,7 +30,8 @@ export function Products(){
    const slug=(p.data.name.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'produk')+'-'+crypto.randomUUID().slice(0,8);
    const r=old?await sb.from('products').update(values).eq('id',old.id).is('deleted_at',null).select('id').single():await sb.from('products').insert({...values,slug}).select('id').single();
    if(r.error)throw Error('Produk gagal disimpan. Periksa kategori dan coba lagi.');
-   setEdit(null);setSuccess('Produk disimpan.');setPage(1);reload(n=>n+1);
+   if(old){setEdit(null);setPage(1);reload(n=>n+1);}else{setEdit({...p.data,id:r.data!.id,price_checked_at:values.price_checked_at??null,deleted_at:null});}
+   setSuccess('Produk disimpan.');
   }catch(e){setMsg(e instanceof Error?e.message:'Gagal menyimpan produk.');}finally{setPending(false);}
  }
  async function change(p:Product,action:'trash'|'restore'|'check'|'active'|'hidden'){
@@ -45,7 +47,7 @@ export function Products(){
  }
  return <>
  {msg&&<p role="alert">{msg}</p>}{success&&<p role="status">{success}</p>}
- {edit?<section className="panel"><div className="section-head"><h2>{edit==='new'?'Tambah produk':'Edit produk'}</h2><button className="btn alt" disabled={pending} onClick={()=>{setEdit(null);setMsg('');}}>Kembali</button></div><Editor key={edit==='new'?'new':edit.id} product={edit==='new'?undefined:edit} categories={categories} pending={pending} save={save}/><p>Galeri foto dan pengisian otomatis dari tautan belum tersedia di panel ini.</p></section>:<>
+ {edit?<section className="panel"><div className="section-head"><h2>{edit==='new'?'Tambah produk':'Edit produk'}</h2><button className="btn alt" disabled={pending} onClick={()=>{setEdit(null);setMsg('');}}>Kembali</button></div><Editor key={edit==='new'?'new':edit.id} product={edit==='new'?undefined:edit} categories={categories} pending={pending} save={save}/>{edit==='new'?<p>Simpan produk terlebih dahulu untuk mengunggah foto.</p>:<Gallery key={edit.id} id={edit.id} disabled={pending}/>}<p>Pengisian otomatis dari tautan belum tersedia di panel ini.</p></section>:<>
  <div className="section-head"><span>{count} produk</span><button className="btn" disabled={pending||!categories.length} onClick={()=>{setEdit('new');setMsg('');setSuccess('');}}>Tambah produk</button></div>
  {!pending&&!categories.length&&<p>Tambahkan kategori terlebih dahulu.</p>}
  <form className="category-form panel admin-filters" onSubmit={e=>{e.preventDefault();setSearch(query.trim().slice(0,200));setPage(1);}}>
