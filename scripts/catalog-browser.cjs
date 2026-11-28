@@ -9,7 +9,7 @@ const fixture=buildSync({stdin:{contents:`
   import {Catalog} from './components/shopping';
   const products=Array.from({length:26},(_,i)=>({id:'item-'+i,slug:'item-'+i,name:'Item '+i,price:50000+i,category_id:'c',marketplace:'shopee',note:'',sizes:[],colors:[],status:'active',price_checked_at:null,created_at:'2026-01-01',popularity:26-i,product_images:[]}));
   createRoot(document.getElementById('root')).render(<Catalog products={products} categories={[{id:'c',slug:'atasan',name:'Atasan'}]} looks={[{id:"look",slug:"look",title:"Look",description:"",cover_url:null,outfit_set_items:[{product_id:"item-0",position:0,hotspot_x:null,hotspot_y:null},{product_id:"item-1",position:1,hotspot_x:null,hotspot_y:null}]}]} failed={false}/>);
-  `,resolveDir:process.cwd(),loader:'tsx'},jsx:'automatic',bundle:true,write:false,define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_OOTD_STATIC':'"0"','process.env.NEXT_PUBLIC_OOTD_EDGE_URL':'""'}}).outputFiles[0].text;
+  `,resolveDir:process.cwd(),loader:'tsx'},jsx:'automatic',bundle:true,write:false,define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_OOTD_STATIC':'"0"','process.env.NEXT_PUBLIC_OOTD_EDGE_URL':'""','process.env.NEXT_PUBLIC_SUPABASE_URL':'""','process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY':'""'}}).outputFiles[0].text;
 (async()=>{
  const browser=await chromium.launch();
  try{
