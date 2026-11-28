@@ -30,7 +30,7 @@ function CardPhoto({p,open,priority=false}:{p:Product;open:()=>void;priority?:bo
 function Buy({p,detail=false}:{p:Product;detail?:boolean}){
   return p.status==='soldout'?<button className="btn alt stock-disabled" disabled>Stok habis</button>:<AffiliateLink className="btn" slug={p.slug}>{detail?'Beli di':'Lihat di'} {shops[p.marketplace]}</AffiliateLink>;
 }
-function ProductVideo({path,onClose}:{path:string;onClose:()=>void}){
+function ProductVideo({path}:{path:string}){
  const [url,setUrl]=useState('');
  const [failed,setFailed]=useState(false);
  useEffect(()=>{
@@ -41,16 +41,27 @@ function ProductVideo({path,onClose}:{path:string;onClose:()=>void}){
  const autoplay=typeof window!=='undefined'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
   !(navigator as Navigator&{connection?:{saveData?:boolean}}).connection?.saveData;
  return <div className="media-player">
-  {url&&!failed?<video controls playsInline muted autoPlay={autoplay} preload="none" src={url} className="product-video" onError={()=>setFailed(true)}/>:<p role="status">{failed?'Video belum dapat diputar.':'Memuat video…'}</p>}
-  <button className="chip" onClick={onClose}>Kembali ke foto</button>
+  {url&&!failed?<video aria-label="Video produk" controls playsInline muted autoPlay={autoplay} preload="none" src={url} className="product-video" onError={()=>setFailed(true)}/>:<p role="status">{failed?'Video belum dapat diputar.':'Memuat video…'}</p>}
  </div>;
 }
 function Details({p,saved,toggle,related=[],full=false,startVideo=false}:{startVideo?:boolean;p:Product;saved:boolean;toggle:()=>void;related?:Product[];full?:boolean}){
-  const [index,setIndex]=useState(0);
-  const [playing,setPlaying]=useState(startVideo);
+  const videoIndex=p.product_images.length;
+  const total=videoIndex+Number(Boolean(p.video_path));
+  const [index,setIndex]=useState(startVideo&&p.video_path?videoIndex:0);
   const start=useRef(0);
-  return <div className="details-grid"><div>{playing&&p.video_path?<ProductVideo path={p.video_path} onClose={()=>setPlaying(false)}/>:<><div className="detail-media" onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{const delta=e.changedTouches[0].clientX-start.current;if(Math.abs(delta)>40)setIndex(i=>Math.max(0,Math.min(p.product_images.length-1,i+(delta<0?1:-1))));}}><Photo p={p} index={index} priority={full&&index===0}/>{p.video_path&&<button className="chip media-play" onClick={()=>setPlaying(true)}>▶ Putar video</button>}</div>
-    {p.product_images.length>1&&<div className="chips">{p.product_images.map((image,i)=><button className="chip" key={image.id} aria-label={'Lihat foto '+(i+1)} aria-pressed={index===i} onClick={()=>setIndex(i)}>{i+1}</button>)}</div>}</>}</div>
+  const showingVideo=p.video_path&&index===videoIndex;
+  return <div className="details-grid"><div>
+    <div className="detail-media">
+      {showingVideo?<ProductVideo path={p.video_path!}/>:<div onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{
+        const delta=e.changedTouches[0].clientX-start.current;
+        if(Math.abs(delta)>40)setIndex(i=>Math.max(0,Math.min(total-1,i+(delta<0?1:-1))));
+      }}><Photo p={p} index={index} priority={full&&index===0}/></div>}
+    </div>
+    {total>1&&<div className="chips media-sequence" role="group" aria-label="Galeri produk">
+      {p.product_images.map((image,i)=><button className="chip" key={image.id} aria-label={'Lihat foto '+(i+1)} aria-pressed={index===i} onClick={()=>setIndex(i)}>{i+1}</button>)}
+      {p.video_path&&<button className="chip" aria-pressed={index===videoIndex} onClick={()=>setIndex(videoIndex)}>▶ Video</button>}
+    </div>}
+  </div>
     <div>{full?<h1>{p.name}</h1>:<h2>{p.name}</h2>}<p className="price">{currency(p.price)}</p>{p.price_checked_at&&<p>Harga dicek {new Date(p.price_checked_at).toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta'})}.</p>}<p>Harga bisa berubah di marketplace.</p><p>{p.note}</p>
     {!!p.reviews?.length&&<section className="market-reviews"><h3>Ulasan marketplace</h3><p>{(p.reviews.reduce((sum,r)=>sum+r.stars,0)/p.reviews.length).toLocaleString('id-ID',{maximumFractionDigits:1})} dari 5 · {p.reviews.length} ulasan yang dicantumkan</p>{p.reviews.map((r,i)=><blockquote key={i}><p>{r.text}</p><footer>{shops[r.source]} · {r.stars} dari 5 <span aria-hidden="true">{'★'.repeat(Math.max(0,Math.min(5,Number(r.stars)||0)))}</span></footer></blockquote>)}</section>}
     {p.sizes.length>0&&<p>Ukuran · {p.sizes.join(', ')}</p>}{p.colors.length>0&&<p>Warna · {p.colors.join(', ')}</p>}
