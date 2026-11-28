@@ -89,3 +89,7 @@ dialog .details-grid {grid-template-columns:1fr}dialog .product-photo,dialog .mi
 .look-grid h3{font-size:24px;margin-top:12px;overflow-wrap:anywhere}
 .look-grid p{margin:6px 0;overflow-wrap:anywhere}
 @media(max-width:620px){.look-grid{grid-template-columns:1fr;gap:12px}.look-grid>a{display:grid;grid-template-columns:100px minmax(0,1fr);column-gap:14px;align-content:start}.look-grid .product-photo,.look-grid .missing-photo{grid-row:1/4}.look-grid h3{margin-top:0}.look-grid p{grid-column:2}}
+
+.catalog-image-frame{width:100%;position:relative}.catalog-image-frame>.product-photo,.catalog-image-frame>.missing-photo{width:100%}.look-image>.missing-photo{aspect-ratio:3/4;display:grid;place-items:center}
+
+@media(max-width:620px){.look-grid .catalog-image-frame{grid-row:1/4}}

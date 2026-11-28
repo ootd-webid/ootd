@@ -60,3 +60,7 @@ Editor produk yang sudah tersimpan memuat galeri melalui Storage privat dengan t
 ### Editor outfit panel lokal
 
 Menu Outfit set mendukung daftar 30 per halaman, tambah/edit set, pilihan 2–50 produk unik, pengurutan, sampul dari foto produk atau unggahan WebP maksimum 1600×1600, pratinjau privat dan titik hotspot (klik atau koordinat 0–100%). Penyimpanan memakai RPC `save_outfit_editor` dengan MFA AAL2 dan RLS, tanpa perubahan skema. Sampul lama tidak dihapus otomatis. Penggantian sumber sampul menghapus titik lama. Uji simpan dan unggah nyata tetap memerlukan akun admin terverifikasi. Thumbnail daftar belum menggunakan foto sebenarnya.
+
+### Integrasi katalog interaktif (pratinjau terhubung)
+
+`npm run build:catalog` menghasilkan `out/catalog-preview/`, terpisah dari build offline `npm run build:static`. Hanya publishable key dan URL proyek disertakan. Katalog membaca RLS anon, gambar mengambil signed URL dari `ootd-public` melalui header apikey, pembelian menyelesaikan URL marketplace saat tombol diklik (navigasi tab yang sama). URL gambar divalidasi ke origin Storage privat proyek; cache memori terbatas dan kedaluwarsa. Statistik belum aktif, filter popularitas disembunyikan dan urutan awal terbaru. CORS Edge hanya mengizinkan origin produksi; CI fixture menguji integrasi melalui origin tersebut tanpa mengubah data. Artifact connected preview tidak dipublikasikan ke Pages; publikasi produksi tetap dibatasi sampai kelayakan penggunaan GitHub Pages dipastikan. Font fallback masih sementara.
