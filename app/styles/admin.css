@@ -99,3 +99,5 @@
 .settings-grid .panel{margin:0}
 @media(max-width:820px){.dashboard-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-grid{grid-template-columns:1fr}.settings-grid{grid-template-columns:1fr}}
 @media(max-width:420px){.admin-controls .btn{padding-inline:10px}.category-order-row{grid-template-columns:20px minmax(0,1fr)}.category-move{grid-column:2}.admin-filters label{width:100%}.admin-filters input,.admin-filters select{width:100%}}
+
+.outfit-local-preview{position:relative;width:fit-content;max-width:100%;margin:12px 0}.outfit-local-preview img{display:block;max-width:100%;max-height:580px;height:auto;object-fit:contain;cursor:crosshair}.outfit-local-marker{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}.outfit-local-preview+ .chips{flex-wrap:wrap}
