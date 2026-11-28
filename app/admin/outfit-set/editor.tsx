@@ -8,7 +8,7 @@ type Point={x:number;y:number};
 export function OutfitEditor({set,products}:{set?:Look&{status:string};products:Item[]}){
   const [message,action,busy]=useActionState(saveLook,'');
   const existingCustom=customCoverId(set?.cover_url);
-  const [ids,choose]=useState(set?.outfit_set_items.slice().sort((a,b)=>a.position-b.position).map(i=>i.product_id)??[]);
+  const [ids,choose]=useState(set?.outfit_set_items.filter(i=>products.some(p=>p.id===i.product_id)).sort((a,b)=>a.position-b.position).map(i=>i.product_id)??[]);
   const [mode,setMode]=useState<'product'|'custom'>(existingCustom?'custom':'product');
   const [cover,pickCover]=useState(set?.cover_url?.startsWith('/foto/')?set.cover_url.slice(6):'');
   const [file,setFile]=useState<File|null>(null);
@@ -24,6 +24,7 @@ export function OutfitEditor({set,products}:{set?:Look&{status:string};products:
     const url=URL.createObjectURL(file);setPreview(url);
     return ()=>URL.revokeObjectURL(url);
   },[file]);
+  const missingCount=(set?.outfit_set_items??[]).filter(i=>!products.some(p=>p.id===i.product_id)).length;
   const selected=ids.flatMap(id=>products.filter(p=>p.id===id));
   const coverOptions=selected.flatMap(p=>p.product_images.map((img,i)=>({id:img.id,label:p.name+' · Foto '+(i+1)})));
   const source=mode==='custom'?(preview||(existingCustom?'/admin/outfit-set/foto/'+existingCustom+'?custom=1':'')):(coverOptions.some(i=>i.id===cover)?'/admin/outfit-set/foto/'+cover:'');
@@ -42,7 +43,7 @@ export function OutfitEditor({set,products}:{set?:Look&{status:string};products:
     <input type="hidden" name="id" value={set?.id??''}/>
     <label>Judul set<input required maxLength={150} name="title" value={title} onChange={e=>setTitle(e.target.value)}/></label>
     <label>Deskripsi<textarea name="description" maxLength={1500} value={description} onChange={e=>setDescription(e.target.value)}/></label>
-    <fieldset><legend>Produk dalam set ({ids.length}/50)</legend>
+    <fieldset><legend>Produk dalam set ({ids.length}/50)</legend>{missingCount>0&&<p role="status">{missingCount} produk yang tidak tersedia dikeluarkan dari pilihan. Periksa set sebelum menyimpan.</p>}
       <input placeholder="Cari produk" aria-label="Cari produk untuk set" value={search} onChange={e=>find(e.target.value)}/>
       <div className="outfit-product-picker">{products.filter(p=>p.name.toLowerCase().includes(search.toLowerCase())).map(p=><label className="check" key={p.id}><input type="checkbox" disabled={!ids.includes(p.id)&&ids.length>=50} checked={ids.includes(p.id)} onChange={e=>toggle(p.id,e.target.checked)}/>{p.name}</label>)}</div>
     </fieldset>
@@ -59,6 +60,6 @@ export function OutfitEditor({set,products}:{set?:Look&{status:string};products:
       {selected.map(p=><fieldset key={p.id}><legend>{p.name}</legend>{(['x','y'] as const).map(axis=><label key={axis}>{axis==='x'?'Horizontal (%)':'Vertikal (%)'}<input name={axis+'-'+p.id} type="number" min={0} max={100} value={points[p.id]?.[axis]??''} onChange={e=>{const value=e.target.value;place(old=>{const next={...old};if(value==='')delete next[p.id];else next[p.id]={...old[p.id]??{x:50,y:50},[axis]:Number(value)};return next;});}}/></label>)}</fieldset>)}
     </fieldset>}
     <label>Status<select name="status" value={status} onChange={e=>setStatus(e.target.value)}><option value="draft">Draf</option><option value="active">Tayang</option><option value="hidden">Tersembunyi</option></select></label>
-    {message&&<p role="alert">{message}</p>}<button className="btn" disabled={busy||ids.length<2||!source}>{busy?'Menyimpan…':'Simpan set'}</button>
+    {message&&<p role="alert">{message}</p>}<button className="btn" disabled={busy||selected.length<2||!source}>{busy?'Menyimpan…':'Simpan set'}</button>
   </form>;
 }
