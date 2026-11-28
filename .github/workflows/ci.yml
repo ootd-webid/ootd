@@ -64,7 +64,7 @@ jobs:
           done
       - name: Install isolated browser test tools
         run: |
-          npm install --prefix /tmp/ootd-browser --no-save playwright@1.56.1 axe-core@4.10.3
+          npm install --prefix /tmp/ootd-browser --no-save playwright@1.56.1 axe-core@4.10.3 lighthouse@12.8.2
           /tmp/ootd-browser/node_modules/.bin/playwright install --with-deps chromium
       - name: Responsive and accessibility browser tests
         run: |
@@ -77,9 +77,12 @@ jobs:
           done
           node scripts/browser-smoke.cjs
           node scripts/catalog-browser.cjs
+          export CHROME_PATH="$(node -p \"require('/tmp/ootd-browser/node_modules/playwright').chromium.executablePath()\")"
+          /tmp/ootd-browser/node_modules/.bin/lighthouse http://localhost:3100/ --quiet --chrome-flags='--headless --no-sandbox' --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=browser-evidence/lighthouse-mobile.json
+          node scripts/lighthouse-summary.cjs browser-evidence/lighthouse-mobile.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: p0-d-browser-evidence
+          name: ootd-browser-and-performance-evidence
           path: browser-evidence/
           if-no-files-found: warn
