@@ -1,7 +1,7 @@
 # P0-A: build and dependency audit
 
-- Next.js 16.4.6 and React/React DOM 19.3.1 are pinned to current stable versions observed on 2026-11-28. Verify with npm audit and the actual install; do not assume a clean transitive dependency graph.
-- Node.js 22; generate Next.js types before TypeScript checking.
-- CI creates the initial lockfile using npm, installs with npm ci, then runs dependency audit (high severity gate), typecheck, unit tests and production build. A dedicated trusted branch push job commits the actual generated lockfile only after those checks succeed. No write permission is given to pull request jobs.
-- Local execution cannot reach registry.npmjs.org or github.com (DNS EAI_AGAIN). CI logs and committed lockfile are the acceptance evidence; do not mark P0-A complete until checked.
-- Once the lockfile is committed, remove the temporary bootstrap job and require npm ci without fallback.
+- Node.js 22; Next.js 16.4.6, React/React DOM 19.3.1, Zod 4.6.7, tsx 4.23.9 and esbuild override 0.28.1. Exact versions and transitive dependencies are recorded in npm-generated package-lock.json.
+- First CI run 46104809379: install succeeded; audit found two vulnerabilities (Zod high and esbuild low), which were addressed before retry.
+- Second CI run 46104861652: npm ci, audit at low threshold (0 vulnerabilities), typecheck, two unit tests, and production build all succeeded. Lockfile committed by CI in fbe6381d2dd0626e7244b9fed99aff9e73093364.
+- Temporary write-enabled lockfile bootstrap removed. CI now uses read-only permissions and npm ci without fallback, followed by audit, typecheck, tests and build.
+- Local environment had DNS restrictions, so evidence is the actual GitHub Actions logs, not local execution. Build does not verify live Supabase credentials, administrator login, or deployment.

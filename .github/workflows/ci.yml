@@ -1,7 +1,7 @@
 name: P0 checks
 on:
   push:
-    branches: [main, 'fix/p0-a-ci']
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -14,11 +14,12 @@ jobs:
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Generate lockfile if missing
-        run: if [ ! -f package-lock.json ]; then npm install --package-lock-only --ignore-scripts; fi
+          cache: npm
       - name: Reproducible install
         run: npm ci
       - name: Dependency audit
@@ -29,30 +30,3 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: npm-lockfile
-          path: package-lock.json
-          if-no-files-found: warn
-  commit-lockfile:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/p0-a-ci'
-    needs: verify
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: fix/p0-a-ci
-      - uses: actions/download-artifact@v4
-        with:
-          name: npm-lockfile
-      - name: Commit verified lockfile
-        run: |
-          git add package-lock.json
-          if git diff --cached --quiet; then exit 0; fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'chore(p0): commit CI-verified npm lockfile'
-          git push origin HEAD:fix/p0-a-ci
