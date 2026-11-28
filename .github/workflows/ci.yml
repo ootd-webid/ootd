@@ -28,6 +28,8 @@ jobs:
         run: npm run typecheck
       - name: Unit tests
         run: npm test
+      - name: Static migration preview build
+        run: npm run build:static
       - name: Production build
         run: npm run build
       - name: Anonymous route and security-header smoke test
@@ -80,6 +82,11 @@ jobs:
           export CHROME_PATH="$(node -p "require('/tmp/ootd-browser/node_modules/playwright').chromium.executablePath()")"
           /tmp/ootd-browser/node_modules/.bin/lighthouse http://localhost:3100/ --quiet --chrome-flags='--headless --no-sandbox' --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=browser-evidence/lighthouse-mobile.json
           node scripts/lighthouse-summary.cjs browser-evidence/lighthouse-mobile.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: static-migration-preview
+          path: out/static-preview/
+          include-hidden-files: true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
