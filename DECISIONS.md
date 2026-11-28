@@ -15,3 +15,5 @@
 - Setelah membuat produk, admin langsung menuju halaman edit untuk mengunggah foto.
 - Tidak menghapus indeks FK berdasarkan statistik kosong. Tidak menghapus objek Storage tanpa memastikan referensi dan prosedur pemulihan.
 - CI bukan pengganti pengujian akun admin aktual, data produksi dan Lighthouse. GitHub Pages statis bukan runtime untuk aplikasi ini.
+
+- Migrasi backend publik: `ootd-public` mengembalikan JSON, tidak melakukan redirect langsung. Kunci publik pada header diperiksa sebelum query. RLS anon memutuskan visibilitas; service key hanya untuk tanda tangan Storage. CORS origin produksi eksak. Tidak ada mutasi DB, kredensial privat di browser, atau pencatatan trafik sebelum secret dan trusted IP dikonfirmasi. Frontend Pages tetap pratinjau informasi.
