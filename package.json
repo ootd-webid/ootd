@@ -8,7 +8,8 @@
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "audit": "npm audit --audit-level=low"
+    "audit": "npm audit --audit-level=low",
+    "build:static": "node scripts/build-static.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.8.0",
@@ -27,7 +28,8 @@
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "tsx": "4.23.9",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "esbuild": "0.28.1"
   },
   "engines": {
     "node": ">=22.0.0"
