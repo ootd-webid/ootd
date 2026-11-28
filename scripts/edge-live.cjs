@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 // Public client credential only; never use service role here.
-const key="sb_publishable_Ldoe9eBZqqHbVrNh6h2JSg_J9aOCemO";
+const key=require('../config/public-project.json').publishableKey;
 const base='https://iwpnvfoyjxhgaiegnaza.supabase.co/functions/v1/ootd-public/';
 (async()=>{
  const check=async(path,status,headers={},method='GET')=>{
