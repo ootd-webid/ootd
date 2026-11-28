@@ -16,7 +16,7 @@
 @keyframes appear { to { opacity:1; } }
 .catalog { border-top:1px solid var(--line); padding-block:20px 48px; }
 .category-list { display:flex; gap:8px; overflow-x:auto; list-style:none; margin:14px 0 0; padding:2px 0; }
-.empty { text-align:center; color:var(--mute); }
+
 .looks { background:var(--surface); padding:56px 0; }
 .looks p { color:var(--mute); }
 .site-footer { padding-block:36px 48px; color:var(--mute); font-size:13px; }
@@ -44,7 +44,7 @@
 .search-tools input,.search-tools select,.admin select,.admin textarea {background:var(--bg);color:var(--ink);border:1px solid var(--mute);border-radius:8px;min-height:44px;padding:8px 12px;font:inherit}
 .search-tools input {flex:1;min-width:8rem}
 .result-count,.back,small {color:var(--mute)}
-.empty {border:1px dashed var(--line);border-radius:10px;margin:20px 0;padding:40px 16px}
+.empty {text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:10px;margin:20px 0;padding:40px 16px}
 .product-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px 16px}
 .product-grid h3 {font-size:clamp(20px,2vw,28px);margin:10px 0 4px;overflow-wrap:anywhere}
 .product-grid article p {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--mute)}
@@ -54,7 +54,7 @@
 .missing-photo {display:grid;place-items:center;color:var(--mute);font:500 24px var(--font-heading),serif}
 .save,.hotspot {border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:50%;min-height:44px;min-width:44px}
 .save {position:absolute;top:6px;right:6px;font-size:22px}
-.shop,.stock {font-size:12px;background:var(--surface);color:var(--ink);padding:4px 8px;border-radius:6px}
+.shop {font-size:12px;background:var(--surface);color:var(--ink);padding:4px 8px;border-radius:6px}
 .shop {position:absolute;left:6px;top:8px;pointer-events:none}
 .details-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
 .price {font-size:24px}.text-link,.prose a,.look-image+div a {text-decoration:underline;text-underline-offset:4px}
