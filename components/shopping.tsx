@@ -1,5 +1,6 @@
 'use client';
-import {productHref,imageHref} from '../lib/site-paths';
+import {productHref,staticMode} from '../lib/site-paths';
+import {CatalogImage} from './catalog-image';
 import {AffiliateLink} from './attribution';
 import {shareProduct} from '../lib/attribution';
 import {useState,useEffect,useRef,useMemo} from 'react';
@@ -18,8 +19,8 @@ function useFavorites(){
 }
 function Photo({p,index=0,small=false,priority=false}:{p:Product;index?:number;small?:boolean;priority?:boolean}){
   const image=p.product_images[index];
-  const src=image?imageHref('/foto/'+image.id+(small?'?size=small':'')):'';
-  return image&&src?<img className="product-photo" loading={small&&!priority?'lazy':'eager'} fetchPriority={priority?'high':'auto'} decoding="async" src={src} alt={image.alt||p.name}/>:<div className="missing-photo" aria-label="Foto belum tersedia">OOTD</div>;
+  const path=image?'/foto/'+image.id+(small?'?size=small':''):'';
+  return <CatalogImage path={path} alt={image?.alt||p.name} priority={priority} lazy={small}/>;
 }
 function CardPhoto({p,open,priority=false}:{p:Product;open:()=>void;priority?:boolean}){
   const [second,setSecond]=useState(false);const start=useRef<number|null>(null);const swiped=useRef(false);
@@ -41,10 +42,10 @@ function Details({p,saved,toggle,related=[],full=false}:{p:Product;saved:boolean
 export function ProductDetails({p,related=[]}:{p:Product;related?:Product[]}){const f=useFavorites();return <Details full p={p} related={related} saved={f.ids.includes(p.id)} toggle={()=>f.toggle(p.id)}/>;}
 export function Catalog({products,categories,failed,looks=[],allProducts=products}:{products:Product[];categories:{id:string;name:string;slug:string}[];failed:boolean;looks?:Look[];allProducts?:Product[]}){
   const f=useFavorites();
-  const [filters,setFilters]=useState({q:'',kategori:'',urut:'laris',cepat:''});
+  const [filters,setFilters]=useState({q:'',kategori:'',urut:staticMode?'baru':'laris',cepat:''});
   const [query,setQuery]=useState('');const [limit,setLimit]=useState(24);
   const [selected,select]=useState<Product|null>(null);const dialog=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{const sync=()=>{const u=new URL(location.href).searchParams;const state=readCatalogFilters(u,categories.map(c=>c.slug));setFilters(state);setQuery(state.q);setLimit(24);};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync);},[]);
+  useEffect(()=>{const sync=()=>{const u=new URL(location.href).searchParams;const state=readCatalogFilters(u,categories.map(c=>c.slug));if(staticMode){if(state.urut==='laris')state.urut='baru';if(state.cepat==='laris')state.cepat='';}setFilters(state);setQuery(state.q);setLimit(24);};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync);},[]);
   function apply(patch:Partial<typeof filters>,replace=false){const next={...filters,...patch};setFilters(next);setLimit(24);const url=new URL(location.href);for(const [k,v] of Object.entries(next)){if(v&&!(k==='urut'&&v==='laris'))url.searchParams.set(k,v);else url.searchParams.delete(k);}if(replace)history.replaceState(null,'',url);else history.pushState(null,'',url);}
   useEffect(()=>{if(query===filters.q)return;const timer=setTimeout(()=>apply({q:query},true),250);return()=>clearTimeout(timer);},[query,filters]);
   useEffect(()=>{if(selected)dialog.current?.showModal();},[selected]);
@@ -57,11 +58,11 @@ export function Catalog({products,categories,failed,looks=[],allProducts=product
       (p.name+' '+(cat?.name??'')).toLocaleLowerCase('id').includes(filters.q.toLocaleLowerCase('id').trim())&&
       (filters.cepat!=='hemat'||p.price<150000)&&(filters.cepat!=='minggu'||Date.now()-Date.parse(p.created_at)<7*86400000)&&(filters.cepat!=='laris'||best.has(p.id));
   }).sort((a,b)=>filters.urut==='laris'&&a.popularity!==b.popularity?b.popularity-a.popularity:filters.urut==='rendah'?a.price-b.price:filters.urut==='tinggi'?b.price-a.price:Date.parse(b.created_at)-Date.parse(a.created_at)),[products,filters,names,favorites,best]);
-  return <section className="wrap catalog" id="etalase"><div className="section-head"><h2>Etalase</h2><div className="chips">{[['hemat','Di bawah Rp150 ribu'],['minggu','Baru minggu ini'],['laris','Terlaris']].map(([v,label])=><button className="chip" key={v} aria-pressed={filters.cepat===v} onClick={()=>{if(v==='laris')apply({cepat:filters.cepat==='laris'?'':'laris',urut:'laris'});else apply({cepat:filters.cepat===v?'':v});}}>{label}</button>)}</div></div>
+  return <section className="wrap catalog" id="etalase"><div className="section-head"><h2>Etalase</h2><div className="chips">{[['hemat','Di bawah Rp150 ribu'],['minggu','Baru minggu ini'],...(!staticMode?[['laris','Terlaris']]:[])].map(([v,label])=><button className="chip" key={v} aria-pressed={filters.cepat===v} onClick={()=>{if(v==='laris')apply({cepat:filters.cepat==='laris'?'':'laris',urut:'laris'});else apply({cepat:filters.cepat===v?'':v});}}>{label}</button>)}</div></div>
   <div className="catalog-tools"><div className="category-list">{[{slug:'',name:'Semua'},...categories,{slug:'tersimpan',name:'Tersimpan ('+f.ids.length+')'}].map(c=><button className="chip" aria-pressed={filters.kategori===c.slug} key={c.slug} onClick={()=>apply({kategori:c.slug})}>{c.name}</button>)}</div>
-  <div className="search-tools"><input type="search" aria-label="Cari produk atau kategori" placeholder="Cari produk atau kategori" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Urutkan produk" value={filters.urut} onChange={e=>apply({urut:e.target.value})}><option value="laris">Terlaris</option><option value="baru">Terbaru</option><option value="rendah">Harga terendah</option><option value="tinggi">Harga tertinggi</option></select></div></div>
+  <div className="search-tools"><input type="search" aria-label="Cari produk atau kategori" placeholder="Cari produk atau kategori" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Urutkan produk" value={filters.urut} onChange={e=>apply({urut:e.target.value})}>{!staticMode&&<option value="laris">Terlaris</option>}<option value="baru">Terbaru</option><option value="rendah">Harga terendah</option><option value="tinggi">Harga tertinggi</option></select></div></div>
   <p className="result-count" role="status">{failed?'Etalase belum dapat dimuat.':matches.length+' produk'}</p>
-  {matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':'Belum ada produk di sini. Coba kategori lain.'}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setQuery('');apply({q:'',kategori:'',cepat:'',urut:'laris'});}}>Hapus filter</button>}</div>:
+  {matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':'Belum ada produk di sini. Coba kategori lain.'}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setQuery('');apply({q:'',kategori:'',cepat:'',urut:staticMode?'baru':'laris'});}}>Hapus filter</button>}</div>:
   <div className="product-grid">{matches.slice(0,limit).map((p,i)=><article key={p.id} className={p.status==='soldout'?'soldout':undefined}><div className="card-media"><CardPhoto p={p} open={()=>select(p)} priority={i===0}/><button className="save" aria-label={'Simpan '+p.name} aria-pressed={f.ids.includes(p.id)} onClick={()=>f.toggle(p.id)}>{f.ids.includes(p.id)?'♥':'♡'}</button><span className="shop">{shops[p.marketplace]}</span>{best.has(p.id)&&<span className="best">Terlaris</span>}</div><h3><a href={productHref(p.slug)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();select(p);}}}>{p.name}</a></h3><b>{currency(p.price)}</b><p>{p.note}</p><Buy p={p}/></article>)}</div>}
   {matches.length>limit&&<button className="btn alt" onClick={()=>setLimit(limit+24)}>Muat lagi</button>}
   {filters.kategori==='tersimpan'&&matches.length>0&&<a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(matches.map(p=>p.name+' '+shareProduct(p.slug)).join('\n'))}>Bagikan daftar ke WhatsApp</a>}
