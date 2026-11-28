@@ -42,7 +42,7 @@ jobs:
       - name: Cloudflare Worker assets build
         run: npm run build:cloudflare
       - name: Production build
-        run: npm run build
+        run: npm run build:next
       - name: Anonymous route and security-header smoke test
         run: |
           node node_modules/next/dist/bin/next start --port 3100 > /tmp/ootd-next.log 2>&1 &
