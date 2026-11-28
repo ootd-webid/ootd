@@ -1,0 +1,60 @@
+import {videoLimit} from '../lib/video-cache';
+
+export async function prepareVideo(file:File):Promise<Blob>{
+ if(file.size<=videoLimit)return file;
+ const video=document.createElement('video') as HTMLVideoElement & {captureStream?:()=>MediaStream};
+ const canvas=document.createElement('canvas');
+ const context=canvas.getContext('2d');
+ const mime=['video/webm;codecs=vp8,opus','video/webm'].find(type=>globalThis.MediaRecorder?.isTypeSupported(type));
+ const unsupported='Browser ini belum bisa mengompres video. Gunakan Chrome desktop atau pilih MP4/WebM maksimal 5 MB.';
+ if(!mime||!context||!video.captureStream||!canvas.captureStream)throw Error(unsupported);
+ const url=URL.createObjectURL(file);
+ let source:MediaStream|undefined;
+ let output:MediaStream|undefined;
+ let timer:number|undefined;
+ let deadline:number|undefined;
+ let recorder:MediaRecorder|undefined;
+ try{
+  video.preload='auto';
+  video.playsInline=true;
+  video.volume=0;
+  await new Promise<void>((resolve,reject)=>{
+   deadline=window.setTimeout(()=>reject(Error('Video terlalu lama dibaca.')),10000);
+   video.onloadedmetadata=()=>resolve();
+   video.onerror=()=>reject(Error('Video tidak dapat dibaca.'));
+   video.src=url;
+  });
+  clearTimeout(deadline);
+  if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>60||!video.videoWidth||!video.videoHeight)
+   throw Error('Untuk kompresi otomatis, gunakan video berdurasi maksimal 60 detik.');
+  const scale=Math.min(1,720/Math.max(video.videoWidth,video.videoHeight));
+  canvas.width=Math.max(2,Math.round(video.videoWidth*scale/2)*2);
+  canvas.height=Math.max(2,Math.round(video.videoHeight*scale/2)*2);
+  source=video.captureStream();
+  await video.play();
+  output=canvas.captureStream(24);
+  source.getAudioTracks().forEach(track=>output!.addTrack(track));
+  const encoder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:500000,audioBitsPerSecond:64000});
+  recorder=encoder;
+  const parts:Blob[]=[];
+  const result=await new Promise<Blob>((resolve,reject)=>{
+   encoder.ondataavailable=e=>{if(e.data.size)parts.push(e.data);};
+   encoder.onstop=()=>resolve(new Blob(parts,{type:'video/webm'}));
+   encoder.onerror=()=>reject(Error('Kompresi video gagal.'));
+   video.onended=()=>{if(encoder.state!=='inactive')encoder.stop();};
+   deadline=window.setTimeout(()=>reject(Error('Kompresi terlalu lama. Biarkan tab aktif dan coba lagi.')),75000);
+   const draw=()=>context.drawImage(video,0,0,canvas.width,canvas.height);
+   draw();
+   encoder.start(1000);
+   timer=window.setInterval(draw,1000/24);
+   if(video.ended)encoder.stop();
+  });
+  if(!result.size||result.size>videoLimit)throw Error('Hasil kompresi melebihi 5 MB. Gunakan klip lebih pendek.');
+  return result;
+ }finally{
+  clearInterval(timer);clearTimeout(deadline);
+  if(recorder&&recorder.state!=='inactive')recorder.stop();
+  video.pause();source?.getTracks().forEach(track=>track.stop());output?.getTracks().forEach(track=>track.stop());
+  video.removeAttribute('src');video.load();URL.revokeObjectURL(url);
+ }
+}

@@ -1,3 +1,4 @@
+import {prepareVideo} from './video';
 import {useEffect,useState} from 'react';
 import {z} from 'zod';
 import {requireAdmin} from './auth';
@@ -109,9 +110,10 @@ function Editor({product:p,categories,pending,save}:{product?:Product;categories
   if(file.size>25*1024*1024||!['video/mp4','video/webm'].includes(file.type)){setMessage('Pilih MP4 atau WebM hingga 25 MB.');return;}
   setUploading(true);setMessage('');
   try{
-   const sb=await requireAdmin();const path=p.id+'/'+crypto.randomUUID()+(file.type==='video/mp4'?'.mp4':'.webm');
+   const media=await prepareVideo(file);
+   const sb=await requireAdmin();const path=p.id+'/'+crypto.randomUUID()+(media.type==='video/mp4'?'.mp4':'.webm');
    const bucket=sb.storage.from('product-videos');
-   const stored=await bucket.upload(path,file,{contentType:file.type});if(stored.error)throw Error('Video gagal diunggah.');
+   const stored=await bucket.upload(path,media,{contentType:media.type});if(stored.error)throw Error('Video gagal diunggah.');
    const result=await sb.from('products').update({video_path:path}).eq('id',p.id).is('deleted_at',null).select('id').single();
    if(result.error){if(/^[0-9A-Z]{5}$/.test(result.error.code))await bucket.remove([path]);throw Error('Video gagal ditautkan ke produk.');}
    setMessage('Video disimpan.');refresh(n=>n+1);
@@ -138,7 +140,7 @@ function Editor({product:p,categories,pending,save}:{product?:Product;categories
  <section className="studio-panel"><h3>2. Foto dan video</h3>
  {p?<><Gallery id={p.id} disabled={pending} onPhotos={setPhotos} onChange={()=>refresh(n=>n+1)}/>
  <label className="studio-video">Unggah video <input type="file" accept="video/mp4,video/webm" disabled={uploading||pending} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file);}}/></label>
- {uploading&&<p role="status">Mengunggah video…</p>}{message&&<p role="status">{message}</p>}</>:<p>Simpan draf untuk mulai mengunggah foto dan video.</p>}
+ {uploading&&<p role="status">Menyiapkan dan mengunggah video…</p>}{message&&<p role="status">{message}</p>}</>:<p>Simpan draf untuk mulai mengunggah foto dan video.</p>}
  </section>
  <section className="studio-panel"><h3>3. Ulasan marketplace</h3><div className="studio-inputs">
  <label>Sumber ulasan<select value={source} onChange={e=>setSource(e.target.value)}>{Object.entries(marketplaceNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
