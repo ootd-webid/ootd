@@ -1,7 +1,8 @@
 'use client';
 import {useEffect,useState} from 'react';
 import type {ReactNode} from 'react';
-import {affiliateHref,trafficSource,referrerHost,type TrafficSource} from '../lib/attribution';
+import {purchaseHref,visitHref} from '../lib/site-paths';
+import {trafficSource,referrerHost,type TrafficSource} from '../lib/attribution';
 const KEY='ootd-traffic-source';
 function currentSource():TrafficSource|null{
   const explicit=trafficSource(new URL(location.href).searchParams.get('src'));
@@ -13,11 +14,13 @@ function currentSource():TrafficSource|null{
   return source;
 }
 export function VisitTracker(){
-  useEffect(()=>{const src=currentSource();fetch('/api/kunjungan'+(src?'?src='+encodeURIComponent(src):''),{method:'POST',keepalive:true}).catch(()=>{});},[]);
+  useEffect(()=>{const src=currentSource();const href=visitHref(src);if(!href)return;fetch(href,{method:'POST',keepalive:true}).catch(()=>{});},[]);
   return null;
 }
 export function AffiliateLink({slug,className,children}:{slug:string;className?:string;children:ReactNode}){
   const [source,setSource]=useState<TrafficSource|null>(null);
   useEffect(()=>setSource(currentSource()),[]);
-  return <a className={className} href={affiliateHref(slug,source)} target="_blank" rel="sponsored noopener">{children}</a>;
+  const href=purchaseHref(slug,source);
+  if(!href)return <button className={className} disabled title="Pembelian belum tersedia pada pratinjau">{children}</button>;
+  return <a className={className} href={href} target="_blank" rel="sponsored noopener">{children}</a>;
 }
