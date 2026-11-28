@@ -1,0 +1,19 @@
+{
+  "name": "ootd",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-11-27",
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [
+    {"pattern":"ootd.web.id","custom_domain":true},
+    {"pattern":"www.ootd.web.id","custom_domain":true}
+  ],
+  "assets": {
+    "directory": "./out/cloudflare",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "observability": {"enabled":true}
+}
