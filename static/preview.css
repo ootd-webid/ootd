@@ -1,3 +1,2 @@
 /* Temporary fallbacks until the existing self-hosted font assets are ported. */
 :root{--font-heading:Didot,Georgia;--font-body:system-ui}
-.preview-notice{padding-block:8px;color:var(--mute);font-size:13px}

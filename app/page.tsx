@@ -1,5 +1,5 @@
 import {pageMeta} from '../lib/seo';
-import { Hero, StoreFooter, StoreHeader } from '../components/storefront';
+import { StoreFooter, StoreHeader } from '../components/storefront';
 import { getStorefront } from '../lib/storefront';
 
 import {Catalog} from '../components/shopping';
@@ -10,8 +10,7 @@ export async function generateMetadata(){const store=await getStorefront();retur
 export default async function Page() {
   const [data,catalog] = await Promise.all([getStorefront(),getCatalog()]);
   return <><StoreHeader/><main id="main-content">
-    <Hero title={data.title} description={data.description}/>
-    <Catalog categories={data.categories} products={catalog.products} looks={catalog.looks} failed={data.failed||catalog.failed}/>
+    <Catalog home categories={data.categories} products={catalog.products} looks={catalog.looks} failed={data.failed||catalog.failed}/>
     <section id="looks" className="looks"><div className="wrap"><h2>Outfit set pilihan minggu ini</h2><LookCards looks={catalog.looks} products={catalog.products} failed={catalog.failed}/></div></section>
   </main><StoreFooter disclosure={data.disclosure}/></>;
 }
