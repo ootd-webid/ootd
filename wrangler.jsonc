@@ -15,5 +15,6 @@
     "html_handling": "none",
     "not_found_handling": "none"
   },
+  "vars": {"ADMIN_DEMO_ENABLED":"true"},
   "observability": {"enabled":true}
 }

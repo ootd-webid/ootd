@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const code=require('esbuild').buildSync({entryPoints:['cloudflare/worker.ts'],bundle:true,platform:'node',format:'cjs',write:false}).outputFiles[0].text;
 const mod={exports:{}};new Function('module','exports',code)(mod,mod.exports);const worker=mod.exports.default;
 const root=path.resolve('out/cloudflare'),origin='https://ootd.web.id';
-const env={ASSETS:{async fetch(r){const p=path.resolve(root,'.'+new URL(r.url).pathname);
+const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve(root,'.'+new URL(r.url).pathname);
  if(!p.startsWith(root+path.sep)||!fs.existsSync(p)||!fs.statSync(p).isFile())return new Response('Not found',{status:404});
  return new Response(fs.readFileSync(p),{headers:{'Content-Type':p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':'text/html; charset=utf-8'}});
 }}};
@@ -28,6 +28,16 @@ const env={ASSETS:{async fetch(r){const p=path.resolve(root,'.'+new URL(r.url).p
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  assert.deepEqual(errors,[]);
  await page.screenshot({path:'browser-evidence/cloudflare-admin.png',fullPage:true});
+ const network=[];page.on('request',r=>{if(!r.url().startsWith(origin+'/')&&!r.url().startsWith('blob:')&&!r.url().startsWith('data:'))network.push(r.url());});
+ const demo=await page.goto(origin+'/admin-demo');assert.match(demo.headers()['content-security-policy'],/connect-src 'none'/);
+ await page.getByRole('heading',{name:'Ringkasan',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Produk',exact:true}).click();await page.getByText('Kemeja linen krem',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Edit',exact:true}).first().click();await page.getByRole('heading',{name:'Edit produk'}).waitFor();await page.getByLabel('Nama produk',{exact:true}).fill('Contoh revisi UI');await page.getByRole('button',{name:'Simpan produk'}).click();await page.getByText('Contoh revisi UI',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Outfit set',exact:true}).click();await page.getByText('Everyday minimal',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Kategori',exact:true}).click();await page.getByText('Atasan · Tayang',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Pengaturan',exact:true}).click();await page.getByLabel('Login simulasi',{exact:true}).check();await page.getByLabel('Verifikasi dua langkah simulasi').check();await page.getByRole('button',{name:'Uji alur masuk'}).click();await page.getByRole('heading',{name:'Masuk demo'}).waitFor();await page.getByRole('button',{name:'Masuk sebagai pengguna demo'}).click();await page.getByRole('heading',{name:'Verifikasi demo'}).waitFor();await page.getByRole('button',{name:'Simulasikan verifikasi berhasil'}).click();await page.getByRole('heading',{name:'Ringkasan',exact:true}).waitFor();
+ assert.deepEqual(network,[]);assert.deepEqual(errors,[]);await page.screenshot({path:'browser-evidence/cloudflare-demo.png',fullPage:true});
+ await page.goto(origin+'/admin');await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  console.log('PASS Cloudflare worker fixture: online login shell, CSP, no-store, direct navigation, theme and anonymous gate');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

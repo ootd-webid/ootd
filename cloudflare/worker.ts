@@ -1,8 +1,8 @@
-type Env={ASSETS:{fetch(request:Request):Promise<Response>}};
+type Env={ADMIN_DEMO_ENABLED?:string;ASSETS:{fetch(request:Request):Promise<Response>}};
 const apex='ootd.web.id',preview='ootd.ootd-web-id.workers.dev';
 const project='https://iwpnvfoyjxhgaiegnaza.supabase.co';
-const assetPattern=/^\/(?:admin\/)?assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/;
-function secure(response:Response,admin:boolean,asset:boolean){
+const assetPattern=/^\/(?:admin(?:-demo)?\/)?assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/;
+function secure(response:Response,admin:boolean,asset:boolean,demo=false){
  const headers=new Headers(response.headers);
  headers.set('X-Content-Type-Options','nosniff');
  headers.set('X-Frame-Options','DENY');
@@ -10,26 +10,28 @@ function secure(response:Response,admin:boolean,asset:boolean){
  headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=()');
  headers.set('Cross-Origin-Opener-Policy','same-origin');
  headers.set('Strict-Transport-Security','max-age=15552000');
- headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'"+(admin?"":" 'unsafe-inline'")+"; img-src 'self' data: blob: "+project+"; connect-src "+project+"; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+ headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'"+(admin?"":" 'unsafe-inline'")+"; img-src 'self' data: blob: "+(demo?"":project)+"; connect-src "+(demo?"'none'":project)+"; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
  headers.set('Cache-Control',asset&&response.ok?'public, max-age=31536000, immutable':'no-store');
  if(admin)headers.set('X-Robots-Tag','noindex, nofollow');
  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
 export default {async fetch(request:Request,env:Env):Promise<Response>{
- const u=new URL(request.url),admin=/^\/admin(?:login)?(?:\/|$)/.test(u.pathname);
- const plain=(status:number,body:string)=>secure(new Response(request.method==='HEAD'?null:body,{status,headers:{'Content-Type':'text/plain; charset=utf-8'}}),admin,false);
+ const u=new URL(request.url),demo=/^\/admin-demo(?:\/|$)/.test(u.pathname),admin=demo||/^\/admin(?:login)?(?:\/|$)/.test(u.pathname);
+ const plain=(status:number,body:string)=>secure(new Response(request.method==='HEAD'?null:body,{status,headers:{'Content-Type':'text/plain; charset=utf-8'}}),admin,false,demo);
  if(u.hostname!==apex&&u.hostname!=='www.'+apex&&u.hostname!==preview)return plain(404,'Host tidak ditemukan');
  if(!['GET','HEAD'].includes(request.method))return plain(405,'Metode tidak diizinkan');
  if(u.hostname==='www.'+apex||u.protocol!=='https:'){
   u.protocol='https:';if(u.hostname==='www.'+apex)u.hostname=apex;
-  return secure(new Response(null,{status:301,headers:{Location:u.href}}),admin,false);
+  return secure(new Response(null,{status:301,headers:{Location:u.href}}),admin,false,demo);
  }
+ if(demo&&env.ADMIN_DEMO_ENABLED!=='true')return plain(404,'Demo tidak aktif');
  let path=u.pathname;
  if(path==='/adminlogin'||path==='/adminlogin/'||path==='/admin'||path==='/admin/'||/^\/admin\/(ringkasan|produk|outfit-set|kategori|pengaturan)\/?$/.test(path))path='/admin/index.html';
+ else if(path==='/admin-demo'||path==='/admin-demo/')path='/admin-demo/index.html';
  else if(path==='/')path='/index.html';
- else if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\n');
- else if(!assetPattern.test(path)&&!['/theme-init.js','/admin/theme-init.js'].includes(path))return plain(404,'Halaman tidak ditemukan');
+ else if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\nDisallow: /admin-demo\n');
+ else if(!assetPattern.test(path)&&!['/theme-init.js','/admin/theme-init.js','/admin-demo/theme-init.js'].includes(path))return plain(404,'Halaman tidak ditemukan');
  const assetUrl=new URL(path,u.origin);
  const response=await env.ASSETS.fetch(new Request(assetUrl,{method:request.method}));
- return secure(response,admin,assetPattern.test(path));
+ return secure(response,admin,assetPattern.test(path),demo);
 }};
