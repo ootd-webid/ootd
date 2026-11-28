@@ -22,7 +22,9 @@ const fixture=buildSync({stdin:{contents:`
    await page.addScriptTag({content:fixture});
    await page.waitForFunction(()=>document.querySelectorAll('article').length===24||document.querySelector('#root')?.textContent?.includes('Etalase'));assert.deepEqual(errors,[]);
    await page.getByRole('button',{name:'Muat lagi'}).click();
-   await page.locator('a[href="/go/item-0?src=Instagram"]').waitFor();
+   await page.locator('.card-media a').first().click();
+   await page.getByRole('dialog').locator('a[href="/go/item-0?src=Instagram"]').waitFor();
+   await page.keyboard.press('Escape');
    assert.equal(await page.locator('article').count(),26);
    await page.getByRole('button',{name:'Simpan Item 0',exact:true}).click();
    await page.getByRole('button',{name:'Tersimpan (1)'}).click();
@@ -42,7 +44,9 @@ const fixture=buildSync({stdin:{contents:`
    await page.addScriptTag({content:fixture});
    await page.getByText('Filter',{exact:false}).filter({hasText:/^Filter/}).first().click();
    assert.equal(await page.getByLabel('Kategori',{exact:true}).inputValue(),'');
-   await page.locator('a[href="/go/item-0?src=Instagram"]').waitFor();
+   await page.locator('.card-media a').first().click();
+   await page.getByRole('dialog').locator('a[href="/go/item-0?src=Instagram"]').waitFor();
+   await page.keyboard.press('Escape');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    await page.close();
   }

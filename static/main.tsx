@@ -19,7 +19,7 @@ function App(){
  return <><StoreHeader/><main id="main-content" className={inner?'wrap inner-page':undefined}>
  {inner&&<a className="back" href="/#etalase">← Etalase</a>}
  {info==='tentang'?<><h1>Tentang OOTD</h1><p>{data.description}</p></>:info==='kebijakan-privasi'?<><h1>Kebijakan privasi</h1><p>Pratinjau ini membaca data katalog publik dan menyimpan pilihan tema serta favorit pada browser. Foto dimuat melalui Supabase. Tautan produk mengarah ke marketplace. Tidak ada pencatatan klik atau kunjungan oleh aplikasi pada pratinjau ini.</p></>:inner?(loading?<p role="status">Memuat katalog…</p>:data.failed?<p role="alert">Katalog gagal dimuat.</p>:p?<ProductDetails p={p} related={relatedProducts(p.id,data.products,data.looks)}/>:l?<LookDetail look={l} products={lookProducts(l,data.products)}/>:<h1>Halaman tidak ditemukan</h1>):<>
- {loading?<p className="wrap" role="status">Memuat etalase…</p>:<Catalog home products={data.products} categories={data.categories} looks={data.looks} failed={data.failed}/>}
+ {loading?<section className="wrap catalog catalog-editorial" aria-busy="true"><h1>Etalase</h1><p role="status">Memuat etalase…</p><div className="product-grid" aria-hidden="true">{[0,1,2,3].map(item=><div key={item} className="catalog-skeleton"/>)}</div></section>:<Catalog home products={data.products} categories={data.categories} looks={data.looks} failed={data.failed}/>}
  <section id="looks" className="looks"><div className="wrap"><h2>Outfit set pilihan minggu ini</h2><LookCards looks={data.looks} products={data.products} failed={data.failed}/></div></section></>}
  </main><StoreFooter disclosure={data.disclosure}/></>;
 }
