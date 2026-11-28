@@ -1,3 +1,4 @@
+import {pageMeta} from '../lib/seo';
 import { Hero, StoreFooter, StoreHeader } from '../components/storefront';
 import { getStorefront } from '../lib/storefront';
 
@@ -5,7 +6,7 @@ import {Catalog} from '../components/shopping';
 import {getCatalog} from '../lib/catalog';
 import {LookCards} from '../components/looks';
 export const revalidate = 300;
-export const metadata = { alternates: { canonical: '/' } };
+export async function generateMetadata(){const store=await getStorefront();return {...pageMeta('/','OOTD – Fashion Recommendation',store.description),title:{absolute:'OOTD – Fashion Recommendation'}};}
 export default async function Page() {
   const [data,catalog] = await Promise.all([getStorefront(),getCatalog()]);
   return <><StoreHeader/><main id="main-content">
