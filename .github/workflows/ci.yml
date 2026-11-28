@@ -36,6 +36,8 @@ jobs:
         run: npm run build:catalog
       - name: Private admin build
         run: npm run build:admin
+      - name: Cloudflare Worker assets build
+        run: npm run build:cloudflare
       - name: Production build
         run: npm run build
       - name: Anonymous route and security-header smoke test
@@ -88,9 +90,14 @@ jobs:
           node scripts/static-browser.cjs
           node scripts/catalog-connected-browser.cjs
           node scripts/admin-local-browser.cjs
+          node scripts/cloudflare-browser.cjs
           export CHROME_PATH="$(node -p "require('/tmp/ootd-browser/node_modules/playwright').chromium.executablePath()")"
           /tmp/ootd-browser/node_modules/.bin/lighthouse http://localhost:3100/ --quiet --chrome-flags='--headless --no-sandbox' --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=browser-evidence/lighthouse-mobile.json
           node scripts/lighthouse-summary.cjs browser-evidence/lighthouse-mobile.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ootd-cloudflare-assets
+          path: out/cloudflare/
       - uses: actions/upload-artifact@v4
         with:
           name: ootd-admin-private

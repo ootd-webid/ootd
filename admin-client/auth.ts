@@ -3,7 +3,9 @@ import {isAuthorizedAdmin,loginSchema} from '../lib/auth-policy';
 export const owner='ootd.web.id@gmail.com';
 export const localOrigin='http://127.0.0.1:4173';
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL||'',key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'';
-export const sb=typeof window!=='undefined'&&location.origin===localOrigin&&url&&key?createClient(url,key,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}}):null;
+export const onlineMode=process.env.NEXT_PUBLIC_OOTD_ADMIN_ONLINE==='1';
+export function allowedAdminOrigin(origin:string,online=onlineMode){return online?origin==='https://ootd.web.id'||origin==='https://ootd.ootd-web-id.workers.dev':origin===localOrigin;}
+export const sb=typeof window!=='undefined'&&allowedAdminOrigin(location.origin)&&url&&key?createClient(url,key,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}}):null;
 export function adminStage(user:{email?:string;app_metadata?:Record<string,unknown>}|null|undefined,aal:string|null|undefined){
  return !isAuthorizedAdmin(user,owner)?'login':aal==='aal2'?'ready':'mfa';
 }
