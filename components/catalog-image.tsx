@@ -17,5 +17,6 @@ export function useCatalogImage(path:string,priority=false){
 }
 export function CatalogImage({path,alt,priority=false,lazy=true}:{path:string;alt:string;priority?:boolean;lazy?:boolean}){
  const {ref,src,fail}=useCatalogImage(path,priority);
+ if(!staticMode)return path?<img className="product-photo" loading={lazy&&!priority?'lazy':'eager'} fetchPriority={priority?'high':'auto'} decoding="async" src={path} alt={alt}/>:<div className="missing-photo" aria-label={alt?'Foto belum tersedia':undefined} aria-hidden={!alt||undefined}>OOTD</div>;
  return <div ref={ref} className="catalog-image-frame">{src?<img className="product-photo" loading={lazy&&!priority?'lazy':'eager'} fetchPriority={priority?'high':'auto'} decoding="async" src={src} alt={alt} onError={staticMode?fail:undefined}/>:<div className="missing-photo" aria-label={alt?'Foto belum tersedia':undefined} aria-hidden={!alt||undefined}>OOTD</div>}</div>;
 }
