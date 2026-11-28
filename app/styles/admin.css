@@ -45,3 +45,9 @@
 .product-gallery img,.product-gallery span { grid-column:span 2; }
 .product-gallery img { object-fit:cover; border-radius:8px; }
 .product-gallery button { min-height:44px; }
+.admin main {width:100%;max-width:1280px}.admin main>h1 {margin-bottom:20px}.panel {padding:clamp(16px,3vw,32px);border:1px solid var(--line);background:var(--surface);border-radius:10px}
+.admin .panel h2 {font-size:26px}.admin fieldset {min-width:0;border:1px solid var(--line);border-radius:8px;padding:12px}.admin .check {display:flex;align-items:center;gap:10px;min-height:44px}.admin .check input {width:18px;min-height:18px}
+.admin .product-list button {background:var(--bg);color:var(--ink);border:1px solid var(--mute);border-radius:8px;padding:6px 10px;min-height:44px}.admin td img{object-fit:cover;vertical-align:middle;border-radius:5px}
+@media(max-width:820px){.admin-sidebar{display:grid;grid-template-columns:1fr auto;padding:8px 16px;overflow:visible}.admin-nav{grid-row:2;grid-column:1/-1;overflow-x:auto}.admin-controls{grid-column:2;grid-row:1}.admin-nav a{flex:none}.admin .category-form label{max-width:100%}}
+.dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px;margin-top:18px}.metric-row{display:flex;align-items:center;gap:8px}.metric-row meter{flex:1;min-width:0}.chip[aria-current=page]{background:var(--ink);color:var(--bg)}
+.panel+.panel{margin-top:20px}.panel>.btn {margin-top:10px}.admin main>details{border:1px solid var(--line);border-radius:8px;padding-inline:14px}

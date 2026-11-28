@@ -1,0 +1,3 @@
+import {PublicPage} from '../../components/public-page';
+export const metadata={title:'Kebijakan privasi'};
+export default function Page(){return <PublicPage><article className="prose"><h1>Kebijakan privasi</h1><h2>Preferensi perangkat</h2><p>Tema dan daftar produk tersimpan berada di browser yang Anda gunakan. Menghapus data situs pada perangkat juga menghapus preferensi tersebut.</p><h2>Tautan keluar</h2><p>Ketika Anda membuka marketplace atau membagikan pilihan melalui WhatsApp, kebijakan layanan tujuan berlaku. Anda dapat memeriksa pesan sebelum mengirimkannya.</p><h2>Akses pengelola</h2><p>Area pengelola menggunakan cookie sesi dan verifikasi authenticator untuk membatasi akses ke data katalog.</p></article></PublicPage>;}

@@ -1,0 +1,36 @@
+const assert=require('node:assert/strict');
+const {createRequire}=require('node:module');
+const load=createRequire('/tmp/ootd-browser/package.json');
+const {chromium}=load('playwright');
+const {buildSync}=require('esbuild');
+const fixture=buildSync({stdin:{contents:`
+  import React from 'react';
+  import {createRoot} from 'react-dom/client';
+  import {Catalog} from './components/shopping';
+  const products=Array.from({length:26},(_,i)=>({id:'item-'+i,slug:'item-'+i,name:'Item '+i,price:50000+i,category_id:'c',marketplace:'shopee',note:'',sizes:[],colors:[],status:'active',price_checked_at:null,created_at:'2026-01-01',popularity:26-i,product_images:[]}));
+  createRoot(document.getElementById('root')).render(<Catalog products={products} categories={[{id:'c',slug:'atasan',name:'Atasan'}]} failed={false}/>);
+  `,resolveDir:process.cwd(),loader:'tsx'},jsx:'automatic',bundle:true,write:false,define:{'process.env.NODE_ENV':'"production"'}}).outputFiles[0].text;
+(async()=>{
+ const browser=await chromium.launch();
+ try{
+  for(const width of [360,768,1280]){
+   const page=await browser.newPage({viewport:{width,height:900}});
+   await page.route('http://localhost:3100/test-catalog',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="id"><title>Uji etalase</title><main id="root"></main></html>'}));
+   await page.goto('http://localhost:3100/test-catalog');
+   for(const name of ['tokens','base','storefront'])await page.addStyleTag({path:'app/styles/'+name+'.css'});
+   await page.addScriptTag({content:fixture});
+   await page.getByRole('button',{name:'Muat lagi'}).click();
+   assert.equal(await page.locator('article').count(),26);
+   await page.getByRole('button',{name:'Simpan Item 0',exact:true}).click();
+   await page.getByRole('button',{name:'Tersimpan (1)'}).click();
+   assert.equal(await page.locator('article').count(),1);
+   await page.locator('.card-media a').first().click();await page.getByRole('dialog').waitFor();
+   await page.keyboard.press('Escape');assert.equal(await page.getByRole('dialog').count(),0);
+   await page.getByRole('button',{name:'Semua',exact:true}).click();
+   await page.getByRole('searchbox').fill('Item 25');await page.waitForFunction(()=>new URL(location.href).searchParams.get('q')==='Item 25');
+   assert.equal(await page.locator('article').count(),1);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   await page.close();
+  }
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});
