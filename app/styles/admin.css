@@ -40,3 +40,8 @@
 .product-list table { border-collapse:collapse; width:100%; }
 .product-list :is(td,th) { padding:10px; text-align:start; border-bottom:1px solid var(--line); }
 .category-form select { min-height:44px; background:var(--bg); color:var(--ink); border:1px solid var(--mute); border-radius:8px; padding:8px; }
+.product-gallery { display:flex; flex-wrap:wrap; gap:16px; padding:0; list-style:none; }
+.product-gallery li { display:grid; grid-template-columns:1fr 1fr; }
+.product-gallery img,.product-gallery span { grid-column:span 2; }
+.product-gallery img { object-fit:cover; border-radius:8px; }
+.product-gallery button { min-height:44px; }
