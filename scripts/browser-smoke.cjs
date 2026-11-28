@@ -9,7 +9,7 @@ const base = 'http://localhost:3100';
   const browser = await chromium.launch({headless:true});
   fs.mkdirSync('browser-evidence',{recursive:true});
   try {
-    for(const width of [360,768,1280]){
+    await Promise.all([360,768,1280].map(async width=>{
       const context = await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce',colorScheme:'dark'});
       const page = await context.newPage();
       const exceptions=[];
@@ -57,7 +57,7 @@ const base = 'http://localhost:3100';
       assert.deepEqual(exceptions,[]);
       console.log('PASS',width,'px: both themes, keyboard, touch targets, axe AA, reduced motion, login and persistence');
       await context.close();
-    }
+    }));
     const context=await browser.newContext();
     await context.addInitScript(()=>{Storage.prototype.getItem=function(){throw new Error('blocked')};Storage.prototype.setItem=function(){throw new Error('blocked')}});
     const page=await context.newPage();await page.goto(base,{waitUntil:'networkidle'});

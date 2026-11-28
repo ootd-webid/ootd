@@ -20,7 +20,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   assert.match(res.headers()['content-security-policy'],/frame-ancestors 'none'/);
   assert.equal(res.headers()['cache-control'],'no-store');
   await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
-  assert.equal(await page.getByLabel('Email',{exact:true}).inputValue(),'ootd.web.id@gmail.com');
+  assert.equal(await page.getByLabel('Email',{exact:true}).inputValue(),'');
   assert.equal(await page.getByRole('navigation',{name:'Navigasi admin'}).count(),0);
   await page.waitForURL(origin+'/adminlogin');
  }
