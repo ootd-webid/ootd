@@ -1,0 +1,69 @@
+const assert = require('node:assert/strict');
+const { createRequire } = require('node:module');
+const fs = require('node:fs');
+const load = createRequire('/tmp/ootd-browser/package.json');
+const { chromium } = load('playwright');
+const axe = load('axe-core');
+const base = 'http://localhost:3100';
+(async()=>{
+  const browser = await chromium.launch({headless:true});
+  fs.mkdirSync('browser-evidence',{recursive:true});
+  try {
+    for(const width of [360,768,1280]){
+      const context = await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce',colorScheme:'dark'});
+      const page = await context.newPage();
+      const exceptions=[];
+      page.on('pageerror',e=>exceptions.push(e.message));
+      await page.goto(base,{waitUntil:'networkidle'});
+      assert.equal(await page.locator('html').getAttribute('data-theme'),'light','default ignores system dark');
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Lewati ke konten utama');
+      await page.keyboard.press('Enter');
+      assert.equal(await page.evaluate(()=>location.hash),'#main-content');
+      await page.evaluate(()=>window.scrollTo(0,0));
+      const toggle=page.getByRole('button',{name:'Ganti tema'});
+      await toggle.waitFor();
+      for(const theme of ['light','dark']){
+        if(theme==='dark'){await toggle.click();await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');}
+        assert.equal(await toggle.getAttribute('aria-pressed'),String(theme==='dark'));
+        const metrics=await page.evaluate(()=>({
+          viewport:innerWidth, width:document.documentElement.scrollWidth,
+          header:document.querySelector('.site-header').scrollWidth,
+          navHeight:document.querySelector('.nav').getBoundingClientRect().height,
+          animation:getComputedStyle(document.querySelector('.star')).animationName,
+          touch:[...document.querySelectorAll('header a,header button,.hero-actions a')].every(el=>el.getBoundingClientRect().height>=44),
+        }));
+        assert.ok(metrics.width<=metrics.viewport+1,JSON.stringify(metrics));
+        assert.ok(metrics.header<=metrics.viewport+1,JSON.stringify(metrics));
+        assert.equal(metrics.navHeight,60);
+        assert.equal(metrics.animation,'none');
+        assert.ok(metrics.touch);
+        await page.addScriptTag({content:axe.source});
+        const violations=await page.evaluate(async()=> (await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})));
+        assert.deepEqual(violations,[],JSON.stringify(violations));
+        await page.screenshot({path:'browser-evidence/store-'+width+'-'+theme+'.png',fullPage:true});
+      }
+      await page.reload({waitUntil:'networkidle'});
+      assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+      await page.goto(base+'/adminlogin',{waitUntil:'networkidle'});
+      assert.equal(await page.locator('html').getAttribute('data-theme'),'dark','theme crosses routes under CSP');
+      assert.ok(await page.getByLabel('Email',{exact:true}).isVisible());
+      assert.ok(await page.getByLabel('Kata sandi',{exact:true}).isVisible());
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      await page.screenshot({path:'browser-evidence/login-'+width+'-dark.png',fullPage:true});
+      await page.getByRole('button',{name:'Ganti tema'}).click();
+      await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');
+      await page.screenshot({path:'browser-evidence/login-'+width+'-light.png',fullPage:true});
+      assert.deepEqual(exceptions,[]);
+      console.log('PASS',width,'px: both themes, keyboard, touch targets, axe AA, reduced motion, login and persistence');
+      await context.close();
+    }
+    const context=await browser.newContext();
+    await context.addInitScript(()=>{Storage.prototype.getItem=function(){throw new Error('blocked')};Storage.prototype.setItem=function(){throw new Error('blocked')}});
+    const page=await context.newPage();await page.goto(base,{waitUntil:'networkidle'});
+    await page.getByRole('button',{name:'Ganti tema'}).click();
+    await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
+    console.log('PASS storage unavailable');
+    await context.close();
+  } finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});
