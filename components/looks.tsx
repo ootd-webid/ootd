@@ -1,9 +1,10 @@
 'use client';
 import {useRef,useState} from 'react';
+import {customCoverId} from '../lib/outfit-cover';
 import type {Product,Look} from '../lib/catalog';
 export function cover(look:Look,products:Product[]){
   const stored=look.cover_url;
-  if(stored && (/^\/foto\/[\da-f-]+$/i.test(stored)||stored.startsWith('https://')))return stored;
+  if(stored && (customCoverId(stored)||/^\/foto\/[\da-f-]+$/i.test(stored)||stored.startsWith('https://')))return stored;
   const id=products.find(p=>look.outfit_set_items.some(i=>i.product_id===p.id))?.product_images[0]?.id;
   return id?'/foto/'+id:null;
 }
