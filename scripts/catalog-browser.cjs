@@ -6,14 +6,14 @@ const {buildSync}=require('esbuild');
 const fixture=buildSync({stdin:{contents:`
   import React from 'react';
   import {createRoot} from 'react-dom/client';
-  import {Catalog} from './components/shopping';
-  const products=Array.from({length:26},(_,i)=>({id:'item-'+i,slug:'item-'+i,name:'Item '+i,price:50000+i,category_id:'c',marketplace:'shopee',note:'',sizes:[],colors:[],status:'active',price_checked_at:null,created_at:'2026-01-01',popularity:26-i,product_images:[]}));
-  createRoot(document.getElementById('root')).render(<Catalog products={products} categories={[{id:'c',slug:'atasan',name:'Atasan'}]} looks={[{id:"look",slug:"look",title:"Look",description:"",cover_url:null,outfit_set_items:[{product_id:"item-0",position:0,hotspot_x:null,hotspot_y:null},{product_id:"item-1",position:1,hotspot_x:null,hotspot_y:null}]}]} failed={false}/>);
+  import {Catalog,SavedNav} from './components/shopping';
+  const products=Array.from({length:26},(_,i)=>({id:'item-'+i,slug:'item-'+i,name:'Item '+i,price:50000+i,category_id:'c',marketplace:'shopee',note:'',sizes:[],colors:[],status:'active',price_checked_at:null,created_at:'2026-01-01',popularity:26-i,product_images:i===0?Array.from({length:8},(_,j)=>({id:'photo-'+j,alt:'Foto '+j,position:j})):[],video_path:i===0?'test.mp4':null}));
+  createRoot(document.getElementById('root')).render(<><header><SavedNav/></header><Catalog home products={products} categories={[{id:'c',slug:'atasan',name:'Atasan'}]} looks={[{id:"look",slug:"look",title:"Look",description:"",cover_url:null,outfit_set_items:[{product_id:"item-0",position:0,hotspot_x:null,hotspot_y:null},{product_id:"item-1",position:1,hotspot_x:null,hotspot_y:null}]}]} failed={false}/></>);
   `,resolveDir:process.cwd(),loader:'tsx'},jsx:'automatic',bundle:true,write:false,define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_OOTD_STATIC':'"0"','process.env.NEXT_PUBLIC_OOTD_EDGE_URL':'""','process.env.NEXT_PUBLIC_SUPABASE_URL':'""','process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY':'""'}}).outputFiles[0].text;
 (async()=>{
  const browser=await chromium.launch();
  try{
-  for(const width of [360,768,1280]){
+  for(const width of [320,360,390,540,768,1280]){
    const page=await browser.newPage({viewport:{width,height:900}});
    await page.route(/http:\/\/localhost:3100\/test-catalog(?:\?.*)?$/,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="id"><title>Uji etalase</title><main id="root"></main></html>'}));
    await page.goto('http://localhost:3100/test-catalog?src=ig');
@@ -24,6 +24,12 @@ const fixture=buildSync({stdin:{contents:`
    await page.getByRole('button',{name:'Muat lagi'}).click();
    await page.locator('.card-media a').first().click();
    await page.getByRole('dialog').locator('a[href="/go/item-0?src=Instagram"]').waitFor();
+   assert.ok(await page.locator('.product-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'dialog must fit viewport');
+   assert.ok(await page.locator('.media-sequence').evaluate(el=>el.getBoundingClientRect().right<=innerWidth),'gallery must stay within screen');
+   if(width<=620){
+    assert.equal(await page.locator('.card-video').first().isVisible(),false);
+    assert.ok(await page.locator('.media-sequence').evaluate(el=>el.scrollWidth>el.clientWidth),'thumbnail row scrolls independently');
+   }
    await page.keyboard.press('Escape');
    assert.equal(await page.locator('article').count(),26);
    await page.getByRole('button',{name:'Simpan Item 0',exact:true}).click();
