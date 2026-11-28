@@ -1,0 +1,50 @@
+-- Consolidate SELECT policies by role, retaining the original visibility rules.
+drop policy admin_all on public.categories;
+alter policy public_categories on public.categories to anon;
+create policy authenticated_read on public.categories for select to authenticated using ((((select auth.jwt())->'app_metadata'->>'role') = 'admin') or (is_visible));
+create policy admin_insert on public.categories for insert to authenticated with check (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+create policy admin_update on public.categories for update to authenticated using (((select auth.jwt())->'app_metadata'->>'role') = 'admin') with check (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+create policy admin_delete on public.categories for delete to authenticated using (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+drop policy admin_all on public.products;
+alter policy public_products on public.products to anon;
+create policy authenticated_read on public.products for select to authenticated using ((((select auth.jwt())->'app_metadata'->>'role') = 'admin') or (status in ('active','soldout') and deleted_at is null and exists(select 1 from public.categories c where c.id=products.category_id and c.is_visible)));
+create policy admin_insert on public.products for insert to authenticated with check (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+create policy admin_update on public.products for update to authenticated using (((select auth.jwt())->'app_metadata'->>'role') = 'admin') with check (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+create policy admin_delete on public.products for delete to authenticated using (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+drop policy admin_all on public.product_images;
+alter policy public_images on public.product_images to anon;
+create policy authenticated_read on public.product_images for select to authenticated using ((((select auth.jwt())->'app_metadata'->>'role') = 'admin') or (exists(select 1 from public.products p where p.id=product_images.product_id and p.status in ('active','soldout') and p.deleted_at is null and exists(select 1 from public.categories c where c.id=p.category_id and c.is_visible))));
+create policy admin_insert on public.product_images for insert to authenticated with check (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+create policy admin_update on public.product_images for update to authenticated using (((select auth.jwt())->'app_metadata'->>'role') = 'admin') with check (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+create policy admin_delete on public.product_images for delete to authenticated using (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+drop policy admin_all on public.outfit_sets;
+alter policy public_sets on public.outfit_sets to anon;
+create policy authenticated_read on public.outfit_sets for select to authenticated using ((((select auth.jwt())->'app_metadata'->>'role') = 'admin') or (status='active'));
+create policy admin_insert on public.outfit_sets for insert to authenticated with check (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+create policy admin_update on public.outfit_sets for update to authenticated using (((select auth.jwt())->'app_metadata'->>'role') = 'admin') with check (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+create policy admin_delete on public.outfit_sets for delete to authenticated using (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+drop policy admin_all on public.outfit_set_items;
+alter policy public_items on public.outfit_set_items to anon;
+create policy authenticated_read on public.outfit_set_items for select to authenticated using ((((select auth.jwt())->'app_metadata'->>'role') = 'admin') or (exists(select 1 from public.outfit_sets s where s.id=outfit_set_items.set_id and s.status='active') and exists(select 1 from public.products p where p.id=outfit_set_items.product_id and p.status in ('active','soldout') and p.deleted_at is null and exists(select 1 from public.categories c where c.id=p.category_id and c.is_visible))));
+create policy admin_insert on public.outfit_set_items for insert to authenticated with check (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+create policy admin_update on public.outfit_set_items for update to authenticated using (((select auth.jwt())->'app_metadata'->>'role') = 'admin') with check (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+create policy admin_delete on public.outfit_set_items for delete to authenticated using (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+drop policy admin_all on public.settings;
+alter policy public_settings on public.settings to anon;
+create policy authenticated_read on public.settings for select to authenticated using ((((select auth.jwt())->'app_metadata'->>'role') = 'admin') or (key in ('hero_title','hero_description','affiliate_disclosure','quick_filters')));
+create policy admin_insert on public.settings for insert to authenticated with check (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+create policy admin_update on public.settings for update to authenticated using (((select auth.jwt())->'app_metadata'->>'role') = 'admin') with check (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+create policy admin_delete on public.settings for delete to authenticated using (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+alter policy admin_all on public.clicks using (((select auth.jwt())->'app_metadata'->>'role') = 'admin') with check (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+alter policy admin_all on public.visits using (((select auth.jwt())->'app_metadata'->>'role') = 'admin') with check (((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+alter policy fashion_admin_storage on storage.objects using (bucket_id='fashion-images' and ((select auth.jwt())->'app_metadata'->>'role') = 'admin') with check (bucket_id='fashion-images' and ((select auth.jwt())->'app_metadata'->>'role') = 'admin');
+-- Explicit deny policy for ordinary roles, with existing privilege revocations intact.
+create policy deny_non_service on ootd_private.login_attempts as restrictive for all to anon, authenticated using (false) with check (false);
+-- Prevent empty names and negative sort positions; do not change existing foreign-key semantics.
+alter table public.categories add constraint categories_position_nonnegative check (position >= 0);
+alter table public.product_images add constraint product_images_position_nonnegative check (position >= 0), add constraint product_images_url_nonempty check (length(btrim(url)) > 0);
+alter table public.outfit_sets add constraint outfit_sets_title_nonempty check (length(btrim(title)) > 0), add constraint outfit_sets_position_nonnegative check (position >= 0);
+alter table public.outfit_set_items add constraint outfit_items_position_nonnegative check (position >= 0);
+-- Bound retained rate-limit history. The 24-hour retention exceeds the 15-minute active window.
+create extension if not exists pg_cron;
+select cron.schedule('ootd-login-limiter-cleanup','17 * * * *',$job$delete from ootd_private.login_attempts where updated_at < now() - interval '24 hours'$job$);
