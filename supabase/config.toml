@@ -1,0 +1,4 @@
+project_id = "iwpnvfoyjxhgaiegnaza"
+
+[functions.ootd-public]
+verify_jwt = false
