@@ -50,7 +50,7 @@ const client={from:(table:string)=>new Query(table),storage:{from:(_bucket:strin
  })},rpc:async(name:string,args:Row)=>{
  if(name==='ootd_admin_metrics'){const days=Number(args.days)||30;const daily=Array.from({length:days},(_,i)=>{const d=new Date();d.setUTCDate(d.getUTCDate()-days+1+i);return {event_date:d.toISOString().slice(0,10),total:(i*7+3)%19};});return ok({clicks:daily.reduce((a,d)=>a+d.total,0),visits:days*43,daily,top:[{name:products[0].name,total:24},{name:products[1].name,total:16}],sources:[]});}
  if(name==='reorder_product_images'){(args.ordered_ids as string[]).forEach((p,i)=>{const row=tables.product_images.find(r=>r.id===p);if(row)row.position=i;});return ok();}
- if(name==='save_outfit_editor'){const row={id:args.set_id??crypto.randomUUID(),title:args.set_title,description:args.set_description,status:args.set_status,cover_url:args.custom_cover?'/sampul/'+args.custom_cover:'/foto/'+args.image_id,outfit_set_items:args.items,position:0};const old=tables.outfit_sets.find(r=>r.id===row.id);if(old)Object.assign(old,row);else tables.outfit_sets.push(row);return ok(row.id);}
+ if(name==='save_outfit_editor'){const row={id:args.set_id??crypto.randomUUID(),title:args.set_title,description:args.set_description,status:args.set_status,cover_url:args.custom_cover?'/sampul/'+args.custom_cover:'/foto/'+args.image_id,outfit_set_items:(args.items as Row[]).map((item,i)=>({product_id:item.product_id,position:i,hotspot_x:item.x,hotspot_y:item.y})),position:0};const old=tables.outfit_sets.find(r=>r.id===row.id);if(old)Object.assign(old,row);else tables.outfit_sets.push(row);return ok(row.id);}
  return fail();
 }};
 export async function requireAdmin(){return client;}
