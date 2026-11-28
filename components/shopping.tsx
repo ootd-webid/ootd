@@ -19,6 +19,30 @@ function useFavorites(){
   function toggle(id:string){const current=ids;const next=current.includes(id)?current.filter(item=>item!==id):[...current,id];setIds(next);try{localStorage.setItem('ootd-saved',JSON.stringify(next));window.dispatchEvent(new Event('ootd-favorites'));}catch{}}
   return {ids,toggle};
 }
+export function SavedNav(){
+  const {ids}=useFavorites();
+  const [active,setActive]=useState(false);
+  useEffect(()=>{
+    const sync=()=>{const url=new URL(location.href);const home=Boolean(document.querySelector('[data-catalog-home]'))||(url.pathname==='/'&&!['produk','outfit','halaman'].some(key=>url.searchParams.has(key)));setActive(home&&url.searchParams.get('kategori')==='tersimpan');};
+    sync();window.addEventListener('popstate',sync);window.addEventListener('ootd-catalog-filters',sync);
+    return()=>{window.removeEventListener('popstate',sync);window.removeEventListener('ootd-catalog-filters',sync);};
+  },[]);
+  function openSaved(){
+    const catalog=document.querySelector('[data-catalog-home]');
+    if(!catalog){location.assign('/?kategori=tersimpan#etalase');return;}
+    const url=new URL(location.href);
+    if(url.searchParams.get('kategori')==='tersimpan')url.searchParams.delete('kategori');
+    else{url.searchParams.set('kategori','tersimpan');url.searchParams.delete('q');url.searchParams.delete('cepat');}
+    url.hash='etalase';
+    history.pushState(null,'',url);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    catalog.scrollIntoView({block:'start'});
+  }
+  return <button type="button" className="chip nav-icon nav-saved" aria-label={'Tersimpan ('+ids.length+')'} aria-pressed={active} title="Produk tersimpan" onClick={openSaved}>
+    <svg viewBox="0 0 24 24" width="22" height="22" fill={active?'currentColor':'none'} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg>
+    {ids.length>0&&<span className="nav-saved-count" aria-hidden="true">{ids.length>99?'99+':ids.length}</span>}
+  </button>;
+}
 function Photo({p,index=0,small=false,priority=false}:{p:Product;index?:number;small?:boolean;priority?:boolean}){
   const image=p.product_images[index];
   const path=image?'/foto/'+image.id+(small?'?size=small':''):'';
@@ -65,7 +89,7 @@ function Details({p,saved,toggle,related=[],full=false,startVideo=false}:{startV
     return()=>window.clearInterval(timer);
   },[paused,index,videoIndex]);
   const showingVideo=p.video_path&&index===videoIndex;
-  return <div className="details-grid"><div>
+  return <div className="details-grid product-details"><div className="detail-gallery">
     <div className="detail-media">
       {showingVideo?<ProductVideo path={p.video_path!}/>:<div onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{
         const delta=e.changedTouches[0].clientX-start.current;
@@ -78,10 +102,10 @@ function Details({p,saved,toggle,related=[],full=false,startVideo=false}:{startV
       {videoIndex>1&&index<videoIndex&&<button className="chip" onClick={()=>setPaused(v=>!v)}>{paused?'Lanjutkan foto':'Jeda foto'}</button>}
     </div>}
   </div>
-    <div>{full?<h1>{p.name}</h1>:<h2>{p.name}</h2>}<p className="price">{currency(p.price)}</p>{p.price_checked_at&&<p>Harga dicek {new Date(p.price_checked_at).toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta'})}.</p>}<p>Harga bisa berubah di marketplace.</p><p>{p.note}</p>
+    <div className="detail-copy">{full?<h1>{p.name}</h1>:<h2>{p.name}</h2>}<p className="price">{currency(p.price)}</p>
+    <div className="detail-purchase"><div className="chips"><Buy p={p} detail/><button className="btn alt" aria-pressed={saved} onClick={toggle}>{saved?'Tersimpan':'Simpan'}</button></div><small>Tautan afiliasi</small></div>{p.price_checked_at&&<p>Harga dicek {new Date(p.price_checked_at).toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta'})}.</p>}<p>Harga bisa berubah di marketplace.</p><p>{p.note}</p>
     {!!p.reviews?.length&&<section className="market-reviews"><h3>Ulasan marketplace</h3><p>{(p.reviews.reduce((sum,r)=>sum+r.stars,0)/p.reviews.length).toLocaleString('id-ID',{maximumFractionDigits:1})} dari 5 · {p.reviews.length} ulasan yang dicantumkan</p>{p.reviews.map((r,i)=><blockquote key={i}><p>{r.text}</p><footer>{shops[r.source]} · {r.stars} dari 5 <span aria-hidden="true">{'★'.repeat(Math.max(0,Math.min(5,Number(r.stars)||0)))}</span></footer></blockquote>)}</section>}
     {p.sizes.length>0&&<p>Ukuran · {p.sizes.join(', ')}</p>}{p.colors.length>0&&<p>Warna · {p.colors.join(', ')}</p>}
-    <div className="detail-purchase"><div className="chips"><Buy p={p} detail/><button className="btn alt" aria-pressed={saved} onClick={toggle}>{saved?'Tersimpan':'Simpan'}</button></div><small>Tautan afiliasi</small></div>
     <p><a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(p.name+' '+shareProduct(p.slug))} target="_blank" rel="noopener noreferrer">Kirim ke WhatsApp</a></p>{related.length>0&&<section className="related-products"><h3>Cocok dipadukan dengan</h3><ul>{related.map(item=><li key={item.id}><a className="text-link" href={productHref(item.slug)}>{item.name} · {currency(item.price)}</a></li>)}</ul></section>}</div></div>;
 }
 export function ProductDetails({p,related=[]}:{p:Product;related?:Product[]}){const f=useFavorites();return <Details full p={p} related={related} saved={f.ids.includes(p.id)} toggle={()=>f.toggle(p.id)}/>;}
@@ -91,7 +115,7 @@ export function Catalog({products,categories,failed,looks=[],allProducts=product
   const [query,setQuery]=useState('');const [limit,setLimit]=useState(24);
   const [selected,select]=useState<Product|null>(null);const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const sync=()=>{const u=new URL(location.href).searchParams;const state=readCatalogFilters(u,categories.map(c=>c.slug));if(staticMode){if(state.urut==='laris')state.urut='baru';if(state.cepat==='laris')state.cepat='';}setFilters(state);setQuery(state.q);setLimit(24);};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync);},[]);
-  function apply(patch:Partial<typeof filters>,replace=false){const next={...filters,...patch};setFilters(next);setLimit(24);const url=new URL(location.href);for(const [k,v] of Object.entries(next)){if(v&&!(k==='urut'&&v==='laris'))url.searchParams.set(k,v);else url.searchParams.delete(k);}if(replace)history.replaceState(null,'',url);else history.pushState(null,'',url);}
+  function apply(patch:Partial<typeof filters>,replace=false){const next={...filters,...patch};setFilters(next);setLimit(24);const url=new URL(location.href);for(const [k,v] of Object.entries(next)){if(v&&!(k==='urut'&&v==='laris'))url.searchParams.set(k,v);else url.searchParams.delete(k);}if(replace)history.replaceState(null,'',url);else history.pushState(null,'',url);window.dispatchEvent(new Event('ootd-catalog-filters'));}
   useEffect(()=>{if(query===filters.q)return;const timer=setTimeout(()=>apply({q:query},true),250);return()=>clearTimeout(timer);},[query,filters]);
   useEffect(()=>{if(selected)dialog.current?.showModal();},[selected]);
   const best=useMemo(()=>{const ranked=products.filter(p=>p.popularity>0).sort((a,b)=>b.popularity-a.popularity);return new Set(ranked.slice(0,Math.ceil(products.length/10)).map(p=>p.id));},[products]);
@@ -104,10 +128,9 @@ export function Catalog({products,categories,failed,looks=[],allProducts=product
       (filters.cepat!=='hemat'||p.price<150000)&&(filters.cepat!=='minggu'||Date.now()-Date.parse(p.created_at)<7*86400000)&&(filters.cepat!=='laris'||best.has(p.id));
   }).sort((a,b)=>filters.urut==='laris'&&a.popularity!==b.popularity?b.popularity-a.popularity:filters.urut==='rendah'?a.price-b.price:filters.urut==='tinggi'?b.price-a.price:Date.parse(b.created_at)-Date.parse(a.created_at)),[products,filters,names,favorites,best]);
   const [openVideo,setOpenVideo]=useState(false);
-  return <section className="wrap catalog catalog-editorial" id="etalase">
-  <div className="catalog-heading">{home?<h1>Etalase</h1>:<h2>Etalase</h2>}
-    <button className="chip catalog-saved" aria-pressed={filters.kategori==='tersimpan'} onClick={()=>apply({kategori:filters.kategori==='tersimpan'?'':'tersimpan'})}>Tersimpan ({f.ids.length})</button>
-  </div>
+  return <section className="wrap catalog catalog-editorial" id="etalase" data-catalog-home={home?'true':undefined}>
+  <div className="catalog-heading">{home?<h1>Etalase</h1>:<h2>Etalase</h2>}</div>
+  {filters.kategori==='tersimpan'&&<div className="saved-filter-status"><span>Produk tersimpan</span><button type="button" className="text-link" onClick={()=>apply({kategori:''})}>Lihat semua</button></div>}
   <div className="catalog-toolbar">
     <input type="search" aria-label="Cari produk atau kategori" placeholder="Cari produk…" value={query} onChange={e=>setQuery(e.target.value)}/>
     <details className="catalog-filter"><summary>Filter <span aria-hidden="true">⌄</span></summary>
@@ -123,5 +146,5 @@ export function Catalog({products,categories,failed,looks=[],allProducts=product
   <div className="product-grid">{matches.slice(0,limit).map((p,i)=><article key={p.id} className={p.status==='soldout'?'soldout':undefined}><div className="card-media"><CardPhoto p={p} open={()=>select(p)} priority={i===0}/>{p.video_path&&<button className="chip card-video" aria-label={'Lihat video '+p.name} onClick={()=>{setOpenVideo(true);select(p);}}>▶ Video</button>}<button className="save" aria-label={'Simpan '+p.name} aria-pressed={f.ids.includes(p.id)} onClick={()=>f.toggle(p.id)}>{f.ids.includes(p.id)?'♥':'♡'}</button><span className="shop">{shops[p.marketplace]}</span>{best.has(p.id)&&<span className="best">Terlaris</span>}</div><h3 className="catalog-product-name"><a href={productHref(p.slug)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();select(p);}}}>{p.name}</a></h3><b>{currency(p.price)}</b>{p.status==='soldout'&&<span className="stock">Stok habis</span>}</article>)}</div>}
   {matches.length>limit&&<button className="btn alt" onClick={()=>setLimit(limit+24)}>Muat lagi</button>}
   {filters.kategori==='tersimpan'&&matches.length>0&&<a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(matches.map(p=>p.name+' '+shareProduct(p.slug)).join('\n'))}>Bagikan daftar ke WhatsApp</a>}
-  <dialog ref={dialog} aria-label={selected?.name??'Detail produk'} onClose={()=>{select(null);setOpenVideo(false);}}><button autoFocus className="btn alt close" onClick={()=>dialog.current?.close()}>Tutup</button>{selected&&<Details key={selected.id} startVideo={openVideo} p={selected} related={relatedProducts(selected.id,allProducts,looks)} saved={f.ids.includes(selected.id)} toggle={()=>f.toggle(selected.id)}/>}</dialog></section>;
+  <dialog className="product-dialog" ref={dialog} aria-label={selected?.name??'Detail produk'} onClose={()=>{select(null);setOpenVideo(false);}}><button type="button" autoFocus className="chip close detail-close" aria-label="Tutup" title="Tutup" onClick={()=>dialog.current?.close()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>{selected&&<Details key={selected.id} startVideo={openVideo} p={selected} related={relatedProducts(selected.id,allProducts,looks)} saved={f.ids.includes(selected.id)} toggle={()=>f.toggle(selected.id)}/>}</dialog></section>;
 }

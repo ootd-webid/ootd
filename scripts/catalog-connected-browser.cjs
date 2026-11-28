@@ -35,12 +35,17 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  await page.route('https://shopee.co.id/item-uji',route=>route.fulfill({body:'Marketplace fixture',contentType:'text/plain'}));
  await page.goto(origin+'/');
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
- assert.ok(await page.getByRole('heading',{level:1,name:'Etalase'}).isVisible());
+ assert.ok(await page.locator('.catalog-heading').evaluate(el=>el.getBoundingClientRect().height<=1));
+ assert.ok(await page.locator('.site-header .nav-saved').isVisible());
+ assert.ok(await page.locator('.site-header .theme-toggle svg').isVisible());
  assert.ok(await page.getByRole('heading',{name:'Baju Uji',exact:true}).evaluate(el=>el.getBoundingClientRect().top<innerHeight));const image=page.getByAltText('Foto baju uji').first();await image.waitFor();
  await page.waitForFunction(()=>Array.from(document.images).some(i=>i.alt==='Foto baju uji'&&i.complete&&i.naturalWidth>0));
  assert.ok(edgeRequests>0);assert.equal(await page.getByRole('button',{name:'Terlaris',exact:true}).count(),0);
  await page.getByRole('button',{name:'Simpan Baju Uji'}).click();
  await page.getByRole('button',{name:'Tersimpan (1)'}).click();assert.equal(await page.locator('.product-grid article').count(),1);
+ await page.locator('.card-photo-link').first().click();await page.getByRole('dialog').waitFor();
+ assert.ok(await page.locator('.product-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ await page.getByRole('button',{name:'Tutup'}).click();
  await page.goto(origin+'/?outfit=set-uji');
  await page.getByRole('heading',{name:'Set Uji',exact:true}).waitFor();
  await page.getByRole('button',{name:'Baju Uji',exact:true}).click();

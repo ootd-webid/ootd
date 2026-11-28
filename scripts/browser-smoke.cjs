@@ -31,13 +31,13 @@ const base = 'http://localhost:3100';
           header:document.querySelector('.site-header').scrollWidth,
           navHeight:document.querySelector('.nav').getBoundingClientRect().height,
           catalogFirst:document.querySelector('#main-content')?.firstElementChild?.id==='etalase',
-          touch:[...document.querySelectorAll('header a,header button')].every(el=>el.getBoundingClientRect().height>=44),
+          touch:[...document.querySelectorAll('header a,header button')].filter(el=>el.getClientRects().length>0&&getComputedStyle(el).visibility==='visible').every(el=>el.getBoundingClientRect().height>=44),
         }));
         assert.ok(metrics.width<=metrics.viewport+1,JSON.stringify(metrics));
         assert.ok(metrics.header<=metrics.viewport+1,JSON.stringify(metrics));
         assert.equal(metrics.navHeight,60);
         assert.ok(metrics.catalogFirst);
-        assert.ok(metrics.touch);
+        assert.ok(metrics.touch,JSON.stringify(metrics));
         await page.addScriptTag({content:axe.source});
         const violations=await page.evaluate(async()=> (await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})));
         assert.deepEqual(violations,[],JSON.stringify(violations));

@@ -1,12 +1,13 @@
 import {infoHref} from '../lib/site-paths';
 import {VisitTracker} from './attribution';
 import ThemeToggle from '../app/theme';
+import {SavedNav} from './shopping';
 import { Brand } from './brand';
 export function StoreHeader() {
   return <header className="site-header"><VisitTracker/><div className="wrap nav">
     <Brand/>
     <nav aria-label="Navigasi utama">
-      <a href="/#etalase">Etalase</a><a href="/#looks">Outfit set</a><a href={infoHref("tentang")}>Tentang</a><ThemeToggle/>
+      <a className="nav-catalog-link" href="/#etalase">Etalase</a><a href="/#looks">Outfit set</a><a href={infoHref("tentang")}>Tentang</a><SavedNav/><ThemeToggle iconOnly/>
     </nav>
   </div></header>;
 }
