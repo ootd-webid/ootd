@@ -32,6 +32,8 @@ jobs:
         run: node scripts/edge-live.cjs
       - name: Static migration preview build
         run: npm run build:static
+      - name: Connected catalog build
+        run: npm run build:catalog
       - name: Private admin build
         run: npm run build:admin
       - name: Production build
@@ -84,6 +86,7 @@ jobs:
           node scripts/browser-smoke.cjs
           node scripts/catalog-browser.cjs
           node scripts/static-browser.cjs
+          node scripts/catalog-connected-browser.cjs
           node scripts/admin-local-browser.cjs
           export CHROME_PATH="$(node -p "require('/tmp/ootd-browser/node_modules/playwright').chromium.executablePath()")"
           /tmp/ootd-browser/node_modules/.bin/lighthouse http://localhost:3100/ --quiet --chrome-flags='--headless --no-sandbox' --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=browser-evidence/lighthouse-mobile.json
@@ -92,6 +95,11 @@ jobs:
         with:
           name: ootd-admin-private
           path: out/admin-private/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: catalog-connected-preview
+          path: out/catalog-preview/
+          include-hidden-files: true
       - uses: actions/upload-artifact@v4
         with:
           name: static-migration-preview
