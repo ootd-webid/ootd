@@ -1,12 +1,11 @@
+import Link from 'next/link';
 import { requireAdmin } from '../../../lib/admin-auth';
-export default async function Page() {
-  const { sb } = await requireAdmin();
-  const results = await Promise.all([
-    sb.from('products').select('id,categories!inner(id)',{count:'exact',head:true}).eq('status','active').is('deleted_at',null).eq('categories.is_visible',true),
-    sb.from('clicks').select('id',{count:'exact',head:true}).eq('is_bot',false),
-    sb.from('outfit_sets').select('id',{count:'exact',head:true}).eq('status','active'),
-  ]);
-  return <><h1>Ringkasan</h1><p className="admin-subtitle">Fondasi pengelolaan etalase.</p><div className="stats">
-    {['Produk tayang','Klik afiliasi','Outfit set tayang'].map((label,i)=><section key={label}><strong>{results[i].error?'—':results[i].count??0}</strong><p>{label}</p></section>)}
-  </div></>;
+type Metrics={clicks:number;visits:number;daily:{event_date:string;total:number}[];top:{name:string;total:number}[];sources:{source:string;total:number}[]};
+export default async function Page({searchParams}:{searchParams:Promise<{hari?:string}>}) {
+  const {sb}=await requireAdmin();const period=Number((await searchParams).hari);const days=[7,30,90].includes(period)?period:30;
+  const [metrics,active,stale]=await Promise.all([sb.rpc('ootd_admin_metrics',{days}),sb.from('products').select('id,categories!inner(id)',{count:'exact',head:true}).eq('status','active').is('deleted_at',null).eq('categories.is_visible',true),sb.from('products').select('id,name').is('deleted_at',null).eq('status','active').or('price_checked_at.is.null,price_checked_at.lt.'+new Date(Date.now()-14*86400000).toISOString()).order('price_checked_at',{nullsFirst:true}).limit(5)]);
+  if(metrics.error||active.error||stale.error)throw Error('Ringkasan gagal dimuat.');const m=metrics.data as Metrics;
+  return <><div className="section-head"><h1>Ringkasan</h1><nav className="chips" aria-label="Periode analitik">{[7,30,90].map(d=><Link className="chip" aria-current={d===days?'page':undefined} key={d} href={'?hari='+d}>{d} hari</Link>)}</nav></div>
+  <div className="stats">{[['Klik afiliasi',m.clicks],['Produk tayang',active.count??0],['Klik per kunjungan',m.visits?(100*m.clicks/m.visits).toFixed(1)+'%':'—']].map(([label,n])=><section key={label}><strong>{n}</strong><p>{label}</p></section>)}</div>
+  <div className="dashboard-grid"><section className="panel"><h2>Klik per hari</h2>{m.daily.length?m.daily.map(d=><div className="metric-row" key={d.event_date}><span>{d.event_date}</span><meter min="0" max={Math.max(...m.daily.map(i=>i.total))} value={d.total}/><b>{d.total}</b></div>):<p>Belum ada klik pada periode ini.</p>}</section><section className="panel"><h2>Produk terlaris</h2>{m.top.length?m.top.map(p=><p key={p.name}>{p.name} · {p.total} klik</p>):<p>Belum ada produk yang diklik.</p>}</section><section className="panel"><h2>Sumber trafik</h2>{m.sources.length?m.sources.map(s=><p key={s.source}>{s.source} · {s.total} klik</p>):<p>Belum ada sumber trafik tercatat.</p>}</section><section className="panel"><h2>Periksa harga</h2>{stale.data.length?stale.data.map(p=><p key={p.id}><Link className="text-link" href={'/admin/produk/'+p.id}>{p.name}</Link></p>):<p>Semua harga produk tayang sudah diperiksa.</p>}</section></div></>;
 }

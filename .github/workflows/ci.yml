@@ -65,6 +65,7 @@ jobs:
             sleep 1
           done
           node scripts/browser-smoke.cjs
+          node scripts/catalog-browser.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
