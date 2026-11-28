@@ -1,10 +1,14 @@
 const {chromium}=require('/tmp/ootd-browser/node_modules/playwright');
 const assert=require('node:assert/strict'),{spawn}=require('node:child_process');
+const fs=require('node:fs');
+assert.ok(fs.existsSync('out/admin-private/Buka-Admin.cmd'));
+assert.match(fs.readFileSync('out/admin-private/Buka-Admin.cmd','utf8'),/node server\.cjs --open/);
+assert.ok(fs.existsSync('out/admin-private/PETUNJUK.txt'));
 const child=spawn(process.execPath,['out/admin-private/server.cjs'],{stdio:'inherit'});
 (async()=>{
  let ready=false;for(let i=0;i<30;i++){try{const r=await fetch('http://127.0.0.1:4173/');if(r.ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,200));}
  assert.ok(ready,'local admin server failed');
- const r=await fetch('http://127.0.0.1:4173/');assert.match(r.headers.get('content-security-policy'),/frame-ancestors 'none'/);assert.equal(r.headers.get('cache-control'),'no-store');assert.equal((await fetch('http://127.0.0.1:4173/server.cjs')).status,404);
+ const r=await fetch('http://127.0.0.1:4173/');assert.match(r.headers.get('content-security-policy'),/frame-ancestors 'none'/);assert.equal(r.headers.get('cache-control'),'no-store');assert.equal((await fetch('http://127.0.0.1:4173/server.cjs')).status,404);assert.equal((await fetch('http://127.0.0.1:4173/Buka-Admin.cmd')).status,404);assert.equal((await fetch('http://127.0.0.1:4173/PETUNJUK.txt')).status,404);
  const browser=await chromium.launch();try{
   const photoPage=await browser.newPage();
   const fixture=require('esbuild').buildSync({stdin:{contents:"import {encodePhoto,encodeCover} from './admin-client/photo';window.encodePhoto=encodePhoto;window.encodeCover=encodeCover;",resolveDir:process.cwd(),loader:'ts'},bundle:true,write:false,format:'iife'}).outputFiles[0].text;
