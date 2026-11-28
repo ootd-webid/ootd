@@ -1,3 +1,4 @@
+import {infoHref} from '../lib/site-paths';
 import {VisitTracker} from './attribution';
 import ThemeToggle from '../app/theme';
 import { Brand } from './brand';
@@ -6,7 +7,7 @@ export function StoreHeader() {
   return <header className="site-header"><VisitTracker/><div className="wrap nav">
     <Brand/>
     <nav aria-label="Navigasi utama">
-      <a href="/#etalase">Etalase</a><a href="/#looks">Outfit set</a><a href="/tentang">Tentang</a><ThemeToggle/>
+      <a href="/#etalase">Etalase</a><a href="/#looks">Outfit set</a><a href={infoHref("tentang")}>Tentang</a><ThemeToggle/>
     </nav>
   </div></header>;
 }
@@ -19,6 +20,6 @@ export function Hero({ title, description }: { title: string; description: strin
 export function StoreFooter({ disclosure }: { disclosure: boolean }) {
   return <footer id="tentang" className="site-footer"><div className="wrap footer-inner">
     <p><strong>Tentang OOTD.</strong> {disclosure?'Tautan di situs ini adalah tautan afiliasi. Kami bisa menerima komisi kecil dari pembelianmu, tanpa biaya tambahan untukmu.':'Kurasi fashion pilihan dari berbagai toko online.'}</p>
-    <nav className="chips" aria-label="Informasi"><a href="/tentang">Tentang</a><a href="/kebijakan-privasi">Kebijakan privasi</a></nav><span>© {new Date().getFullYear()} ootd.web.id</span>
+    <nav className="chips" aria-label="Informasi"><a href={infoHref("tentang")}>Tentang</a><a href={infoHref("kebijakan-privasi")}>Kebijakan privasi</a></nav><span>© {new Date().getFullYear()} ootd.web.id</span>
   </div></footer>;
 }
