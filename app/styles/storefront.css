@@ -113,7 +113,19 @@ dialog .details-grid {grid-template-columns:1fr}dialog .product-photo,dialog .mi
 .catalog-editorial .save {border:0}
 @media(max-width:620px){
  .catalog-editorial {padding:12px 14px 32px}
- .catalog-editorial .featured-single {grid-template-columns:minmax(0,1fr)}
- .featured-single .product-photo,.featured-single .missing-photo {aspect-ratio:1;max-height:52vh;object-fit:cover;object-position:center 30%}
  .catalog-editorial .product-grid h3 {margin-top:8px}
+}
+.detail-media {position:relative}
+.media-play,.card-video {position:absolute;bottom:8px;left:8px;background:var(--bg);font-size:12px}
+.media-player .product-video {background:#000;aspect-ratio:4/5;object-fit:contain;border-radius:10px}
+.media-player .chip {margin-top:8px}
+@media(max-width:620px){
+ .catalog-editorial .product-grid {gap:14px 10px}
+ .catalog-editorial .product-grid article h3 {font-size:16px;line-height:1.25}
+ .catalog-editorial .product-grid article .card-note {display:none}
+ .catalog-editorial .product-grid article .btn {font-size:12px;padding-inline:5px}
+ .catalog-editorial .product-grid .product-photo,.catalog-editorial .product-grid .missing-photo {aspect-ratio:1}
+}
+@media(min-width:540px) and (max-width:620px){
+ .catalog-editorial .product-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
 }
