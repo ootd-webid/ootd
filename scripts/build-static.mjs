@@ -1,9 +1,10 @@
 import {build} from 'esbuild';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,writeFile,rm} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
-const out='out/static-preview';
-await mkdir(out,{recursive:true});
 const connected=process.argv.includes('--connected');
+const out=connected?'out/catalog-preview':'out/static-preview';
+await rm(out,{recursive:true,force:true});
+await mkdir(out,{recursive:true});
 const config=connected?JSON.parse(readFileSync('config/public-project.json','utf8')):{};
 const url=connected?config.url:process.env.NEXT_PUBLIC_SUPABASE_URL||'';
 const key=connected?config.publishableKey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'';
