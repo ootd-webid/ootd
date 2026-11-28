@@ -13,5 +13,5 @@ export function purchaseHref(slug:string,source:string|null){
 }
 export function visitHref(source:string|null){
   const path='/api/kunjungan'+(source?'?src='+encodeURIComponent(source):'');
-  return staticMode?(edge?edge+path:''):path;
+  return staticMode?'':path;
 }
