@@ -73,7 +73,7 @@ export function Catalog({products,categories,failed,looks=[],allProducts=product
     <input type="search" aria-label="Cari produk atau kategori" placeholder="Cari produk…" value={query} onChange={e=>setQuery(e.target.value)}/>
     <details className="catalog-filter"><summary>Filter <span aria-hidden="true">⌄</span></summary>
       <div className="catalog-popover">
-        <label>Kategori<select value={filters.kategori==='tersimpan'?'':filters.kategori} onChange={e=>apply({kategori:e.target.value})}><option value="">Semua kategori</option>{categories.map(c=><option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>
+        <label>Kategori<select aria-label="Kategori" value={filters.kategori==='tersimpan'?'':filters.kategori} onChange={e=>apply({kategori:e.target.value})}><option value="">Semua kategori</option>{categories.map(c=><option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>
         <label>Urutan<select aria-label="Urutkan produk" value={filters.urut} onChange={e=>apply({urut:e.target.value})}>{!staticMode&&<option value="laris">Terlaris</option>}<option value="baru">Terbaru</option><option value="rendah">Harga terendah</option><option value="tinggi">Harga tertinggi</option></select></label>
         <div className="catalog-quick"><div className="chips">{[['hemat','Di bawah Rp150 ribu'],['minggu','Baru minggu ini'],...(!staticMode?[['laris','Terlaris']]:[])].map(([v,label])=><button className="chip" key={v} aria-pressed={filters.cepat===v} onClick={()=>{if(v==='laris')apply({cepat:filters.cepat==='laris'?'':'laris',urut:'laris'});else apply({cepat:filters.cepat===v?'':v});}}>{label}</button>)}</div></div>
       </div>
