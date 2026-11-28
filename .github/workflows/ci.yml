@@ -30,3 +30,24 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+      - name: Anonymous route and security-header smoke test
+        run: |
+          npm run start -- --port 3100 > /tmp/ootd-next.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/ootd-next.log' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3100/adminlogin -o /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS -D /tmp/login.headers http://localhost:3100/adminlogin -o /tmp/login.html
+          grep -i 'content-security-policy:.*nonce-' /tmp/login.headers
+          grep -i 'cache-control:.*no-store' /tmp/login.headers
+          grep -i 'x-robots-tag:.*noindex' /tmp/login.headers
+          grep -i 'strict-transport-security:' /tmp/login.headers
+          grep -q 'Masuk admin' /tmp/login.html
+          grep -q 'nonce=' /tmp/login.html
+          for route in /admin /admin/ringkasan /admin/unknown; do
+            curl -sS -D /tmp/admin.headers "http://localhost:3100$route" -o /dev/null
+            grep -E '^HTTP/[^ ]+ 30[2378]' /tmp/admin.headers
+            grep -i 'location:.*\/adminlogin' /tmp/admin.headers
+          done

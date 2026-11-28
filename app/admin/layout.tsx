@@ -1,3 +1,12 @@
-import {redirect} from 'next/navigation';import {configured,supabase} from '../../lib/supabase/server';import {isAdmin} from '../../lib/auth-policy';import {logout} from '../adminlogin/actions';
-export const dynamic='force-dynamic';export const metadata={robots:{index:false,follow:false}};
-export default async function Layout({children}:{children:React.ReactNode}){if(!configured())redirect('/adminlogin');const sb=await supabase();const {data:{user}}=await sb.auth.getUser();if(!isAdmin(user))redirect('/adminlogin');return <div className="admin"><aside><a className="logo" href="/admin/ringkasan">OOTD</a><a href="/admin/ringkasan">Ringkasan</a><a href="/">Lihat situs</a><form action={logout}><button className="btn alt">Keluar</button></form></aside><main>{children}</main></div>}
+import { requireAdmin } from '../../lib/admin-auth';
+import { logout } from '../adminlogin/actions';
+export const dynamic = 'force-dynamic';
+export const metadata = { robots: { index: false, follow: false } };
+export default async function Layout({ children }: { children: React.ReactNode }) {
+  await requireAdmin();
+  return <div className="admin"><aside>
+    <a className="logo" href="/admin/ringkasan">OOTD</a>
+    <a href="/admin/ringkasan">Ringkasan</a><a href="/">Lihat situs</a>
+    <form action={logout}><button className="btn alt">Keluar</button></form>
+  </aside><main>{children}</main></div>;
+}
