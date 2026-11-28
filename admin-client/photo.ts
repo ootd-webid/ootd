@@ -1,0 +1,36 @@
+export const maxBytes=5*1024*1024;
+export const maxPixels=32_000_000;
+export function photoKind(b:Uint8Array){
+ if(b.length<12)return null;
+ if(b[0]===255&&b[1]===216&&b[2]===255)return 'jpeg';
+ if([137,80,78,71,13,10,26,10].every((n,i)=>b[i]===n))return 'png';
+ if(String.fromCharCode(...b.slice(0,4))==='RIFF'&&String.fromCharCode(...b.slice(8,12))==='WEBP')return 'webp';
+ return null;
+}
+export function photoSize(w:number,h:number,width:number){
+ if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w<1||h<1||w*h>maxPixels)throw Error('Resolusi foto melebihi batas.');
+ const scale=Math.min(1,width/w,Math.round(width*1.5)/h);
+ return {width:Math.max(1,Math.round(w*scale)),height:Math.max(1,Math.round(h*scale))};
+}
+export function gallerySlot(positions:number[]){return Array.from({length:6},(_,i)=>i).find(i=>!positions.includes(i));}
+export async function encodePhoto(file:File){
+ if(!file.size||file.size>maxBytes)throw Error('Ukuran foto maksimal 5 MB.');
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ const kind=photoKind(bytes);
+ if(!kind||file.type!=='image/'+kind)throw Error('Gunakan foto JPG, PNG, atau WebP yang valid.');
+ // Reject animation chunks before decoding.
+ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ if(kind==='png')for(let i=8;i+12<=bytes.length;){const n=view.getUint32(i);if(n>bytes.length-i-12)throw Error('PNG tidak valid.');if(String.fromCharCode(...bytes.slice(i+4,i+8))==='acTL')throw Error('Foto animasi tidak didukung.');i+=12+n;}
+ if(kind==='webp')for(let i=12;i+8<=bytes.length;){const n=view.getUint32(i+4,true);if(n>bytes.length-i-8)throw Error('WebP tidak valid.');const chunk=String.fromCharCode(...bytes.slice(i,i+4));if(chunk==='ANIM'||chunk==='ANMF')throw Error('Foto animasi tidak didukung.');i+=8+n+(n%2);}
+ const bitmap=await createImageBitmap(new Blob([bytes],{type:file.type}),{imageOrientation:'from-image'});
+ try{
+  return await Promise.all([360,1080].map(async width=>{
+   const size=photoSize(bitmap.width,bitmap.height,width),canvas=document.createElement('canvas');canvas.width=size.width;canvas.height=size.height;
+   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Browser tidak mendukung pemrosesan foto.');
+   ctx.drawImage(bitmap,0,0,size.width,size.height);
+   const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',0.82));
+   if(!blob||blob.type!=='image/webp'||blob.size>maxBytes)throw Error('Konversi WebP gagal.');
+   return blob;
+  }));
+ }finally{bitmap.close();}
+}
