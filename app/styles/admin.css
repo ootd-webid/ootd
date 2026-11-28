@@ -1,0 +1,30 @@
+.login { min-height:100dvh; display:grid; place-items:center; padding:20px; }
+.login-box { width:min(100%,380px); background:var(--surface); border:1px solid var(--line); padding:36px 30px; border-radius:10px; }
+.login-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.login-box h1 { font-size:28px; margin-top:12px; }
+.login-box form { display:grid; gap:8px; }
+.login-box label { font-size:13px; }
+.login-box input { width:100%; background:var(--bg); border:1px solid var(--mute); padding:10px 14px; border-radius:10px; min-height:44px; }
+.login-box p { color:var(--mute); }
+.login-box [role="alert"] { color:var(--ink); border-inline-start:3px solid var(--accent); padding-inline-start:10px; margin:4px 0; }
+.admin { display:grid; grid-template-columns:220px minmax(0,1fr); min-height:100dvh; }
+.admin-sidebar { background:var(--surface); border-right:1px solid var(--line); padding:24px 16px; display:flex; flex-direction:column; gap:12px; }
+.admin-nav { display:flex; flex-direction:column; gap:4px; }
+.admin-nav a { min-height:44px; display:flex; align-items:center; padding:8px 12px; border-radius:8px; white-space:nowrap; }
+.admin-nav a[aria-current="page"] { background:var(--bg); font-weight:600; }
+.admin-controls { display:flex; flex-direction:column; gap:12px; margin-top:auto; }
+.admin main { padding:28px; min-width:0; }
+.admin main h1 { font-size:32px; }
+.admin-subtitle { color:var(--mute); margin:4px 0 24px; }
+.stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.stats section { border:1px solid var(--line); background:var(--surface); padding:16px; border-radius:8px; }
+.stats strong { font:500 28px var(--font-heading),serif; }
+.stats p { margin:0; color:var(--mute); }
+@media (max-width:820px) {
+  .admin { grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr; }
+  .admin-sidebar { flex-direction:row; align-items:center; overflow-x:auto; border-right:0; border-bottom:1px solid var(--line); padding:12px; }
+  .admin-nav,.admin-controls { flex-direction:row; align-items:center; margin:0; }
+  .admin main { padding:20px 16px; }
+  .stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:360px) { .login-box { padding:28px 20px; } .stats { grid-template-columns:1fr; } }
