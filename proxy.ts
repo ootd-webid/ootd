@@ -20,8 +20,8 @@ export async function proxy(req: NextRequest) {
   }
   let res = next();
   const admin = req.nextUrl.pathname === '/admin' || req.nextUrl.pathname.startsWith('/admin/');
-  function deny() {
-    const response = NextResponse.redirect(new URL('/adminlogin', req.url));
+  function deny(path = '/adminlogin') {
+    const response = NextResponse.redirect(new URL(path, req.url));
     for (const cookie of res.cookies.getAll()) response.cookies.set(cookie);
     response.headers.set('Cache-Control', 'private, no-store');
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
@@ -51,9 +51,11 @@ export async function proxy(req: NextRequest) {
       } },
     );
     const { data: { user }, error } = await sb.auth.getUser();
-    return !error && isAuthorizedAdmin(user, process.env.OOTD_ADMIN_EMAIL) ? res : deny();
+    if (error || !isAuthorizedAdmin(user, process.env.OOTD_ADMIN_EMAIL)) return deny();
+    const assurance = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+    return assurance.data?.currentLevel === 'aal2' ? res : deny('/adminlogin/verifikasi');
   } catch {
     return deny();
   }
 }
-export const config = { matcher: ['/admin/:path*', '/adminlogin'] };
+export const config = { matcher: ['/admin/:path*', '/adminlogin/:path*'] };

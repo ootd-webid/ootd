@@ -38,7 +38,7 @@ export async function login(_previous: string, form: FormData): Promise<string> 
     await clearProjectAuthCookies();
     return 'Layanan masuk sementara tidak tersedia.';
   }
-  redirect('/admin/ringkasan');
+  redirect('/adminlogin/verifikasi');
 }
 
 export async function logout() {

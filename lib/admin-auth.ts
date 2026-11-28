@@ -9,7 +9,9 @@ const getAdmin = cache(async () => {
   try {
     const sb = await supabase();
     const { data: { user }, error } = await sb.auth.getUser();
-    return !error && user && isAuthorizedAdmin(user, process.env.OOTD_ADMIN_EMAIL) ? { sb, user } : null;
+    if (error || !user || !isAuthorizedAdmin(user, process.env.OOTD_ADMIN_EMAIL)) return null;
+    const assurance = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+    return assurance.data?.currentLevel === 'aal2' ? { sb, user } : null;
   } catch {
     return null;
   }
