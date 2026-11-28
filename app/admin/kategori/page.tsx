@@ -20,8 +20,8 @@ export default async function Categories({ searchParams }: { searchParams: Promi
     {hasil === 'tersimpan' && <p role="status">Kategori disimpan.</p>}
     {hasil === 'gagal' && <p role="alert">Kategori gagal disimpan. Muat ulang dan coba lagi.</p>}
     {hasil === 'input' && <p role="alert">Isi nama kategori dan urutan berupa bilangan bulat positif atau nol.</p>}
-    <h2>Tambah kategori</h2><CategoryForm/>
-    <h2>Daftar kategori</h2>
+    <section className="panel"><h2>Tambah kategori</h2><CategoryForm/></section>
+    <div className="section-head"><h2>Daftar kategori</h2><span>{data?.length??0} kategori</span></div>
     {error ? <p role="alert">Daftar kategori gagal dimuat.</p> : <CategoryOrder ids={data.map(c=>c.id)}>{data.map(category =>
       <details key={category.id}><summary>{category.name} · {category.is_visible ? 'Tayang' : 'Tersembunyi'}</summary>
         <CategoryForm category={category}/></details>)}</CategoryOrder>}
