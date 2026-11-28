@@ -9,7 +9,7 @@ export function imageHref(path:string){
 }
 export function purchaseHref(slug:string,source:string|null){
   const path='/go/'+encodeURIComponent(slug)+(source?'?src='+encodeURIComponent(source):'');
-  return staticMode?(edge?edge+path:''):path;
+  return staticMode?'':path;
 }
 export function visitHref(source:string|null){
   const path='/api/kunjungan'+(source?'?src='+encodeURIComponent(source):'');
