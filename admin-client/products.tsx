@@ -11,8 +11,17 @@ type Product={reviews?:Review[];video_path?:string|null;id:string;name:string;af
 const statuses:Record<string,string>={draft:'Draf',active:'Tayang',hidden:'Tersembunyi',soldout:'Habis'};
 const format=(n:number)=>'Rp'+n.toLocaleString('id-ID');
 export function Products({shortcut={}}:{shortcut?:ProductShortcut}){
+ const params=new URLSearchParams(location.search);
  const [reviewFilter,setReviewFilter]=useState(shortcut.mode==='photo'||shortcut.mode==='price'?shortcut.mode:'');
- const [rows,setRows]=useState<Product[]>([]),[categories,setCategories]=useState<Category[]>([]),[count,setCount]=useState(0),[page,setPage]=useState(1),[query,setQuery]=useState(''),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[category,setCategory]=useState(''),[sort,setSort]=useState('baru'),[edit,setEdit]=useState<Product|'new'|null>(shortcut.mode==='new'?'new':null),[pending,setPending]=useState(true),[msg,setMsg]=useState(''),[success,setSuccess]=useState(''),[revision,reload]=useState(0);
+ const [rows,setRows]=useState<Product[]>([]),[categories,setCategories]=useState<Category[]>([]),[count,setCount]=useState(0),[page,setPage]=useState(1),[query,setQuery]=useState(params.get('cari')??''),[search,setSearch]=useState(params.get('cari')??''),[status,setStatus]=useState(params.get('status')??''),[category,setCategory]=useState(params.get('kategori')??''),[sort,setSort]=useState(params.get('urut')??'baru'),[edit,setEdit]=useState<Product|'new'|null>(shortcut.mode==='new'?'new':null),[pending,setPending]=useState(true),[msg,setMsg]=useState(''),[success,setSuccess]=useState(''),[revision,reload]=useState(0);
+ useEffect(()=>{
+  const url=new URL(location.href);
+  for(const [key,value] of Object.entries({cari:search,status,kategori:category,urut:sort==='baru'?'':sort})){
+   if(value)url.searchParams.set(key,value);else url.searchParams.delete(key);
+  }
+  if(!reviewFilter&&['photo','price'].includes(url.searchParams.get('tinjau')??''))url.searchParams.delete('tinjau');
+  history.replaceState(null,'',url);
+ },[search,status,category,sort,reviewFilter]);
  useEffect(()=>{
   if(!shortcut.id)return;
   let alive=true;
@@ -61,7 +70,7 @@ export function Products({shortcut={}}:{shortcut?:ProductShortcut}){
  }
  return <>
  {msg&&<p role="alert">{msg}</p>}{success&&<p role="status">{success}</p>}
- {edit?<section className="product-workspace"><div className="section-head"><h2>{edit==='new'?'Tambah produk':'Edit produk'}</h2><div className="chips"><button className="btn alt" form="studio-product" name="draft" disabled={pending}>Simpan draf</button><button className="btn" form="studio-product" name="publish" disabled={pending}>Tayangkan</button>{edit!=='new'&&<button className="btn alt" form="studio-product" disabled={pending}>Simpan perubahan</button>}<button className="btn alt" disabled={pending} onClick={()=>{setEdit(null);setMsg('');reload(n=>n+1);}}>Kembali</button></div></div><Editor key={edit==='new'?'new':edit.id} product={edit==='new'?undefined:edit} categories={categories} pending={pending} save={save}/></section>:<>
+ {edit?<section className="product-workspace"><div className="section-head"><h2>{edit==='new'?'Tambah produk':'Edit produk'}</h2><div className="chips">{(edit==='new'||edit.status==='draft')&&<button className="btn alt" form="studio-product" name="draft" disabled={pending}>Simpan draf</button>}{(edit==='new'||edit.status==='draft')&&<button className="btn" form="studio-product" name="publish" disabled={pending}>Tayangkan</button>}{edit!=='new'&&edit.status!=='draft'&&<button className="btn admin-primary" form="studio-product" disabled={pending}>Simpan perubahan</button>}<a className="btn alt jump-preview" href="#buyer-preview">Lihat pratinjau</a><button className="btn alt" disabled={pending} onClick={()=>{setEdit(null);setMsg('');reload(n=>n+1);}}>Kembali</button></div></div><Editor key={edit==='new'?'new':edit.id} product={edit==='new'?undefined:edit} categories={categories} pending={pending} save={save}/></section>:<>
  <div className="section-head"><span>{count} produk</span><button className="btn" disabled={pending||!categories.length} onClick={()=>{setEdit('new');setMsg('');setSuccess('');}}>Tambah produk</button></div>
  {!pending&&!categories.length&&<p>Tambahkan kategori terlebih dahulu.</p>}
  <form className="category-form panel admin-filters" onSubmit={e=>{e.preventDefault();setSearch(query.trim().slice(0,200));setPage(1);}}>
@@ -70,7 +79,7 @@ export function Products({shortcut={}}:{shortcut?:ProductShortcut}){
  <label>Status<select value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}><option value="">Semua status</option>{Object.entries(statuses).map(([v,l])=><option key={v} value={v}>{l}</option>)}<option value="sampah">Sampah (30 hari)</option></select></label>
  <label>Urutkan<select value={sort} onChange={e=>{setSort(e.target.value);setPage(1);}}><option value="baru">Terbaru</option><option value="nama">Nama</option><option value="harga">Harga terendah</option><option value="harga-tinggi">Harga tertinggi</option></select></label>
  <button className="btn alt" disabled={pending}>Cari</button><button type="button" className="btn alt" onClick={()=>{setQuery('');setSearch('');setStatus('');setCategory('');setSort('baru');setReviewFilter('');setPage(1);}}>Hapus filter</button></form>
- {pending?<p role="status">Memuat produk…</p>:rows.length?<div className="catalog-scroll product-list"><table><thead><tr><th>Nama</th><th>Kategori</th><th>Harga</th><th>Marketplace</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{rows.map(p=><tr key={p.id}><td>{p.name}</td><td>{categories.find(c=>c.id===p.category_id)?.name??'—'}</td><td>{format(p.price)}</td><td>{p.marketplace}</td><td>{p.deleted_at?'Sampah':statuses[p.status]??p.status}</td><td><div className="admin-row-actions">{p.deleted_at?<button onClick={()=>void change(p,'restore')}>Pulihkan</button>:<><button onClick={()=>{setEdit(p);setMsg('');setSuccess('');}}>Edit</button><button onClick={()=>void change(p,'check')}>Harga dicek</button>{p.status!=='soldout'&&<button onClick={()=>void change(p,p.status==='active'?'hidden':'active')}>{p.status==='active'?'Sembunyikan':'Tayangkan'}</button>}<button onClick={()=>void change(p,'trash')}>Hapus</button></>}</div></td></tr>)}</tbody></table></div>:<section className="empty"><h2>Belum ada produk yang sesuai</h2></section>}
+ {pending?<p role="status">Memuat produk…</p>:rows.length?<div className="catalog-scroll product-list"><table><thead><tr><th>Nama</th><th>Kategori</th><th>Harga</th><th>Marketplace</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{rows.map(p=><tr key={p.id}><td>{p.name}</td><td>{categories.find(c=>c.id===p.category_id)?.name??'—'}</td><td>{format(p.price)}</td><td>{p.marketplace}</td><td>{p.deleted_at?'Sampah':statuses[p.status]??p.status}</td><td><div className="admin-row-actions">{p.deleted_at?<button onClick={()=>void change(p,'restore')}>Pulihkan</button>:<><button onClick={()=>{setEdit(p);setMsg('');setSuccess('');}}>Edit</button><details className="row-more"><summary aria-label={'Tindakan lain untuk '+p.name}>⋯</summary><button onClick={()=>void change(p,'check')}>Tandai harga dicek</button>{p.status!=='soldout'&&<button onClick={()=>void change(p,p.status==='active'?'hidden':'active')}>{p.status==='active'?'Sembunyikan':'Tayangkan'}</button>}<button onClick={()=>void change(p,'trash')}>Hapus</button></details></>}</div></td></tr>)}</tbody></table></div>:<section className="empty"><h2>Belum ada produk yang sesuai</h2></section>}
  <nav className="admin-pagination" aria-label="Halaman produk"><span>Halaman {page}</span><button className="btn alt" disabled={pending||page<=1} onClick={()=>setPage(p=>p-1)}>Sebelumnya</button><button className="btn alt" disabled={pending||page*PRODUCT_PAGE_SIZE>=count} onClick={()=>setPage(p=>p+1)}>Berikutnya</button></nav></>}
  </>;
 }
@@ -140,7 +149,7 @@ function Editor({product:p,categories,pending,save}:{product?:Product;categories
  </div></section>
  {p&&<details className="studio-panel"><summary>Riwayat produk dan unggahan</summary>{activity.length?<ul>{activity.map((event,index)=><li key={index}>{({create:'Produk dibuat',photo:'Foto diunggah',video:'Video diunggah'} as Record<string,string>)[event.action]} · {event.actor_email??'Akun tidak tercatat'} · {new Date(event.created_at).toLocaleString('id-ID')}</li>)}</ul>:<p>Belum ada riwayat yang tercatat.</p>}</details>}
  </div>
- <aside className="studio-panel studio-preview"><h3>Pratinjau pembeli</h3><div className="studio-preview-content">
+ <aside id="buyer-preview" className="studio-panel studio-preview" tabIndex={-1}><h3>Pratinjau pembeli</h3><div className="studio-preview-content">
  {photos[selected]?.src?<img className="studio-cover" src={photos[selected].src} alt={photos[selected].alt}/>:<div className="studio-cover studio-placeholder">Foto produk</div>}
  <div className="chips">{photos.map((photo,i)=><button className="studio-thumb" key={i} aria-label={'Lihat foto '+(i+1)} aria-pressed={selected===i} onClick={()=>select(i)}>{photo.src&&<img src={photo.src} alt=""/>}</button>)}</div>
  {video&&<video controls preload="metadata" src={video}/>}
