@@ -1,0 +1,26 @@
+const {chromium}=require('/tmp/ootd-browser/node_modules/playwright');
+const assert=require('node:assert/strict'),{spawn}=require('node:child_process');
+const child=spawn(process.execPath,['out/admin-private/server.cjs'],{stdio:'inherit'});
+(async()=>{
+ let ready=false;for(let i=0;i<30;i++){try{const r=await fetch('http://127.0.0.1:4173/');if(r.ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,200));}
+ assert.ok(ready,'local admin server failed');
+ const r=await fetch('http://127.0.0.1:4173/');assert.match(r.headers.get('content-security-policy'),/frame-ancestors 'none'/);assert.equal(r.headers.get('cache-control'),'no-store');assert.equal((await fetch('http://127.0.0.1:4173/server.cjs')).status,404);
+ const browser=await chromium.launch();try{
+  for(const width of [360,1280]){
+   const page=await browser.newPage({viewport:{width,height:800}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+   // No sign-in requests are permitted during this anonymous UI smoke test.
+   await page.route('https://iwpnvfoyjxhgaiegnaza.supabase.co/**',route=>route.abort());
+   await page.goto('http://127.0.0.1:4173/');
+   await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
+   assert.equal(await page.getByLabel('Email',{exact:true}).inputValue(),'ootd.web.id@gmail.com');
+   assert.equal(await page.getByLabel('Kata sandi',{exact:true}).getAttribute('type'),'password');
+   assert.equal(await page.getByRole('navigation',{name:'Navigasi admin'}).count(),0);
+   await page.getByRole('button',{name:'Ganti tema'}).click();
+   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   assert.deepEqual(errors,[]);
+   await page.screenshot({path:'browser-evidence/admin-local-'+width+'.png',fullPage:true});await page.close();
+  }
+ }finally{await browser.close();}
+ console.log('PASS private admin: anonymous UI, responsive theme, CSP and no private file serving');
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>child.kill());
