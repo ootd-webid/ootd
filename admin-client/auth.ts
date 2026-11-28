@@ -15,7 +15,9 @@ export async function checkAdmin(){
  if(u.error||!isAdmin(u.data.user))return 'login';
  const a=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
  if(a.error)throw Error('Verifikasi keamanan gagal.');
- return adminStage(u.data.user,a.data.currentLevel);
+ if(a.data.currentLevel==='aal2')return 'ready';
+ const preference=await sb.rpc('ootd_totp_required');
+ return !preference.error&&preference.data===false?'ready':'mfa';
 }
 export async function signIn(email:string,password:string){
  if(!sb)throw Error('Panel belum dikonfigurasi atau origin tidak sah.');

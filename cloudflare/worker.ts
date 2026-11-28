@@ -1,7 +1,7 @@
 type Env={ADMIN_DEMO_ENABLED?:string;ASSETS:{fetch(request:Request):Promise<Response>}};
 const apex='ootd.web.id',preview='ootd.ootd-web-id.workers.dev';
 const project='https://iwpnvfoyjxhgaiegnaza.supabase.co';
-const assetPattern=/^\/(?:admin(?:-demo)?\/)?assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/;
+const assetPattern=/^\/(?:admin\/)?assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/;
 function secure(response:Response,admin:boolean,asset:boolean,demo=false){
  const headers=new Headers(response.headers);
  headers.set('X-Content-Type-Options','nosniff');
@@ -24,13 +24,12 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   u.protocol='https:';if(u.hostname==='www.'+apex)u.hostname=apex;
   return secure(new Response(null,{status:301,headers:{Location:u.href}}),admin,false,demo);
  }
- if(demo&&env.ADMIN_DEMO_ENABLED!=='true')return plain(404,'Demo tidak aktif');
+ if(demo)return plain(404,'Halaman tidak ditemukan');
  let path=u.pathname;
  if(path==='/adminlogin'||path==='/adminlogin/'||path==='/admin'||path==='/admin/'||/^\/admin\/(ringkasan|produk|outfit-set|kategori|pengaturan)\/?$/.test(path))path='/admin/index.html';
- else if(path==='/admin-demo'||path==='/admin-demo/')path='/admin-demo/index.html';
  else if(path==='/')path='/index.html';
- else if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\nDisallow: /admin-demo\n');
- else if(!assetPattern.test(path)&&!['/theme-init.js','/admin/theme-init.js','/admin-demo/theme-init.js'].includes(path))return plain(404,'Halaman tidak ditemukan');
+ else if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\n');
+ else if(!assetPattern.test(path)&&!['/theme-init.js','/admin/theme-init.js'].includes(path))return plain(404,'Halaman tidak ditemukan');
  const assetUrl=new URL(path,u.origin);
  const response=await env.ASSETS.fetch(new Request(assetUrl,{method:request.method}));
  return secure(response,admin,assetPattern.test(path),demo);
