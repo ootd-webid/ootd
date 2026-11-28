@@ -16,6 +16,6 @@ export async function GET(req:Request,{params}:{params:Promise<{slug:string}>}){
   const {data,error}=await publicClient().from('products').select('id,affiliate_url,marketplace').eq('slug',slug).eq('status','active').maybeSingle();
   if(error)return unavailable(503);
   if(!data||affiliateMarketplace(data.affiliate_url)!==data.marketplace)return unavailable(404);
-  if(!isPrefetch(req.headers))after(()=>recordEvent(req,'click',data.id));
+  if(req.method==='GET'&&!isPrefetch(req.headers))after(()=>recordEvent(req,'click',data.id));
   return new Response(null,{status:302,headers:{...headers,Location:data.affiliate_url}});
 }
