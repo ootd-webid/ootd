@@ -56,3 +56,7 @@ Menu Produk kini mendukung tambah/edit, pencarian, filter kategori/status, uruta
 ### Galeri foto panel lokal
 
 Editor produk yang sudah tersimpan memuat galeri melalui Storage privat dengan token admin AAL2, memakai object URL lokal untuk pratinjau. Foto JPG/PNG/WebP hingga 5 MB, maksimal enam, dikonversi di browser ke WebP 360/1080 dengan orientasi gambar, batas 32 MP setelah decode dan tanpa pembesaran. Animasi ditolak. Urutan drag/drop atau tombol memakai RPC reorder_product_images; foto pertama menjadi sampul. Upload memakai path UUID dan tidak overwrite; cleanup terbatas pada upload yang gagal secara terkonfirmasi. Validasi browser bukan batas keamanan server; RLS, batas bucket dan constraint DB tetap berlaku. Penghapusan foto lama dan cleanup orphan belum dipindahkan, terutama karena foto dapat direferensikan oleh outfit. Uji upload nyata memerlukan akun pemilik MFA dan data produk.
+
+### Editor outfit panel lokal
+
+Menu Outfit set mendukung daftar 30 per halaman, tambah/edit set, pilihan 2–50 produk unik, pengurutan, sampul dari foto produk atau unggahan WebP maksimum 1600×1600, pratinjau privat dan titik hotspot (klik atau koordinat 0–100%). Penyimpanan memakai RPC `save_outfit_editor` dengan MFA AAL2 dan RLS, tanpa perubahan skema. Sampul lama tidak dihapus otomatis. Penggantian sumber sampul menghapus titik lama. Uji simpan dan unggah nyata tetap memerlukan akun admin terverifikasi. Thumbnail daftar belum menggunakan foto sebenarnya.
