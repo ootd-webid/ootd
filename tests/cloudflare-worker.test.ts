@@ -31,12 +31,8 @@ test('online admin accepts only explicitly approved HTTPS origins',()=>{
  assert.equal(allowedAdminOrigin('http://127.0.0.1:4173',false),true);
 });
 
-test('demo is isolated, noindexed and fails closed when disabled',async()=>{
- const url='https://ootd.web.id/admin-demo';
- for(const disabled of [undefined,'false'])assert.equal((await worker.fetch(new Request(url),{...env,ADMIN_DEMO_ENABLED:disabled})).status,404);
- const enabled={...env,ADMIN_DEMO_ENABLED:'true'};
- const r=await worker.fetch(new Request(url),enabled);assert.equal(r.status,200);assert.equal(requests.at(-1),'/admin-demo/index.html');assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');assert.match(r.headers.get('content-security-policy')??'',/connect-src 'none'/);assert.ok(!r.headers.get('content-security-policy')?.includes('supabase.co'));
- assert.equal((await worker.fetch(new Request(url+'/assets/main-ABC.js'),env)).status,404);
- assert.equal((await worker.fetch(new Request(url+'/assets/main-ABC.js'),enabled)).status,200);
- assert.equal((await worker.fetch(new Request(url,{method:'POST'}),enabled)).status,405);
+test('retired demo route returns 404',async()=>{
+ const response=await worker.fetch(new Request('https://ootd.web.id/admin-demo'),{...env,ADMIN_DEMO_ENABLED:'true'});
+ assert.equal(response.status,404);
 });
+

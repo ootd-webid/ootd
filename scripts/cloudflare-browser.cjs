@@ -28,16 +28,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  assert.deepEqual(errors,[]);
  await page.screenshot({path:'browser-evidence/cloudflare-admin.png',fullPage:true});
- const network=[];page.on('request',r=>{if(!r.url().startsWith(origin+'/')&&!r.url().startsWith('blob:')&&!r.url().startsWith('data:'))network.push(r.url());});
- const demo=await page.goto(origin+'/admin-demo');assert.match(demo.headers()['content-security-policy'],/connect-src 'none'/);
- await page.getByRole('heading',{name:'Ringkasan',exact:true}).waitFor();
- await page.getByRole('heading',{name:'Produk terbaru'}).waitFor();await page.getByRole('button',{name:'Tambah produk'}).click();await page.getByRole('heading',{name:'Tambah produk'}).waitFor();await page.getByRole('button',{name:'Ringkasan',exact:true}).click();
- await page.getByRole('button',{name:'Produk',exact:true}).click();await page.getByText('Kemeja linen krem',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Edit',exact:true}).first().click();await page.getByRole('heading',{name:'Edit produk'}).waitFor();await page.getByLabel('Nama produk',{exact:true}).fill('Contoh revisi UI');await page.getByRole('heading',{name:'Contoh revisi UI',exact:true}).waitFor();await page.getByRole('button',{name:'Simpan perubahan'}).click();await page.getByRole('status').filter({hasText:'Produk disimpan.'}).waitFor();
- await page.getByRole('button',{name:'Outfit set',exact:true}).click();await page.getByText('Everyday minimal',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Kategori',exact:true}).click();await page.getByText('Atasan · Tayang',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Pengaturan',exact:true}).click();await page.getByLabel('Login simulasi',{exact:true}).check();await page.getByLabel('Verifikasi dua langkah simulasi').check();await page.getByRole('button',{name:'Uji alur masuk'}).click();await page.getByRole('heading',{name:'Masuk demo'}).waitFor();await page.getByRole('button',{name:'Masuk sebagai pengguna demo'}).click();await page.getByRole('heading',{name:'Verifikasi demo'}).waitFor();await page.getByRole('button',{name:'Simulasikan verifikasi berhasil'}).click();await page.getByRole('heading',{name:'Ringkasan',exact:true}).waitFor();
- assert.deepEqual(network,[]);assert.deepEqual(errors,[]);await page.screenshot({path:'browser-evidence/cloudflare-demo.png',fullPage:true});
+ const retired=await page.goto(origin+'/admin-demo');assert.equal(retired.status(),404);
  await page.goto(origin+'/admin');await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  console.log('PASS Cloudflare worker fixture: online login shell, CSP, no-store, direct navigation, theme and anonymous gate');
  }finally{await browser.close();}
