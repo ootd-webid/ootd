@@ -28,5 +28,7 @@ export async function loadCatalog(){
     looks.push(...data);
     if(data.length<500)break;
   }
-  return {...parseStorefrontSettings(settings.data),categories:categories.data,products,looks:visibleLooks(looks,products),failed:false};
+  const categoryIds=new Set(categories.data.map(c=>c.id));
+  const visible=products.filter(p=>categoryIds.has(p.category_id)&&['active','soldout'].includes(p.status));
+  return {...parseStorefrontSettings(settings.data),categories:categories.data,products:visible,looks:visibleLooks(looks,visible),failed:false};
 }
