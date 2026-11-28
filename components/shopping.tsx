@@ -1,4 +1,6 @@
 'use client';
+import {AffiliateLink} from './attribution';
+import {shareProduct} from '../lib/attribution';
 import {useState,useEffect,useRef} from 'react';
 import type {Product,Look} from '../lib/catalog';
 import {relatedProducts,readCatalogFilters} from '../lib/catalog-ui';
@@ -22,22 +24,21 @@ function CardPhoto({p,open}:{p:Product;open:()=>void}){
   return <a className="card-photo-link" href={'/produk/'+p.slug} onTouchStart={e=>{start.current=e.touches[0].clientX;swiped.current=false;}} onTouchEnd={e=>{if(start.current===null)return;const delta=e.changedTouches[0].clientX-start.current;start.current=null;if(Math.abs(delta)>40&&p.product_images.length>1){swiped.current=true;setSecond(delta<0);}}} onTouchCancel={()=>{start.current=null;swiped.current=false;}} onClick={e=>{if(swiped.current){swiped.current=false;e.preventDefault();return;}if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();open();}}}><Photo p={p} index={second?1:0} small/>{p.product_images.length>1&&<span className="alternate-photo"><Photo p={p} index={1} small/></span>}</a>;
 }
 function Buy({p,detail=false}:{p:Product;detail?:boolean}){
-  return p.status==='soldout'?<button className="btn alt stock-disabled" disabled>Stok habis</button>:<a className="btn" href={'/go/'+p.slug} target="_blank" rel="sponsored noopener">{detail?'Beli di':'Lihat di'} {shops[p.marketplace]}</a>;
+  return p.status==='soldout'?<button className="btn alt stock-disabled" disabled>Stok habis</button>:<AffiliateLink className="btn" slug={p.slug}>{detail?'Beli di':'Lihat di'} {shops[p.marketplace]}</AffiliateLink>;
 }
-function Details({p,saved,toggle,related=[]}:{p:Product;saved:boolean;toggle:()=>void;related?:Product[]}){
+function Details({p,saved,toggle,related=[],full=false}:{p:Product;saved:boolean;toggle:()=>void;related?:Product[];full?:boolean}){
   const [index,setIndex]=useState(0);
   const start=useRef(0);
   return <div className="details-grid"><div><div onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{const delta=e.changedTouches[0].clientX-start.current;if(Math.abs(delta)>40)setIndex(i=>Math.max(0,Math.min(p.product_images.length-1,i+(delta<0?1:-1))));}}><Photo p={p} index={index}/></div>
     {p.product_images.length>1&&<div className="chips">{p.product_images.map((image,i)=><button className="chip" key={image.id} aria-label={'Lihat foto '+(i+1)} aria-pressed={index===i} onClick={()=>setIndex(i)}>{i+1}</button>)}</div>}</div>
-    <div><h2>{p.name}</h2><p className="price">{currency(p.price)}</p>{p.price_checked_at&&<p>Harga dicek {new Date(p.price_checked_at).toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta'})}.</p>}<p>Harga bisa berubah di marketplace.</p><p>{p.note}</p>
+    <div>{full?<h1>{p.name}</h1>:<h2>{p.name}</h2>}<p className="price">{currency(p.price)}</p>{p.price_checked_at&&<p>Harga dicek {new Date(p.price_checked_at).toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta'})}.</p>}<p>Harga bisa berubah di marketplace.</p><p>{p.note}</p>
     {p.sizes.length>0&&<p>Ukuran · {p.sizes.join(', ')}</p>}{p.colors.length>0&&<p>Warna · {p.colors.join(', ')}</p>}
     <div className="chips"><Buy p={p} detail/><button className="btn alt" aria-pressed={saved} onClick={toggle}>{saved?'Tersimpan':'Simpan'}</button></div><small>Tautan afiliasi</small>
-    <p><a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(p.name+' https://ootd.web.id/produk/'+p.slug)} target="_blank" rel="noopener noreferrer">Kirim ke WhatsApp</a></p>{related.length>0&&<section className="related-products"><h3>Cocok dipadukan dengan</h3><ul>{related.map(item=><li key={item.id}><a className="text-link" href={'/produk/'+item.slug}>{item.name} · {currency(item.price)}</a></li>)}</ul></section>}</div></div>;
+    <p><a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(p.name+' '+shareProduct(p.slug))} target="_blank" rel="noopener noreferrer">Kirim ke WhatsApp</a></p>{related.length>0&&<section className="related-products"><h3>Cocok dipadukan dengan</h3><ul>{related.map(item=><li key={item.id}><a className="text-link" href={'/produk/'+item.slug}>{item.name} · {currency(item.price)}</a></li>)}</ul></section>}</div></div>;
 }
-export function ProductDetails({p,related=[]}:{p:Product;related?:Product[]}){const f=useFavorites();return <Details p={p} related={related} saved={f.ids.includes(p.id)} toggle={()=>f.toggle(p.id)}/>;}
+export function ProductDetails({p,related=[]}:{p:Product;related?:Product[]}){const f=useFavorites();return <Details full p={p} related={related} saved={f.ids.includes(p.id)} toggle={()=>f.toggle(p.id)}/>;}
 export function Catalog({products,categories,failed,looks=[],allProducts=products}:{products:Product[];categories:{id:string;name:string;slug:string}[];failed:boolean;looks?:Look[];allProducts?:Product[]}){
   const f=useFavorites();
-  useEffect(()=>{const src=new URL(location.href).searchParams.get('src')??'';fetch('/api/kunjungan?src='+encodeURIComponent(src),{method:'POST',keepalive:true}).catch(()=>{});},[]);
   const [filters,setFilters]=useState({q:'',kategori:'',urut:'laris',cepat:''});
   const [query,setQuery]=useState('');const [limit,setLimit]=useState(24);
   const [selected,select]=useState<Product|null>(null);const dialog=useRef<HTMLDialogElement>(null);
@@ -61,6 +62,6 @@ export function Catalog({products,categories,failed,looks=[],allProducts=product
   {matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':'Belum ada produk di sini. Coba kategori lain.'}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setQuery('');apply({q:'',kategori:'',cepat:'',urut:'laris'});}}>Hapus filter</button>}</div>:
   <div className="product-grid">{matches.slice(0,limit).map(p=><article key={p.id} className={p.status==='soldout'?'soldout':undefined}><div className="card-media"><CardPhoto p={p} open={()=>select(p)}/><button className="save" aria-label={'Simpan '+p.name} aria-pressed={f.ids.includes(p.id)} onClick={()=>f.toggle(p.id)}>{f.ids.includes(p.id)?'♥':'♡'}</button><span className="shop">{shops[p.marketplace]}</span>{best.has(p.id)&&<span className="best">Terlaris</span>}</div><h3><a href={'/produk/'+p.slug} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();select(p);}}}>{p.name}</a></h3><b>{currency(p.price)}</b><p>{p.note}</p><Buy p={p}/></article>)}</div>}
   {matches.length>limit&&<button className="btn alt" onClick={()=>setLimit(limit+24)}>Muat lagi</button>}
-  {filters.kategori==='tersimpan'&&matches.length>0&&<a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(matches.map(p=>p.name+' https://ootd.web.id/produk/'+p.slug).join('\n'))}>Bagikan daftar ke WhatsApp</a>}
+  {filters.kategori==='tersimpan'&&matches.length>0&&<a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(matches.map(p=>p.name+' '+shareProduct(p.slug)).join('\n'))}>Bagikan daftar ke WhatsApp</a>}
   <dialog ref={dialog} aria-label={selected?.name??'Detail produk'} onClose={()=>select(null)}><button autoFocus className="btn alt close" onClick={()=>dialog.current?.close()}>Tutup</button>{selected&&<Details key={selected.id} p={selected} related={relatedProducts(selected.id,allProducts,looks)} saved={f.ids.includes(selected.id)} toggle={()=>f.toggle(selected.id)}/>}</dialog></section>;
 }
