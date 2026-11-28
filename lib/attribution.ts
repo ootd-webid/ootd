@@ -1,3 +1,4 @@
+import {productHref} from './site-paths';
 export type TrafficSource='Instagram'|'TikTok'|'WhatsApp';
 export function trafficSource(value:string|null|undefined):TrafficSource|null{
   const v=(value??'').trim().toLowerCase();
@@ -12,5 +13,5 @@ export function referrerHost(value:string|null|undefined){
 export function affiliateHref(slug:string,source:TrafficSource|null){
   return '/go/'+encodeURIComponent(slug)+(source?'?src='+encodeURIComponent(source):'');
 }
-export function shareProduct(slug:string){return 'https://ootd.web.id/produk/'+encodeURIComponent(slug)+'?src=wa';}
+export function shareProduct(slug:string){const url=new URL(productHref(slug),'https://ootd.web.id');url.searchParams.set('src','wa');return url.toString();}
 export function isPrefetch(headers:Headers){return /prefetch|prerender/i.test([headers.get('purpose'),headers.get('sec-purpose'),headers.get('x-purpose')].join(' '))||headers.has('next-router-prefetch');}

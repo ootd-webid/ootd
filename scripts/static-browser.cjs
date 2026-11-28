@@ -1,0 +1,35 @@
+const {chromium}=require('/tmp/ootd-browser/node_modules/playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const http=require('node:http');
+const root=path.resolve('out/static-preview');
+const server=http.createServer((req,res)=>{
+  const p=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);
+  const file=p===root?path.join(root,'index.html'):p;
+  if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return;}
+  res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html; charset=utf-8');
+  fs.createReadStream(file).pipe(res);
+});
+(async()=>{
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const browser=await chromium.launch();
+ try{
+  const origin='http://127.0.0.1:'+server.address().port;
+  const page=await browser.newPage({viewport:{width:360,height:800}});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin);
+  await page.getByText('Etalase sementara tidak tersedia',{exact:true}).waitFor();
+  assert.equal(await page.locator('meta[name=robots]').getAttribute('content'),'noindex,nofollow');
+  await page.getByRole('button',{name:'Ganti tema'}).click();
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+  await page.getByRole('navigation',{name:'Navigasi utama'}).getByRole('link',{name:'Tentang'}).click();
+  await page.getByRole('heading',{name:'Tentang OOTD'}).waitFor();
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+  await page.goto(origin+'/?produk=missing');
+  await page.getByRole('alert').waitFor();
+  assert.deepEqual(errors,[]);
+  await page.screenshot({path:'browser-evidence/static-preview.png',fullPage:true});
+  console.log('PASS static preview: plain HTTP files, theme persistence, query routing and offline fallback');
+ }finally{await browser.close();server.close();}
+})().catch(e=>{console.error(e);server.close();process.exitCode=1;});
