@@ -20,7 +20,7 @@ const fixture=buildSync({stdin:{contents:`
    for(const name of ['tokens','base','storefront'])await page.addStyleTag({path:'app/styles/'+name+'.css'});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.addScriptTag({content:fixture});
-   await page.waitForFunction(()=>document.querySelectorAll('article').length===24||document.querySelector('#root')?.textContent?.includes('Etalase'));assert.deepEqual(errors,[]);
+   await page.waitForFunction(()=>document.querySelectorAll('article').length===12||document.querySelector('#root')?.textContent?.includes('Etalase'));assert.deepEqual(errors,[]);
    await page.getByRole('button',{name:'Muat lagi'}).click();
    await page.locator('.card-media a').first().click();
    await page.getByRole('dialog').locator('a[href="/go/item-0?src=Instagram"]').waitFor();
