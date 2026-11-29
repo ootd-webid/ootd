@@ -7,15 +7,37 @@ import {LookDetail} from '../components/looks';
 import {TermsContent,ContactContent} from '../components/site-information';
 import {lookProducts} from '../lib/catalog-integrity';
 import {relatedProducts} from '../lib/catalog-ui';
-import {emptyCatalog,loadCatalog} from './catalog';
+import {emptyCatalog,loadCatalog,loadSettings,loadLooks} from './catalog';
 import '../app/styles/tokens.css';
 import '../app/styles/base.css';
 import '../app/styles/storefront.css';
 import './preview.css';
 function App(){
- const [data,setData]=useState(emptyCatalog),[loading,setLoading]=useState(true);
- useEffect(()=>{let active=true;loadCatalog().then(v=>{if(active)setData(v);}).catch(()=>{if(active)setData({...emptyCatalog,failed:true});}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
  const q=new URLSearchParams(location.search),slug=q.get('produk'),outfit=q.get('outfit'),info=q.get('halaman');
+ const [data,setData]=useState(emptyCatalog),[loading,setLoading]=useState(true);
+ useEffect(()=>{
+  let active=true;
+  if(info){
+   if(info==='tentang')void loadSettings().then(settings=>{if(active)setData(d=>({...d,...settings}));}).catch(()=>{});
+   setLoading(false);
+   return()=>{active=false;};
+  }
+  void (async()=>{
+   try{
+    const catalog=await loadCatalog();
+    if(!active)return;
+    // Legacy direct outfit links still work; ordinary catalog and product routes do not wait.
+    if(outfit&&!slug&&!catalog.failed)catalog.looks=await loadLooks(catalog.products);
+    if(!active)return;
+    setData(catalog);
+    setLoading(false);
+    if(!outfit&&!catalog.failed){
+     void loadLooks(catalog.products).then(looks=>{if(active)setData(d=>({...d,looks}));}).catch(()=>{});
+    }
+   }catch{if(active){setData({...emptyCatalog,failed:true});setLoading(false);}}
+  })();
+  return()=>{active=false;};
+ },[info,outfit,slug]);
  const p=data.products.find(p=>p.slug===slug),l=data.looks.find(l=>l.slug===outfit);
  const inner=!!(slug||outfit||info);
  return <><StoreHeader/><main id="main-content" className={inner?'wrap inner-page':undefined}>

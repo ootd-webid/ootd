@@ -10,6 +10,8 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  const browser=await chromium.launch();try{
  const page=await browser.newPage({viewport:{width:360,height:900}});
  let edgeRequests=0,buyRequests=0,unexpectedVisits=0;
+ let releaseCategories,releaseLooks;const productsRequested=new Promise(resolve=>{releaseCategories=resolve;});const catalogRendered=new Promise(resolve=>{releaseLooks=resolve;});
+ let initialCatalog=true;
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route(origin+'/**',async route=>{
   const name=new URL(route.request().url()).pathname;const root=path.resolve('out/catalog-preview');
@@ -28,13 +30,18 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
    if(p.includes('/go/')){buyRequests++;return route.fulfill({status:200,headers,json:{url:'https://shopee.co.id/item-uji'}});}
    edgeRequests++;return route.fulfill({status:200,headers,json:{url:project+'/storage/v1/object/sign/fashion-images/'+photo+'.webp?token=test',expires_in:300}});
   }
-  const table=p.split('/').pop();const data={settings:[],categories:[{id:category,name:'Atasan',slug:'atasan'}],products,outfit_sets:looks}[table];
+  const table=p.split('/').pop();
+  if(initialCatalog&&table==='categories')await productsRequested;
+  if(initialCatalog&&table==='products')releaseCategories();
+  if(initialCatalog&&table==='outfit_sets')await catalogRendered;
+  const data={settings:[],categories:[{id:category,name:'Atasan',slug:'atasan'}],products,outfit_sets:looks}[table];
   if(!data)return route.fulfill({status:404,headers});
   return route.fulfill({status:200,headers,json:data});
  });
  await page.route('https://shopee.co.id/item-uji',route=>route.fulfill({body:'Marketplace fixture',contentType:'text/plain'}));
  await page.goto(origin+'/');
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
+ initialCatalog=false;releaseLooks(); // proves the first catalog render cannot depend on the optional outfit response
  assert.ok(await page.locator('.catalog-heading').evaluate(el=>el.getBoundingClientRect().height<=1));
  assert.ok(await page.locator('.site-header .nav-saved').isVisible());
  assert.equal(await page.locator('#looks').count(),0);
