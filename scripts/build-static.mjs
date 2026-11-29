@@ -2,7 +2,7 @@ import {build} from 'esbuild';
 import {mkdir,writeFile,rm} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
 const connected=process.argv.includes('--connected');
-const out=connected?'out/catalog-preview':'out/static-preview';
+const out=process.argv.includes('--cloudflare')?'out/catalog-cloudflare':connected?'out/catalog-preview':'out/static-preview';
 await rm(out,{recursive:true,force:true});
 await mkdir(out,{recursive:true});
 const config=connected?JSON.parse(readFileSync('config/public-project.json','utf8')):{};
@@ -11,7 +11,7 @@ const key=connected?config.publishableKey:process.env.NEXT_PUBLIC_SUPABASE_PUBLI
 const edge=connected?url+'/functions/v1/ootd-public':'';
 if(key&&!key.startsWith('sb_publishable_'))throw Error('Use a public publishable key, never a secret key.');
 if(url&&url!=='https://iwpnvfoyjxhgaiegnaza.supabase.co')throw Error('Unexpected Supabase project');
-const result=await build({entryPoints:['static/main.tsx'],bundle:true,minify:true,jsx:'automatic',platform:'browser',format:'esm',splitting:true,chunkNames:'assets/chunk-[hash]',target:'es2022',outdir:out,entryNames:'assets/[name]-[hash]',metafile:true,define:{'process.env.NODE_ENV':JSON.stringify('production'),'process.env.NEXT_PUBLIC_OOTD_STATIC':JSON.stringify('1'),'process.env.NEXT_PUBLIC_OOTD_EDGE_URL':JSON.stringify(edge),'process.env.NEXT_PUBLIC_SUPABASE_URL':JSON.stringify(url),'process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY':JSON.stringify(key)},plugins:[{name:'static-link',setup(b){b.onResolve({filter:/^next\/link$/},()=>({path:'next-link',namespace:'static-link'}));b.onLoad({filter:/.*/,namespace:'static-link'},()=>({loader:'tsx',resolveDir:process.cwd(),contents:'export default function Link(props: React.ComponentProps<"a">){return <a {...props}/>;}'}));}}]});
+const result=await build({entryPoints:['static/main.tsx'],bundle:true,minify:true,jsx:'automatic',platform:'browser',format:'esm',splitting:true,chunkNames:'assets/chunk-[hash]',target:'es2022',outdir:out,entryNames:'assets/[name]-[hash]',metafile:true,define:{'process.env.NODE_ENV':JSON.stringify('production'),'process.env.NEXT_PUBLIC_OOTD_STATIC':JSON.stringify('1'),'process.env.NEXT_PUBLIC_OOTD_CLOUDFLARE':JSON.stringify(process.argv.includes('--cloudflare')?'1':'0'),'process.env.NEXT_PUBLIC_OOTD_EDGE_URL':JSON.stringify(edge),'process.env.NEXT_PUBLIC_SUPABASE_URL':JSON.stringify(url),'process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY':JSON.stringify(key)},plugins:[{name:'static-link',setup(b){b.onResolve({filter:/^next\/link$/},()=>({path:'next-link',namespace:'static-link'}));b.onLoad({filter:/.*/,namespace:'static-link'},()=>({loader:'tsx',resolveDir:process.cwd(),contents:'export default function Link(props: React.ComponentProps<"a">){return <a {...props}/>;}'}));}}]});
 const outputs=Object.keys(result.metafile.outputs);
 const js=outputs.find(x=>result.metafile.outputs[x].entryPoint==='static/main.tsx'&&x.endsWith('.js')),css=outputs.find(x=>x.endsWith('.css'));
 if(!js||!css)throw Error('Missing static assets');

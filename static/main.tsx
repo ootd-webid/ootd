@@ -40,7 +40,8 @@ function App(){
   void refresh();
   const tick=()=>{if(document.visibilityState==='visible')void refresh();};
   const timer=!slug&&!outfit?window.setInterval(tick,60000):undefined;
-  return()=>{active=false;if(timer!==undefined)clearInterval(timer);};
+  if(timer!==undefined)document.addEventListener('visibilitychange',tick);
+  return()=>{active=false;if(timer!==undefined){clearInterval(timer);document.removeEventListener('visibilitychange',tick);}};
  },[info,outfit,slug,initial]);
  const p=data.products.find(p=>p.slug===slug),l=data.looks.find(l=>l.slug===outfit);
  const inner=!!(slug||outfit||info);

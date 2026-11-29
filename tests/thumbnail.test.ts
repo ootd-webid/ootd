@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {thumbnail} from '../cloudflare/thumbnail';
+import config from '../config/public-project.json';
+test('thumbnail caches public WebP only, with bounded TTL and no signed URL exposure',async()=>{
+ const id='33333333-3333-4333-8333-333333333333',request=new Request('https://ootd.web.id/thumb/'+id);
+ let calls=0,stored:Response|undefined;
+ const cache={match:async()=>stored?.clone(),put:async(_key:RequestInfo|URL,res:Response)=>{stored=res.clone();}};
+ const fetcher:typeof fetch=async(input)=>{calls++;const url=String(input);
+  if(url.includes('/functions/v1/'))return Response.json({url:config.url+'/storage/v1/object/sign/fashion-images/'+id+'-360.webp?token=x',expires_in:300});
+  return new Response(new Uint8Array([82,73,70,70]),{headers:{'Content-Type':'image/webp'}});
+ };
+ const first=await thumbnail(request,id,undefined,cache,fetcher);assert.equal(first.status,200);assert.equal(calls,2);assert.match(first.headers.get('cache-control')||'',/max-age=30/);
+ assert.equal(first.headers.has('x-ootd-cached-at'),false);assert.equal(first.headers.has('location'),false);
+ const again=await thumbnail(request,id,undefined,cache,fetcher);assert.equal(again.status,200);assert.equal(calls,2);
+ const bad=await thumbnail(request,'bad',undefined,cache,fetcher);assert.equal(bad.status,404);
+});

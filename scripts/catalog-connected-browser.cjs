@@ -12,7 +12,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  const page=await browser.newPage({viewport:{width:360,height:900}});
  let edgeRequests=0,buyRequests=0,unexpectedVisits=0;
  let releaseCategories,releaseLooks;const productsRequested=new Promise(resolve=>{releaseCategories=resolve;});const catalogRendered=new Promise(resolve=>{releaseLooks=resolve;});
- let initialCatalog=true;
+ let initialCatalog=true;let warmGate=null;
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route(origin+'/**',async route=>{
   const name=new URL(route.request().url()).pathname;const root=path.resolve('out/catalog-preview');
@@ -32,6 +32,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
    edgeRequests++;return route.fulfill({status:200,headers,json:{url:project+'/storage/v1/object/sign/fashion-images/'+photo+'.webp?token=test',expires_in:300}});
   }
   const table=p.split('/').pop();
+  if(warmGate&&['categories','products'].includes(table))await warmGate;
   if(initialCatalog&&table==='categories')await productsRequested;
   if(initialCatalog&&table==='products')releaseCategories();
   if(initialCatalog&&table==='outfit_sets')await catalogRendered;
@@ -55,7 +56,11 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.ok(await page.locator('.site-header .theme-toggle svg').isVisible());
  assert.ok(await page.getByRole('heading',{name:'Baju Uji',exact:true}).evaluate(el=>el.getBoundingClientRect().top<innerHeight));const image=page.getByAltText('Foto baju uji').first();await image.waitFor();
  await page.waitForFunction(()=>Array.from(document.images).some(i=>i.alt==='Foto baju uji'&&i.complete&&i.naturalWidth>0));
- assert.ok(edgeRequests>0);assert.equal(await page.getByRole('button',{name:'Terlaris',exact:true}).count(),0);
+ assert.ok(edgeRequests>0);
+ let releaseWarm;warmGate=new Promise(resolve=>{releaseWarm=resolve;});
+ await page.reload();await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
+ const oldGate=releaseWarm;warmGate=null;oldGate();
+ assert.equal(await page.getByRole('button',{name:'Terlaris',exact:true}).count(),0);
  await page.getByRole('button',{name:'Simpan Baju Uji'}).click();
  await page.getByRole('button',{name:'Tersimpan (1)'}).click();assert.equal(await page.locator('.product-grid article').count(),1);
  await page.locator('.card-photo-link').first().click();await page.getByRole('dialog').waitFor();

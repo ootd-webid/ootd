@@ -1,4 +1,4 @@
-import {affiliateMarketplace} from './product-input';
+import {affiliateMarketplace} from './affiliate-marketplace';
 const base=process.env.NEXT_PUBLIC_OOTD_EDGE_URL||'';
 const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'';
 const project=process.env.NEXT_PUBLIC_SUPABASE_URL||'';
@@ -15,13 +15,17 @@ async function request(path:string){
  return await response.json() as {url?:unknown;expires_in?:unknown};
 }
 const photos=new Map<string,{promise:Promise<string>;until:number}>();
+const photoCacheKey='ootd-signed-photos-v1';
+function savedPhotos():Record<string,{url:string;until:number}>{try{const raw=JSON.parse(sessionStorage.getItem(photoCacheKey)||'{}');return Object.fromEntries(Object.entries(raw).filter(([path,value])=>{const v=value as {url?:unknown;until?:number}|null;return validPhotoRoute(path)&&v&&typeof v.until==='number'&&v.until>Date.now()&&v.until<=Date.now()+300000&&validSignedPhoto(v.url);}).slice(-64)) as Record<string,{url:string;until:number}>;}catch{return {};}}
 export function resolvePhoto(path:string){
  if(!validPhotoRoute(path))return Promise.reject(Error('Foto tidak valid.'));
  const old=photos.get(path);if(old&&old.until>Date.now())return old.promise;
- const entry={promise:Promise.resolve(''),until:Date.now()+15000};
+ const saved=savedPhotos()[path];if(saved)return Promise.resolve(saved.url);
+ const requested=Date.now();const entry={promise:Promise.resolve(''),until:requested+15000};
  entry.promise=request(path).then(r=>{
   if(typeof r.url!=='string'||!validSignedPhoto(r.url)||typeof r.expires_in!=='number'||!Number.isFinite(r.expires_in)||r.expires_in<1||r.expires_in>300)throw Error('Foto tidak valid.');
-  entry.until=Date.now()+Math.max(0,r.expires_in-20)*1000;
+  entry.until=requested+Math.max(0,r.expires_in-20)*1000;
+  if(entry.until>Date.now())try{const items=savedPhotos();delete items[path];items[path]={url:r.url,until:entry.until};sessionStorage.setItem(photoCacheKey,JSON.stringify(Object.fromEntries(Object.entries(items).slice(-64))));}catch{}
   return r.url;
  }).catch(e=>{if(photos.get(path)===entry)photos.delete(path);throw e;});
  if(photos.size>=256)photos.delete(photos.keys().next().value!);

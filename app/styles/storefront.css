@@ -54,8 +54,6 @@ dialog .details-grid {grid-template-columns:minmax(0,1fr)}dialog .product-photo,
 .product-grid article {min-width:0}.product-grid article h3 {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 @media(max-width:620px){dialog .details-grid .product-photo{max-height:40vh}.section-head .chips{width:100%}.catalog-tools .category-list{scrollbar-width:thin}.catalog-tools .search-tools{flex-wrap:nowrap}}
 
-.alternate-photo{display:none;position:absolute;inset:0;pointer-events:none}
-@media(hover:hover){.card-media a:hover .alternate-photo{display:block}}
 .soldout .card-media img{filter:grayscale(.85);opacity:.7}
 .best{position:absolute;bottom:10%;left:8px;border-radius:6px;padding:4px 8px;background:var(--accent);color:var(--on-accent);font-size:12px}
 

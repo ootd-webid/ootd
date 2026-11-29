@@ -1,17 +1,7 @@
 import { z } from 'zod';
 
-const hosts = {
-  shopee: ['shopee.co.id', 's.shopee.co.id', 'shope.ee'],
-  tokopedia: ['tokopedia.com', 'www.tokopedia.com', 'tk.tokopedia.com', 'tokopedia.link'],
-  tiktok_shop: ['shop.tiktok.com', 'vt.tiktok.com', 'vm.tiktok.com', 'www.tiktok.com'],
-};
-export function affiliateMarketplace(value:string) {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
-      url.pathname.length > 1 ? Object.entries(hosts).find(([,list])=>list.includes(url.hostname))?.[0] : undefined;
-  } catch { return undefined; }
-}
+import {affiliateMarketplace} from './affiliate-marketplace';
+export {affiliateMarketplace} from './affiliate-marketplace';
 export const productInput = z.object({
   name: z.string().trim().min(1).max(200),
   marketplace: z.enum(['shopee','tokopedia','tiktok_shop']),
