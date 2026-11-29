@@ -31,7 +31,7 @@ const server=http.createServer((req,res)=>{
   await page.getByRole('heading',{name:'Syarat Penggunaan'}).waitFor();
   await page.getByRole('contentinfo').getByRole('link',{name:'Kontak'}).click();
   await page.getByRole('heading',{name:'Kontak',exact:true}).waitFor();
-  assert.equal(await page.getByRole('link',{name:'Kirim laporan ke OOTD'}).getAttribute('href'),'https://github.com/ootd-webid/ootd/issues/new');
+  assert.equal(await page.getByRole('link',{name:'Kirim email',exact:true}).getAttribute('href'),'mailto:ootd.web.id@gmail.com');
   await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
   await page.getByRole('heading',{name:'Tentang OOTD'}).waitFor();
   await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).waitFor();

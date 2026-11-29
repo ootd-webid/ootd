@@ -11,9 +11,9 @@ export function TermsContent(){
 }
 export function ContactContent(){
   return <article className="prose"><h1>Kontak</h1>
-    <h2>Masukan dan laporan situs</h2><p>Untuk melaporkan tautan rusak, kesalahan informasi produk, atau kendala penggunaan OOTD, gunakan kanal laporan proyek OOTD di GitHub.</p>
-    <p><a href="https://github.com/ootd-webid/ootd/issues/new" target="_blank" rel="noopener noreferrer">Kirim laporan ke OOTD</a></p>
-    <p>Laporan GitHub memerlukan akun dan dapat terlihat oleh publik. Jangan mencantumkan kata sandi, nomor pesanan, informasi pembayaran, atau data pribadi.</p>
+    <h2>Hubungi kami</h2><p>Untuk pertanyaan, saran, koreksi informasi produk, laporan tautan rusak, atau kerja sama, hubungi email resmi OOTD.</p>
+    <p><a href="mailto:ootd.web.id@gmail.com">ootd.web.id@gmail.com</a></p>
+    <p><a className="btn" href="mailto:ootd.web.id@gmail.com">Kirim email</a></p>
     <h2>Bantuan pesanan</h2><p>Untuk pertanyaan stok, pengiriman, pembayaran, retur, atau refund, hubungi penjual atau pusat bantuan marketplace tempat Anda membeli produk.</p>
   </article>;
 }
