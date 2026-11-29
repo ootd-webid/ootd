@@ -6,11 +6,9 @@
 .catalog { border-top:1px solid var(--line); padding-block:20px 48px; }
 .category-list { display:flex; gap:8px; overflow-x:auto; list-style:none; margin:14px 0 0; padding:2px 0; }
 
-.looks { background:var(--surface); padding:56px 0; }
-.looks p { color:var(--mute); }
 .site-footer { padding-block:8px max(12px,env(safe-area-inset-bottom)); color:var(--mute); font-size:12px; }
 .footer-inner { display:flex; align-items:center; justify-content:space-between; gap:4px 16px; flex-wrap:wrap; }
-.site-footer nav { gap:8px 16px; }
+.site-footer nav { gap:0 16px; }
 @media(max-width:620px){.footer-inner{justify-content:center;text-align:center}.footer-inner>span{width:100%}.site-footer nav{justify-content:center}}
 @media (max-width:480px) {
   .nav { padding-inline:12px; gap:4px; }
@@ -169,7 +167,8 @@ dialog .details-grid .media-player {max-height:45vh;border-radius:10px}
  .product-details .detail-purchase .chips{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:8px}
  .product-details .detail-purchase .chips>[role=alert]{grid-column:1/-1}
  .product-details .detail-purchase .btn{min-width:0;padding:8px 14px;text-align:center}
- .looks{padding-block:28px}
- .looks h2{font-size:26px}
 }
 @media(max-width:350px){.nav nav{gap:4px;font-size:11px}.nav .brand svg{width:72px}}
+
+@media(max-width:620px){.site-footer nav{width:100%;column-gap:12px}.site-footer nav a{white-space:nowrap}}
+@media(max-width:380px){.site-footer nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}.site-footer nav a{justify-content:center}}

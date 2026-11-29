@@ -37,6 +37,9 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
  assert.ok(await page.locator('.catalog-heading').evaluate(el=>el.getBoundingClientRect().height<=1));
  assert.ok(await page.locator('.site-header .nav-saved').isVisible());
+ assert.equal(await page.locator('#looks').count(),0);
+ assert.equal(await page.locator('.site-header a').filter({hasText:/Outfit set|Tentang/i}).count(),0);
+ assert.equal(await page.getByRole('contentinfo').getByRole('link').count(),4);
  assert.ok(await page.locator('.site-header .theme-toggle svg').isVisible());
  assert.ok(await page.getByRole('heading',{name:'Baju Uji',exact:true}).evaluate(el=>el.getBoundingClientRect().top<innerHeight));const image=page.getByAltText('Foto baju uji').first();await image.waitFor();
  await page.waitForFunction(()=>Array.from(document.images).some(i=>i.alt==='Foto baju uji'&&i.complete&&i.naturalWidth>0));

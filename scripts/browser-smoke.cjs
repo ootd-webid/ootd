@@ -44,6 +44,12 @@ const base = 'http://localhost:3100';
         await page.screenshot({path:'browser-evidence/store-'+width+'-'+theme+'.png',fullPage:true});
       }
       assert.equal(await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).count(),0);
+      assert.equal(await page.locator('#looks').count(),0);
+      assert.equal(await page.locator('.site-header a').filter({hasText:/Outfit set|Tentang/i}).count(),0);
+      await page.getByRole('contentinfo').getByRole('link',{name:'Syarat Penggunaan'}).click();
+      await page.getByRole('heading',{name:'Syarat Penggunaan'}).waitFor();
+      await page.getByRole('contentinfo').getByRole('link',{name:'Kontak'}).click();
+      await page.getByRole('heading',{name:'Kontak',exact:true}).waitFor();
       await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
       await page.getByRole('heading',{name:'Tentang OOTD'}).waitFor();
       await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).waitFor();

@@ -25,6 +25,13 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
   assert.equal(await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).count(),0);
   assert.equal(await page.locator('.site-footer p').count(),0);
+  assert.equal(await page.locator('#looks').count(),0);
+  assert.equal(await page.locator('.site-header a').filter({hasText:/Outfit set|Tentang/i}).count(),0);
+  await page.getByRole('contentinfo').getByRole('link',{name:'Syarat Penggunaan'}).click();
+  await page.getByRole('heading',{name:'Syarat Penggunaan'}).waitFor();
+  await page.getByRole('contentinfo').getByRole('link',{name:'Kontak'}).click();
+  await page.getByRole('heading',{name:'Kontak',exact:true}).waitFor();
+  assert.equal(await page.getByRole('link',{name:'Kirim laporan ke OOTD'}).getAttribute('href'),'https://github.com/ootd-webid/ootd/issues/new');
   await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
   await page.getByRole('heading',{name:'Tentang OOTD'}).waitFor();
   await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).waitFor();
