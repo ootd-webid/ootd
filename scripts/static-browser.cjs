@@ -23,8 +23,11 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('meta[name=robots]').getAttribute('content'),'noindex,nofollow');
   await page.getByRole('button',{name:'Ganti tema'}).click();
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
-  await page.getByRole('navigation',{name:'Navigasi utama'}).getByRole('link',{name:'Tentang'}).click();
+  assert.equal(await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).count(),0);
+  assert.equal(await page.locator('.site-footer p').count(),0);
+  await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
   await page.getByRole('heading',{name:'Tentang OOTD'}).waitFor();
+  await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).waitFor();
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
   await page.goto(origin+'/?produk=missing');
   await page.getByRole('alert').waitFor();

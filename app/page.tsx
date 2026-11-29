@@ -12,5 +12,5 @@ export default async function Page() {
   return <><StoreHeader/><main id="main-content">
     <Catalog home categories={data.categories} products={catalog.products} looks={catalog.looks} failed={data.failed||catalog.failed}/>
     <section id="looks" className="looks"><div className="wrap"><h2>Outfit set pilihan minggu ini</h2><LookCards looks={catalog.looks} products={catalog.products} failed={catalog.failed}/></div></section>
-  </main><StoreFooter disclosure={data.disclosure}/></>;
+  </main><StoreFooter/></>;
 }

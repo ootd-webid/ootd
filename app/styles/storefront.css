@@ -8,9 +8,10 @@
 
 .looks { background:var(--surface); padding:56px 0; }
 .looks p { color:var(--mute); }
-.site-footer { padding-block:36px 48px; color:var(--mute); font-size:13px; }
-.footer-inner { display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; }
-.site-footer p { max-width:60ch; margin:0; }
+.site-footer { padding-block:8px max(12px,env(safe-area-inset-bottom)); color:var(--mute); font-size:12px; }
+.footer-inner { display:flex; align-items:center; justify-content:space-between; gap:4px 16px; flex-wrap:wrap; }
+.site-footer nav { gap:8px 16px; }
+@media(max-width:620px){.footer-inner{justify-content:center;text-align:center}.footer-inner>span{width:100%}.site-footer nav{justify-content:center}}
 @media (max-width:480px) {
   .nav { padding-inline:12px; gap:4px; }
   .nav .brand svg { width:86px; height:auto; }

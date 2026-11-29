@@ -43,6 +43,10 @@ const base = 'http://localhost:3100';
         assert.deepEqual(violations,[],JSON.stringify(violations));
         await page.screenshot({path:'browser-evidence/store-'+width+'-'+theme+'.png',fullPage:true});
       }
+      assert.equal(await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).count(),0);
+      await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
+      await page.getByRole('heading',{name:'Tentang OOTD'}).waitFor();
+      await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).waitFor();
       await page.reload({waitUntil:'networkidle'});
       assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
       await page.goto(base+'/adminlogin',{waitUntil:'networkidle'});

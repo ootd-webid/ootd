@@ -46,6 +46,10 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  await page.locator('.card-photo-link').first().click();await page.getByRole('dialog').waitFor();
  assert.ok(await page.locator('.product-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  await page.getByRole('button',{name:'Tutup'}).click();
+ assert.equal(await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).count(),0);
+ await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
+ await page.getByRole('heading',{name:'Tentang OOTD'}).waitFor();
+ await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).waitFor();
  await page.goto(origin+'/?outfit=set-uji');
  await page.getByRole('heading',{name:'Set Uji',exact:true}).waitFor();
  await page.getByRole('button',{name:'Baju Uji',exact:true}).click();
