@@ -13,5 +13,7 @@ test('thumbnail caches public WebP only, with bounded TTL and no signed URL expo
  const first=await thumbnail(request,id,undefined,cache,fetcher);assert.equal(first.status,200);assert.equal(calls,2);assert.match(first.headers.get('cache-control')||'',/max-age=30/);
  assert.equal(first.headers.has('x-ootd-cached-at'),false);assert.equal(first.headers.has('location'),false);
  const again=await thumbnail(request,id,undefined,cache,fetcher);assert.equal(again.status,200);assert.equal(calls,2);
+ const expired=new Headers(stored!.headers);expired.set('x-ootd-cached-at',String(Date.now()-61000));stored=new Response(new Uint8Array([82,73,70,70]),{headers:expired});
+ const renewed=await thumbnail(request,id,undefined,cache,fetcher);assert.equal(renewed.status,200);assert.equal(calls,4);
  const bad=await thumbnail(request,'bad',undefined,cache,fetcher);assert.equal(bad.status,404);
 });

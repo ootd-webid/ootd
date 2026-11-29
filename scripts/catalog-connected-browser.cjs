@@ -12,7 +12,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  const page=await browser.newPage({viewport:{width:360,height:900}});
  let edgeRequests=0,buyRequests=0,unexpectedVisits=0;
  let releaseCategories,releaseLooks;const productsRequested=new Promise(resolve=>{releaseCategories=resolve;});const catalogRendered=new Promise(resolve=>{releaseLooks=resolve;});
- let initialCatalog=true;let warmGate=null;
+ let initialCatalog=true;let warmGate=null;let latency=0;
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route(origin+'/**',async route=>{
   const name=new URL(route.request().url()).pathname;const root=path.resolve('out/catalog-preview');
@@ -33,6 +33,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
   }
   const table=p.split('/').pop();
   if(warmGate&&['categories','products'].includes(table))await warmGate;
+  if(latency&&['categories','products'].includes(table))await new Promise(resolve=>setTimeout(resolve,latency));
   if(initialCatalog&&table==='categories')await productsRequested;
   if(initialCatalog&&table==='products')releaseCategories();
   if(initialCatalog&&table==='outfit_sets')await catalogRendered;
@@ -60,6 +61,14 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  let releaseWarm;warmGate=new Promise(resolve=>{releaseWarm=resolve;});
  await page.reload();await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
  const oldGate=releaseWarm;warmGate=null;oldGate();
+ for(const [label,delay] of [['4G latency',150],['3G latency',400]]){
+  latency=delay;await page.evaluate(()=>localStorage.removeItem('ootd-public-catalog-v2'));
+  const started=Date.now();await page.reload();await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
+  assert.equal(await page.locator('.product-grid article').count(),12);
+  console.log('PASS simulated '+label+' first products in '+(Date.now()-started)+' ms');
+  await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v2'));
+ }
+ latency=0;
  assert.equal(await page.getByRole('button',{name:'Terlaris',exact:true}).count(),0);
  await page.getByRole('button',{name:'Simpan Baju Uji'}).click();
  await page.getByRole('button',{name:'Tersimpan (1)'}).click();assert.equal(await page.locator('.product-grid article').count(),1);

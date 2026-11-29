@@ -117,7 +117,8 @@ export function Catalog({products,categories,failed,looks=[],allProducts=product
   useEffect(()=>{const sync=()=>{const u=new URL(location.href).searchParams;const state=readCatalogFilters(u,categories.map(c=>c.slug));if(staticMode){if(state.urut==='laris')state.urut='baru';if(state.cepat==='laris')state.cepat='';}setFilters(state);setQuery(state.q);setLimit(12);};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync);},[]);
   function apply(patch:Partial<typeof filters>,replace=false){const next={...filters,...patch};setFilters(next);setLimit(12);const url=new URL(location.href);for(const [k,v] of Object.entries(next)){if(v&&!(k==='urut'&&v==='laris'))url.searchParams.set(k,v);else url.searchParams.delete(k);}if(replace)history.replaceState(null,'',url);else history.pushState(null,'',url);window.dispatchEvent(new Event('ootd-catalog-filters'));}
   useEffect(()=>{if(query===filters.q)return;const timer=setTimeout(()=>apply({q:query},true),250);return()=>clearTimeout(timer);},[query,filters]);
-  useEffect(()=>{if(selected)dialog.current?.showModal();},[selected]);
+  useEffect(()=>{if(selected&&!dialog.current?.open)dialog.current?.showModal();},[selected]);
+  useEffect(()=>{if(!selected||partial)return;const current=products.find(p=>p.id===selected.id);if(!current){dialog.current?.close();select(null);}else if(current!==selected)select(current);},[products,selected,partial]);
   const best=useMemo(()=>{const ranked=products.filter(p=>p.popularity>0).sort((a,b)=>b.popularity-a.popularity);return new Set(ranked.slice(0,Math.ceil(products.length/10)).map(p=>p.id));},[products]);
   const names=useMemo(()=>new Map(categories.map(c=>[c.id,c])),[categories]);
   const favorites=useMemo(()=>new Set(f.ids),[f.ids]);

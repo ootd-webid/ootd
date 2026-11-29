@@ -1,6 +1,7 @@
 import {build} from 'esbuild';
 import {mkdir,writeFile,rm} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
+import {gzipSync} from 'node:zlib';
 const connected=process.argv.includes('--connected');
 const out=process.argv.includes('--cloudflare')?'out/catalog-cloudflare':connected?'out/catalog-preview':'out/static-preview';
 await rm(out,{recursive:true,force:true});
@@ -15,6 +16,10 @@ const result=await build({entryPoints:['static/main.tsx'],bundle:true,minify:tru
 const outputs=Object.keys(result.metafile.outputs);
 const js=outputs.find(x=>result.metafile.outputs[x].entryPoint==='static/main.tsx'&&x.endsWith('.js')),css=outputs.find(x=>x.endsWith('.css'));
 if(!js||!css)throw Error('Missing static assets');
+const initial=new Set();function collect(file){if(initial.has(file)||!file.endsWith('.js')||!result.metafile.outputs[file])return;initial.add(file);for(const i of result.metafile.outputs[file].imports)if(!i.external&&i.kind!=='dynamic-import')collect(i.path);}
+collect(js);const initialBytes=[...initial].reduce((sum,file)=>sum+gzipSync(readFileSync(file)).length,0);
+console.log('Initial storefront JavaScript (gzip):',initialBytes,'bytes');
+if(initialBytes>160*1024)throw Error('Initial storefront JavaScript exceeds 160 KiB gzip budget');
 if(outputs.filter(x=>x.endsWith('.js')).some(x=>/sb_secret_[A-Za-z0-9_-]+/.test(readFileSync(x,'utf8'))))throw Error('Secret key detected in browser bundle');
 const html='<!doctype html><html lang="id" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">'+(url?'<link rel="preconnect" href="'+url+'" crossorigin>':'')+'<title>OOTD — Pratinjau migrasi</title><script src="./theme-init.js"></script><link rel="stylesheet" href="./'+css.slice(out.length+1)+'"></head><body><a href="#main-content" class="skip-link">Lewati ke konten utama</a><div id="root"></div><script type="module" src="./'+js.slice(out.length+1)+'"></script></body></html>';
 await writeFile(out+'/theme-init.js',"try{document.documentElement.dataset.theme=localStorage.getItem('ootd-theme')==='dark'?'dark':'light'}catch{}");
