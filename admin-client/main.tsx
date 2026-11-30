@@ -1,6 +1,6 @@
 import {createRoot} from 'react-dom/client';
 import {useEffect,useState} from 'react';
-import {localOrigin,onlineMode,studioOrigin,sb,signIn,checkAdmin,requireAdmin} from './auth';
+import {localOrigin,onlineMode,sb,signIn,checkAdmin,requireAdmin} from './auth';
 import {Products} from './products';
 import {Outfits} from './outfits';
 import {Brand} from '../components/brand';
@@ -12,8 +12,7 @@ import '../app/styles/base.css';
 import '../app/styles/storefront.css';
 import '../app/styles/admin.css';
 import '../static/preview.css';
-const studioMode=typeof location!=='undefined'&&location.origin===studioOrigin;
-const adminEntry=onlineMode?(studioMode?'/':'/adminlogin'):localOrigin;
+const adminEntry=onlineMode?'/':localOrigin;
 type Stage='login'|'mfa'|'ready';
 type Row={id:string;name?:string;title?:string;status?:string;price?:number;position?:number;is_visible?:boolean};
 function Admin(){
@@ -26,7 +25,7 @@ function Admin(){
  const verify=async()=>{if(running)return;running=true;try{if(await checkAdmin()!=='ready'&&active){setStage('login');setFactor('');setQr('');setError('Sesi tidak lagi sah. Masuk kembali.');}}catch{if(active){setStage('login');setFactor('');setQr('');setError('Sesi tidak dapat diverifikasi. Masuk kembali.');}}finally{running=false;}};
  const timer=setInterval(verify,60000);const visible=()=>{if(document.visibilityState==='visible')void verify();};document.addEventListener('visibilitychange',visible);
  return()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',visible);};},[stage]);
- useEffect(()=>{if(!onlineMode)return;const path=studioMode?'/':stage==='ready'?'/admin':'/adminlogin';if(location.pathname!==path)history.replaceState(null,'',path+location.search);},[stage]);
+ useEffect(()=>{if(!onlineMode)return;const path='/';if(location.pathname!==path)history.replaceState(null,'',path+location.search);},[stage]);
  if(stage==='ready')return <Dashboard logout={logout} error={error}/>;
  return <main id="main-content" className="login admin-access"><section className="login-box"><div className="login-heading"><Brand href={adminEntry}/><ThemeToggle/></div><h1>{stage==='login'?'Masuk admin':'Verifikasi admin'}</h1><p>{onlineMode?'Gunakan akun pengelola untuk mengakses katalog.':'Panel privat lokal · OOTD'}</p>
  {!sb?<p role="alert">Panel hanya dapat dijalankan pada origin OOTD yang diizinkan dengan konfigurasi Supabase yang sah.</p>:stage==='login'?<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const email=String(f.get('email')),pass=String(f.get('password'));e.currentTarget.reset();void task(async()=>{await signIn(email,pass);await sync();});}} aria-busy={busy}><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="username" required/><label htmlFor="password">Kata sandi</label><input id="password" name="password" type="password" autoComplete="current-password" minLength={8} maxLength={1024} required/><button className="btn" disabled={busy}>{busy?'Memproses…':'Masuk'}</button></form>:<>

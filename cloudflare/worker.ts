@@ -26,7 +26,7 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
   u.protocol='https:';if(u.hostname==='www.'+apex)u.hostname=apex;
   return secure(new Response(null,{status:301,headers:{Location:u.href}}),admin,false,demo);
  }
- if(demo)return plain(404,'Halaman tidak ditemukan');
+ if(demo||(!studioHost&&admin))return plain(404,'Halaman tidak ditemukan');
  if(Object.hasOwn(iconTypes,u.pathname)){
   const icon=await env.ASSETS.fetch(new Request(new URL(u.pathname,u.origin),{method:request.method}));
   if(!icon.ok)return secure(icon,admin,false);
@@ -40,10 +40,9 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
   if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /\n');
   if(path==='/'||/^\/admin(?:login)?\/?$/.test(path)||/^\/admin\/(ringkasan|produk|outfit-set|kategori|pengaturan)\/?$/.test(path))path='/admin/index.html';
   else if(!/^\/admin\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path)&&path!=='/admin/theme-init.js')return plain(404,'Halaman tidak ditemukan');
- }else if(path==='/adminlogin'||path==='/adminlogin/'||path==='/admin'||path==='/admin/'||/^\/admin\/(ringkasan|produk|outfit-set|kategori|pengaturan)\/?$/.test(path))path='/admin/index.html';
- else if(path==='/')path='/index.html';
+ }else if(path==='/')path='/index.html';
  else if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\n');
- else if(!assetPattern.test(path)&&!['/theme-init.js','/admin/theme-init.js'].includes(path))return plain(404,'Halaman tidak ditemukan');
+ else if(!/^\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path)&&path!=='/theme-init.js')return plain(404,'Halaman tidak ditemukan');
  const assetUrl=new URL(path,u.origin);
  const response=await env.ASSETS.fetch(new Request(assetUrl,{method:request.method}));
  return secure(response,admin,assetPattern.test(path),demo);

@@ -5,7 +5,7 @@ export const localOrigin='http://127.0.0.1:4173';
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL||'',key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'';
 export const studioOrigin='https://studio.ootd.web.id';
 export const onlineMode=process.env.NEXT_PUBLIC_OOTD_ADMIN_ONLINE==='1';
-export function allowedAdminOrigin(origin:string,online=onlineMode){return online?origin===studioOrigin||origin==='https://ootd.web.id'||origin==='https://ootd.ootd-web-id.workers.dev':origin===localOrigin;}
+export function allowedAdminOrigin(origin:string,online=onlineMode){return online?origin===studioOrigin:origin===localOrigin;}
 export const sb=typeof window!=='undefined'&&allowedAdminOrigin(location.origin)&&url&&key?createClient(url,key,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}}):null;
 export function adminStage(user:{email?:string;app_metadata?:Record<string,unknown>}|null|undefined,aal:string|null|undefined){
  return !isAdmin(user)?'login':aal==='aal2'?'ready':'mfa';
