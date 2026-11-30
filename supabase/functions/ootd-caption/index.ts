@@ -3,7 +3,10 @@ import {formatCaption,isPlatform,platformNames,type Platform} from './format.ts'
 const env=(name:string)=>Deno.env.get(name)||'';
 function named(name:string){try{return JSON.parse(env(name)).default||'';}catch{return '';}}
 const url=env('SUPABASE_URL'),key=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
-const gemini=env('GEMINI_API_KEY')||env('GOOGLE_AI_API_KEY')||env('GOOGLE_API_KEY');
+const geminiNames=['GEMINI_API_KEY','GeminiAPI OOTD','GeminiAPI_OOTD','GEMINIAPI_OOTD','GEMINI_API_OOTD','GOOGLE_AI_API_KEY','GOOGLE_API_KEY'];
+const gemini=geminiNames.map(name=>{try{return env(name).trim();}catch{return '';}}).find(Boolean)||'';
+// Log only configuration presence, never names selected, values, tokens or product data.
+console.info('ootd-caption config: gemini_configured='+Boolean(gemini));
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const admin=createClient(url,secret,opts);
 const allowed=new Set(['https://studio.ootd.web.id','http://127.0.0.1:4173']);
@@ -70,7 +73,7 @@ Deno.serve(async(req:Request)=>{
    const pref=await client.rpc('ootd_totp_required');
    if(pref.error||pref.data!==false)return json(403,{error:'Verifikasi authenticator diperlukan.'});
   }
-  if(!gemini)return json(503,{error:'GEMINI_API_KEY belum tersedia di Supabase Edge Function Secrets.'});
+  if(!gemini){console.warn('ootd-caption: gemini_secret_missing');return json(503,{error:'API key Gemini belum tersedia di Supabase Edge Function Secrets. Gunakan GEMINI_API_KEY.'});}
   const raw=await req.text();if(raw.length>1000)return json(413,{error:'Permintaan terlalu besar.'});
   let input;try{input=JSON.parse(raw);}catch{return json(400,{error:'Permintaan tidak valid.'});}
   if(!input||typeof input.product_id!=='string'||!/^[-a-f0-9]{36}$/i.test(input.product_id)||!isPlatform(input.platform))return json(400,{error:'Produk atau platform tidak valid.'});
@@ -79,7 +82,7 @@ Deno.serve(async(req:Request)=>{
   if(productError||!product)return json(404,{error:'Produk tidak tersedia.'});
   const {data:category}=await client.from('categories').select('name').eq('id',product.category_id).maybeSingle();
   const quota=await admin.rpc('ootd_caption_take_quota',{account_id:user.user.id});
-  if(quota.error)return json(503,{error:'Pembatas kuota sementara tidak tersedia.'});
+  if(quota.error){console.warn('ootd-caption: quota_unavailable');return json(503,{error:'Pembatas kuota sementara tidak tersedia.'});}
   if(!quota.data)return json(429,{error:'Batas pembuatan caption tercapai. Coba lagi nanti.'});
   const history=await admin.from('ootd_caption_history').select('caption').eq('product_id',product.id).order('created_at',{ascending:false}).limit(12);
   if(history.error)return json(503,{error:'Riwayat caption belum tersedia.'});
@@ -95,5 +98,5 @@ Deno.serve(async(req:Request)=>{
    return json(200,{text:output.text,platform:platformNames[platform],grounded:generated.grounded});
   }
   return json(422,{error:'Caption baru belum memenuhi aturan atau terdeteksi duplikat. Klik buat ulang.'});
- }catch{return json(503,{error:'Layanan caption sementara tidak tersedia.'});}
+ }catch{console.warn('ootd-caption: request_failed');return json(503,{error:'Layanan caption sementara tidak tersedia.'});}
 });
