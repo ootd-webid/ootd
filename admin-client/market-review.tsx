@@ -14,7 +14,7 @@ export function MarketReview({product,initial,done}:{product:Product;initial?:Ma
  if(fields.includes('sizes')&&data.sizes.length)v.sizes=data.sizes;
  if(fields.includes('colors')&&data.colors.length)v.colors=data.colors;
  if(fields.includes('description')&&data.description)v.note=data.description;
- if(fields.includes('reviews')&&data.reviews.length){const old=product.reviews??[];const seen=new Set(old.map(r=>r.text.trim().toLowerCase()));const next=data.reviews.filter(r=>!seen.has(r.text.trim().toLowerCase())).map(r=>({...r,source:product.marketplace}));v.reviews=[...old,...next].slice(0,30);}
+ if(fields.includes('reviews')&&data.reviews.length){const old=(product.reviews??[]).filter(r=>!r.text.startsWith('Ringkasan AI: '));const seen=new Set(old.map(r=>r.text.trim().toLowerCase()));const next=data.reviews.filter(r=>!seen.has(r.text.trim().toLowerCase())).map(r=>({...r,source:product.marketplace}));v.reviews=[...old,...next].slice(0,30);}
  if(!Object.keys(v).length)return;
  const sb=await requireAdmin();let q=sb.from('products').update(v).eq('id',product.id).eq('affiliate_url',product.affiliate_url).is('deleted_at',null);if(product.updated_at)q=q.eq('updated_at',product.updated_at);
  const r=await q.select('updated_at').single();if(r.error)throw Error('Produk berubah atau gagal disimpan. Tutup dan periksa kembali.');done({...v,updated_at:r.data.updated_at});
@@ -25,7 +25,7 @@ export function MarketReview({product,initial,done}:{product:Product;initial?:Ma
  {busy&&<p role="status">Memeriksa atau menyimpan data marketplace…</p>}{error&&<p role="alert">{error}</p>}
  {unavailable&&<p role="status">URL atau data produk tidak terverifikasi. Data lama dipertahankan.</p>}
  {data&&<><p className="muted">Periksa rekomendasi Gemini terhadap sumber sebelum menerapkan. Harga dan varian dapat berubah.</p>{data.price!==null?row('price','Harga '+rupiah(data.price),rupiah(product.price)+' → '+rupiah(data.price)):<p>Harga tunggal tidak terbaca atau tidak pasti.</p>}{data.sizes.length?row('sizes','Ukuran',data.sizes.join(', ')):<p>Ukuran belum terbaca.</p>}{data.colors.length?row('colors','Warna',data.colors.join(', ')):<p>Warna belum terbaca.</p>}{data.description&&row('description','Deskripsi SEO',data.description)}
- {data.reviews.length?row('reviews','Ulasan pilihan (ringkasan AI)',data.reviews.map(r=>r.stars+'/5 · '+r.text).join(' | ')):<p>Ulasan dengan bintang yang dapat dibaca tidak tersedia.</p>}
+ {data.reviews.length?row('reviews','Ulasan pilihan (ganti ringkasan AI lama, ulasan manual tetap)',data.reviews.map(r=>r.stars+'/5 · '+r.text).join(' | ')):<p>Ulasan dengan bintang yang dapat dibaca tidak tersedia.</p>}
  <button className="btn" disabled={busy||!fields.length} onClick={()=>void apply()}>Terapkan pilihan</button></>}
  {ready&&<button className="btn alt" disabled={busy} onClick={()=>void check()}>Periksa ulang dengan Gemini</button>}</section>;
 }

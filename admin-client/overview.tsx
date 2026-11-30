@@ -4,7 +4,7 @@ import {requireAdmin} from './auth';
 export type ProductShortcut={id?:string;mode?:'new'|'photo'|'price'};
 type Recent={id:string;name:string;status:string;cover:string};
 type Event={action:string;actor_email:string|null;created_at:string;products:{name:string}|null};
-type Summary={live:number;draft:number;outfits:number;missing:number;stale:number;recent:Recent[];events:Event[]};
+type Summary={live:number;draft:number;missing:number;stale:number;recent:Recent[];events:Event[]};
 const status:Record<string,string>={active:'Tayang',draft:'Draf',hidden:'Tersembunyi',soldout:'Habis'};
 const actions:Record<string,string>={create:'membuat produk',photo:'mengunggah foto',video:'mengunggah video'};
 export const stalePriceDate=()=>new Date(Date.now()-30*86400000).toISOString();
@@ -18,10 +18,9 @@ export function Overview({open}:{open:(shortcut:ProductShortcut)=>void}){
   const urls:string[]=[];
   void(async()=>{
    const client=await requireAdmin();
-   const [live,draft,outfits,missing,stale,recent,events]=await Promise.all([
+   const [live,draft,missing,stale,recent,events]=await Promise.all([
     client.from('products').select('id',{count:'exact',head:true}).is('deleted_at',null).eq('status','active'),
     client.from('products').select('id',{count:'exact',head:true}).is('deleted_at',null).eq('status','draft'),
-    client.from('outfit_sets').select('id',{count:'exact',head:true}).eq('status','active'),
     client.from('products').select('id,product_images()',{count:'exact',head:true}).is('deleted_at',null).is('product_images',null),
     client.from('products').select('id',{count:'exact',head:true}).is('deleted_at',null).eq('status','active').lte('first_published_at',stalePriceDate()).or('price_checked_at.is.null,price_checked_at.lt.'+stalePriceDate()),
     client.from('products').select('id,name,status,product_images(url,position)').is('deleted_at',null).order('created_at',{ascending:false}).order('id').limit(3),
@@ -35,7 +34,7 @@ export function Overview({open}:{open:(shortcut:ProductShortcut)=>void}){
     if(alive&&file?.data){cover=URL.createObjectURL(file.data);urls.push(cover);}
     return {id:row.id,name:row.name,status:row.status,cover};
    }));
-   if(alive)setSummary({live:live.count??0,draft:draft.count??0,outfits:outfits.count??0,missing:missing.count??0,stale:stale.count??0,recent:rows,events:(events.data??[]) as unknown as Event[]});
+   if(alive)setSummary({live:live.count??0,draft:draft.count??0,missing:missing.count??0,stale:stale.count??0,recent:rows,events:(events.data??[]) as unknown as Event[]});
   })().catch(()=>{if(alive)setFailed(true);});
   return()=>{alive=false;urls.forEach(url=>URL.revokeObjectURL(url));};
  },[attempt]);
