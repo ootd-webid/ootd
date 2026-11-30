@@ -1,0 +1,4 @@
+# Studio: konten afiliasi
+Buka Produk → Konten pada produk yang tersimpan. Pilih platform dan buat caption; Salin akan meminta versi baru setelah clipboard berhasil. Hashtag komentar terpisah. Unduh foto terpilih sebagai JPG 1080 px atau ZIP. Tidak ada posting otomatis.
+Edge Function ootd-caption menggunakan GEMINI_API_KEY (atau GOOGLE_AI_API_KEY / GOOGLE_API_KEY) dari Supabase Secrets; GEMINI_MODEL opsional. Key tidak masuk GitHub/browser. Google Search opsional; biaya/kuota Gemini berlaku. Jika grounding tidak tersedia, antarmuka menandai tren belum diverifikasi. Tidak ada jaminan viralitas.
+Riwayat fingerprint server mencegah caption identik yang dinormalisasi untuk produk sama di seluruh admin, termasuk permintaan serentak; tidak menjamin seluruh teks semantik berbeda. Batas 8 permintaan per menit dan 100 per hari per akun. RLS menutup riwayat dan kuota dari anon/authenticated, backend service role saja. 
