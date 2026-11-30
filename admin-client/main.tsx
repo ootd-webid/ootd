@@ -2,6 +2,7 @@ import {createRoot} from 'react-dom/client';
 import {useEffect,useState} from 'react';
 import {localOrigin,onlineMode,sb,signIn,checkAdmin,requireAdmin,clearAdminStorage} from './auth';
 import {Products} from './products';
+import {Icon,type IconName} from './studio-icons';
 import {Outfits} from './outfits';
 import {Brand} from '../components/brand';
 import ThemeToggle from '../app/theme';
@@ -58,10 +59,10 @@ function AuthenticatorSetting(){
  }
  return <section className="panel"><h2>Keamanan akun</h2><label className="check"><input type="checkbox" role="switch" checked={required??false} disabled={required===undefined||busy} onChange={e=>void toggle(e.target.checked)}/>Wajibkan kode authenticator</label><p>Pengaturan ini hanya berlaku untuk akun Anda. Kata sandi tetap diperlukan.</p>{message&&<p role="status">{message}</p>}</section>;
 }
-const adminTabs=[['Ringkasan','ringkasan','⌂'],['Produk','produk','□'],['Outfit set','outfit-set','◇'],['Kategori','kategori','▤'],['Pengaturan','pengaturan','⚙']];
+const adminTabs:[string,string,IconName][]=[['Produk','produk','home'],['Ringkasan','ringkasan','chart'],['Outfit set','outfit-set','layers'],['Kategori','kategori','category'],['Pengaturan','pengaturan','settings']];
 function readAdminPage(){
  const url=new URL(location.href);
- const tab=adminTabs.find(([,slug])=>slug===(url.searchParams.get('halaman')??url.pathname.split('/')[2]))?.[0]??'Ringkasan';
+ const tab=adminTabs.find(([,slug])=>slug===(url.searchParams.get('halaman')??url.pathname.split('/')[2]))?.[0]??'Produk';
  const mode=url.searchParams.get('tinjau');
  const id=url.searchParams.get('produk');
  const shortcut:ProductShortcut=tab==='Produk'?{
@@ -81,7 +82,7 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
  function navigate(tab:string,shortcut:ProductShortcut={}){
   const url=new URL(location.href);
   url.search='';
-  url.searchParams.set('halaman',adminTabs.find(([name])=>name===tab)?.[1]??'ringkasan');
+  url.searchParams.set('halaman',adminTabs.find(([name])=>name===tab)?.[1]??'produk');
   if(shortcut.mode)url.searchParams.set('tinjau',shortcut.mode);
   if(shortcut.id)url.searchParams.set('produk',shortcut.id);
   history.pushState(null,'',url);
@@ -97,7 +98,7 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
  async function saveCategory(f:FormData,id?:string){if(pending)return;setPending(true);setMsg('');try{const client=await requireAdmin();const name=String(f.get('name')??'').trim(),position=String(f.get('position')??'');if(!name||name.length>100||!/^\d{1,9}$/.test(position))throw Error('Periksa nama dan urutan.');const v={name,position:Number(position),is_visible:f.has('visible')};const slug=(name.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'kategori')+'-'+crypto.randomUUID().slice(0,8);const r=id?await client.from('categories').update(v).eq('id',id).select('id').single():await client.from('categories').insert({...v,slug});if(r.error)throw Error('Kategori gagal disimpan.');refresh(n=>n+1);}catch(e){setMsg(e instanceof Error?e.message:'Gagal menyimpan.');}finally{setPending(false);}}
  async function saveSettings(f:FormData){if(pending)return;setPending(true);setMsg('');try{const client=await requireAdmin();const title=String(f.get('title')??'').trim(),description=String(f.get('description')??'').trim();if(!title||title.length>120||!description||description.length>500)throw Error('Periksa isian.');const r=await client.from('settings').upsert([{key:'hero_title',value:title},{key:'hero_description',value:description},{key:'affiliate_disclosure',value:f.has('disclosure')}],{onConflict:'key'});if(r.error)throw Error('Pengaturan gagal disimpan.');refresh(n=>n+1);}catch(e){setMsg(e instanceof Error?e.message:'Gagal menyimpan.');}finally{setPending(false);}}
  const categoryForm=(r?:Row)=><form className="category-form" onSubmit={e=>{e.preventDefault();void saveCategory(new FormData(e.currentTarget),r?.id);}}><label>Nama kategori<input name="name" defaultValue={r?.name} maxLength={100} required/></label><label>Urutan<input type="number" name="position" min={0} max={999999999} defaultValue={r?.position??0} required/></label><label><input type="checkbox" name="visible" defaultChecked={r?.is_visible??true}/> Tayang</label><button className="btn" disabled={pending}>{r?'Simpan':'Tambah kategori'}</button></form>;
- return <div className="admin admin-workspace"><aside className="admin-sidebar"><Brand href={adminEntry}/><button className="chip admin-menu-toggle" aria-expanded={menu} aria-controls="admin-navigation" onClick={()=>setMenu(!menu)}>Menu · {tab}</button><nav id="admin-navigation" className="admin-nav" data-expanded={menu} aria-label="Navigasi admin">{adminTabs.map(([t,,icon])=><button key={t} type="button" className="chip" aria-current={tab===t?'page':undefined} onClick={()=>navigate(t)}><span className="admin-nav-icon" aria-hidden="true">{icon}</span>{t}</button>)}<a href="https://ootd.web.id" target="_blank" rel="noopener">Lihat situs</a></nav><div className="admin-controls"><ThemeToggle/><button className="btn alt" onClick={logout}>Keluar</button></div></aside><main id="main-content"><div className="section-head"><h1>{tab}</h1>{tab==='Ringkasan'&&<button className="btn admin-primary" onClick={()=>navigate('Produk',{mode:'new'})}>＋ Tambah produk</button>}</div>{(error||msg)&&<p role="alert">{error||msg}</p>}{pending&&<p role="status">Memuat…</p>}
+ return <div className="admin admin-workspace"><aside className="admin-sidebar"><a className="studio-brand" href={adminEntry}><span><Icon name="hanger"/></span><b>OOTD <i>Studio</i></b></a><button className="chip admin-menu-toggle" aria-expanded={menu} aria-controls="admin-navigation" onClick={()=>setMenu(!menu)}>Menu · {tab}</button><nav id="admin-navigation" className="admin-nav" data-expanded={menu} aria-label="Navigasi admin">{adminTabs.map(([t,,icon])=><button key={t} type="button" className="chip" aria-current={tab===t?'page':undefined} onClick={()=>navigate(t)}><span className="admin-nav-icon"><Icon name={icon}/></span>{t==='Produk'?'Dashboard Produk':t==='Ringkasan'?'Statistik':t}</button>)}<button className="chip" onClick={()=>navigate('Produk',{mode:'new'})}><span className="admin-nav-icon"><Icon name="plus"/></span>Tambah produk</button><a href="https://ootd.web.id" target="_blank" rel="noopener"><span className="admin-nav-icon"><Icon name="external"/></span>Lihat publik</a></nav><div className="admin-controls"><ThemeToggle/><button className="btn alt" onClick={logout}>Keluar</button></div></aside><main id="main-content"><div className="section-head"><h1>{tab==='Produk'?'Dashboard Produk':tab==='Ringkasan'?'Statistik':tab}</h1>{tab==='Ringkasan'&&<button className="btn admin-primary" onClick={()=>navigate('Produk',{mode:'new'})}>＋ Tambah produk</button>}</div>{(error||msg)&&<p role="alert">{error||msg}</p>}{pending&&<p role="status">Memuat…</p>}
  {tab==='Ringkasan'&&<Overview open={target=>navigate('Produk',target)}/>}
  {tab==='Kategori'&&<><section className="panel"><h2>Tambah kategori</h2>{categoryForm()}</section>{rows.map(r=><details key={r.id}><summary>{r.name} · {r.is_visible?'Tayang':'Tersembunyi'}</summary>{categoryForm(r)}</details>)}</>}
  {tab==='Produk'&&<Products key={JSON.stringify(shortcut)} shortcut={shortcut}/>}
