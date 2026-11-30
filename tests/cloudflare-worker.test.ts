@@ -107,3 +107,5 @@ test('only a fresh valid build snapshot can serve as sitemap fallback',async()=>
  const fresh=await sitemapSnapshot(Response.json({generated_at:now,xml}),now);assert.equal(fresh?.status,200);assert.equal(fresh?.headers.get('x-ootd-sitemap-source'),'build-snapshot');
  assert.equal(await sitemapSnapshot(Response.json({generated_at:now-86400001,xml}),now),null);assert.equal(await sitemapSnapshot(Response.json({generated_at:now,xml:'bad'}),now),null);
 });
+
+test('unavailable SEO metadata does not block a product page from loading its live client catalog',async()=>{const offline:typeof fetch=async()=>new Response(null,{status:503});const page=await publicMetadata(new Response('<html><head><title>Preview</title></head><body><div id="root"></div></body></html>'),new URL('https://ootd.web.id/?produk=baju'),'GET',offline);assert.equal(page.status,200);assert.equal(page.headers.get('x-robots-tag'),'noindex, follow');assert.equal(page.headers.get('x-ootd-metadata-status'),'unavailable');assert.match(await page.text(),/id="root"/);});

@@ -7,7 +7,7 @@ type Event={action:string;actor_email:string|null;created_at:string;products:{na
 type Summary={live:number;draft:number;outfits:number;missing:number;stale:number;recent:Recent[];events:Event[]};
 const status:Record<string,string>={active:'Tayang',draft:'Draf',hidden:'Tersembunyi',soldout:'Habis'};
 const actions:Record<string,string>={create:'membuat produk',photo:'mengunggah foto',video:'mengunggah video'};
-export const stalePriceDate=()=>new Date(Date.now()-14*86400000).toISOString();
+export const stalePriceDate=()=>new Date(Date.now()-30*86400000).toISOString();
 
 export function Overview({open}:{open:(shortcut:ProductShortcut)=>void}){
  const [summary,setSummary]=useState<Summary>();
@@ -23,7 +23,7 @@ export function Overview({open}:{open:(shortcut:ProductShortcut)=>void}){
     client.from('products').select('id',{count:'exact',head:true}).is('deleted_at',null).eq('status','draft'),
     client.from('outfit_sets').select('id',{count:'exact',head:true}).eq('status','active'),
     client.from('products').select('id,product_images()',{count:'exact',head:true}).is('deleted_at',null).is('product_images',null),
-    client.from('products').select('id',{count:'exact',head:true}).is('deleted_at',null).eq('status','active').or('price_checked_at.is.null,price_checked_at.lt.'+stalePriceDate()),
+    client.from('products').select('id',{count:'exact',head:true}).is('deleted_at',null).eq('status','active').lte('first_published_at',stalePriceDate()).or('price_checked_at.is.null,price_checked_at.lt.'+stalePriceDate()),
     client.from('products').select('id,name,status,product_images(url,position)').is('deleted_at',null).order('created_at',{ascending:false}).order('id').limit(3),
     client.from('catalog_activity').select('action,actor_email,created_at,products(name)').order('created_at',{ascending:false}).limit(4),
    ]);
@@ -41,7 +41,7 @@ export function Overview({open}:{open:(shortcut:ProductShortcut)=>void}){
  },[attempt]);
  return <div className="overview">
   {failed?<p role="alert">Ringkasan gagal dimuat. <button className="btn alt" onClick={()=>{setFailed(false);retry(n=>n+1);}}>Coba lagi</button></p>:!summary?<p role="status">Memuat ringkasan…</p>:<>
-   <div className="overview-stats">{[['Produk tayang',summary.live],['Draf produk',summary.draft],['Outfit set tayang',summary.outfits]].map(([label,count])=><section key={label}><h2>{label}</h2><strong>{Number(count).toLocaleString('id-ID')}</strong></section>)}</div>
+   <div className="overview-stats">{[['Produk tayang',summary.live],['Draf produk',summary.draft],['Harga perlu ditinjau',summary.stale]].map(([label,count])=><section key={label}><h2>{label}</h2><strong>{Number(count).toLocaleString('id-ID')}</strong></section>)}</div>
    <div className="overview-grid">
     <section className="overview-card overview-recent"><h2>Produk terbaru</h2>{summary.recent.length?<ul>{summary.recent.map(p=><li key={p.id}>
      {p.cover?<img src={p.cover} alt="" width="92" height="66"/>:<span className="overview-photo" aria-label="Tanpa foto">◇</span>}
