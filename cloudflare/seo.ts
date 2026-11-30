@@ -1,4 +1,5 @@
 import config from '../config/public-project.json';
+import {cleanDescription} from '../supabase/functions/ootd-caption/clean-description';
 import {upstreamFetch} from './upstream';
 const site='https://ootd.web.id',description='Kurasi fashion wanita, pria, anak, dan aksesori pilihan dari berbagai marketplace.',title='OOTD — Temukan Gaya Terbaikmu';
 const info:Record<string,string>={'tentang':'Tentang Kami','kebijakan-privasi':'Kebijakan Privasi','syarat-penggunaan':'Syarat Penggunaan','kontak':'Kontak'};
@@ -37,7 +38,7 @@ export async function publicMetadata(response:Response,u:URL,method:string,fetch
  if(!response.ok)return response;
  let t=title,d=description,canonical=site+'/',image=site+'/favicon-48.png',index=true,status=200;
  const slug=u.searchParams.get('produk'),page=u.searchParams.get('halaman');
- if(slug!==null){if(!validSlug(slug)){index=false;status=404;}else try{const rows=await products({select:'slug,name,note,product_images(id,position)',slug:'eq.'+slug,limit:'1'},fetcher);const p=rows[0];if(!p){index=false;status=404;}else{t=String(p.name??'Produk')+' | OOTD';d=String(p.note??'').replace(/\s+/g,' ').trim().slice(0,160)||description;canonical=productUrl(slug);const photo=[...(p.product_images??[])].sort((a,b)=>a.position-b.position)[0];if(photo&&/^[a-f0-9-]{36}$/i.test(photo.id))image=site+'/thumb/'+photo.id;}}catch{index=false;status=200;canonical=productUrl(slug);}
+ if(slug!==null){if(!validSlug(slug)){index=false;status=404;}else try{const rows=await products({select:'slug,name,note,product_images(id,position)',slug:'eq.'+slug,limit:'1'},fetcher);const p=rows[0];if(!p){index=false;status=404;}else{t=String(p.name??'Produk')+' | OOTD';d=cleanDescription(String(p.note??'')).replace(/\s+/g,' ').trim().slice(0,160)||description;canonical=productUrl(slug);const photo=[...(p.product_images??[])].sort((a,b)=>a.position-b.position)[0];if(photo&&/^[a-f0-9-]{36}$/i.test(photo.id))image=site+'/thumb/'+photo.id;}}catch{index=false;status=200;canonical=productUrl(slug);}
  }else if(page!==null){if(Object.hasOwn(info,page)){t=info[page]+' | OOTD';canonical=site+'/?halaman='+page;}else{index=false;status=404;}}
  else if([...u.searchParams.keys()].some(k=>!['src','utm_source','utm_medium','utm_campaign','utm_content','utm_term'].includes(k)))index=false;
  const headers=new Headers(response.headers);headers.delete('Content-Length');headers.delete('Content-Encoding');headers.delete('ETag');if(!index)headers.set('X-Robots-Tag','noindex, follow');else headers.delete('X-Robots-Tag');if(slug&&status===200&&!index)headers.set('X-OOTD-Metadata-Status','unavailable');

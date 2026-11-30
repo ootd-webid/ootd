@@ -19,3 +19,6 @@ Automatic title-derived image alt text follows title changes; custom alt descrip
 
 ## Daily marketplace recommendations
 Supabase Cron invokes the authenticated, single-use job at 02:00 WIB (19:00 UTC). The database issues a random short-lived ticket only when eligible products exist, and the service-role-only claim consumes it once. Up to three active products per day, oldest unchecked first; ready suggestions expire after two days, failures cool down seven days. No public prices are updated by the job. Studio shows cached suggestions on product cards and verifies the saved product version before displaying them. A manual recheck bypasses the cache and uses the regular admin quota. The scheduler's own fixed cap is separate from admin caption quotas; Gemini provider quota still applies. An unavailable URL never changes product data.
+
+## Clean catalog descriptions
+Deterministic normalization removes pasted marketplace URLs, old rupiah prices, promotional calls to action, hashtags and selected hype phrases. Product materials, sizes, colors, and other facts remain. The same normalizer is used for admin save, AI suggestions and SEO metadata; original affiliate links and price fields are not modified. No additional AI requests are needed.

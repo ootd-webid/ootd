@@ -1,3 +1,4 @@
+import {cleanDescription} from './clean-description.ts';
 export type MarketReview={stars:number;text:string};
 export type MarketData={price:number|null;sizes:string[];colors:string[];reviews:MarketReview[];description:string|null};
 export const emptyMarketData=():MarketData=>({price:null,sizes:[],colors:[],reviews:[],description:null});
@@ -13,6 +14,6 @@ export function marketData(value:unknown,verified:boolean):MarketData{
   const text=plain(raw.summary,200),key=text.toLowerCase();if(text.length<12||seen.has(key))continue;
   seen.add(key);reviews.push({stars:raw.stars,text:'Ringkasan AI: '+text});if(reviews.length===5)break;
  }
- return {price,sizes:list(v.sizes),colors:list(v.colors),reviews:reviews.slice(0,3),description:plain(v.description,1600)||null};
+ return {price,sizes:list(v.sizes),colors:list(v.colors),reviews:reviews.slice(0,3),description:typeof v.description==='string'?plain(cleanDescription(v.description),1600)||null:null};
 }
 export const marketPrompt=' Jika URL benar-benar menunjukkan produk yang sama, ekstrak hanya fakta yang terlihat jelas: price berupa integer IDR harga jual saat ini yang tunggal dan tidak bersyarat, price_currency IDR, price_kind single_visible_price. Jika rentang harga, varian berbeda, voucher, harga coret, mata uang lain, atau tidak pasti, price=null dan price_kind=unknown. sizes dan colors array string dari pilihan produk yang terlihat, bukan dugaan. reviews berisi maksimal 5 objek {stars:angka 1-5, summary:ringkasan bahasa Indonesia pendek dari satu ulasan nyata yang terlihat, visible:true}; pilih 3 ulasan paling informatif tentang kualitas, ukuran, atau bahan, jangan menyembunyikan masalah penting, jangan mengarang bintang atau ulasan, jangan menyalin nama pembeli, kontak, atau kutipan panjang. Jika ulasan tidak terlihat atau bintangnya tidak jelas, reviews=[]. description adalah deskripsi SEO natural berdasarkan fakta produk yang terkonfirmasi, tanpa klaim promosi/keyword spam. Jangan mengarang. Keluarkan field market_data:{price,price_currency,price_kind,sizes,colors,reviews,description}. Bila data tidak tersedia gunakan null atau [].';

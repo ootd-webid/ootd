@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {inspectMarket,type MarketData} from './auto-category';
 import {requireAdmin} from './auth';
+import {cleanDescription} from '../supabase/functions/ootd-caption/clean-description';
 type Product={id:string;name:string;price:number;marketplace:string;affiliate_url:string;note:string;sizes:string[];colors:string[];reviews?:{source:string;stars:number;text:string}[];updated_at?:string};
 export function MarketReview({product,initial,done}:{product:Product;initial?:MarketData;done:(updates:Record<string,unknown>)=>void}){
  const [data,setData]=useState<MarketData|undefined>(initial),[busy,setBusy]=useState(false),[error,setError]=useState(''),[unavailable,setUnavailable]=useState(false);
@@ -13,7 +14,7 @@ export function MarketReview({product,initial,done}:{product:Product;initial?:Ma
  if(fields.includes('price')&&data.price!==null){v.price=data.price;v.price_checked_at=new Date().toISOString();}
  if(fields.includes('sizes')&&data.sizes.length)v.sizes=data.sizes;
  if(fields.includes('colors')&&data.colors.length)v.colors=data.colors;
- if(fields.includes('description')&&data.description)v.note=data.description;
+ if(fields.includes('description')&&data.description)v.note=cleanDescription(data.description);
  if(fields.includes('reviews')&&data.reviews.length){const old=(product.reviews??[]).filter(r=>!r.text.startsWith('Ringkasan AI: '));const seen=new Set(old.map(r=>r.text.trim().toLowerCase()));const next=data.reviews.filter(r=>!seen.has(r.text.trim().toLowerCase())).map(r=>({...r,source:product.marketplace}));v.reviews=[...old,...next].slice(0,30);}
  if(!Object.keys(v).length)return;
  const sb=await requireAdmin();let q=sb.from('products').update(v).eq('id',product.id).eq('affiliate_url',product.affiliate_url).is('deleted_at',null);if(product.updated_at)q=q.eq('updated_at',product.updated_at);

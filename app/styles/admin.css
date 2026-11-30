@@ -228,3 +228,8 @@
 @media(max-width:820px){.studio-product-card>.card-menu{bottom:83px}.studio-product-grid:not(.is-list) .studio-product-card:nth-child(odd)>.card-menu{left:5px;right:auto}.studio-product-grid.is-list .studio-product-card>.card-menu{bottom:48px;left:auto;right:5px}}
 
 .market-review{display:grid;gap:10px}.market-review-row{display:flex;align-items:flex-start;gap:10px;padding:10px;border:1px solid var(--line);border-radius:9px}.market-review-row input{flex:none;width:auto;min-height:0;margin-top:4px}.market-review-row span{display:grid;gap:4px;min-width:0}.market-review-row small{white-space:normal;overflow-wrap:anywhere;color:var(--muted)}
+
+/* Keep the price-review control compact without overflowing narrow Studio layouts. */
+.studio-grid-tools{flex-wrap:wrap;min-width:0}.studio-grid-tools>.btn{font-size:11px;min-height:36px;padding:6px 9px;white-space:normal;max-width:100%;min-width:0}.studio-grid-tools>div{max-width:100%;flex-wrap:wrap}.market-ready{white-space:normal;max-width:100%;min-width:0;font-size:11px;padding:5px 7px}.market-review-row small{color:var(--mute)}
+@media(max-width:820px){.studio-grid-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}.studio-grid-tools>.btn{grid-column:1/-1;justify-self:start}.studio-grid-tools>span{overflow-wrap:anywhere}.studio-grid-tools>div{justify-content:flex-end;max-width:100%}.studio-grid-tools select{max-width:105px}}
+@media(max-width:340px){.studio-grid-tools{grid-template-columns:minmax(0,1fr)}.studio-grid-tools>div{justify-content:flex-start;margin-left:0}}
