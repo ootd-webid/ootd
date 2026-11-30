@@ -6,7 +6,8 @@
   "preview_urls": false,
   "routes": [
     {"pattern":"ootd.web.id","custom_domain":true},
-    {"pattern":"www.ootd.web.id","custom_domain":true}
+    {"pattern":"www.ootd.web.id","custom_domain":true},
+    {"pattern":"studio.ootd.web.id","custom_domain":true}
   ],
   "assets": {
     "directory": "./out/cloudflare",

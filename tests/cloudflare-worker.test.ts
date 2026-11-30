@@ -25,9 +25,10 @@ test('unknown routes and methods fail closed, only hashed assets are cached',asy
  const r=await worker.fetch(new Request('https://ootd.web.id/admin/assets/main-ABC123.js'),env);assert.match(r.headers.get('cache-control')??'',/immutable/);
 });
 test('online admin accepts only explicitly approved HTTPS origins',()=>{
+ assert.equal(allowedAdminOrigin('https://studio.ootd.web.id',true),true);
  assert.equal(allowedAdminOrigin('https://ootd.web.id',true),true);
  assert.equal(allowedAdminOrigin('https://ootd.ootd-web-id.workers.dev',true),true);
- for(const origin of ['http://ootd.web.id','https://www.ootd.web.id','https://ootd.web.id.evil.invalid','http://127.0.0.1:4173'])assert.equal(allowedAdminOrigin(origin,true),false);
+ for(const origin of ['http://ootd.web.id','http://studio.ootd.web.id','https://studio.ootd.web.id.evil.invalid','https://www.ootd.web.id','https://ootd.web.id.evil.invalid','http://127.0.0.1:4173'])assert.equal(allowedAdminOrigin(origin,true),false);
  assert.equal(allowedAdminOrigin('http://127.0.0.1:4173',false),true);
 });
 
@@ -36,3 +37,15 @@ test('retired demo route returns 404',async()=>{
  assert.equal(response.status,404);
 });
 
+
+test('studio root serves only admin shell with private noindex headers',async()=>{
+ const origin='https://studio.ootd.web.id';
+ const r=await worker.fetch(new Request(origin+'/'),env);
+ assert.equal(r.status,200);assert.equal(requests.at(-1),'/admin/index.html');
+ assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');
+ assert.ok(!r.headers.get('content-security-policy')?.includes('unsafe-inline'));
+ assert.match(await (await worker.fetch(new Request(origin+'/robots.txt'),env)).text(),/Disallow: \//);
+ assert.equal((await worker.fetch(new Request(origin+'/assets/main-ABC123.js'),env)).status,404);
+ assert.equal((await worker.fetch(new Request(origin+'/admin/assets/main-ABC123.js'),env)).status,200);
+ assert.equal((await worker.fetch(new Request(origin+'/theme-init.js'),env)).status,404);
+});
