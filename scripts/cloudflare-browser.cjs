@@ -31,9 +31,14 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.screenshot({path:'browser-evidence/cloudflare-admin.png',fullPage:true});
  const retired=await page.goto(origin+'/admin-demo');assert.equal(retired.status(),404);
  await page.goto(origin+'/admin');await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
+ for(const host of [origin,studio]){
+  const ico=await worker.fetch(new Request(host+'/favicon.ico'),env);assert.equal(ico.status,200);assert.match(ico.headers.get('content-type'),/image\/x-icon/);assert.equal(Buffer.from(await ico.arrayBuffer()).readUInt16LE(2),1);
+  const png=await worker.fetch(new Request(host+'/favicon-48.png'),env);assert.equal(png.status,200);assert.equal(Buffer.from(await png.arrayBuffer()).readUInt32BE(16),48);
+ }
  const studioRes=await page.goto(studio+'/');assert.equal(studioRes.status(),200);
  assert.equal(studioRes.headers()['x-robots-tag'],'noindex, nofollow');
  await page.getByRole('heading',{name:'Masuk admin'}).waitFor();await page.waitForURL(studio+'/');
+ assert.equal(await page.locator('link[rel=icon][type="image/svg+xml"]').getAttribute('href'),'/favicon.svg');
  assert.equal(await page.getByRole('alert').count(),0);
  assert.equal(await page.getByRole('link',{name:'← Etalase'}).getAttribute('href'),origin+'/');
  assert.deepEqual(errors,[]);

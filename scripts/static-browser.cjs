@@ -19,6 +19,8 @@ const server=http.createServer((req,res)=>{
   const page=await browser.newPage({viewport:{width:360,height:800}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin);
+  assert.equal(await page.locator('link[rel=icon][type="image/svg+xml"]').getAttribute('href'),'./favicon.svg');
+  assert.equal((await page.request.get(origin+'/favicon.ico')).status(),200);
   await page.getByText('Etalase sementara tidak tersedia',{exact:true}).waitFor();
   assert.equal(await page.locator('meta[name=robots]').getAttribute('content'),'noindex,nofollow');
   await page.getByRole('button',{name:'Ganti tema'}).click();

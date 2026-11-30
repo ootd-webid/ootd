@@ -49,3 +49,14 @@ test('studio root serves only admin shell with private noindex headers',async()=
  assert.equal((await worker.fetch(new Request(origin+'/admin/assets/main-ABC123.js'),env)).status,200);
  assert.equal((await worker.fetch(new Request(origin+'/theme-init.js'),env)).status,404);
 });
+
+test('public and studio share only approved favicon assets with correct MIME and bounded cache',async()=>{
+ for(const host of ['ootd.web.id','studio.ootd.web.id']){
+  for(const [path,type] of [['/favicon.svg','image/svg+xml'],['/favicon.ico','image/x-icon'],['/favicon-48.png','image/png'],['/apple-touch-icon.png','image/png']]){
+   const r=await worker.fetch(new Request('https://'+host+path),env);
+   assert.equal(r.status,200);assert.equal(requests.at(-1),path);assert.equal(r.headers.get('content-type'),type);
+   assert.match(r.headers.get('cache-control')??'',/max-age=3600/);
+   if(host.startsWith('studio.'))assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');
+  }
+ }
+});

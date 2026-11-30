@@ -2,6 +2,7 @@ import {build} from 'esbuild';
 import {mkdir,writeFile,rm} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
 import {gzipSync} from 'node:zlib';
+import {buildIcons,iconLinks} from './build-icons.mjs';
 const connected=process.argv.includes('--connected');
 const out=process.argv.includes('--cloudflare')?'out/catalog-cloudflare':connected?'out/catalog-preview':'out/static-preview';
 await rm(out,{recursive:true,force:true});
@@ -21,8 +22,9 @@ collect(js);const initialBytes=[...initial].reduce((sum,file)=>sum+gzipSync(read
 console.log('Initial storefront JavaScript (gzip):',initialBytes,'bytes');
 if(initialBytes>160*1024)throw Error('Initial storefront JavaScript exceeds 160 KiB gzip budget');
 if(outputs.filter(x=>x.endsWith('.js')).some(x=>/sb_secret_[A-Za-z0-9_-]+/.test(readFileSync(x,'utf8'))))throw Error('Secret key detected in browser bundle');
-const html='<!doctype html><html lang="id" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">'+(url?'<link rel="preconnect" href="'+url+'" crossorigin>':'')+'<title>OOTD — Pratinjau migrasi</title><script src="./theme-init.js"></script><link rel="stylesheet" href="./'+css.slice(out.length+1)+'"></head><body><a href="#main-content" class="skip-link">Lewati ke konten utama</a><div id="root"></div><script type="module" src="./'+js.slice(out.length+1)+'"></script></body></html>';
+const html='<!doctype html><html lang="id" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">'+(url?'<link rel="preconnect" href="'+url+'" crossorigin>':'')+iconLinks()+'<title>OOTD — Pratinjau migrasi</title><script src="./theme-init.js"></script><link rel="stylesheet" href="./'+css.slice(out.length+1)+'"></head><body><a href="#main-content" class="skip-link">Lewati ke konten utama</a><div id="root"></div><script type="module" src="./'+js.slice(out.length+1)+'"></script></body></html>';
 await writeFile(out+'/theme-init.js',"try{document.documentElement.dataset.theme=localStorage.getItem('ootd-theme')==='dark'?'dark':'light'}catch{}");
+await buildIcons(out);
 await writeFile(out+'/index.html',html);
 await writeFile(out+'/.nojekyll','');
 console.log('Static preview ready:',out);

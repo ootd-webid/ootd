@@ -2,6 +2,7 @@ import {thumbnail} from './thumbnail';
 type Env={ADMIN_DEMO_ENABLED?:string;ASSETS:{fetch(request:Request):Promise<Response>}};
 const apex='ootd.web.id',studio='studio.ootd.web.id',preview='ootd.ootd-web-id.workers.dev';
 const project='https://iwpnvfoyjxhgaiegnaza.supabase.co';
+const iconTypes:Record<string,string>={'/favicon.svg':'image/svg+xml','/favicon.ico':'image/x-icon','/favicon-48.png':'image/png','/apple-touch-icon.png':'image/png'};
 const assetPattern=/^\/(?:admin\/)?assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/;
 function secure(response:Response,admin:boolean,asset:boolean,demo=false,media=false){
  const headers=new Headers(response.headers);
@@ -26,6 +27,12 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
   return secure(new Response(null,{status:301,headers:{Location:u.href}}),admin,false,demo);
  }
  if(demo)return plain(404,'Halaman tidak ditemukan');
+ if(Object.hasOwn(iconTypes,u.pathname)){
+  const icon=await env.ASSETS.fetch(new Request(new URL(u.pathname,u.origin),{method:request.method}));
+  if(!icon.ok)return secure(icon,admin,false);
+  const headers=new Headers(icon.headers);headers.set('Content-Type',iconTypes[u.pathname]);headers.set('Cache-Control','public, max-age=3600, must-revalidate');
+  return secure(new Response(icon.body,{status:icon.status,headers}),admin,false,false,true);
+ }
  const thumb=/^\/thumb\/([0-9a-f-]{36})$/i.exec(u.pathname);
  if(thumb&&u.hostname===apex&&!u.search)return secure(await thumbnail(request,thumb[1],ctx),false,false,false,true);
  let path=u.pathname;

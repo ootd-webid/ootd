@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="#FBF8F2"/><path d="M32 27c-1-5 8-4 6-11M32 27 8 41q-4 4 2 4h44q6 0 2-4L32 27" fill="none" stroke="#000" stroke-width="2"/><path d="M30 8a9 9 0 1 0 10 12A9 9 0 0 1 30 8" fill="#2B2F6B"/><path d="m47 10 2 4 4 2-4 2-2 4-2-4-4-2 4-2Z" fill="#2B2F6B"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="10" fill="#FBF8F2"/>
+  <g fill="#000000" transform="translate(4 21)">
+    <path fill-rule="evenodd" d="M7 0C2.5 0 0 4.8 0 11S2.5 22 7 22s7-4.8 7-11S11.5 0 7 0Zm0 1.5C4.6 1.5 3.5 5.1 3.5 11s1.1 9.5 3.5 9.5 3.5-3.6 3.5-9.5S9.4 1.5 7 1.5Z"/>
+    <path fill-rule="evenodd" d="M21 0c-4.5 0-7 4.8-7 11s2.5 11 7 11 7-4.8 7-11S25.5 0 21 0Zm0 1.5c-2.4 0-3.5 3.6-3.5 9.5s1.1 9.5 3.5 9.5 3.5-3.6 3.5-9.5S23.4 1.5 21 1.5Z"/>
+    <path d="M28 0h14v5h-1.3c0-2.7-.9-3.7-3.5-3.7h-.5v19.3H39V22h-8v-1.4h2.3V1.3h-.5c-2.6 0-3.5 1-3.5 3.7H28Z"/>
+    <path fill-rule="evenodd" d="M42 0h6.3C53.4 0 56 4.2 56 11s-2.6 11-7.7 11H42v-1.4h1.7V1.4H42Zm5.1 1.4v19.2h1c3.1 0 4.4-3.8 4.4-9.6S51.2 1.4 48.1 1.4Z"/>
+  </g>
+</svg>
