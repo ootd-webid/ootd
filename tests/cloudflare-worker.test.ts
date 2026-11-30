@@ -33,7 +33,7 @@ test('online admin accepts only explicitly approved HTTPS origins',()=>{
 });
 
 test('retired demo route returns 404',async()=>{
- const response=await worker.fetch(new Request('https://ootd.web.id/admin-demo'),{...env,ADMIN_DEMO_ENABLED:'true'});
+ const response=await worker.fetch(new Request('https://ootd.web.id/admin-demo'),env);
  assert.equal(response.status,404);
 });
 
@@ -70,4 +70,17 @@ test('all public and workers.dev administrator entry points and assets return 40
    assert.equal(r.headers.get('cache-control'),'no-store');
   }
  }
+});
+
+import {publicMetadata,sitemap} from '../cloudflare/seo';
+test('production metadata removes preview noindex and protects filter URLs',async()=>{
+ const html=()=>new Response('<html><head><meta name="robots" content="noindex,nofollow"><title>Preview</title></head><body></body></html>');
+ const root=await publicMetadata(html(),new URL('https://ootd.web.id/'),'GET');assert.match(await root.text(),/content="index,follow"/);
+ const filtered=await publicMetadata(html(),new URL('https://ootd.web.id/?q=shirt'),'GET');assert.equal(filtered.headers.get('x-robots-tag'),'noindex, follow');
+ const fake=(async()=>new Response(JSON.stringify([{slug:'baju',name:'A < B',note:'Fashion',product_images:[]}])) ) as typeof fetch;
+ const detail=await publicMetadata(html(),new URL('https://ootd.web.id/?produk=baju'),'GET',fake);assert.match(await detail.text(),/A &lt; B/);
+ const map=await sitemap(fake);assert.equal(map.status,200);assert.ok((await map.text()).includes('https://ootd.web.id/?produk=baju'));
+ assert.ok((await (await worker.fetch(new Request('https://ootd.web.id/robots.txt'),env)).text()).includes('Sitemap: https://ootd.web.id/sitemap.xml'));
+ const preview=await worker.fetch(new Request('https://ootd.ootd-web-id.workers.dev/'),env);assert.equal(preview.headers.get('x-robots-tag'),'noindex, nofollow');
+ const old=await worker.fetch(new Request('https://ootd.web.id/produk/baju?src=wa'),env);assert.equal(old.status,301);assert.match(old.headers.get('location')??'',/produk=baju/);
 });

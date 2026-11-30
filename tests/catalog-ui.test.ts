@@ -15,3 +15,5 @@ test('recommendations exclude current and unavailable products and deduplicate',
 });
 
 test('valid segment URL filters persist and invalid segments are ignored',()=>{assert.equal(readCatalogFilters(new URLSearchParams('segmen=men'),[]).segmen,'men');assert.equal(readCatalogFilters(new URLSearchParams('segmen=bad'),[]).segmen,'');});
+
+test('old gamis and abaya links map to Busana Muslim',()=>{for(const slug of ['gamis','abaya'])assert.equal(readCatalogFilters(new URLSearchParams('kategori='+slug),['busana-muslim']).kategori,'busana-muslim');});

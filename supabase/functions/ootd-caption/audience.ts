@@ -10,6 +10,6 @@ export function fallbackAudience(name:string,note:string,category:string):Audien
  };
  const title=classify(name);if(title!=='unknown')return title;
  const desc=classify(note);if(desc!=='unknown')return desc;
- return ['abaya','hijab'].includes(category)?'women':'unknown';
+ return category==='hijab'||/\babaya\b/i.test(name)?'women':'unknown';
 }
 export function matchesAudience(value:unknown,filter:string):boolean{return !filter||(isAudience(value)?value:'unknown')===filter;}

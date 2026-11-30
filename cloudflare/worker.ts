@@ -1,5 +1,6 @@
 import {thumbnail} from './thumbnail';
-type Env={ADMIN_DEMO_ENABLED?:string;ASSETS:{fetch(request:Request):Promise<Response>}};
+import {sitemap,publicMetadata,validSlug} from './seo';
+type Env={ASSETS:{fetch(request:Request):Promise<Response>}};
 const apex='ootd.web.id',studio='studio.ootd.web.id',preview='ootd.ootd-web-id.workers.dev';
 const project='https://iwpnvfoyjxhgaiegnaza.supabase.co';
 const iconTypes:Record<string,string>={'/favicon.svg':'image/svg+xml','/favicon.ico':'image/x-icon','/favicon-48.png':'image/png','/apple-touch-icon.png':'image/png'};
@@ -27,6 +28,8 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
   return secure(new Response(null,{status:301,headers:{Location:u.href}}),admin,false,demo);
  }
  if(demo||(!studioHost&&admin))return plain(404,'Halaman tidak ditemukan');
+ if(u.hostname===preview&&u.pathname==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /\n');
+ if(u.hostname===apex){const legacy=/^\/produk\/([^/]+)\/?$/.exec(u.pathname),info=/^\/(tentang|kebijakan-privasi|syarat-penggunaan|kontak)\/?$/.exec(u.pathname);if((legacy&&validSlug(legacy[1]))||info){u.pathname='/';u.searchParams.set(legacy?'produk':'halaman',legacy?legacy[1]:info![1]);return secure(new Response(null,{status:301,headers:{Location:u.href}}),false,false);}if(u.pathname==='/sitemap.xml'&&!u.search){const r=await sitemap();return secure(request.method==='HEAD'?new Response(null,{status:r.status,headers:r.headers}):r,false,false,false,true);}}
  if(Object.hasOwn(iconTypes,u.pathname)){
   const icon=await env.ASSETS.fetch(new Request(new URL(u.pathname,u.origin),{method:request.method}));
   if(!icon.ok)return secure(icon,admin,false);
@@ -38,12 +41,14 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
  let path=u.pathname;
  if(studioHost){
   if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /\n');
-  if(path==='/'||/^\/admin(?:login)?\/?$/.test(path)||/^\/admin\/(ringkasan|produk|outfit-set|kategori|pengaturan)\/?$/.test(path))path='/admin/index.html';
+  if(path==='/'||/^\/admin(?:login)?\/?$/.test(path)||/^\/admin\/(ringkasan|produk|kategori|pengaturan)\/?$/.test(path))path='/admin/index.html';
   else if(!/^\/admin\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path)&&path!=='/admin/theme-init.js')return plain(404,'Halaman tidak ditemukan');
  }else if(path==='/')path='/index.html';
- else if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\n');
+ else if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\nSitemap: https://ootd.web.id/sitemap.xml\n');
  else if(!/^\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path)&&path!=='/theme-init.js')return plain(404,'Halaman tidak ditemukan');
  const assetUrl=new URL(path,u.origin);
  const response=await env.ASSETS.fetch(new Request(assetUrl,{method:request.method}));
+ if(path==='/index.html'&&u.hostname===apex)return secure(await publicMetadata(response,u,request.method),false,false);
+ if(u.hostname===preview){const headers=new Headers(response.headers);headers.set('X-Robots-Tag','noindex, nofollow');return secure(new Response(response.body,{status:response.status,headers}),false,assetPattern.test(path));}
  return secure(response,admin,assetPattern.test(path),demo);
 }};

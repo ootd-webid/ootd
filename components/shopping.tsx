@@ -129,7 +129,7 @@ export function Catalog({products,categories,failed,looks=[],allProducts=product
   const matches=useMemo(()=>products.filter(p=>{
     const cat=names.get(p.category_id);
     return matchesAudience(p.audience,filters.segmen)&&(!filters.kategori||(filters.kategori==='tersimpan'?favorites.has(p.id):filters.kategori===cat?.slug))&&
-      (p.name+' '+(cat?.name??'')).toLocaleLowerCase('id').includes(filters.q.toLocaleLowerCase('id').trim())&&
+      (p.name+' '+(cat?.name??'')+' '+p.note).toLocaleLowerCase('id').includes(filters.q.toLocaleLowerCase('id').trim())&&
       (filters.cepat!=='hemat'||p.price<150000)&&(filters.cepat!=='minggu'||Date.now()-Date.parse(p.created_at)<7*86400000)&&(filters.cepat!=='laris'||best.has(p.id));
   }).sort((a,b)=>filters.urut==='laris'&&a.popularity!==b.popularity?b.popularity-a.popularity:filters.urut==='rendah'?a.price-b.price:filters.urut==='tinggi'?b.price-a.price:Date.parse(b.created_at)-Date.parse(a.created_at)),[products,filters,names,favorites,best]);
   const [openVideo,setOpenVideo]=useState(false);

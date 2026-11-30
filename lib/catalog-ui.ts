@@ -2,7 +2,8 @@ import {isAudience} from '../supabase/functions/ootd-caption/audience';
 import type {Product,Look} from './catalog';
 
 export function readCatalogFilters(params:URLSearchParams,slugs:string[]){
-  const category=params.get('kategori')??'';
+  const requested=params.get('kategori')??'';
+  const category=['gamis','abaya'].includes(requested)&&slugs.includes('busana-muslim')?'busana-muslim':requested;
   const order=params.get('urut')??'laris';
   const quick=params.get('cepat')??'';
   return {
