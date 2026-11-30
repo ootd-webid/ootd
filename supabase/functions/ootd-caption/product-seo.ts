@@ -16,7 +16,7 @@ export type LinkStatus='not_requested'|'unavailable'|'retrieved';
 export function safeTitle(value:unknown,original:string):string{
  if(typeof value!=='string')return original;
  const title=value.normalize('NFC').replace(/\s+/g,' ').trim();
- if(title.length<5||title.length>120||/[<>\u0000-\u001f\u007f]/.test(title)||/https?:|www\.|#[\p{L}\p{N}]|\b(?:termurah|terlaris|viral|diskon|gratis ongkir|100% original|dijamin|best seller)\b/i.test(title))return original;
+ if(title.length<5||title.length>120||/[<>\u0000-\u001f\u007f]/.test(title)||/https?:|www\.|#[\p{L}\p{N}]|\b(?:termurah|terlaris|viral|diskon|gratis ongkir|100% original|dijamin|best seller)\b/iu.test(title))return original;
  return title;
 }
 export function retrievedMarketplace(candidate:unknown,original:string):boolean{
