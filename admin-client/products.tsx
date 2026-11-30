@@ -41,7 +41,7 @@ export function Products({shortcut={}}:{shortcut?:ProductShortcut}){
   })().catch(()=>{if(alive)setMsg('Produk tidak tersedia.');});
   return()=>{alive=false;};
  },[shortcut.id]);
- useEffect(()=>{let alive=true;setPending(true);setRows([]);setCount(0);setMsg('');
+ useEffect(()=>{let alive=true,loaded=false;setPending(true);setRows([]);setCount(0);setMsg('');
  (async()=>{const sb=await requireAdmin();let q=sb.from('products').select('id,slug,name,affiliate_url,marketplace,category_id,audience,price,note,sizes,colors,status,price_checked_at,deleted_at,reviews,video_path,product_images(id,url,position)',{count:'exact'});
  q=status==='sampah'?q.gte('deleted_at',new Date(Date.now()-30*86400000).toISOString()):q.is('deleted_at',null);
  if(reviewFilter==='photo')q=q.is('product_images',null);
@@ -52,10 +52,10 @@ export function Products({shortcut={}}:{shortcut?:ProductShortcut}){
  if(search)q=q.ilike('name','%'+search.replace(/[\\%_]/g,'\\$&')+'%');
  const [p,c]=await Promise.all([q.order(sort==='baru'?'created_at':sort.startsWith('harga')?'price':'name',{ascending:!['baru','harga-tinggi'].includes(sort)}).order('id').range((page-1)*PRODUCT_PAGE_SIZE,page*PRODUCT_PAGE_SIZE-1),sb.from('categories').select('id,name').order('position').order('id')]);
  if(p.error||c.error)throw Error('Daftar produk atau kategori gagal dimuat.');
- if(alive){setRows(p.data);setCategories(c.data);setCount(p.count??0);setCovers({});setPending(false);}
+ loaded=true;if(alive){setRows(p.data);setCategories(c.data);setCount(p.count??0);setCovers({});setPending(false);}
  const photos=p.data.flatMap(row=>{const photo=[...(row.product_images??[])].sort((a,b)=>a.position-b.position)[0];return photo&&photo.url===row.id+'/'+photo.id+'-1080.webp'?[{id:row.id,path:photo.url.replace(/-1080\.webp$/,'-360.webp')}]:[];});
  if(photos.length){const signed=await sb.storage.from('fashion-images').createSignedUrls(photos.map(p=>p.path),1800);if(alive&&!signed.error)setCovers(Object.fromEntries(photos.flatMap((p,i)=>signed.data?.[i]?.signedUrl?[[p.id,signed.data[i].signedUrl]]:[])));}
- })().catch(()=>{if(alive)setMsg('Daftar produk gagal dimuat. Periksa sesi dan koneksi.');}).finally(()=>{if(alive)setPending(false);});return()=>{alive=false;};
+ })().catch(()=>{if(alive&&!loaded)setMsg('Daftar produk gagal dimuat. Periksa sesi dan koneksi.');}).finally(()=>{if(alive&&!loaded)setPending(false);});return()=>{alive=false;};
  },[page,search,status,category,audience,sort,revision,reviewFilter]);
  async function save(f:FormData){
   if(pending||!edit)return;setPending(true);setMsg('');setSuccess('');
