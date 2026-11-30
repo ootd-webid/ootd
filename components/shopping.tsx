@@ -7,6 +7,7 @@ import {AffiliateLink} from './attribution';
 import {shareProduct} from '../lib/attribution';
 import {useState,useEffect,useRef,useMemo} from 'react';
 import type {Product,Look} from '../lib/catalog';
+import {audienceLabels,matchesAudience,isAudience} from '../supabase/functions/ootd-caption/audience';
 import {relatedProducts,readCatalogFilters} from '../lib/catalog-ui';
 const shops:Record<string,string>={shopee:'Shopee',tiktok_shop:'TikTok Shop',tokopedia:'Tokopedia'};
 export function currency(value:number){return 'Rp'+value.toLocaleString('id-ID');}
@@ -32,7 +33,7 @@ export function SavedNav(){
     if(!catalog){location.assign('/?kategori=tersimpan#etalase');return;}
     const url=new URL(location.href);
     if(url.searchParams.get('kategori')==='tersimpan')url.searchParams.delete('kategori');
-    else{url.searchParams.set('kategori','tersimpan');url.searchParams.delete('q');url.searchParams.delete('cepat');}
+    else{url.searchParams.set('kategori','tersimpan');url.searchParams.delete('q');url.searchParams.delete('cepat');url.searchParams.delete('segmen');}
     url.hash='etalase';
     history.pushState(null,'',url);
     window.dispatchEvent(new PopStateEvent('popstate'));
@@ -113,7 +114,7 @@ function Details({p,saved,toggle,related=[],full=false,startVideo=false}:{startV
 export function ProductDetails({p,related=[]}:{p:Product;related?:Product[]}){const f=useFavorites();return <Details full p={p} related={related} saved={f.ids.includes(p.id)} toggle={()=>f.toggle(p.id)}/>;}
 export function Catalog({products,categories,failed,looks=[],allProducts=products,home=false,partial=false}:{partial?:boolean;home?:boolean;products:Product[];categories:{id:string;name:string;slug:string}[];failed:boolean;looks?:Look[];allProducts?:Product[]}){
   const f=useFavorites();
-  const [filters,setFilters]=useState({q:'',kategori:'',urut:staticMode?'baru':'laris',cepat:''});
+  const [filters,setFilters]=useState({q:'',kategori:'',segmen:'',urut:staticMode?'baru':'laris',cepat:''});
   const [query,setQuery]=useState('');const [limit,setLimit]=useState(12);
   useEffect(()=>{const sync=(event:Event)=>{const value=(event as CustomEvent).detail;if(typeof value==='string')setQuery(value.slice(0,200));};window.addEventListener('ootd-header-search',sync);return()=>window.removeEventListener('ootd-header-search',sync);},[]);
   const [selected,select]=useState<Product|null>(null);const dialog=useRef<HTMLDialogElement>(null);
@@ -127,12 +128,13 @@ export function Catalog({products,categories,failed,looks=[],allProducts=product
   const favorites=useMemo(()=>new Set(f.ids),[f.ids]);
   const matches=useMemo(()=>products.filter(p=>{
     const cat=names.get(p.category_id);
-    return (!filters.kategori||(filters.kategori==='tersimpan'?favorites.has(p.id):filters.kategori===cat?.slug))&&
+    return matchesAudience(p.audience,filters.segmen)&&(!filters.kategori||(filters.kategori==='tersimpan'?favorites.has(p.id):filters.kategori===cat?.slug))&&
       (p.name+' '+(cat?.name??'')).toLocaleLowerCase('id').includes(filters.q.toLocaleLowerCase('id').trim())&&
       (filters.cepat!=='hemat'||p.price<150000)&&(filters.cepat!=='minggu'||Date.now()-Date.parse(p.created_at)<7*86400000)&&(filters.cepat!=='laris'||best.has(p.id));
   }).sort((a,b)=>filters.urut==='laris'&&a.popularity!==b.popularity?b.popularity-a.popularity:filters.urut==='rendah'?a.price-b.price:filters.urut==='tinggi'?b.price-a.price:Date.parse(b.created_at)-Date.parse(a.created_at)),[products,filters,names,favorites,best]);
   const [openVideo,setOpenVideo]=useState(false);
-  const visibleCategories=categories.filter(c=>partial||products.some(p=>p.category_id===c.id));
+  const availableAudiences=Object.keys(audienceLabels).filter(v=>v!=='unknown'&&products.some(p=>p.audience===v));
+  const visibleCategories=categories.filter(c=>partial||products.some(p=>p.category_id===c.id&&matchesAudience(p.audience,filters.segmen)));
   const hero=home?products.find(p=>p.product_images.length>0):undefined;
   return <section className="wrap catalog catalog-editorial" id="etalase" data-catalog-home={home?'true':undefined}>
   {home?<div className="fashion-hero"><div className="hero-copy"><span>Inspirasi fashion &amp; gaya hidup</span><h1>Temukan Gaya Terbaikmu</h1><p>Kurasi fashion wanita, pria, dan aksesori pilihan untuk setiap gaya dan kesempatan.</p></div>{hero&&<div className="hero-photo" aria-hidden="true"><CatalogImage path={'/foto/'+hero.product_images[0].id+'?size=small'} alt="" lazy/></div>}</div>:<div className="catalog-heading"><h2>Etalase</h2></div>}
@@ -147,9 +149,10 @@ export function Catalog({products,categories,failed,looks=[],allProducts=product
       </div>
     </details>
   </div>
+  {availableAudiences.length>1&&<div className="fashion-audiences" aria-label="Segmen fashion"><button className="chip" type="button" aria-pressed={!filters.segmen} onClick={()=>apply({segmen:'',kategori:''})}>Semua gaya</button>{availableAudiences.map(v=>isAudience(v)&&<button type="button" key={v} className="chip" aria-pressed={filters.segmen===v} onClick={()=>apply({segmen:v,kategori:''})}>{audienceLabels[v]}</button>)}</div>}
   <div className="fashion-categories" aria-label="Filter kategori"><button type="button" className="chip" aria-pressed={!filters.kategori} onClick={()=>apply({kategori:''})}>Semua</button>{visibleCategories.map(c=><button type="button" className="chip" key={c.slug} aria-pressed={filters.kategori===c.slug} onClick={()=>apply({kategori:c.slug})}>{c.name}</button>)}</div>
   <p className="catalog-feedback" role="status">{failed?'Etalase belum dapat dimuat.':partial?'Memuat produk lainnya…':matches.length+' produk'}</p>
-  {matches.length===0&&partial?<p role="status">Memuat produk lainnya…</p>:matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':(products.length?'Tidak ada hasil untuk filter ini.':'Belum ada produk.')}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setQuery('');apply({q:'',kategori:'',cepat:'',urut:staticMode?'baru':'laris'});}}>Hapus filter</button>}</div>:
+  {matches.length===0&&partial?<p role="status">Memuat produk lainnya…</p>:matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':(products.length?'Tidak ada hasil untuk filter ini.':'Belum ada produk.')}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setQuery('');apply({q:'',kategori:'',segmen:'',cepat:'',urut:staticMode?'baru':'laris'});}}>Hapus filter</button>}</div>:
   <div className="product-grid">{matches.slice(0,limit).map((p,i)=><article key={p.id} className={p.status==='soldout'?'soldout':undefined}><div className="card-media"><CardPhoto p={p} open={()=>select(p)} priority={i<2}/>{p.video_path&&<button className="chip card-video" aria-label={'Lihat video '+p.name} onClick={()=>{setOpenVideo(true);select(p);}}>▶ Video</button>}<button className="save" aria-label={'Simpan '+p.name} aria-pressed={f.ids.includes(p.id)} onClick={()=>f.toggle(p.id)}><Bookmark active={f.ids.includes(p.id)}/></button>{best.has(p.id)&&<span className="best">Terlaris</span>}</div><div className="fashion-card-copy"><h3 className="catalog-product-name"><a href={productHref(p.slug)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();select(p);}}}>{p.name}</a></h3><Rating p={p}/><b>{currency(p.price)}</b>{p.status==='soldout'&&<span className="stock">Stok habis</span>}</div></article>)}</div>}
   {matches.length>limit&&<button className="btn alt" onClick={()=>setLimit(limit+24)}>Muat lagi</button>}
   {filters.kategori==='tersimpan'&&matches.length>0&&<a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(matches.map(p=>p.name+' '+shareProduct(p.slug)).join('\n'))}>Bagikan daftar ke WhatsApp</a>}
