@@ -6,7 +6,7 @@ export function MarketReview({product,initial,done}:{product:Product;initial?:Ma
  const [data,setData]=useState<MarketData|undefined>(initial),[busy,setBusy]=useState(false),[error,setError]=useState(''),[unavailable,setUnavailable]=useState(false);
  const [fields,setFields]=useState<string[]>([]);const [ready,setReady]=useState(false);
  function choose(d:MarketData){setData(d);setFields([...(d.price!==null?['price']:[]),...(d.sizes.length&&!product.sizes.length?['sizes']:[]),...(d.colors.length&&!product.colors.length?['colors']:[]),...(d.reviews.length&&!(product.reviews??[]).length?['reviews']:[])]);}
- async function check(){if(busy)return;setBusy(true);setError('');setUnavailable(false);try{const r=await inspectMarket(product.id);if(r.link_status==='retrieved')choose(r.market_data);else{setData(undefined);setUnavailable(true);}}catch(e){setError(e instanceof Error?e.message:'Pemeriksaan gagal.');}finally{setBusy(false);}}
+ async function check(force=false){if(busy)return;setBusy(true);setError('');setUnavailable(false);try{const r=await inspectMarket(product.id,force);if(r.link_status==='retrieved')choose(r.market_data);else{setData(undefined);setUnavailable(true);}}catch(e){setError(e instanceof Error?e.message:'Pemeriksaan gagal.');}finally{setBusy(false);}}
  useEffect(()=>{if(initial)choose(initial);else void check();setReady(true);},[]);
  async function apply(){if(!data||busy||!fields.length)return;setBusy(true);setError('');try{
  const v:Record<string,unknown>={};
@@ -27,5 +27,5 @@ export function MarketReview({product,initial,done}:{product:Product;initial?:Ma
  {data&&<><p className="muted">Periksa rekomendasi Gemini terhadap sumber sebelum menerapkan. Harga dan varian dapat berubah.</p>{data.price!==null?row('price','Harga '+rupiah(data.price),rupiah(product.price)+' → '+rupiah(data.price)):<p>Harga tunggal tidak terbaca atau tidak pasti.</p>}{data.sizes.length?row('sizes','Ukuran',data.sizes.join(', ')):<p>Ukuran belum terbaca.</p>}{data.colors.length?row('colors','Warna',data.colors.join(', ')):<p>Warna belum terbaca.</p>}{data.description&&row('description','Deskripsi SEO',data.description)}
  {data.reviews.length?row('reviews','Ulasan pilihan (ganti ringkasan AI lama, ulasan manual tetap)',data.reviews.map(r=>r.stars+'/5 · '+r.text).join(' | ')):<p>Ulasan dengan bintang yang dapat dibaca tidak tersedia.</p>}
  <button className="btn" disabled={busy||!fields.length} onClick={()=>void apply()}>Terapkan pilihan</button></>}
- {ready&&<button className="btn alt" disabled={busy} onClick={()=>void check()}>Periksa ulang dengan Gemini</button>}</section>;
+ {ready&&<button className="btn alt" disabled={busy} onClick={()=>void check(true)}>Periksa ulang dengan Gemini</button>}</section>;
 }

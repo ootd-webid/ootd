@@ -26,7 +26,7 @@ export function Overview({open}:{open:(shortcut:ProductShortcut)=>void}){
     client.from('products').select('id,name,status,product_images(url,position)').is('deleted_at',null).order('created_at',{ascending:false}).order('id').limit(3),
     client.from('catalog_activity').select('action,actor_email,created_at,products(name)').order('created_at',{ascending:false}).limit(4),
    ]);
-   if([live,draft,outfits,missing,stale,recent,events].some(result=>result.error))throw Error('Ringkasan gagal dimuat.');
+   if([live,draft,missing,stale,recent,events].some(result=>result.error))throw Error('Ringkasan gagal dimuat.');
    const rows=await Promise.all((recent.data??[]).map(async row=>{
     const photo=[...row.product_images].sort((a,b)=>a.position-b.position)[0];
     const file=photo?await client.storage.from('fashion-images').download(photo.url.replace(/-1080\.webp$/,'-360.webp')):null;
