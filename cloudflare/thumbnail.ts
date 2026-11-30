@@ -1,4 +1,5 @@
 import config from '../config/public-project.json';
+import {upstreamFetch} from './upstream';
 const ttl=60_000,maxBytes=512*1024;
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type EdgeCache=Pick<Cache,'match'|'put'>;
@@ -9,7 +10,7 @@ function browserResponse(response:Response,head:boolean){
  headers.delete('x-ootd-cached-at');headers.set('Cache-Control','public, max-age='+Math.min(30,remaining)+', must-revalidate');
  return new Response(head?null:response.body,{status:200,headers});
 }
-export async function thumbnail(request:Request,id:string,ctx?:Context,cache:EdgeCache|undefined=(globalThis.caches as (CacheStorage&{default?:Cache})|undefined)?.default,fetcher:typeof fetch=fetch){
+export async function thumbnail(request:Request,id:string,ctx?:Context,cache:EdgeCache|undefined=(globalThis.caches as (CacheStorage&{default?:Cache})|undefined)?.default,fetcher:typeof fetch=upstreamFetch){
  if(!idPattern.test(id))return unavailable();
  const key=new Request(new URL('/thumb/'+id.toLowerCase(),request.url),{method:'GET'});
  try{
@@ -23,7 +24,7 @@ export async function thumbnail(request:Request,id:string,ctx?:Context,cache:Edg
   const {url,expires_in}=await signed.json() as {url:string;expires_in:number};
   const target=new URL(url);
   if(target.origin!==config.url||target.protocol!=='https:'||target.username||target.password||!target.pathname.startsWith('/storage/v1/object/sign/fashion-images/')||!target.pathname.endsWith('/'+id+'-360.webp')||!target.searchParams.get('token')||!Number.isFinite(expires_in)||expires_in<60||expires_in>300)return unavailable(503);
-  const result=await fetcher(target,{redirect:'error',signal:AbortSignal.timeout(5000)});
+  const result=await fetcher(target.href,{redirect:'error',signal:AbortSignal.timeout(5000)});
   if(!result.ok||result.headers.get('content-type')?.split(';')[0]!=='image/webp'||Number(result.headers.get('content-length'))>maxBytes)return unavailable(503);
   const bytes=await result.arrayBuffer();
   if(!bytes.byteLength||bytes.byteLength>maxBytes)return unavailable(503);

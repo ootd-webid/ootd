@@ -4,3 +4,6 @@
 - Search Console: verify Domain property ootd.web.id via DNS, submit https://ootd.web.id/sitemap.xml, inspect the home and product URLs. Indexing is not guaranteed; rendered content still requires JavaScript. No credentials or DNS changes attempted.
 - Category migration retains legacy rows hidden and moves their product references to Busana Muslim.
 - Security follow-up: retain intentionally restricted RLS tables and currently used MFA RPCs. Review leaked password protection in Supabase Auth settings; unused indexes require observation before removal. Legacy Next.js routes remain for compatibility.
+
+## Sitemap incident
+Production returned 503 while SQL under role anon returned both public slugs and no matching sitemap REST request appeared in gateway logs. The Worker now calls native fetch via its global receiver using a URL string, retries transient failures once, logs only error classes/status, caches successful XML for 60 seconds, and tests the live Supabase catalog in CI. No database privileges or RLS policies changed. Confirm the production URL independently after deployment.

@@ -84,3 +84,19 @@ test('production metadata removes preview noindex and protects filter URLs',asyn
  const preview=await worker.fetch(new Request('https://ootd.ootd-web-id.workers.dev/'),env);assert.equal(preview.headers.get('x-robots-tag'),'noindex, nofollow');
  const old=await worker.fetch(new Request('https://ootd.web.id/produk/baju?src=wa'),env);assert.equal(old.status,301);assert.match(old.headers.get('location')??'',/produk=baju/);
 });
+
+import {upstreamFetch} from '../cloudflare/upstream';
+test('native fetch wrapper keeps the Workers receiver and accepts string URLs',async()=>{
+ const original=globalThis.fetch;
+ try{globalThis.fetch=async function(this:typeof globalThis,input:RequestInfo|URL){assert.equal(this,globalThis);assert.equal(typeof input,'string');return Response.json([]);};
+ assert.equal((await upstreamFetch('https://example.invalid')).status,200);
+ }finally{globalThis.fetch=original;}
+});
+test('sitemap retries transient upstream failures, caches only successful public XML and fails closed',async()=>{
+ let calls=0,stored:Response|undefined;
+ const fetcher:typeof fetch=async(input,init)=>{calls++;assert.equal(typeof input,'string');const url=new URL(String(input));assert.equal(url.searchParams.get('select'),'slug');assert.equal(url.searchParams.get('status'),'in.(active,soldout)');assert.ok(new Headers(init?.headers).get('apikey')?.startsWith('sb_publishable_'));if(calls===1)return new Response(null,{status:503});return Response.json([{slug:'valid-product'},{slug:'<bad>'},{slug:'valid-product'}]);};
+ const cache={match:async()=>stored?.clone(),put:async(_key:RequestInfo|URL,res:Response)=>{stored=res.clone();}};
+ const map=await sitemap(fetcher,cache);assert.equal(map.status,200);assert.equal(calls,2);const xml=await map.text();assert.equal(xml.split('produk=valid-product').length,2);assert.ok(!xml.includes('<bad>'));
+ assert.equal((await sitemap(fetcher,cache)).status,200);assert.equal(calls,2);
+ let failedCalls=0;const fail:typeof fetch=async()=>{failedCalls++;return new Response(null,{status:503});};const unavailable=await sitemap(fail);assert.equal(unavailable.status,503);assert.equal(failedCalls,2);assert.equal(unavailable.headers.get('retry-after'),'300');
+});

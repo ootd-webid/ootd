@@ -29,7 +29,7 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
  }
  if(demo||(!studioHost&&admin))return plain(404,'Halaman tidak ditemukan');
  if(u.hostname===preview&&u.pathname==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /\n');
- if(u.hostname===apex){const legacy=/^\/produk\/([^/]+)\/?$/.exec(u.pathname),info=/^\/(tentang|kebijakan-privasi|syarat-penggunaan|kontak)\/?$/.exec(u.pathname);if((legacy&&validSlug(legacy[1]))||info){u.pathname='/';u.searchParams.set(legacy?'produk':'halaman',legacy?legacy[1]:info![1]);return secure(new Response(null,{status:301,headers:{Location:u.href}}),false,false);}if(u.pathname==='/sitemap.xml'&&!u.search){const r=await sitemap();return secure(request.method==='HEAD'?new Response(null,{status:r.status,headers:r.headers}):r,false,false,false,true);}}
+ if(u.hostname===apex){const legacy=/^\/produk\/([^/]+)\/?$/.exec(u.pathname),info=/^\/(tentang|kebijakan-privasi|syarat-penggunaan|kontak)\/?$/.exec(u.pathname);if((legacy&&validSlug(legacy[1]))||info){u.pathname='/';u.searchParams.set(legacy?'produk':'halaman',legacy?legacy[1]:info![1]);return secure(new Response(null,{status:301,headers:{Location:u.href}}),false,false);}if(u.pathname==='/sitemap.xml'&&!u.search){const cache=(globalThis.caches as (CacheStorage&{default?:Cache})|undefined)?.default;const r=await sitemap(undefined,cache);return secure(request.method==='HEAD'?new Response(null,{status:r.status,headers:r.headers}):r,false,false,false,true);}}
  if(Object.hasOwn(iconTypes,u.pathname)){
   const icon=await env.ASSETS.fetch(new Request(new URL(u.pathname,u.origin),{method:request.method}));
   if(!icon.ok)return secure(icon,admin,false);

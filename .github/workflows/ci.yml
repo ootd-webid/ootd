@@ -33,6 +33,8 @@ jobs:
         run: npm test
       - name: Public edge live smoke test
         run: node scripts/edge-live.cjs
+      - name: SEO live catalog smoke test
+        run: npx --no-install tsx scripts/seo-live.ts
       - name: Static migration preview build
         run: npm run build:static
       - name: Connected catalog build

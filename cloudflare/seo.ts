@@ -1,4 +1,5 @@
 import config from '../config/public-project.json';
+import {upstreamFetch} from './upstream';
 const site='https://ootd.web.id',description='Kurasi fashion wanita, pria, anak, dan aksesori pilihan dari berbagai marketplace.',title='OOTD — Temukan Gaya Terbaikmu';
 const info:Record<string,string>={'tentang':'Tentang Kami','kebijakan-privasi':'Kebijakan Privasi','syarat-penggunaan':'Syarat Penggunaan','kontak':'Kontak'};
 export const validSlug=(s:string)=>/^[a-z0-9][a-z0-9-]{0,240}$/.test(s);
@@ -7,16 +8,30 @@ const productUrl=(slug:string)=>site+'/?produk='+encodeURIComponent(slug);
 type Row={slug:string;name?:string;note?:string;product_images?:{id:string;position:number}[]};
 async function products(params:Record<string,string>,fetcher:typeof fetch){
  const u=new URL(config.url+'/rest/v1/products');u.search=new URLSearchParams({...params,status:'in.(active,soldout)'}).toString();
- const r=await fetcher(u,{headers:{apikey:config.publishableKey},redirect:'error',signal:AbortSignal.timeout(5000)});
- if(!r.ok)throw Error('catalog unavailable');const rows=await r.json();if(!Array.isArray(rows))throw Error('invalid catalog');return rows as Row[];
+ let failure='network';
+ for(let attempt=0;attempt<2;attempt++){
+  try{
+   const r=await fetcher(u.href,{headers:{apikey:config.publishableKey,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(5000)});
+   if(!r.ok){failure='http_'+r.status;await r.body?.cancel();if(r.status<500&&r.status!==429)break;continue;}
+   const rows:unknown=await r.json();if(!Array.isArray(rows)){failure='invalid_response';break;}return rows as Row[];
+  }catch(e){failure=e instanceof Error?e.name:'network';}
+ }
+ // Never log URLs, keys, headers, or product content.
+ console.warn('ootd-seo: catalog_fetch_failed '+failure);throw Error('catalog unavailable');
 }
-export async function sitemap(fetcher:typeof fetch=fetch){
+type SitemapCache=Pick<Cache,'match'|'put'>;
+export async function sitemap(fetcher:typeof fetch=upstreamFetch,cache?:SitemapCache){
+ const key=new Request(site+'/sitemap.xml');
+ try{const hit=await cache?.match(key);if(hit?.ok)return hit;}catch{}
+
  try{const urls=[site+'/',...Object.keys(info).map(x=>site+'/?halaman='+x)];
  for(let offset=0;offset<49000;offset+=500){const rows=await products({select:'slug',order:'slug.asc',offset:String(offset),limit:'500'},fetcher);for(const row of rows)if(typeof row.slug==='string'&&validSlug(row.slug))urls.push(productUrl(row.slug));if(rows.length<500)break;}
- return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.map(u=>'<url><loc>'+esc(u)+'</loc></url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=300'}});
+ const result=new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+[...new Set(urls)].map(u=>'<url><loc>'+esc(u)+'</loc></url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=60'}});
+ if(cache)try{await cache.put(key,result.clone());}catch{}
+ return result;
  }catch{return new Response('Sitemap sementara tidak tersedia',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8','Retry-After':'300'}});}
 }
-export async function publicMetadata(response:Response,u:URL,method:string,fetcher:typeof fetch=fetch){
+export async function publicMetadata(response:Response,u:URL,method:string,fetcher:typeof fetch=upstreamFetch){
  if(!response.ok)return response;
  let t=title,d=description,canonical=site+'/',image=site+'/favicon-48.png',index=true,status=200;
  const slug=u.searchParams.get('produk'),page=u.searchParams.get('halaman');
