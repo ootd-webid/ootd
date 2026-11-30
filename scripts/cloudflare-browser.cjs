@@ -78,7 +78,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.match(page.url(),/halaman=produk/);
  await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:studio});
  await page.getByRole('button',{name:'Caption Facebook Produk fixture',exact:true}).click();
- await page.getByRole('heading',{name:'Caption & link',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Salin Caption Afiliasi',exact:true}).waitFor();
  await page.getByRole('button',{name:'Salin link afiliasi',exact:true}).click();
  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),item.affiliate_url);
  const field=page.getByRole('textbox',{name:'Caption siap salin'});
@@ -103,6 +103,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.screenshot({path:'browser-evidence/studio-affiliate-mobile.png',fullPage:true});
  await page.setViewportSize({width:1440,height:900});await page.screenshot({path:'browser-evidence/studio-affiliate-desktop.png',fullPage:true});
  assert.equal(await page.getByRole('button',{name:'Outfit set',exact:true}).count(),0);
+ await page.getByRole('button',{name:'Menu Studio',exact:true}).click();
  await page.getByRole('button',{name:'Keluar',exact:true}).click();
  await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  assert.equal(await page.evaluate(()=>sessionStorage.getItem('ootd-studio-auth-v1')),null);

@@ -49,7 +49,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.equal(await page.locator('.product-grid article').count(),12);
  initialCatalog=false;releaseLooks();
  await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v2')); // proves the first catalog render cannot depend on the optional outfit response
- assert.ok(await page.locator('.catalog-heading').evaluate(el=>el.getBoundingClientRect().height<=1));
+ assert.ok(await page.locator('.fashion-hero').evaluate(el=>el.getBoundingClientRect().height<=180));
  assert.ok(await page.locator('.site-header .nav-saved').isVisible());
  assert.equal(await page.locator('#looks').count(),0);
  assert.equal(await page.locator('.site-header a').filter({hasText:/Outfit set|Tentang/i}).count(),0);
