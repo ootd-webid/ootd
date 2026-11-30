@@ -20,7 +20,7 @@ async function findModel(){
  if(!r.ok)throw Error('Gemini tidak tersedia. Periksa API key dan kuota.');
  const j=await r.json() as {models?:{name:string;supportedGenerationMethods?:string[]}[]};
  const models=(j.models??[]).filter(m=>m.supportedGenerationMethods?.includes('generateContent')).map(m=>m.name.replace(/^models\//,''));
- const chosen=['gemini-3.6-flash','gemini-3-flash-preview','gemini-2.5-flash','gemini-2.5-flash-lite'].find(m=>models.includes(m))??models.find(m=>/^gemini-[\d.]+-flash(?:-preview)?$/.test(m));
+ const chosen=['gemini-3.1-flash-lite','gemini-2.5-flash-lite','gemini-2.5-flash','gemini-3-flash-preview','gemini-3.6-flash'].find(m=>models.includes(m))??models.find(m=>/^gemini-[\d.]+-flash(?:-preview)?$/.test(m));
  if(!chosen)throw Error('Model Flash belum tersedia. Atur GEMINI_MODEL.');
  return chosen;
 }
@@ -40,14 +40,18 @@ async function generate(platform:Platform,product:unknown,recent:string[],search
  (search?'\nJika tersedia, gunakan Google Search untuk mencari istilah fashion dan tren relevan Indonesia terkini, bukan tren palsu.':'\nGunakan keyword evergreen dan konteks musiman, tanpa klaim tren terkini.')+
  '\nProduk: '+JSON.stringify(product)+'\nRiwayat: '+JSON.stringify(recent.slice(0,8))+'\nVariasi kreatif: '+crypto.randomUUID()+'\nKeluarkan hanya JSON {"caption":"teks atau kosong untuk komentar","hashtags":["#tag1","#tag2"]}.';
  const request=async(useSearch:boolean)=>{
-  const res=await fetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,signal:AbortSignal.timeout(23000),body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.95,maxOutputTokens:1500,...(!useSearch?{responseMimeType:'application/json'}:{})},...(useSearch?{tools:[{google_search:{}}]}:{})})});
-  if(!res.ok)return {status:res.status,data:null};
-  return {status:res.status,data:await res.json()};
+  const thinkingConfig=/^gemini-2\.5-flash(?:-lite)?(?:$|-)/.test(selected)?{thinkingBudget:0}:/^gemini-3(?:\.\d+)?(?:-flash)(?:$|-)/.test(selected)?{thinkingLevel:'MINIMAL'}:undefined;
+  const actualPrompt=useSearch?prompt:prompt+'\nJangan mencoba menggunakan penelusuran web. Gunakan keyword relevan tanpa mengklaim tren langsung.';
+  try{
+   const res=await fetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,signal:AbortSignal.timeout(useSearch?12000:30000),body:JSON.stringify({contents:[{parts:[{text:actualPrompt}]}],generationConfig:{temperature:0.95,maxOutputTokens:1500,...(thinkingConfig?{thinkingConfig}:{}),...(!useSearch?{responseMimeType:'application/json'}:{})},...(useSearch?{tools:[{google_search:{}}]}:{})})});
+   if(!res.ok){console.warn('ootd-caption: gemini_http='+res.status+' search='+useSearch);return {status:res.status,data:null};}
+   return {status:res.status,data:await res.json()};
+  }catch(e){const timeout=e instanceof Error&&['TimeoutError','AbortError'].includes(e.name);console.warn('ootd-caption: gemini_'+(timeout?'timeout':'network_error')+' search='+useSearch);return {status:timeout?504:502,data:null};}
  };
  let result=await request(search);
- // Some models/quotas do not support Search. Fall back without claiming live trend verification.
- if(search&&[400,403,429].includes(result.status))result=await request(false);
- if(!result.data)throw Error(result.status===429?'Kuota Gemini tercapai. Coba lagi nanti.':'Gemini gagal membuat caption. Periksa konfigurasi API.');
+ // Grounding is optional: timeout, rate limit, model incompatibility or upstream failure must not block caption creation.
+ if(search&&!result.data&&result.status!==401)result=await request(false);
+ if(!result.data)throw Error(result.status===429?'Kuota Gemini tercapai. Coba lagi nanti.':result.status===504?'Gemini terlalu lama merespons. Coba lagi.':result.status===401||result.status===403?'Akses Gemini ditolak. Periksa izin API key.':'Gemini gagal membuat caption. Periksa konfigurasi API.');
  const c=result.data.candidates?.[0];
  const raw=c?.content?.parts?.filter((p:{thought?:boolean;text?:string})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
  return {value:parseOutput(raw),grounded:!!c?.groundingMetadata?.groundingChunks?.length};
@@ -89,7 +93,7 @@ Deno.serve(async(req:Request)=>{
   const recent=(history.data??[]).map(row=>row.caption);
   const context={nama:product.name,deskripsi:product.note,ukuran:product.sizes,warna:product.colors,kategori:category?.name??'',status:product.status,marketplace:product.marketplace};
   for(let attempt=0;attempt<2;attempt++){
-   let generated;try{generated=await generate(platform,context,recent,input.search!==false);}catch(e){if(e instanceof SyntaxError)continue;return json(503,{error:e instanceof Error?e.message:'Gemini tidak tersedia.'});}
+   let generated;try{generated=await generate(platform,context,recent,input.search!==false&&attempt===0);}catch(e){if(e instanceof SyntaxError)continue;return json(503,{error:e instanceof Error?e.message:'Gemini tidak tersedia.'});}
    let output;try{output=formatCaption(platform,generated.value);}catch{continue;}
    const fingerprint=await digest(output.fingerprint);
    const saved=await admin.from('ootd_caption_history').insert({product_id:product.id,platform,fingerprint,caption:output.text});
