@@ -11,3 +11,12 @@ test('edge rejects missing key, foreign origins and methods before signing',asyn
 test('edge signs only exact visible photo path, with small size option',async()=>{calls.length=0;const r=await get('foto/'+id+'?size=small');assert.equal(r.status,200);assert.deepEqual(calls,[product+'/'+id+'-360.webp']);assert.equal((await get('sampul/'+id)).status,404);const bad=handler('public',{...backend,async photo(){return {product_id:product,url:'private/other.webp'};}});assert.equal((await bad(new Request(base+'foto/'+id,{headers:{apikey:'public'}}))).status,404);assert.equal(calls.length,1);});
 test('edge resolves approved HTTPS affiliate destinations only',async()=>{assert.equal((await get('go/item')).status,200);for(const url of ['http://shopee.co.id/item','https://shopee.co.id.evil.invalid/item','https://user@shopee.co.id/item','https://shopee.co.id:8080/item'])assert.equal(validDestination(url,'shopee'),false);assert.equal(validDestination('https://shopee.co.id/item','tokopedia'),false);});
 test('edge preflight only serves intended origin',async()=>{const r=await fn(new Request(base+'foto/'+id,{method:'OPTIONS',headers:{origin:'https://ootd.web.id'}}));assert.equal(r.status,204);assert.equal(r.headers.get('access-control-allow-origin'),'https://ootd.web.id');});
+
+test('SEO endpoint exposes only public metadata with bounded pagination and validates inputs',async()=>{
+ const seo=handler('public',{...backend,async seo(offset,slug){assert.equal(offset,0);return [{slug:slug??'public-item',name:'Produk',note:'Deskripsi',product_images:[]}];}});
+ const read=(path:string)=>seo(new Request(base+path,{headers:{apikey:'public'}}));
+ assert.deepEqual(await (await read('seo/sitemap?offset=0')).json(),[{slug:'public-item'}]);
+ assert.equal((await read('seo/sitemap?offset=1')).status,400);
+ assert.equal((await read('seo/product?slug=../private')).status,400);
+ assert.deepEqual(await (await read('seo/product?slug=public-item')).json(),[{slug:'public-item',name:'Produk',note:'Deskripsi',product_images:[]}]);
+});

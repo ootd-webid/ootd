@@ -7,3 +7,5 @@
 
 ## Sitemap incident
 Production returned 503 while SQL under role anon returned both public slugs and no matching sitemap REST request appeared in gateway logs. The Worker now calls native fetch via its global receiver using a URL string, retries transient failures once, logs only error classes/status, caches successful XML for 60 seconds, and tests the live Supabase catalog in CI. No database privileges or RLS policies changed. Confirm the production URL independently after deployment.
+
+The first Worker fetch patch passed CI but production sitemap still returned 503. A second live path now uses the public Edge Function with the anonymous Supabase client. Build-time public sitemap snapshot is available as a last-known fallback for at most 24 hours, marked by X-OOTD-Sitemap-Source; no stale private data is queried. Exact original transport failure has not been proven. Production verification remains required.

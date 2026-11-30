@@ -11,8 +11,10 @@ async function products(params:Record<string,string>,fetcher:typeof fetch){
  let failure='network';
  for(let attempt=0;attempt<2;attempt++){
   try{
-   const r=await fetcher(u.href,{headers:{apikey:config.publishableKey,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(5000)});
-   if(!r.ok){failure='http_'+r.status;await r.body?.cancel();if(r.status<500&&r.status!==429)break;continue;}
+   const fallback=new URL(config.url+'/functions/v1/ootd-public/seo/'+(params.slug?'product':'sitemap'));
+   fallback.search=new URLSearchParams(params.slug?{slug:params.slug.slice(3)}:{offset:params.offset??'0'}).toString();
+   const r=await fetcher(attempt===0?u.href:fallback.href,{headers:{apikey:config.publishableKey,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(5000)});
+   if(!r.ok){failure='http_'+r.status;await r.body?.cancel();continue;}
    const rows:unknown=await r.json();if(!Array.isArray(rows)){failure='invalid_response';break;}return rows as Row[];
   }catch(e){failure=e instanceof Error?e.name:'network';}
  }
@@ -43,4 +45,12 @@ export async function publicMetadata(response:Response,u:URL,method:string,fetch
  const markup='<title>'+esc(t)+'</title><meta name="description" content="'+esc(d)+'"><meta name="robots" content="'+(index?'index,follow':'noindex,follow')+'"><link rel="canonical" href="'+esc(canonical)+'"><meta property="og:type" content="website"><meta property="og:site_name" content="OOTD"><meta property="og:title" content="'+esc(t)+'"><meta property="og:description" content="'+esc(d)+'"><meta property="og:url" content="'+esc(canonical)+'"><meta property="og:image" content="'+esc(image)+'"><meta name="twitter:card" content="summary">';
  const html=(await response.text()).replace(/<title>[^<]*<\/title>/i,'').replace(/<meta name="robots" content="[^"]*">/i,'').replace('</head>',markup+'</head>');
  return new Response(html,{status,headers});
+}
+
+// A bounded, last-known-public build snapshot is a fallback only when both live paths fail.
+export async function sitemapSnapshot(response:Response,now=Date.now()){
+ try{if(!response.ok)return null;const data=await response.json() as {generated_at:number;xml:string};
+ if(!Number.isFinite(data.generated_at)||data.generated_at>now||now-data.generated_at>86400000||typeof data.xml!=='string'||!data.xml.startsWith('<?xml version="1.0" encoding="UTF-8"?><urlset ')||!data.xml.endsWith('</urlset>'))return null;
+ return new Response(data.xml,{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=60','X-OOTD-Sitemap-Source':'build-snapshot'}});
+ }catch{return null;}
 }

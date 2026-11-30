@@ -8,6 +8,7 @@ export type Backend={
  cover(id:string):Promise<boolean>;
  product(slug:string):Promise<{affiliate_url:string;marketplace:string}|null>;
  sign(path:string,seconds:number):Promise<string|null>;
+ seo?(offset:number,slug?:string):Promise<{slug:string;name?:string;note?:string;product_images?:{id:string;position:number}[]}[]>;
 };
 export function handler(key:string,backend:Backend){
  return async(req:Request)=>{
@@ -37,6 +38,17 @@ export function handler(key:string,backend:Backend){
     }
     const signed=await backend.sign(path,seconds);
     return signed?json(200,{url:signed,expires_in:seconds}):json(404,{error:'Foto tidak tersedia'});
+   }
+   if(action==='seo'&&backend.seo){
+    if(id==='sitemap'){
+     const raw=u.searchParams.get('offset')??'0';if(!/^\d{1,5}$/.test(raw)||Number(raw)>49000||Number(raw)%500!==0)return json(400,{error:'Offset tidak valid'});
+     const rows=await backend.seo(Number(raw));return json(200,rows.map(p=>({slug:p.slug})));
+    }
+    if(id==='product'){
+     const slug=u.searchParams.get('slug')??'';if(!/^[a-z0-9][a-z0-9-]{0,240}$/.test(slug))return json(400,{error:'Slug tidak valid'});
+     const rows=await backend.seo(0,slug);return json(200,rows.map(p=>({slug:p.slug,name:p.name,note:p.note,product_images:p.product_images?.map(i=>({id:i.id,position:i.position}))??[]})));
+    }
+    return json(404,{error:'Tidak ditemukan'});
    }
    if(action==='go'){
     if(!/^[a-z0-9][a-z0-9-]{0,250}$/i.test(id))return json(404,{error:'Tidak ditemukan'});

@@ -94,9 +94,16 @@ test('native fetch wrapper keeps the Workers receiver and accepts string URLs',a
 });
 test('sitemap retries transient upstream failures, caches only successful public XML and fails closed',async()=>{
  let calls=0,stored:Response|undefined;
- const fetcher:typeof fetch=async(input,init)=>{calls++;assert.equal(typeof input,'string');const url=new URL(String(input));assert.equal(url.searchParams.get('select'),'slug');assert.equal(url.searchParams.get('status'),'in.(active,soldout)');assert.ok(new Headers(init?.headers).get('apikey')?.startsWith('sb_publishable_'));if(calls===1)return new Response(null,{status:503});return Response.json([{slug:'valid-product'},{slug:'<bad>'},{slug:'valid-product'}]);};
+ const fetcher:typeof fetch=async(input,init)=>{calls++;assert.equal(typeof input,'string');const url=new URL(String(input));if(calls===1){assert.equal(url.searchParams.get('select'),'slug');assert.equal(url.searchParams.get('status'),'in.(active,soldout)');}else{assert.ok(url.pathname.endsWith('/seo/sitemap'));assert.equal(url.searchParams.get('offset'),'0');}assert.ok(new Headers(init?.headers).get('apikey')?.startsWith('sb_publishable_'));if(calls===1)return new Response(null,{status:503});return Response.json([{slug:'valid-product'},{slug:'<bad>'},{slug:'valid-product'}]);};
  const cache={match:async()=>stored?.clone(),put:async(_key:RequestInfo|URL,res:Response)=>{stored=res.clone();}};
  const map=await sitemap(fetcher,cache);assert.equal(map.status,200);assert.equal(calls,2);const xml=await map.text();assert.equal(xml.split('produk=valid-product').length,2);assert.ok(!xml.includes('<bad>'));
  assert.equal((await sitemap(fetcher,cache)).status,200);assert.equal(calls,2);
  let failedCalls=0;const fail:typeof fetch=async()=>{failedCalls++;return new Response(null,{status:503});};const unavailable=await sitemap(fail);assert.equal(unavailable.status,503);assert.equal(failedCalls,2);assert.equal(unavailable.headers.get('retry-after'),'300');
+});
+
+import {sitemapSnapshot} from '../cloudflare/seo';
+test('only a fresh valid build snapshot can serve as sitemap fallback',async()=>{
+ const now=Date.now(),xml='<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>';
+ const fresh=await sitemapSnapshot(Response.json({generated_at:now,xml}),now);assert.equal(fresh?.status,200);assert.equal(fresh?.headers.get('x-ootd-sitemap-source'),'build-snapshot');
+ assert.equal(await sitemapSnapshot(Response.json({generated_at:now-86400001,xml}),now),null);assert.equal(await sitemapSnapshot(Response.json({generated_at:now,xml:'bad'}),now),null);
 });
