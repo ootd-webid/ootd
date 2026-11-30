@@ -20,21 +20,23 @@ export function AffiliateContent({product,affiliateUrl}:{product:string;affiliat
   finally{lock.current=false;if(active.current)setBusy(false);}
  }
  async function copy(value:string,regenerate?:Platform){
-  if(!value||lock.current)return;
+  if(!value||(regenerate&&lock.current))return;
   try{await navigator.clipboard.writeText(value);if(!active.current)return;
    setStatus('Disalin ke clipboard.');
    if(regenerate){setCaptions(old=>({...old,[regenerate]:undefined}));void generate(regenerate);}
   }catch{setStatus('Clipboard tidak tersedia. Pilih dan salin teks secara manual.');}
  }
+ useEffect(()=>{void generate('facebook');},[]);
  const current=captions[platform];
  return <section id="affiliate-content" className="studio-panel affiliate-content">
  <div className="section-head"><h3>Konten afiliasi</h3><span className="muted">Gemini AI</span></div>
- <div className="chips">{channels.map(([id,label])=><button type="button" className="chip" key={id} aria-pressed={platform===id} disabled={busy} onClick={()=>{setPlatform(id);setStatus('');}}>{label}</button>)}</div>
+ <div className="chips affiliate-links"><button type="button" className="btn alt" disabled={!affiliateUrl} onClick={()=>void copy(affiliateUrl)}>Salin link afiliasi</button><button type="button" className="btn alt" disabled={!publicLink} onClick={()=>void copy(publicLink)}>Salin link OOTD</button></div>
+ <div className="chips">{channels.map(([id,label])=><button type="button" className="chip" key={id} aria-pressed={platform===id} disabled={busy} onClick={()=>{setPlatform(id);setStatus('');if(!captions[id])void generate(id);}}>{label}</button>)}</div>
  <label className="check affiliate-search"><input type="checkbox" checked={search} disabled={busy} onChange={e=>setSearch(e.target.checked)}/>Pertimbangkan tren terkini (Google Search, memakai kuota API)</label>
- {current?<><textarea aria-label="Caption siap salin" value={current.text} readOnly rows={platform==='shopee'?3:5}/><div className="section-head"><small>{current.text.length}{platform==='shopee'?'/150':''} karakter · {current.grounded?'Referensi web ditemukan':'Keyword relevan, tren langsung belum terverifikasi'}</small></div></>:<p className="muted">{busy?'Menyiapkan versi unik…':'Buat caption sesuai platform. Setiap salinan menghasilkan versi baru.'}</p>}
+ {current?<><textarea aria-label="Caption siap salin" value={current.text} readOnly rows={platform==='shopee'?3:5}/><div className="section-head"><small>{current.text.length}{platform==='shopee'?'/150':''} karakter · {current.grounded?'Referensi web ditemukan':'Keyword relevan, tren langsung belum terverifikasi'}</small></div></>:<textarea aria-label="Caption siap salin" readOnly rows={3} value="" placeholder={busy?'Menyiapkan versi unik…':'Caption belum tersedia. Klik Buat caption.'}/>}
  <div className="chips"><button type="button" className="btn" disabled={busy||!current} onClick={()=>current&&void copy(current.text,platform)}>Salin {platform==='comment'?'hashtag':'caption'}</button><button type="button" className="btn alt" disabled={busy} onClick={()=>void generate(platform)}>{busy?'Memproses…':current?'Buat ulang':'Buat '+(platform==='comment'?'hashtag':'caption')}</button></div>
  {status&&<p role="status" className="muted">{status}</p>}
- <div className="chips affiliate-links"><button type="button" className="btn alt" disabled={!affiliateUrl||busy} onClick={()=>void copy(affiliateUrl)}>Salin link afiliasi</button><button type="button" className="btn alt" disabled={!publicLink||busy} onClick={()=>void copy(publicLink)}>Salin link OOTD</button></div>
+ {platform!=='shopee'&&platform!=='comment'&&<button type="button" className="btn alt" disabled={busy||!current||!affiliateUrl} onClick={()=>current&&void copy(current.text+'\n\n'+affiliateUrl,platform)}>Salin caption + link afiliasi</button>}
  <small>Periksa isi, produk, dan ketentuan disclosure sebelum posting. Caption unik tidak menjamin jangkauan atau viralitas.</small>
  </section>;
 }

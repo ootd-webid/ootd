@@ -52,7 +52,8 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  const now=Math.floor(Date.now()/1000);
  const jwt=Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})).toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:user.id,aud:'authenticated',role:'authenticated',aal:'aal2',amr:[{method:'password',timestamp:now},{method:'totp',timestamp:now}],exp:now+3600,iat:now})).toString('base64url')+'.'+Buffer.from('fixture').toString('base64url');
  const session={access_token:jwt,refresh_token:'fixture-refresh-token',token_type:'bearer',expires_in:3600,expires_at:now+3600,user};
- let authenticated=false;
+ let authenticated=false,captionCount=0;
+ const item={id:'00000000-0000-4000-8000-000000000002',name:'Produk fixture',slug:'produk-fixture',affiliate_url:'https://shopee.co.id/fixture',marketplace:'shopee',category_id:'00000000-0000-4000-8000-000000000003',price:80000,note:'Contoh',sizes:[],colors:[],status:'active',deleted_at:null,reviews:[],product_images:[]};
  await page.route(authOrigin+'/**',async route=>{
   const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':studio,'access-control-allow-headers':'*','access-control-allow-methods':'GET, POST, OPTIONS','content-type':'application/json'};
   const reply=(status,data)=>route.fulfill({status,headers,body:JSON.stringify(data)});
@@ -60,6 +61,8 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(url.pathname==='/auth/v1/token'){authenticated=true;return reply(200,session);}
   if(url.pathname==='/auth/v1/user')return authenticated?reply(200,user):reply(401,{message:'Invalid session'});
   if(url.pathname==='/auth/v1/logout'){authenticated=false;return route.fulfill({status:204,headers});}
+  if(url.pathname==='/rest/v1/products'){if((req.headers()['accept']||'').includes('vnd.pgrst.object'))return reply(200,item);return route.fulfill({status:200,headers:{...headers,'content-range':'0-0/1','access-control-expose-headers':'content-range'},body:JSON.stringify([item])});}
+  if(url.pathname==='/functions/v1/ootd-caption'){captionCount++;return reply(200,{text:'Caption fixture '+captionCount+' #afiliasi',grounded:false});}
   return reply(200,[]);
  });
  await page.goto(studio+'/?halaman=produk');
@@ -73,6 +76,21 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.reload();await page.getByRole('heading',{name:'Produk',exact:true}).waitFor();
  assert.equal(await page.getByRole('heading',{name:'Masuk admin'}).count(),0);
  assert.match(page.url(),/halaman=produk/);
+ await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:studio});
+ await page.getByRole('button',{name:'Caption & link',exact:true}).click();
+ await page.getByRole('heading',{name:'Caption & link',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Salin link afiliasi',exact:true}).click();
+ assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),item.affiliate_url);
+ const field=page.getByRole('textbox',{name:'Caption siap salin'});
+ await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Caption siap salin"]')?.value.includes('Caption fixture 1'));
+ await page.getByRole('button',{name:'Salin caption',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Caption siap salin"]')?.value.includes('Caption fixture 2'));
+ assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Caption fixture 1/);
+ assert.equal(await field.inputValue(),'Caption fixture 2 #afiliasi');
+ await page.getByRole('button',{name:'Shopee Video',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Caption siap salin"]')?.value.includes('Caption fixture 3'));
+ assert.equal(await page.getByRole('button',{name:'Salin caption + link afiliasi',exact:true}).count(),0);
+ await page.getByRole('button',{name:'Kembali ke produk',exact:true}).click();
  await page.getByRole('button',{name:'Keluar',exact:true}).click();
  await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  assert.equal(await page.evaluate(()=>sessionStorage.getItem('ootd-studio-auth-v1')),null);

@@ -5,7 +5,7 @@ import {encodePhoto,gallerySlot} from './photo';
 import {moveItem} from '../lib/admin-ui';
 import {saveFile,socialJpeg,zipFiles} from './download-photos';
 type Photo={id:string;position:number;url:string;alt:string;src:string};
-export function Gallery({id,disabled=false,onPhotos,onChange}:{id:string;disabled?:boolean;onPhotos?:(photos:Photo[])=>void;onChange?:()=>void}){
+export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange}:{id:string;disabled?:boolean;downloadOnly?:boolean;onPhotos?:(photos:Photo[])=>void;onChange?:()=>void}){
  const [photos,setPhotos]=useState<Photo[]>([]),[busy,setBusy]=useState(true),[msg,setMsg]=useState(''),[revision,reload]=useState(0),[ready,setReady]=useState(false),[drag,setDrag]=useState(''),[selected,setSelected]=useState<string[]>([]),[downloading,setDownloading]=useState(false);
  useEffect(()=>{let active=true;const urls:string[]=[];setBusy(true);setReady(false);setPhotos([]);
  (async()=>{if(!z.uuid().safeParse(id).success)throw Error('Produk tidak valid.');
@@ -67,10 +67,10 @@ export function Gallery({id,disabled=false,onPhotos,onChange}:{id:string;disable
  }
  return <section className="panel"><div className="section-head"><h2>Foto produk</h2><span>{photos.length}/6 foto</span></div>
  {busy&&<p role="status">Memproses galeri…</p>}{msg&&<p role="status">{msg}</p>}
- <ol className="product-gallery">{photos.map((p,i)=><li key={p.id} draggable={!busy&&!disabled} onDragStart={()=>setDrag(p.id)} onDragEnd={()=>setDrag('')} onDragOver={e=>e.preventDefault()} onDrop={()=>void move(photos.findIndex(p=>p.id===drag),i)}>
+ <ol className="product-gallery">{photos.map((p,i)=><li key={p.id} draggable={!busy&&!disabled&&!downloadOnly} onDragStart={()=>setDrag(p.id)} onDragEnd={()=>setDrag('')} onDragOver={e=>e.preventDefault()} onDrop={()=>{if(!downloadOnly)void move(photos.findIndex(p=>p.id===drag),i);}}>
  {p.src?<img src={p.src} alt={p.alt} width={108} height={144}/>:<span>Foto tidak tersedia</span>}<span>{i===0?'Sampul':'Foto '+(i+1)}</span><label className="check gallery-select"><input type="checkbox" aria-label={'Pilih foto '+(i+1)} checked={selected.includes(p.id)} disabled={busy||downloading} onChange={e=>setSelected(old=>e.target.checked?[...old,p.id]:old.filter(x=>x!==p.id))}/>Pilih</label>
- <button type="button" disabled={busy||disabled||i===0} onClick={()=>void move(i,i-1)} aria-label={'Majukan foto '+(i+1)}>←</button><button type="button" disabled={busy||disabled||i===photos.length-1} onClick={()=>void move(i,i+1)} aria-label={'Mundurkan foto '+(i+1)}>→</button></li>)}</ol>
+ {!downloadOnly&&<><button type="button" disabled={busy||disabled||i===0} onClick={()=>void move(i,i-1)} aria-label={'Majukan foto '+(i+1)}>←</button><button type="button" disabled={busy||disabled||i===photos.length-1} onClick={()=>void move(i,i+1)} aria-label={'Mundurkan foto '+(i+1)}>→</button></>}</li>)}</ol>
  {photos.length>0&&<div className="chips"><label className="check"><input type="checkbox" checked={selected.length===photos.length} disabled={busy||downloading} onChange={e=>setSelected(e.target.checked?photos.map(p=>p.id):[])}/>Pilih semua</label><button type="button" className="btn alt" disabled={busy||downloading||!selected.length} onClick={()=>void download()}>{downloading?'Menyiapkan…':'Unduh '+selected.length+' foto'}</button></div>}
- {ready&&photos.length<6&&<form className="product-form" onSubmit={e=>{e.preventDefault();const files=new FormData(e.currentTarget).getAll('photos').filter((f):f is File=>f instanceof File&&f.size>0);e.currentTarget.reset();void upload(files);}}><label>Foto JPG, PNG, WebP · maksimal 5 MB per foto<input name="photos" type="file" multiple required accept="image/jpeg,image/png,image/webp" disabled={busy||disabled}/></label><button className="btn" disabled={busy||disabled}>Unggah foto</button></form>}
+ {!downloadOnly&&ready&&photos.length<6&&<form className="product-form" onSubmit={e=>{e.preventDefault();const files=new FormData(e.currentTarget).getAll('photos').filter((f):f is File=>f instanceof File&&f.size>0);e.currentTarget.reset();void upload(files);}}><label>Foto JPG, PNG, WebP · maksimal 5 MB per foto<input name="photos" type="file" multiple required accept="image/jpeg,image/png,image/webp" disabled={busy||disabled}/></label><button className="btn" disabled={busy||disabled}>Unggah foto</button></form>}
  <button className="btn alt" disabled={busy||disabled} onClick={()=>reload(n=>n+1)}>Muat ulang galeri</button></section>;
 }
