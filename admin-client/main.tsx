@@ -1,6 +1,6 @@
 import {createRoot} from 'react-dom/client';
 import {useEffect,useState} from 'react';
-import {localOrigin,onlineMode,sb,signIn,checkAdmin,requireAdmin} from './auth';
+import {localOrigin,onlineMode,sb,signIn,checkAdmin,requireAdmin,clearAdminStorage} from './auth';
 import {Products} from './products';
 import {Outfits} from './outfits';
 import {Brand} from '../components/brand';
@@ -13,20 +13,23 @@ import '../app/styles/storefront.css';
 import '../app/styles/admin.css';
 import '../static/preview.css';
 const adminEntry=onlineMode?'/':localOrigin;
-type Stage='login'|'mfa'|'ready';
+type Stage='checking'|'retry'|'login'|'mfa'|'ready';
 type Row={id:string;name?:string;title?:string;status?:string;price?:number;position?:number;is_visible?:boolean};
 function Admin(){
- const [stage,setStage]=useState<Stage>('login'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[factor,setFactor]=useState(''),[qr,setQr]=useState('');
+ const [stage,setStage]=useState<Stage>(sb?'checking':'login'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[factor,setFactor]=useState(''),[qr,setQr]=useState('');
  const task=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await fn();}catch(e){setError(e instanceof Error?e.message:'Permintaan gagal.');}finally{setBusy(false);}};
- const sync=async()=>{const next=await checkAdmin();setStage(next);if(next==='mfa'&&sb){const r=await sb.auth.mfa.listFactors();if(r.error)throw Error('Faktor gagal dimuat.');setFactor(r.data.totp[0]?.id??'');}};
+ const sync=async()=>{const next=await checkAdmin();if(next==='mfa'&&sb){const r=await sb.auth.mfa.listFactors();if(r.error)throw Error('Faktor gagal dimuat.');setFactor(r.data.totp[0]?.id??'');}else{setFactor('');setQr('');}setStage(next);};
+ const restore=async()=>{setStage('checking');setError('');try{await sync();}catch(e){setStage('retry');setError(e instanceof Error?e.message:'Sesi belum dapat diperiksa.');}};
+ useEffect(()=>{if(sb)void restore();},[]);
  useEffect(()=>{if(!sb)return;const {data}=sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){setStage('login');setFactor('');setQr('');}});return()=>data.subscription.unsubscribe();},[]);
- const logout=()=>task(async()=>{const r=await sb?.auth.signOut({scope:'local'});setStage('login');setFactor('');setQr('');if(r?.error){alert('Pencabutan sesi server belum terkonfirmasi. Sesi lokal akan dibersihkan.');location.reload();}});
+ const logout=()=>task(async()=>{let failed=false;try{const r=await sb?.auth.signOut({scope:'local'});failed=!!r?.error;}catch{failed=true;}finally{clearAdminStorage();setStage('login');setFactor('');setQr('');}if(failed){alert('Pencabutan sesi server belum terkonfirmasi. Sesi lokal telah dibersihkan.');location.reload();}});
  useEffect(()=>{if(stage!=='ready')return;let active=true,running=false;
- const verify=async()=>{if(running)return;running=true;try{if(await checkAdmin()!=='ready'&&active){setStage('login');setFactor('');setQr('');setError('Sesi tidak lagi sah. Masuk kembali.');}}catch{if(active){setStage('login');setFactor('');setQr('');setError('Sesi tidak dapat diverifikasi. Masuk kembali.');}}finally{running=false;}};
+ const verify=async()=>{if(running)return;running=true;try{const next=await checkAdmin();if(next!=='ready'&&active){if(next==='mfa'){await sync();}else{setStage('login');setFactor('');setQr('');setError('Sesi tidak lagi sah. Masuk kembali.');}}}catch{if(active){setStage('retry');setError('Koneksi verifikasi sesi terganggu. Coba lagi tanpa memasukkan kata sandi.');}}finally{running=false;}};
  const timer=setInterval(verify,60000);const visible=()=>{if(document.visibilityState==='visible')void verify();};document.addEventListener('visibilitychange',visible);
  return()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',visible);};},[stage]);
  useEffect(()=>{if(!onlineMode)return;const path='/';if(location.pathname!==path)history.replaceState(null,'',path+location.search);},[stage]);
  if(stage==='ready')return <Dashboard logout={logout} error={error}/>;
+ if(stage==='checking'||stage==='retry')return <main id="main-content" className="login admin-access"><section className="login-box"><Brand href={adminEntry}/><h1>{stage==='checking'?'Memeriksa sesi…':'Sesi belum dapat diperiksa'}</h1>{stage==='checking'?<p role="status">Memulihkan sesi Studio secara aman.</p>:<><p role="alert">{error}</p><button className="btn" onClick={()=>void restore()}>Coba lagi</button><button className="btn alt" disabled={busy} onClick={logout}>Keluar</button></>}</section></main>;
  return <main id="main-content" className="login admin-access"><section className="login-box"><div className="login-heading"><Brand href={adminEntry}/><ThemeToggle/></div><h1>{stage==='login'?'Masuk admin':'Verifikasi admin'}</h1><p>{onlineMode?'Gunakan akun pengelola untuk mengakses katalog.':'Panel privat lokal · OOTD'}</p>
  {!sb?<p role="alert">Panel hanya dapat dijalankan pada origin OOTD yang diizinkan dengan konfigurasi Supabase yang sah.</p>:stage==='login'?<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const email=String(f.get('email')),pass=String(f.get('password'));e.currentTarget.reset();void task(async()=>{await signIn(email,pass);await sync();});}} aria-busy={busy}><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="username" required/><label htmlFor="password">Kata sandi</label><input id="password" name="password" type="password" autoComplete="current-password" minLength={8} maxLength={1024} required/><button className="btn" disabled={busy}>{busy?'Memproses…':'Masuk'}</button></form>:<>
  {!factor?<button className="btn" disabled={busy} onClick={()=>void task(async()=>{if(!sb||await checkAdmin()!=='mfa')throw Error('Sesi tidak sah.');const r=await sb.auth.mfa.enroll({factorType:'totp',issuer:'OOTD'});if(r.error)throw Error('Pendaftaran authenticator gagal.');setFactor(r.data.id);setQr(r.data.totp.qr_code);})}>Hubungkan authenticator</button>:<form onSubmit={e=>{e.preventDefault();const code=String(new FormData(e.currentTarget).get('code'));e.currentTarget.reset();void task(async()=>{if(!sb||!/^\d{6}$/.test(code))throw Error('Masukkan enam digit.');const r=await sb.auth.mfa.challengeAndVerify({factorId:factor,code});if(r.error)throw Error('Kode gagal diverifikasi.');setQr('');await sync();});}}>{qr&&<><p>Pindai dengan authenticator Anda.</p><img src={qr} width="200" height="200" alt="QR pendaftaran authenticator"/></>}<label htmlFor="code">Kode authenticator</label><input id="code" name="code" required pattern="[0-9]{6}" inputMode="numeric" maxLength={6} autoComplete="one-time-code"/><button className="btn" disabled={busy}>Verifikasi</button></form>}<button className="btn alt" disabled={busy} onClick={logout}>Keluar</button></>}

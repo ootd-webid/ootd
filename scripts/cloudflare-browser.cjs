@@ -45,6 +45,39 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.equal(await page.getByRole('alert').count(),0);
  assert.equal(await page.getByRole('link',{name:'← Etalase'}).getAttribute('href'),origin+'/');
  assert.deepEqual(errors,[]);
- console.log('PASS Cloudflare worker fixture: online login shell, CSP, no-store, direct navigation, theme and anonymous gate');
+ // Mock Auth only inside this isolated browser; no production credentials or writes.
+ const authOrigin='https://iwpnvfoyjxhgaiegnaza.supabase.co';
+ await page.unroute(authOrigin+'/**');
+ const user={id:'00000000-0000-4000-8000-000000000001',aud:'authenticated',role:'authenticated',email:'fixture@example.invalid',app_metadata:{role:'admin'},user_metadata:{},created_at:'2026-01-01T00:00:00Z',factors:[]};
+ const now=Math.floor(Date.now()/1000);
+ const jwt=Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})).toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:user.id,aud:'authenticated',role:'authenticated',aal:'aal2',amr:[{method:'password',timestamp:now},{method:'totp',timestamp:now}],exp:now+3600,iat:now})).toString('base64url')+'.'+Buffer.from('fixture').toString('base64url');
+ const session={access_token:jwt,refresh_token:'fixture-refresh-token',token_type:'bearer',expires_in:3600,expires_at:now+3600,user};
+ let authenticated=false;
+ await page.route(authOrigin+'/**',async route=>{
+  const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':studio,'access-control-allow-headers':'*','access-control-allow-methods':'GET, POST, OPTIONS','content-type':'application/json'};
+  const reply=(status,data)=>route.fulfill({status,headers,body:JSON.stringify(data)});
+  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+  if(url.pathname==='/auth/v1/token'){authenticated=true;return reply(200,session);}
+  if(url.pathname==='/auth/v1/user')return authenticated?reply(200,user):reply(401,{message:'Invalid session'});
+  if(url.pathname==='/auth/v1/logout'){authenticated=false;return route.fulfill({status:204,headers});}
+  return reply(200,[]);
+ });
+ await page.goto(studio+'/?halaman=produk');
+ await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
+ await page.getByLabel('Email',{exact:true}).fill(user.email);
+ await page.getByLabel('Kata sandi',{exact:true}).fill('fixture-password');
+ await page.getByRole('button',{name:'Masuk',exact:true}).click();
+ await page.getByRole('heading',{name:'Produk',exact:true}).waitFor();
+ assert.ok(await page.evaluate(()=>!!sessionStorage.getItem('ootd-studio-auth-v1')));
+ assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-studio-auth-v1')),null);
+ await page.reload();await page.getByRole('heading',{name:'Produk',exact:true}).waitFor();
+ assert.equal(await page.getByRole('heading',{name:'Masuk admin'}).count(),0);
+ assert.match(page.url(),/halaman=produk/);
+ await page.getByRole('button',{name:'Keluar',exact:true}).click();
+ await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
+ assert.equal(await page.evaluate(()=>sessionStorage.getItem('ootd-studio-auth-v1')),null);
+ await page.reload();await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
+ assert.deepEqual(errors,[]);
+ console.log('PASS Cloudflare worker fixture: protected routes, session restoration, route preservation and logout');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
