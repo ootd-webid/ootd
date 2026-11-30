@@ -95,7 +95,11 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),item.affiliate_url);
  await page.getByRole('button',{name:'Opsi Produk fixture',exact:true}).click();
  await page.getByRole('button',{name:'Edit produk',exact:true}).waitFor();
- await page.getByRole('button',{name:'Tutup menu',exact:true}).click({position:{x:10,y:10},force:true});
+ await page.keyboard.press('Escape');
+ assert.equal(await page.getByRole('button',{name:'Edit produk',exact:true}).count(),0);
+ await page.getByRole('button',{name:'Opsi Produk fixture',exact:true}).click();
+ await page.getByRole('button',{name:'Opsi Produk fixture',exact:true}).click();
+ assert.equal(await page.getByRole('button',{name:'Edit produk',exact:true}).count(),0);
  await page.getByRole('button',{name:'Unduh foto Produk fixture',exact:true}).click();
  await page.getByRole('heading',{name:'Unduh foto',exact:true}).waitFor();
  await page.getByRole('button',{name:'Tutup',exact:true}).click();

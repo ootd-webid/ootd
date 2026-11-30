@@ -135,10 +135,10 @@ export function Catalog({products,categories,failed,looks=[],allProducts=product
   const visibleCategories=categories.filter(c=>partial||products.some(p=>p.category_id===c.id));
   const hero=home?products.find(p=>p.product_images.length>0):undefined;
   return <section className="wrap catalog catalog-editorial" id="etalase" data-catalog-home={home?'true':undefined}>
-  {home?<div className="fashion-hero"><div className="hero-copy"><span>Inspirasi fashion hijab modern</span><h1>Temukan Koleksi Fashion Favoritmu</h1><p>Pilihan gaya hijab, gamis, abaya, dress, dan outfit kekinian.</p></div>{hero&&<div className="hero-photo" aria-hidden="true"><CatalogImage path={'/foto/'+hero.product_images[0].id+'?size=small'} alt="" lazy/></div>}</div>:<div className="catalog-heading"><h2>Etalase</h2></div>}
+  {home?<div className="fashion-hero"><div className="hero-copy"><span>Inspirasi fashion &amp; gaya hidup</span><h1>Temukan Gaya Terbaikmu</h1><p>Kurasi fashion wanita, pria, dan aksesori pilihan untuk setiap gaya dan kesempatan.</p></div>{hero&&<div className="hero-photo" aria-hidden="true"><CatalogImage path={'/foto/'+hero.product_images[0].id+'?size=small'} alt="" lazy/></div>}</div>:<div className="catalog-heading"><h2>Etalase</h2></div>}
   {filters.kategori==='tersimpan'&&<div className="saved-filter-status"><span>Produk tersimpan</span><button type="button" className="text-link" onClick={()=>apply({kategori:''})}>Lihat semua</button></div>}
   <div className="catalog-toolbar">
-    <input type="search" aria-label="Cari produk atau kategori" placeholder="Cari gamis, abaya, hijab…" value={query} onChange={e=>setQuery(e.target.value)}/>
+    <input type="search" aria-label="Cari produk atau kategori" placeholder="Cari pakaian, sepatu, aksesori…" value={query} onChange={e=>setQuery(e.target.value)}/>
     <details className="catalog-filter"><summary>Filter <span aria-hidden="true">⌄</span></summary>
       <div className="catalog-popover">
         <label>Kategori<select aria-label="Kategori" value={filters.kategori==='tersimpan'?'':filters.kategori} onChange={e=>apply({kategori:e.target.value})}><option value="">Semua kategori</option>{visibleCategories.map(c=><option key={c.slug} value={c.slug}>{c.name}</option>)}</select></label>
