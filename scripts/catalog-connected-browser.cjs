@@ -53,7 +53,8 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.ok(await page.locator('.site-header .nav-saved').isVisible());
  assert.equal(await page.locator('#looks').count(),0);
  assert.equal(await page.locator('.site-header a').filter({hasText:/Outfit set|Tentang/i}).count(),0);
- assert.equal(await page.getByRole('contentinfo').getByRole('link').count(),4);
+ assert.equal(await page.getByRole('navigation',{name:'Informasi'}).getByRole('link').count(),4);
+ assert.equal(await page.getByRole('contentinfo').getByRole('link',{name:'ootd.web.id@gmail.com'}).count(),1);
  assert.ok(await page.locator('.site-header .theme-toggle svg').isVisible());
  assert.ok(await page.getByRole('heading',{name:'Baju Uji',exact:true}).evaluate(el=>el.getBoundingClientRect().top<innerHeight));const image=page.getByAltText('Foto baju uji').first();await image.waitFor();
  await page.waitForFunction(()=>Array.from(document.images).some(i=>i.alt==='Foto baju uji'&&i.complete&&i.naturalWidth>0));
@@ -69,6 +70,13 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
   await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v2'));
  }
  latency=0;
+ await page.setViewportSize({width:1440,height:900});
+ const search=page.getByRole('searchbox',{name:'Cari produk',exact:true});await search.fill('Baju Uji');
+ await page.waitForFunction(()=>new URL(location.href).searchParams.get('q')==='Baju Uji');
+ assert.equal(await page.locator('.product-grid article').count(),1);
+ await search.fill('');await page.waitForFunction(()=>!new URL(location.href).searchParams.get('q'));
+ assert.ok(await page.locator('.catalog.wrap').evaluate(el=>el.getBoundingClientRect().width>=innerWidth-2));
+ await page.setViewportSize({width:360,height:900});
  assert.equal(await page.getByRole('button',{name:'Terlaris',exact:true}).count(),0);
  await page.getByRole('button',{name:'Simpan Baju Uji'}).click();
  await page.getByRole('button',{name:'Tersimpan (1)'}).click();assert.equal(await page.locator('.product-grid article').count(),1);

@@ -103,6 +103,11 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.screenshot({path:'browser-evidence/studio-affiliate-mobile.png',fullPage:true});
  await page.setViewportSize({width:1440,height:900});await page.screenshot({path:'browser-evidence/studio-affiliate-desktop.png',fullPage:true});
  assert.equal(await page.getByRole('button',{name:'Outfit set',exact:true}).count(),0);
+ await page.getByRole('button',{name:'Tampilan daftar',exact:true}).click();
+ assert.equal(await page.locator('.studio-product-grid.is-list').count(),1);
+ await page.getByRole('button',{name:'Tampilan grid',exact:true}).click();
+ assert.equal(await page.locator('.studio-product-grid.is-list').count(),0);
+ await page.setViewportSize({width:360,height:800});
  await page.getByRole('button',{name:'Menu Studio',exact:true}).click();
  await page.getByRole('button',{name:'Keluar',exact:true}).click();
  await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
