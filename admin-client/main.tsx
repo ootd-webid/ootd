@@ -3,7 +3,6 @@ import {useEffect,useState} from 'react';
 import {localOrigin,onlineMode,sb,signIn,checkAdmin,requireAdmin,clearAdminStorage} from './auth';
 import {Products} from './products';
 import {Icon,type IconName} from './studio-icons';
-import {Outfits} from './outfits';
 import {Brand} from '../components/brand';
 import ThemeToggle from '../app/theme';
 import {Overview,type ProductShortcut} from './overview';
@@ -59,7 +58,7 @@ function AuthenticatorSetting(){
  }
  return <section className="panel"><h2>Keamanan akun</h2><label className="check"><input type="checkbox" role="switch" checked={required??false} disabled={required===undefined||busy} onChange={e=>void toggle(e.target.checked)}/>Wajibkan kode authenticator</label><p>Pengaturan ini hanya berlaku untuk akun Anda. Kata sandi tetap diperlukan.</p>{message&&<p role="status">{message}</p>}</section>;
 }
-const adminTabs:[string,string,IconName][]=[['Produk','produk','home'],['Ringkasan','ringkasan','chart'],['Outfit set','outfit-set','layers'],['Kategori','kategori','category'],['Pengaturan','pengaturan','settings']];
+const adminTabs:[string,string,IconName][]=[['Produk','produk','home'],['Ringkasan','ringkasan','chart'],['Kategori','kategori','category'],['Pengaturan','pengaturan','settings']];
 function readAdminPage(){
  const url=new URL(location.href);
  const tab=adminTabs.find(([,slug])=>slug===(url.searchParams.get('halaman')??url.pathname.split('/')[2]))?.[0]??'Produk';
@@ -91,7 +90,7 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
  }
  useEffect(()=>{let alive=true;setRows([]);setSettings(null);setMsg('');setPending(true);
  (async()=>{const client=await requireAdmin();
- if(tab==='Produk'||tab==='Outfit set'||tab==='Ringkasan')return;
+ if(tab==='Produk'||tab==='Ringkasan')return;
  if(tab==='Pengaturan'){const r=await client.from('settings').select('key,value').in('key',['hero_title','hero_description','affiliate_disclosure']);if(r.error)throw Error('Pengaturan gagal dimuat.');if(alive)setSettings(parseStorefrontSettings(r.data));}
  else{const query=client.from('categories').select('id,name,position,is_visible').order('position');const r=await query.limit(100);if(r.error)throw Error('Daftar gagal dimuat.');if(alive)setRows(r.data);}
  })().catch(e=>{if(alive)setMsg(e.message);}).finally(()=>{if(alive)setPending(false);});return()=>{alive=false;};},[tab,revision]);
@@ -102,7 +101,6 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
  {tab==='Ringkasan'&&<Overview open={target=>navigate('Produk',target)}/>}
  {tab==='Kategori'&&<><section className="panel"><h2>Tambah kategori</h2>{categoryForm()}</section>{rows.map(r=><details key={r.id}><summary>{r.name} · {r.is_visible?'Tayang':'Tersembunyi'}</summary>{categoryForm(r)}</details>)}</>}
  {tab==='Produk'&&<Products key={JSON.stringify(shortcut)} shortcut={shortcut}/>}
- {tab==='Outfit set'&&<Outfits/>}
  {tab==='Pengaturan'&&<><AuthenticatorSetting/><p className="muted">Statistik afiliasi · Pelacakan belum aktif</p></>}
  {tab==='Pengaturan'&&settings&&<form className="product-form panel" onSubmit={e=>{e.preventDefault();void saveSettings(new FormData(e.currentTarget));}}><h2>Beranda etalase</h2><label>Judul utama<input name="title" defaultValue={settings.title} maxLength={120} required/></label><label>Paragraf pembuka<textarea name="description" defaultValue={settings.description} maxLength={500} required/></label><label className="check"><input type="checkbox" name="disclosure" defaultChecked={settings.disclosure}/> Catatan afiliasi</label><button className="btn" disabled={pending}>Simpan</button></form>}
  </main></div>;

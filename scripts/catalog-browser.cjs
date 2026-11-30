@@ -13,7 +13,7 @@ const fixture=buildSync({stdin:{contents:`
 (async()=>{
  const browser=await chromium.launch();
  try{
-  for(const width of [320,360,390,540,768,1280]){
+  for(const width of [320,360,390,540,768,1280,1920]){
    const page=await browser.newPage({viewport:{width,height:900}});
    await page.route(/http:\/\/localhost:3100\/test-catalog(?:\?.*)?$/,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="id"><title>Uji etalase</title><main id="root"></main></html>'}));
    await page.goto('http://localhost:3100/test-catalog?src=ig');
@@ -26,6 +26,7 @@ const fixture=buildSync({stdin:{contents:`
    await page.getByRole('dialog').locator('a[href="/go/item-0?src=Instagram"]').waitFor();
    assert.ok(await page.locator('.product-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'dialog must fit viewport');
    assert.ok(await page.locator('.media-sequence').evaluate(el=>el.getBoundingClientRect().right<=innerWidth),'gallery must stay within screen');
+   if(width>620){assert.ok(await page.locator('.catalog.wrap').evaluate(el=>el.getBoundingClientRect().width>=innerWidth-2),'desktop catalog must span viewport');}
    if(width<=620){
     assert.equal(await page.locator('.card-video').first().isVisible(),false);
     assert.ok(await page.locator('.media-sequence').evaluate(el=>el.scrollWidth>el.clientWidth),'thumbnail row scrolls independently');

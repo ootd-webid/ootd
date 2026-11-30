@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import {affiliateMarketplace} from './affiliate-marketplace';
 export {affiliateMarketplace} from './affiliate-marketplace';
-export const productInput = z.object({
+const productFields = z.object({
   name: z.string().trim().min(1).max(200),
   marketplace: z.enum(['shopee','tokopedia','tiktok_shop']),
   affiliate_url: z.string().trim().max(4096),
@@ -12,4 +12,7 @@ export const productInput = z.object({
   note: z.string().trim().max(3000),
   sizes: z.string().max(500).transform(value => value.split(',').map(x => x.trim()).filter(Boolean)),
   colors: z.string().max(500).transform(value => value.split(',').map(x => x.trim()).filter(Boolean)),
-}).refine(input => affiliateMarketplace(input.affiliate_url)===input.marketplace, {path:['affiliate_url']});
+});
+const validMarketplace=(input:{affiliate_url:string;marketplace:string})=>affiliateMarketplace(input.affiliate_url)===input.marketplace;
+export const productInput=productFields.refine(validMarketplace,{path:['affiliate_url']});
+export const autoCategoryProductInput=productFields.omit({category_id:true}).refine(validMarketplace,{path:['affiliate_url']});

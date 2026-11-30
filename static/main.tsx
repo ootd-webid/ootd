@@ -32,7 +32,7 @@ function App(){
     if(outfit&&!slug&&!catalog.failed)catalog.looks=await loadLooks(catalog.products);
     if(!active)return;
     setData(catalog);setPartial(false);setLoading(false);hasData=!catalog.failed;
-    if(!outfit&&!catalog.failed)void loadLooks(catalog.products).then(looks=>{if(active)setData(d=>d.products===catalog.products?{...d,looks}:d);}).catch(()=>{});
+
    }catch{
     if(active){const cached=!slug&&!outfit?readCatalogCache():null;setData(cached??{...emptyCatalog,failed:true});hasData=!!cached;setPartial(false);setLoading(false);}
    }finally{busy=false;}

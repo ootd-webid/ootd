@@ -62,7 +62,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(url.pathname==='/auth/v1/user')return authenticated?reply(200,user):reply(401,{message:'Invalid session'});
   if(url.pathname==='/auth/v1/logout'){authenticated=false;return route.fulfill({status:204,headers});}
   if(url.pathname==='/rest/v1/products'){if((req.headers()['accept']||'').includes('vnd.pgrst.object'))return reply(200,item);return route.fulfill({status:200,headers:{...headers,'content-range':'0-0/1','access-control-expose-headers':'content-range'},body:JSON.stringify([item])});}
-  if(url.pathname==='/functions/v1/ootd-caption'){captionCount++;return reply(200,{text:'Caption fixture '+captionCount+' #afiliasi',grounded:false});}
+  if(url.pathname==='/functions/v1/ootd-caption'){if(req.postDataJSON()?.action==='classify')return reply(200,{category_id:item.category_id,name:'Gamis',source:'gemini'});captionCount++;return reply(200,{text:'Caption fixture '+captionCount+' #afiliasi',grounded:false});}
   return reply(200,[]);
  });
  await page.goto(studio+'/?halaman=produk');
@@ -102,6 +102,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await page.screenshot({path:'browser-evidence/studio-affiliate-mobile.png',fullPage:true});
  await page.setViewportSize({width:1440,height:900});await page.screenshot({path:'browser-evidence/studio-affiliate-desktop.png',fullPage:true});
+ assert.equal(await page.getByRole('button',{name:'Outfit set',exact:true}).count(),0);
  await page.getByRole('button',{name:'Keluar',exact:true}).click();
  await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  assert.equal(await page.evaluate(()=>sessionStorage.getItem('ootd-studio-auth-v1')),null);

@@ -170,3 +170,7 @@ dialog .details-grid .media-player {max-height:45vh;border-radius:10px}
 
 @media(max-width:620px){.site-footer nav{width:100%;column-gap:12px}.site-footer nav a{white-space:nowrap}}
 @media(max-width:380px){.site-footer nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}.site-footer nav a{justify-content:center}}
+
+/* Full-width storefront on larger screens; detail and legal pages stay readable. */
+@media(min-width:621px){.site-header>.wrap,.site-footer>.wrap,.catalog.wrap{width:100%;max-width:none;margin-inline:0;padding-inline:clamp(18px,2.4vw,48px)}.catalog-editorial .product-grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:22px 16px}.catalog-editorial .product-grid article{min-width:0}.catalog-editorial .product-grid .product-photo,.catalog-editorial .product-grid .missing-photo{aspect-ratio:4/5}}
+@media(min-width:1600px){.catalog-editorial .product-grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}}
