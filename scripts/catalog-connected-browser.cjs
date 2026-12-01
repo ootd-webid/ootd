@@ -56,7 +56,12 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  await page.setViewportSize({width:1440,height:900});
  assert.deepEqual(await seamlessHero(),expectedHero,'desktop hero blends with page background');
  assert.ok(await page.locator('.hero-photo').evaluate(el=>getComputedStyle(el).maskImage!=='none'),'product photo edges blend with theme background');
+ assert.ok(await page.locator('.fashion-hero').evaluate(el=>['::before','::after'].every(p=>{const s=getComputedStyle(el,p);return s.content==='none'||s.content==='normal';})),'no background panel or decorative overlay can create a horizontal seam');
+ await page.waitForFunction(()=>{const img=document.querySelector('.hero-photo img');return img&&img.complete&&img.naturalWidth>0;});
+ fs.mkdirSync('browser-evidence',{recursive:true});await page.screenshot({path:'browser-evidence/hero-seamless-desktop.png'});
+ await page.getByRole('button',{name:/mode gelap|tema gelap|dark mode/i}).count().then(async n=>{if(n===1){await page.locator('.theme-toggle').click();assert.deepEqual(await seamlessHero(),expectedHero);await page.screenshot({path:'browser-evidence/hero-seamless-dark.png'});await page.locator('.theme-toggle').click();}});
  await page.setViewportSize({width:360,height:900});
+ assert.deepEqual(await seamlessHero(),expectedHero);await page.screenshot({path:'browser-evidence/hero-seamless-mobile.png'});
  assert.ok(await page.locator('.site-header .nav-saved').isVisible());
  assert.equal(await page.locator('#looks').count(),0);
  assert.equal(await page.locator('.site-header a').filter({hasText:/Outfit set|Tentang/i}).count(),0);
