@@ -12,7 +12,7 @@ export function photoSize(w:number,h:number,width:number){
  const scale=Math.min(1,width/w,Math.round(width*1.5)/h);
  return {width:Math.max(1,Math.round(w*scale)),height:Math.max(1,Math.round(h*scale))};
 }
-export function gallerySlot(positions:number[]){return Array.from({length:6},(_,i)=>i).find(i=>!positions.includes(i));}
+export function gallerySlot(positions:number[]){return Array.from({length:10},(_,i)=>i).find(i=>!positions.includes(i));}
 async function encodeVariants(file:File,widths:number[],ratio:number,limit:number){
  if(!file.size||file.size>maxBytes)throw Error('Ukuran foto maksimal 5 MB.');
  const bytes=new Uint8Array(await file.arrayBuffer());
@@ -30,7 +30,9 @@ async function encodeVariants(file:File,widths:number[],ratio:number,limit:numbe
    const size={width:Math.max(1,Math.round(bitmap.width*scale)),height:Math.max(1,Math.round(bitmap.height*scale))},canvas=document.createElement('canvas');canvas.width=size.width;canvas.height=size.height;
    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Browser tidak mendukung pemrosesan foto.');
    ctx.drawImage(bitmap,0,0,size.width,size.height);
-   const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',0.82));
+   let blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',0.86));
+   const target=width<=360?45*1024:220*1024;
+   for(const q of [0.80,0.74,0.68]){if(!blob||blob.size<=target)break;blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',q));}
    if(!blob||blob.type!=='image/webp'||blob.size>maxBytes)throw Error('Konversi WebP gagal.');
    return blob;
   }));

@@ -1,13 +1,14 @@
 import {videoLimit} from '../lib/video-cache';
 
 export async function prepareVideo(file:File):Promise<Blob>{
- if(file.size<=videoLimit)return file;
+ if(file.size<=2*1024*1024)return file;
+ // Keep compatible smaller originals when the browser cannot safely transcode audio.
  const video=document.createElement('video') as HTMLVideoElement & {captureStream?:()=>MediaStream};
  const canvas=document.createElement('canvas');
  const context=canvas.getContext('2d');
  const mime=['video/webm;codecs=vp8,opus','video/webm'].find(type=>globalThis.MediaRecorder?.isTypeSupported(type));
  const unsupported='Browser ini belum bisa mengompres video. Gunakan Chrome desktop atau pilih MP4/WebM maksimal 5 MB.';
- if(!mime||!context||!video.captureStream||!canvas.captureStream)throw Error(unsupported);
+ if(!mime||!context||!video.captureStream||!canvas.captureStream){if(file.size<=videoLimit)return file;throw Error(unsupported);}
  const url=URL.createObjectURL(file);
  let source:MediaStream|undefined;
  let output:MediaStream|undefined;
@@ -17,7 +18,7 @@ export async function prepareVideo(file:File):Promise<Blob>{
  try{
   video.preload='auto';
   video.playsInline=true;
-  video.volume=0;
+  video.muted=true;
   await new Promise<void>((resolve,reject)=>{
    deadline=window.setTimeout(()=>reject(Error('Video terlalu lama dibaca.')),10000);
    video.onloadedmetadata=()=>resolve();
@@ -34,7 +35,9 @@ export async function prepareVideo(file:File):Promise<Blob>{
   await video.play();
   output=canvas.captureStream(24);
   source.getAudioTracks().forEach(track=>output!.addTrack(track));
-  const encoder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:500000,audioBitsPerSecond:64000});
+  // Do not silently strip audio on browsers lacking a captured audio track.
+  if(!source.getAudioTracks().length&&file.size<=videoLimit)return file;
+  const encoder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:Math.min(700000,Math.max(250000,Math.floor((2.5*1024*1024*8)/video.duration)-96000)),audioBitsPerSecond:96000});
   recorder=encoder;
   const parts:Blob[]=[];
   const result=await new Promise<Blob>((resolve,reject)=>{
@@ -49,6 +52,7 @@ export async function prepareVideo(file:File):Promise<Blob>{
    timer=window.setInterval(draw,1000/24);
    if(video.ended)encoder.stop();
   });
+  if(file.size<=videoLimit&&file.size<=result.size)return file;
   if(!result.size||result.size>videoLimit)throw Error('Hasil kompresi melebihi 5 MB. Gunakan klip lebih pendek.');
   return result;
  }finally{

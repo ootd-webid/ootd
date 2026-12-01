@@ -1,5 +1,6 @@
 'use client';
 import {openProductVideo} from '../lib/video-cache';
+import {productVideos} from '../lib/media-library';
 import {publicVideo} from '../static/catalog';
 import {productHref} from '../lib/site-paths';
 import {CatalogImage} from './catalog-image';
@@ -61,6 +62,7 @@ function Buy({p,detail=false}:{p:Product;detail?:boolean}){
 function ProductVideo({path}:{path:string}){
  const [url,setUrl]=useState('');
  const [failed,setFailed]=useState(false);
+ const player=useRef<HTMLVideoElement>(null);
  useEffect(()=>{
   let active=true;
   let objectUrl='';
@@ -72,36 +74,38 @@ function ProductVideo({path}:{path:string}){
  },[path]);
  const autoplay=typeof window!=='undefined'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
   !(navigator as Navigator&{connection?:{saveData?:boolean}}).connection?.saveData;
+ useEffect(()=>{const v=player.current;if(!v||!url||!autoplay)return;let active=true,visible=false,attempted=false;const play=async()=>{if(!active||!visible||document.visibilityState!=='visible'){v.pause();return;}if(attempted)return;attempted=true;v.muted=false;try{await v.play();}catch{if(!active||!visible)return;v.muted=true;await v.play().catch(()=>{});}if(!active||!visible)v.pause();};const observer=new IntersectionObserver(entries=>{visible=entries[0]?.intersectionRatio>=0.5;if(!visible){attempted=false;v.pause();}else void play();},{threshold:0.5});observer.observe(v);const visibility=()=>{if(document.visibilityState!=='visible'){attempted=false;v.pause();}else void play();};document.addEventListener('visibilitychange',visibility);return()=>{active=false;observer.disconnect();document.removeEventListener('visibilitychange',visibility);v.pause();};},[url,autoplay]);
  return <div className="media-player">
-  {url&&!failed?<video aria-label="Video produk" controls playsInline muted autoPlay={autoplay} preload="none" src={url} className="product-video" onError={()=>setFailed(true)}/>:<p role="status">{failed?'Video belum dapat diputar.':'Memuat video…'}</p>}
+  {url&&!failed?<video ref={player} aria-label="Video produk" controls playsInline preload="none" src={url} className="product-video" onError={()=>setFailed(true)}/>:<p role="status">{failed?'Video belum dapat diputar.':'Memuat video…'}</p>}
  </div>;
 }
 function Details({p,saved,toggle,related=[],full=false,startVideo=false}:{startVideo?:boolean;p:Product;saved:boolean;toggle:()=>void;related?:Product[];full?:boolean}){
   const videoIndex=p.product_images.length;
-  const total=videoIndex+Number(Boolean(p.video_path));
-  const [index,setIndex]=useState(startVideo&&p.video_path?videoIndex:0);
+  const videos=productVideos(p);
+  const total=videoIndex+videos.length;
+  const [index,setIndex]=useState(startVideo&&videos.length?videoIndex:0);
   const [paused,setPaused]=useState(false);
   const start=useRef(0);
   useEffect(()=>{
-    if(paused||videoIndex<2||index>=videoIndex)return;
+    if(paused||total<2||index>=videoIndex)return;
     const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
     if(motion.matches)return;
     const timer=window.setInterval(()=>{
-      if(document.visibilityState==='visible'&&!motion.matches)setIndex(i=>(i+1)%videoIndex);
+      if(document.visibilityState==='visible'&&!motion.matches)setIndex(i=>(i+1)%total);
     },4500);
     return()=>window.clearInterval(timer);
-  },[paused,index,videoIndex]);
-  const showingVideo=p.video_path&&index===videoIndex;
+  },[paused,index,videoIndex,total]);
+  const showingVideo=videos[index-videoIndex];
   return <div className="details-grid product-details"><div className="detail-gallery">
     <div className="detail-media">
-      {showingVideo?<ProductVideo path={p.video_path!}/>:<div onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{
+      {showingVideo?<ProductVideo key={showingVideo} path={showingVideo}/>:<div onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{
         const delta=e.changedTouches[0].clientX-start.current;
         if(Math.abs(delta)>40){setPaused(true);setIndex(i=>Math.max(0,Math.min(total-1,i+(delta<0?1:-1))));}
       }}><Photo p={p} index={index} priority={full&&index===0}/></div>}
     </div>
     {total>1&&<div className="chips media-sequence" role="group" aria-label="Galeri produk">
       {p.product_images.map((image,i)=><button className="chip gallery-thumbnail" key={image.id} aria-label={'Lihat foto '+(i+1)} aria-pressed={index===i} onClick={()=>{setPaused(true);setIndex(i);}}><Photo p={p} index={i} small/></button>)}
-      {p.video_path&&<button className="chip" aria-pressed={index===videoIndex} onClick={()=>{setPaused(true);setIndex(videoIndex);}}>▶ Video</button>}
+      {videos.map((path,i)=><button key={path} className="chip" aria-pressed={index===videoIndex+i} onClick={()=>{setPaused(true);setIndex(videoIndex+i);}}>▶ Video {videos.length>1?i+1:''}</button>)}
       {videoIndex>1&&index<videoIndex&&<button className="chip" onClick={()=>setPaused(v=>!v)}>{paused?'Lanjutkan foto':'Jeda foto'}</button>}
     </div>}
   </div>
