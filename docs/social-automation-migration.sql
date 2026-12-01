@@ -65,7 +65,7 @@ create function ootd_private.social_read_secret() returns jsonb language sql sec
 $$;
 revoke all on function ootd_private.social_store_secret(text,jsonb),ootd_private.social_read_secret() from public,anon,authenticated;
 grant execute on function ootd_private.social_store_secret(text,jsonb),ootd_private.social_read_secret() to service_role;
-create function public.ootd_social_store_secret(value text) returns void language sql security invoker set search_path='' as $$ select ootd_private.social_store_secret(value,metadata) $$;
+create function public.ootd_social_store_secret(value text, metadata jsonb) returns void language sql security invoker set search_path='' as $$ select ootd_private.social_store_secret(value,metadata) $$;
 create function public.ootd_social_read_secret() returns jsonb language sql security invoker set search_path='' as $$ select ootd_private.social_read_secret() $$;
 revoke all on function public.ootd_social_store_secret(text,jsonb),public.ootd_social_read_secret() from public,anon,authenticated;
 grant execute on function public.ootd_social_store_secret(text,jsonb),public.ootd_social_read_secret() to service_role;
