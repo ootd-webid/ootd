@@ -8,3 +8,6 @@ Canonical production runtime: Cloudflare Worker ootd, static React storefront, S
 
 ## Stage B — retire duplicate administrator runtime
 Removed the Next admin/login tree, proxy, server auth cookie adapter, server-only login limiter and legacy CSP helper. Fixed-destination compatibility redirects remain for legacy Next URLs; the production Worker continues to reject admin paths on the public host. Existing public legacy Next routes and server dependencies remain until equivalent public tests and dependency lockfile retirement. Production browser regression now verifies Studio login headers, keyboard skip link, password field and responsive themes at 360/768/1280px. Legacy admin redirect tests replace retired login checks. No changes to Supabase schema, RLS, native Auth settings, secrets, or Cron. Rollback is via previous Git commit; do not re-enable a parallel administrator runtime casually.
+
+## Stage C — shared theme bootstrap (increment 1)
+The static storefront, Studio build and retained Next layout use one pre-paint theme bootstrap and storage key. Tests exercise stored dark/light/invalid preferences and unavailable storage. No runtime dependencies, database schema, authentication policy, or hosting configuration changed. Remaining legacy route/dependency retirement requires a separate compatibility audit.
