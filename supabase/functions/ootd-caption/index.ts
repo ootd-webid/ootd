@@ -115,6 +115,7 @@ Deno.serve(async(req:Request)=>{
   const {data:user,error:authError}=await client.auth.getUser(token);
   if(authError||!user.user)return json(401,{error:'Sesi tidak sah.'});
   if(user.user.app_metadata?.role!=='admin')return json(403,{error:'Akses administrator diperlukan.'});
+  const membership=await client.rpc('ootd_studio_access');if(membership.error||membership.data!==true)return json(403,{error:'Akses Studio tidak aktif.'});
   const claims=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
   if(claims.aal!=='aal2'){
    const pref=await client.rpc('ootd_totp_required');

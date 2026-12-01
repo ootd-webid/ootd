@@ -252,3 +252,5 @@
 .product-contributor{display:flex;align-items:center;gap:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .product-contributor svg{width:13px;height:13px}
 @media(max-width:820px){.admin-workspace .studio-account-slot{position:absolute;top:12px;right:12px}.admin-workspace .studio-page-heading{padding-right:0}}
+
+.account-team{display:grid;gap:10px}.account-team .section-head{margin:0}.team-member{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.team-member>div{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.team-member small{font-size:11px;color:var(--mute)}.team-member .btn{font-size:11px;flex:none}.account-invite{display:grid;gap:8px;border:1px solid var(--line);padding:10px;border-radius:8px}.account-invite input{min-width:0;width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--bg)}.account-invite p{font-size:12px;margin:0}

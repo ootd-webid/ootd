@@ -34,6 +34,9 @@ export async function checkAdmin(){
   throw Error('Koneksi verifikasi akun terganggu. Coba lagi.');
  }
  if(!isAdmin(u.data.user)){await sb.auth.signOut({scope:'local'});clearAdminStorage();return 'login';}
+ const membership=await sb.rpc('ootd_studio_access');
+ if(membership.error)throw Error('Akses Studio belum dapat diverifikasi.');
+ if(membership.data!==true){await sb.auth.signOut({scope:'local'});clearAdminStorage();return 'login';}
  const a=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
  if(a.error)throw Error('Verifikasi keamanan gagal.');
  if(a.data.currentLevel==='aal2')return 'ready';
