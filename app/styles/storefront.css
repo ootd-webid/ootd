@@ -183,7 +183,7 @@ dialog .details-grid .media-player {max-height:45vh;border-radius:10px}
 .fashion-hero:not(:has(.hero-photo)){grid-template-columns:minmax(0,1fr)}
 .fashion-hero::before,.fashion-hero::after{content:'';position:absolute;pointer-events:none;z-index:-1;inset:0}
 .fashion-hero::before{background:radial-gradient(ellipse 74% 110% at 91% 45%,var(--surface),transparent 79%);opacity:.8;mask-image:linear-gradient(180deg,transparent,#000 24%,#000 72%,transparent)}
-.fashion-hero::after{inset:auto -9% -67% -12%;height:112%;border-radius:49% 57% 0 0;transform:rotate(-4deg);background:linear-gradient(176deg,color-mix(in srgb,var(--accent) 6%,transparent),transparent 57%);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 80%,transparent)}
+.fashion-hero::after{inset:0;background:radial-gradient(ellipse 86% 57% at 32% 112%,color-mix(in srgb,var(--accent) 7%,transparent),transparent 99%),radial-gradient(ellipse 78% 56% at 88% 118%,color-mix(in srgb,var(--accent) 5%,transparent),transparent 99%);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 80%,transparent)}
 .hero-copy{align-self:center;min-width:0;padding:22px clamp(8px,2.5vw,46px);z-index:1}
 .hero-copy>span{font-size:clamp(10px,.82vw,14px);font-weight:650;letter-spacing:.18em;text-transform:uppercase;color:var(--accent)}
 .hero-copy h1{font:600 clamp(26px,3vw,56px)/1.12 Georgia,serif;letter-spacing:-.035em;margin:8px 0}
