@@ -127,7 +127,7 @@ Deno.serve(async(req:Request)=>{
   let input;try{input=JSON.parse(raw);}catch{return json(400,{error:'Permintaan tidak valid.'});}
   if(input?.action==='visual'){
    if(typeof input.product_id!=='string'||!/^[-a-f0-9]{36}$/i.test(input.product_id)||!Array.isArray(input.assets)||input.assets.length<1||input.assets.length>4||input.assets.some((a:unknown)=>typeof a!=='string')||new Set(input.assets).size!==input.assets.length)return json(400,{error:'Pilih 1–4 foto atau satu video.'});
-   const permission=await client.rpc('ootd_can_edit_product',{target_product:input.product_id});
+   const permission=await client.rpc('ootd_can_edit_product',{target:input.product_id});
    if(permission.error||permission.data!==true)return json(403,{error:'Akses edit produk diperlukan.'});
    const [product,images]=await Promise.all([client.from('products').select('id,name,note,sizes,colors,video_path,video_paths').eq('id',input.product_id).is('deleted_at',null).maybeSingle(),client.from('product_images').select('id,url').eq('product_id',input.product_id)]);
    if(product.error||!product.data||images.error)return json(404,{error:'Media produk tidak tersedia.'});
