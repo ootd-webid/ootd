@@ -19,6 +19,23 @@ export function safeTitle(value:unknown,original:string):string{
  if(title.length<5||title.length>120||/[<>\u0000-\u001f\u007f]/.test(title)||/https?:|www\.|#[\p{L}\p{N}]|\b(?:termurah|terlaris|viral|diskon|gratis ongkir|100% original|dijamin|best seller)\b/iu.test(title))return original;
  return title;
 }
+// Match the requested URL or an independently identifiable canonical product.
+function productIdentity(u:URL,market:string):string|null{
+ const path=u.pathname.replace(/\/+$/,'');
+ if(market==='shopee'&&u.hostname==='shopee.co.id'){
+  const m=/^\/product\/(\d+)\/(\d+)$/.exec(path)||/-i\.(\d+)\.(\d+)$/.exec(path);
+  return m?'shopee:'+m[1]+':'+m[2]:null;
+ }
+ if(market==='tokopedia'&&['tokopedia.com','www.tokopedia.com'].includes(u.hostname)&&/^\/[a-z0-9_-]+\/[a-z0-9_-]+$/i.test(path))return 'tokopedia:'+path.toLowerCase();
+ if(market==='tiktok_shop'&&['shop.tiktok.com','www.tiktok.com'].includes(u.hostname)){const m=/\/(?:product|pdp)\/(\d+)$/.exec(path);return m?'tiktok:'+m[1]:null;}
+ return null;
+}
+export function sameMarketplaceURL(original:string,retrieved:string):boolean{
+ const market=affiliateMarketplace(original);if(!market||affiliateMarketplace(retrieved)!==market)return false;
+ const a=new URL(original),b=new URL(retrieved);a.hash='';b.hash='';
+ if(a.href===b.href)return true;
+ const identity=productIdentity(a,market);return identity!==null&&identity===productIdentity(b,market);
+}
 export function retrievedMarketplace(candidate:unknown,original:string):boolean{
  const market=affiliateMarketplace(original);
  if(!market||!candidate||typeof candidate!=='object')return false;
@@ -26,6 +43,6 @@ export function retrievedMarketplace(candidate:unknown,original:string):boolean{
  return Array.isArray(metadata)&&metadata.some(item=>{
   if(!item||typeof item!=='object')return false;
   const m=item as {retrievedUrl?:unknown;urlRetrievalStatus?:unknown};
-  return m.urlRetrievalStatus==='URL_RETRIEVAL_STATUS_SUCCESS'&&typeof m.retrievedUrl==='string'&&affiliateMarketplace(m.retrievedUrl)===market;
+  return m.urlRetrievalStatus==='URL_RETRIEVAL_STATUS_SUCCESS'&&typeof m.retrievedUrl==='string'&&sameMarketplaceURL(original,m.retrievedUrl);
  });
 }
