@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import type {Look,Product} from '../lib/catalog';
+import type {Look,Product} from '../lib/catalog-types';
 import {visibleLooks,lookCover,lookProducts,coverMatches} from '../lib/catalog-integrity';
 const product=(id:string):Product=>({id,slug:id,name:id,price:100,category_id:'cat',marketplace:'shopee',note:'',sizes:[],colors:[],status:'active',price_checked_at:null,created_at:'2026-01-01',popularity:0,product_images:[{id:id+'-photo',alt:id,position:0}]});
 const products=['a','b','c'].map(product);

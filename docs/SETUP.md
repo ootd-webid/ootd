@@ -13,8 +13,8 @@ Admin lokal: npm run build:admin, npm run start:admin, buka http://127.0.0.1:417
 
 Buat akun admin melalui Supabase Authentication setelah persetujuan pemilik, gunakan trusted app_metadata.role=admin. Konfirmasi email, native Auth limits, dan aturan MFA. Jangan mengubah role dari user_metadata. Uji autentikasi dengan akun nyata secara terotorisasi.
 
-Pratinjau offline: npm run build:static. Pratinjau terhubung: npm run build:catalog; origin API dapat membatasi akses. Next.js lama hanya untuk kompatibilitas: npm run dev:legacy, npm run build:next, npm run start:legacy. Konfigurasi .env.example untuk jalur lama bukan prasyarat build Cloudflare.
+Pratinjau offline: npm run build:static. Pratinjau terhubung: npm run build:catalog; origin API dapat membatasi akses. Konfigurasi lokal tidak diperlukan untuk build Cloudflare.
 
-CI memisahkan verify produksi dan job kompatibilitas Next. Migrasi database yang sudah tercatat tidak boleh dijalankan ulang. Tema manual terang/gelap, uji mobile/desktop, keyboard, dan alur admin.
+CI memeriksa runtime produksi dan storefront aktual. Migrasi database yang sudah tercatat tidak boleh dijalankan ulang. Tema manual terang/gelap, uji mobile/desktop, keyboard, dan alur admin.
 
-Rute admin Next legacy hanya redirect ke https://studio.ootd.web.id/; jangan menggunakan kredensial pada deployment Next lama. Login, MFA dan CRUD dikelola oleh Studio aktif.
+Admin hanya tersedia di Studio aktif. Akses admin pada domain publik ditolak.

@@ -8,7 +8,7 @@ Katalog kurasi fashion dengan tautan afiliasi menuju marketplace. Runtime produk
 |---|---|
 | static/ | Storefront publik React |
 | admin-client/ | OOTD Studio |
-| components/ dan lib/ | UI dan logika bersama (sebagian helper Next lama masih dipertahankan) |
+| components/ dan lib/ | UI dan logika bersama |
 | cloudflare/ | Routing domain, keamanan, thumbnail, canonical metadata dan sitemap |
 | supabase/functions/ | API publik dan Gemini |
 | supabase/migrations/ | Riwayat skema database |
@@ -17,7 +17,7 @@ Katalog kurasi fashion dengan tautan afiliasi menuju marketplace. Runtime produk
 - Publik: https://ootd.web.id/; detail produk memakai `/?produk=<slug>`.
 - Studio: https://studio.ootd.web.id/. Admin di domain publik ditolak; demo tidak tersedia.
 - Worker preview bukan situs produksi dan tidak diindeks. GitHub Pages hanya halaman informasi desain tanpa autentikasi/transaksi.
-- Next.js App Router dan route handlers publik lama adalah jalur kompatibilitas terpisah, bukan runtime produksi. Autentikasi, editor admin, server actions dan proxy admin Next telah dipensiunkan; rute admin legacy hanya mengarahkan ke Studio. Jangan menambah fitur produksi pada implementasi lama.
+- Runtime Next.js lama dipensiunkan; tautan publik lama untuk produk, kategori, outfit, dan informasi diarahkan ke rute query Cloudflare. Akses admin publik tetap ditolak.
 
 ## Build dan pengujian
 
@@ -36,15 +36,14 @@ Build default menghasilkan `out/cloudflare/`, menggabungkan storefront dan Studi
 - `npm run build:static`: pratinjau offline, tanpa data produksi.
 - `npm run build:catalog`: pratinjau terhubung dengan konfigurasi publik; akses data bergantung pada kebijakan origin API.
 - `npm run build:admin && npm run start:admin`: Studio privat lokal di http://127.0.0.1:4173. Jangan mengekspos server ke LAN/internet. Artifact admin privat juga menyediakan launcher Windows.
-- `npm run typecheck:legacy`, `npm run build:next`, `npm run dev:legacy`, `npm run start:legacy`: Next.js lama saja. Alias dev/start masih dipertahankan untuk kompatibilitas. Tidak digunakan oleh Worker.
 
-CI menjalankan job verify (produksi) dan Legacy Next.js compatibility secara terpisah; keduanya tetap diperiksa. Laporan Lighthouse dari Next lama merupakan baseline legacy, bukan metrik pengguna Cloudflare.
+CI memeriksa satu runtime produksi: instalasi bersih, audit dependensi, typecheck seluruh kode TypeScript yang didukung Node, unit test, build dan browser regression. Pengujian aksesibilitas memakai storefront aktif, bukan Next lama.
 
 ## Operasional Studio
 
 Gunakan akun individual Supabase terverifikasi dengan trusted `app_metadata.role=admin`. TOTP mengikuti pengaturan keamanan akun; RLS tetap menegakkan persyaratan akses. Sesi disimpan dalam tab, bukan localStorage. Jangan memberikan role lewat user_metadata. Tidak ada akun demo atau password bawaan.
 
-Simpan produk sebelum mengunggah foto/video. Foto divalidasi dan dikonversi WebP 360/1080; maksimal enam foto. Video MP4/WebM maksimal 25 MB sebelum pemrosesan. Produk dapat dikelola lewat kategori, status, pencarian, filter, sampah/pemulihan, dan riwayat. Harga, varian dan ulasan berasal dari data admin atau rekomendasi Gemini yang disetujui. Judul/kategori memiliki fallback lokal bila AI gagal. Outfit Set sudah tidak tersedia di navigasi Studio; rute publik lama dan data SQL terkait dipertahankan untuk kompatibilitas.
+Simpan produk sebelum mengunggah foto/video. Foto divalidasi dan dikonversi WebP 360/1080; maksimal enam foto. Video MP4/WebM maksimal 25 MB sebelum pemrosesan. Produk dapat dikelola lewat kategori, status, pencarian, filter, sampah/pemulihan, dan riwayat. Harga, varian dan ulasan berasal dari data admin atau rekomendasi Gemini yang disetujui. Judul/kategori memiliki fallback lokal bila AI gagal. Outfit Set sudah tidak tersedia di navigasi Studio; tautan outfit publik kompatibel dan data SQL terkait dipertahankan untuk kompatibilitas.
 
 Cron pemeriksaan harga berjalan pukul 02.00 WIB, maksimum tiga produk yang memenuhi usia 30 hari per hari. Tidak mengubah harga publik tanpa persetujuan admin. Detail lihat [affiliate-content](docs/affiliate-content.md).
 

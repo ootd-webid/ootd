@@ -1,15 +1,11 @@
 'use client';
-import {productHref,outfitHref} from '../lib/site-paths';
-import {CatalogImage,useCatalogImage} from './catalog-image';
+import {productHref} from '../lib/site-paths';
+import {useCatalogImage} from './catalog-image';
 import {AffiliateLink} from './attribution';
 import {useRef,useState} from 'react';
 import {lookCover,coverMatches} from '../lib/catalog-integrity';
 import type {Product,Look} from '../lib/catalog-types';
 
-export function LookCards({looks,products,failed}:{looks:Look[];products:Product[];failed:boolean}){
-  if(!looks.length)return <p>{failed?'Koleksi belum dapat dimuat.':'Belum ada outfit set.'}</p>;
-  return <div className="look-grid">{looks.map(l=>{const path=lookCover(l,products);return <a key={l.id} href={outfitHref(l.slug)}><CatalogImage path={path||''} alt=""/><h3>{l.title}</h3>{l.description&&<p>{l.description}</p>}<p>{l.outfit_set_items.length} produk</p></a>;})}</div>;
-}
 export function LookDetail({look,products}:{look:Look;products:Product[]}){
   const purchase=useRef<HTMLDialogElement>(null);const [selected,setSelected]=useState('');const path=lookCover(look,products);const {ref,src:image,fail}=useCatalogImage(path||'',true);
   const picked=products.find(p=>p.id===selected);
