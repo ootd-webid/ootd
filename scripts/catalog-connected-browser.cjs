@@ -55,11 +55,12 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.deepEqual(await seamlessHero(),expectedHero,'mobile hero has no card frame or horizontal overflow');
  await page.setViewportSize({width:1440,height:900});
  assert.deepEqual(await seamlessHero(),expectedHero,'desktop hero blends with page background');
- assert.ok(await page.locator('.hero-photo').evaluate(el=>getComputedStyle(el).maskImage!=='none'),'product photo edges blend with theme background');
+ assert.equal(await page.locator('.hero-art .editorial-art').count(),1,'original editorial artwork is independent of products');
+ assert.equal(await page.locator('.fashion-hero img').count(),0,'no marketplace promotional photo in the hero');
+ assert.ok(await page.locator('.product-grid article').first().evaluate(el=>{const s=getComputedStyle(el);return s.borderTopWidth==='0px'&&s.boxShadow==='none';}),'editorial cards are borderless');
  assert.ok(await page.locator('.fashion-hero').evaluate(el=>['::before','::after'].every(p=>{const s=getComputedStyle(el,p);return s.content==='none'||s.content==='normal';})),'no background panel or decorative overlay can create a horizontal seam');
- await page.waitForFunction(()=>{const img=document.querySelector('.hero-photo img');return img&&img.complete&&img.naturalWidth>0;});
  fs.mkdirSync('browser-evidence',{recursive:true});await page.screenshot({path:'browser-evidence/hero-seamless-desktop.png'});
- await page.getByRole('button',{name:/mode gelap|tema gelap|dark mode/i}).count().then(async n=>{if(n===1){await page.locator('.theme-toggle').click();assert.deepEqual(await seamlessHero(),expectedHero);await page.screenshot({path:'browser-evidence/hero-seamless-dark.png'});await page.locator('.theme-toggle').click();}});
+ await page.getByRole('button',{name:'Ganti tema'}).click();assert.deepEqual(await seamlessHero(),expectedHero);assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await page.screenshot({path:'browser-evidence/hero-seamless-dark.png'});await page.getByRole('button',{name:'Ganti tema'}).click();
  await page.setViewportSize({width:360,height:900});
  assert.deepEqual(await seamlessHero(),expectedHero);await page.screenshot({path:'browser-evidence/hero-seamless-mobile.png'});
  assert.ok(await page.locator('.site-header .nav-saved').isVisible());
