@@ -36,7 +36,7 @@ export async function prepareVideo(file:File):Promise<Blob>{
   output=canvas.captureStream(24);
   source.getAudioTracks().forEach(track=>output!.addTrack(track));
   // Do not silently strip audio on browsers lacking a captured audio track.
-  if(!source.getAudioTracks().length&&file.size<=videoLimit)return file;
+  if(!source.getAudioTracks().length){if(file.size<=videoLimit)return file;throw Error('Audio sumber belum dapat dipastikan. Gunakan video yang sudah dikompres maksimal 5 MB.');}
   const encoder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:Math.min(700000,Math.max(250000,Math.floor((2.5*1024*1024*8)/video.duration)-96000)),audioBitsPerSecond:96000});
   recorder=encoder;
   const parts:Blob[]=[];
