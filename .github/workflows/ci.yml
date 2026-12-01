@@ -1,4 +1,4 @@
-name: P0 checks
+name: OOTD checks
 on:
   push:
     branches: [main]
@@ -50,7 +50,7 @@ jobs:
           key: ootd-chromium-${{ runner.os }}-${{ runner.arch }}-playwright-1.56.1
       - name: Install isolated browser test tools
         run: |
-          npm install --prefix /tmp/ootd-browser --no-save playwright@1.56.1 axe-core@4.10.3 lighthouse@12.8.2
+          npm install --prefix /tmp/ootd-browser --no-save playwright@1.56.1 axe-core@4.10.3
           if [ "${{ steps.chromium.outputs.cache-hit }}" != "true" ]; then
             /tmp/ootd-browser/node_modules/.bin/playwright install chromium
           fi
@@ -59,6 +59,8 @@ jobs:
         run: |
           mkdir -p browser-evidence
           node scripts/static-browser.cjs
+          node scripts/browser-smoke.cjs
+          node scripts/catalog-browser.cjs
           node scripts/catalog-connected-browser.cjs
           node scripts/admin-local-browser.cjs
           node scripts/cloudflare-browser.cjs
@@ -84,82 +86,5 @@ jobs:
         if: always()
         with:
           name: ootd-browser-and-performance-evidence
-          path: browser-evidence/
-          if-no-files-found: warn
-  legacy-verify:
-    name: Legacy Next.js compatibility
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      NEXT_TELEMETRY_DISABLED: '1'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-      - name: Reproducible install
-        run: npm ci
-      - name: Legacy typecheck
-        run: npm run typecheck:legacy
-      - name: Legacy Next.js build
-        run: npm run build:next
-      - name: Anonymous route and security-header smoke test
-        run: |
-          node node_modules/next/dist/bin/next start --port 3100 > /tmp/ootd-next.log 2>&1 &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; cat /tmp/ootd-next.log' EXIT
-          for i in $(seq 1 30); do
-            if curl -fsS http://localhost:3100/ -o /dev/null; then break; fi
-            sleep 1
-          done
-          curl -fsS http://localhost:3100/ -o /tmp/home.html
-          grep -q 'property="og:image"' /tmp/home.html
-          grep -q 'name="twitter:card"' /tmp/home.html
-          grep -q 'rel="canonical"' /tmp/home.html
-          curl -fsS -D /tmp/social.headers http://localhost:3100/social-card -o /tmp/social.png
-          grep -i 'content-type: image/png' /tmp/social.headers
-          test "$(od -An -tx1 -N8 /tmp/social.png | tr -d ' \n')" = 89504e470d0a1a0a
-          curl -fsS http://localhost:3100/robots.txt | grep 'Sitemap: https://ootd.web.id/sitemap.xml'
-          test "$(curl -sS -o /tmp/go.html -w '%{http_code}' http://localhost:3100/go/unknown)" = 503
-          grep -q 'Kembali ke etalase' /tmp/go.html
-          test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://example.invalid' http://localhost:3100/api/kunjungan)" = 403
-          for route in /admin /admin/ringkasan /admin/unknown /adminlogin /adminlogin/verifikasi; do
-            curl -sS -D /tmp/admin.headers "http://localhost:3100$route" -o /dev/null
-            grep -E '^HTTP/[^ ]+ 30[2378]' /tmp/admin.headers
-            tr -d '\r' < /tmp/admin.headers | grep -iFx 'location: https://studio.ootd.web.id/'
-          done
-      - uses: actions/cache@v4
-        id: chromium
-        with:
-          path: ~/.cache/ms-playwright
-          key: ootd-chromium-${{ runner.os }}-${{ runner.arch }}-playwright-1.56.1
-      - name: Install isolated browser test tools
-        run: |
-          npm install --prefix /tmp/ootd-browser --no-save playwright@1.56.1 axe-core@4.10.3 lighthouse@12.8.2
-          if [ "${{ steps.chromium.outputs.cache-hit }}" != "true" ]; then
-            /tmp/ootd-browser/node_modules/.bin/playwright install chromium
-          fi
-          /tmp/ootd-browser/node_modules/.bin/playwright install-deps chromium
-      - name: Legacy Next.js accessibility and baseline
-        run: |
-          node node_modules/next/dist/bin/next start --port 3100 > /tmp/ootd-browser-next.log 2>&1 &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; cat /tmp/ootd-browser-next.log' EXIT
-          for i in $(seq 1 30); do
-            if curl -fsS http://localhost:3100/ -o /dev/null; then break; fi
-            sleep 1
-          done
-          node scripts/catalog-browser.cjs
-          node scripts/browser-smoke.cjs
-          export CHROME_PATH="$(node -p "require('/tmp/ootd-browser/node_modules/playwright').chromium.executablePath()")"
-          /tmp/ootd-browser/node_modules/.bin/lighthouse http://localhost:3100/ --quiet --chrome-flags='--headless --no-sandbox' --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=browser-evidence/lighthouse-mobile.json
-          node scripts/lighthouse-summary.cjs browser-evidence/lighthouse-mobile.json
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ootd-legacy-next-evidence
           path: browser-evidence/
           if-no-files-found: warn

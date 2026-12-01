@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readCatalogFilters,relatedProducts} from '../lib/catalog-ui';
-import type {Product,Look} from '../lib/catalog';
+import type {Product,Look} from '../lib/catalog-types';
 test('valid shared catalogue filters are preserved',()=>{
   assert.deepEqual(readCatalogFilters(new URLSearchParams('kategori=atasan&urut=rendah&q=linen&cepat=hemat'),['atasan']),{kategori:'atasan',urut:'rendah',q:'linen',cepat:'hemat',segmen:''});
 });
