@@ -34,3 +34,12 @@ export function calendarError(value:unknown):string|null{
  for(const rows of [...Object.values(c.weekly),...Object.values(c.dates)]){const error=slotError(rows);if(error)return error;}
  return null;
 }
+
+export type QueueMarker={id:string;slot:string;platform:string;state:'draft'|'skipped';content_kind?:Kind;product_name:string};
+export function wibSlot(slot:string){return new Date(new Date(slot).getTime()+7*3600000).toISOString().slice(0,16);}
+export function platformChannels(slot:Slot):('facebook'|'instagram')[]{return slot.channel==='both'?['facebook','instagram']:[slot.channel];}
+export function draftMatches(q:QueueMarker,date:string,slot:Slot,channel:string){return wibSlot(q.slot)===date+'T'+slot.time&&q.platform.startsWith(channel+'_')&&(slot.kind==='auto'||(q.content_kind??(q.platform.endsWith('_reels')?'reels':'photo'))===slot.kind);}
+export function daySummary(calendar:Calendar,date:string,queue:QueueMarker[]){
+ const slots=effectiveSlots(calendar,date),channels=new Set(slots.flatMap(platformChannels));
+ return {slots:slots.length,posts:slots.reduce((n,s)=>n+platformChannels(s).length,0),facebook:channels.has('facebook'),instagram:channels.has('instagram'),custom:Object.hasOwn(calendar.dates,date),ready:queue.filter(q=>q.state==='draft'&&wibSlot(q.slot).slice(0,10)===date).length};
+}

@@ -43,9 +43,10 @@ async function validate(c:Credentials):Promise<{verified:Connection;credentials:
 }
 async function event(name:string){const r=await db.from('ootd_social_events').insert({event:name});if(r.error)throw Error('Riwayat tidak dapat disimpan.');}
 async function snapshot(){
- const [c,s,q,e,p]=await Promise.all([db.from('ootd_social_connection').select(publicConnection).eq('id',true).single(),db.from('ootd_social_settings').select('enabled,platforms,days,times,caption_mode,calendar,updated_at').eq('id',true).single(),db.from('ootd_social_queue').select('id,platform,slot,product_name,caption,affiliate_url,state,content_kind,media_paths').order('slot',{ascending:false}).limit(40),db.from('ootd_social_events').select('id,event,created_at').order('created_at',{ascending:false}).limit(20),db.from('products').select('id,name').eq('status','active').is('deleted_at',null).order('created_at',{ascending:false}).limit(200)]);
- if([c,s,q,e,p].some(x=>x.error))throw Error('Data automasi gagal dimuat.');
- return {connection:c.data,settings:{...s.data,calendar:s.data.calendar??legacyCalendar(s.data)},queue:q.data,events:e.data,products:p.data};
+ const now=new Date().toISOString(),queueFields='id,platform,slot,product_name,caption,affiliate_url,state,content_kind,media_paths';
+ const [c,s,q,h,e,p]=await Promise.all([db.from('ootd_social_connection').select(publicConnection).eq('id',true).single(),db.from('ootd_social_settings').select('enabled,platforms,days,times,caption_mode,calendar,updated_at').eq('id',true).single(),db.from('ootd_social_queue').select(queueFields).gte('slot',now).order('slot',{ascending:true}).limit(80),db.from('ootd_social_queue').select(queueFields).lt('slot',now).order('slot',{ascending:false}).limit(80),db.from('ootd_social_events').select('id,event,created_at').order('created_at',{ascending:false}).limit(20),db.from('products').select('id,name').eq('status','active').is('deleted_at',null).order('created_at',{ascending:false}).limit(200)]);
+ if([c,s,q,h,e,p].some(x=>x.error))throw Error('Data automasi gagal dimuat.');
+ return {connection:c.data,settings:{...s.data,calendar:s.data.calendar??legacyCalendar(s.data)},queue:[...q.data!,...h.data!],events:e.data,products:p.data};
 }
 Deno.serve(async req=>{
  const origin=req.headers.get('origin')||'',headers:Record<string,string>={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
@@ -63,6 +64,9 @@ Deno.serve(async req=>{
   let b;try{b=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
   if(!b||typeof b!=='object')return respond(400,{error:'Permintaan tidak valid.'});
   if(b.action==='status')return respond(200,await snapshot());
+  if(b.action==='prepare'){
+   const r=await db.rpc('ootd_social_prepare_upcoming');if(r.error)throw Error('Draf belum dapat disiapkan.');return respond(200,await snapshot());
+  }
   if(b.action==='connect'){
    const c={token:typeof b.token==='string'?b.token.trim():'',appSecret:typeof b.appSecret==='string'?b.appSecret.trim():''};
    if(!/^[A-Za-z0-9_-]{30,10000}$/.test(c.token)||! /^[a-f0-9]{32}$/i.test(c.appSecret))return respond(400,{error:'Periksa Page Access Token dan App Secret.'});
@@ -86,7 +90,7 @@ Deno.serve(async req=>{
    if(problem||typeof b.enabled!=='boolean'||!['stored','catalog'].includes(b.caption_mode)||typeof b.version!=='string'||!Number.isFinite(Date.parse(b.version)))return respond(400,{error:problem||'Pengaturan kalender tidak valid. Muat ulang.'});
    const r=await db.from('ootd_social_settings').update({calendar:b.calendar,enabled:b.enabled,caption_mode:b.caption_mode,updated_at:new Date().toISOString()}).eq('id',true).eq('updated_at',b.version).select('id').maybeSingle();
    if(r.error)return respond(400,{error:'Kalender gagal disimpan.'});if(!r.data)return respond(409,{error:'Jadwal telah diubah. Muat ulang sebelum menyimpan.'});
-   await event('schedule_saved');return respond(200,await snapshot());
+   await event('schedule_saved');const prepare=await db.rpc('ootd_social_prepare_upcoming');if(prepare.error)console.warn('social: preparation deferred');return respond(200,await snapshot());
   }
   if(b.action==='save'){
    const s=b.settings;
