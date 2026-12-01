@@ -1,5 +1,5 @@
 import {isAudience} from '../supabase/functions/ootd-caption/audience';
-import type {Product,Look} from './catalog';
+import type {Product,Look} from './catalog-types';
 
 export function readCatalogFilters(params:URLSearchParams,slugs:string[]){
   const requested=params.get('kategori')??'';

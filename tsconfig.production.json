@@ -1,0 +1,24 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "plugins": [],
+    "incremental": false
+  },
+  "include": [
+    "admin-client/**/*.ts",
+    "admin-client/**/*.tsx",
+    "static/**/*.ts",
+    "static/**/*.tsx",
+    "cloudflare/**/*.ts",
+    "components/brand.tsx",
+    "components/theme-toggle.tsx",
+    "scripts/seo-live.ts",
+    "scripts/build-seo-snapshot.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "supabase/functions/**/index.ts",
+    ".next"
+  ]
+}

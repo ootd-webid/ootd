@@ -1,4 +1,4 @@
-import type {Audience} from '../supabase/functions/ootd-caption/audience';
+import type {Product,Look} from './catalog-types';
 import {visibleLooks} from './catalog-integrity';
 import {metricsClient} from './metrics';
 import 'server-only';
@@ -8,8 +8,8 @@ import {configured} from './supabase/config';
 export function publicClient(){
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
 }
-export type Product={audience?:Audience;reviews?:{source:string;stars:number;text:string}[];video_path?:string|null;id:string;slug:string;name:string;price:number;category_id:string;marketplace:string;note:string;sizes:string[];colors:string[];status:string;price_checked_at:string|null;created_at:string;popularity:number;product_images:{id:string;alt:string;position:number}[]};
-export type Look={id:string;slug:string;title:string;description:string;cover_url:string|null;outfit_set_items:{product_id:string;position:number;hotspot_x:number|null;hotspot_y:number|null}[]};
+export type {Product,Look} from './catalog-types';
+
 const cached=unstable_cache(async()=>{
   const sb=publicClient();
   const products:Product[]=[];

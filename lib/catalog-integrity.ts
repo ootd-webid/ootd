@@ -1,4 +1,4 @@
-import type {Look,Product} from './catalog';
+import type {Look,Product} from './catalog-types';
 import {customCoverId} from './outfit-cover';
 export function visibleLooks(looks:Look[],products:Product[]){
   const ids=new Set(products.map(p=>p.id));

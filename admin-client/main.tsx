@@ -4,7 +4,7 @@ import {localOrigin,onlineMode,sb,signIn,checkAdmin,requireAdmin,clearAdminStora
 import {Products} from './products';
 import {Icon,type IconName} from './studio-icons';
 import {Brand} from '../components/brand';
-import ThemeToggle from '../app/theme';
+import ThemeToggle from '../components/theme-toggle';
 import {Overview,type ProductShortcut} from './overview';
 import {parseStorefrontSettings} from '../lib/storefront-config';
 import '../app/styles/tokens.css';

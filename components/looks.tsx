@@ -4,7 +4,7 @@ import {CatalogImage,useCatalogImage} from './catalog-image';
 import {AffiliateLink} from './attribution';
 import {useRef,useState} from 'react';
 import {lookCover,coverMatches} from '../lib/catalog-integrity';
-import type {Product,Look} from '../lib/catalog';
+import type {Product,Look} from '../lib/catalog-types';
 
 export function LookCards({looks,products,failed}:{looks:Look[];products:Product[];failed:boolean}){
   if(!looks.length)return <p>{failed?'Koleksi belum dapat dimuat.':'Belum ada outfit set.'}</p>;

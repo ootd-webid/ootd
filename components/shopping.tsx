@@ -6,7 +6,7 @@ import {CatalogImage} from './catalog-image';
 import {AffiliateLink} from './attribution';
 import {shareProduct} from '../lib/attribution';
 import {useState,useEffect,useRef,useMemo} from 'react';
-import type {Product,Look} from '../lib/catalog';
+import type {Product,Look} from '../lib/catalog-types';
 import {audienceLabels,matchesAudience,isAudience} from '../supabase/functions/ootd-caption/audience';
 import {relatedProducts,readCatalogFilters} from '../lib/catalog-ui';
 const shops:Record<string,string>={shopee:'Shopee',tiktok_shop:'TikTok Shop',tokopedia:'Tokopedia'};

@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "npm run build:cloudflare",
     "start": "next start",
-    "typecheck": "next typegen && tsc --noEmit",
+    "typecheck": "npm run typecheck:production && npm run typecheck:legacy",
     "test": "tsx --test tests/*.test.ts",
     "audit": "npm audit --audit-level=low",
     "build:static": "node scripts/build-static.mjs",
@@ -14,7 +14,11 @@
     "start:admin": "node scripts/serve-admin.cjs",
     "build:catalog": "node scripts/build-static.mjs --connected",
     "build:cloudflare": "node scripts/build-cloudflare.mjs",
-    "build:next": "next build"
+    "build:next": "next build",
+    "typecheck:production": "tsc --noEmit -p tsconfig.production.json",
+    "typecheck:legacy": "next typegen && tsc --noEmit",
+    "dev:legacy": "next dev",
+    "start:legacy": "next start"
   },
   "dependencies": {
     "@supabase/ssr": "0.8.0",

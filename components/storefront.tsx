@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react';
 import {infoHref} from '../lib/site-paths';
 import {VisitTracker} from './attribution';
-import ThemeToggle from '../app/theme';
+import ThemeToggle from './theme-toggle';
 import {SavedNav} from './shopping';
 import { Brand } from './brand';
 export function StoreHeader({home=false}:{home?:boolean}={}) {
