@@ -14,7 +14,7 @@ async function products(params:Record<string,string>,fetcher:typeof fetch){
   try{
    const fallback=new URL(config.url+'/functions/v1/ootd-public/seo/'+(params.slug?'product':'sitemap'));
    fallback.search=new URLSearchParams(params.slug?{slug:params.slug.slice(3)}:{offset:params.offset??'0'}).toString();
-   const r=await fetcher(attempt===0?u.href:fallback.href,{headers:{apikey:config.publishableKey,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(5000)});
+   const r=await fetcher(attempt===0?u.href:fallback.href,{headers:{apikey:config.publishableKey,Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(5000)});
    if(!r.ok){failure='http_'+r.status;await r.body?.cancel();continue;}
    const rows:unknown=await r.json();if(!Array.isArray(rows)){failure='invalid_response';break;}return rows as Row[];
   }catch(e){failure=e instanceof Error?e.name:'network';}

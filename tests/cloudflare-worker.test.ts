@@ -109,3 +109,5 @@ test('only a fresh valid build snapshot can serve as sitemap fallback',async()=>
 });
 
 test('unavailable SEO metadata does not block a product page from loading its live client catalog',async()=>{const offline:typeof fetch=async()=>new Response(null,{status:503});const page=await publicMetadata(new Response('<html><head><title>Preview</title></head><body><div id="root"></div></body></html>'),new URL('https://ootd.web.id/?produk=baju'),'GET',offline);assert.equal(page.status,200);assert.equal(page.headers.get('x-robots-tag'),'noindex, follow');assert.equal(page.headers.get('x-ootd-metadata-status'),'unavailable');assert.match(await page.text(),/id="root"/);});
+
+test('SEO subrequests use Worker-compatible manual redirect mode and reject redirect responses',async()=>{let calls=0;const redirect:typeof fetch=async(_input,init)=>{calls++;assert.equal(init?.redirect,'manual');return new Response(null,{status:302,headers:{location:'https://untrusted.example/'}});};const response=await sitemap(redirect);assert.equal(response.status,503);assert.equal(calls,2);});

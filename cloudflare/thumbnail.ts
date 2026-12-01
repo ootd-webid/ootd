@@ -19,12 +19,12 @@ export async function thumbnail(request:Request,id:string,ctx?:Context,cache:Edg
   if(hit?.ok&&saved>0&&Date.now()>=saved&&Date.now()-saved<ttl)return browserResponse(hit,request.method==='HEAD');
  }catch{}
  try{
-  const signed=await fetcher(config.url+'/functions/v1/ootd-public/foto/'+id+'?size=small',{headers:{apikey:config.publishableKey},redirect:'error',signal:AbortSignal.timeout(5000)});
+  const signed=await fetcher(config.url+'/functions/v1/ootd-public/foto/'+id+'?size=small',{headers:{apikey:config.publishableKey},redirect:'manual',signal:AbortSignal.timeout(5000)});
   if(!signed.ok)return unavailable(signed.status===404?404:503);
   const {url,expires_in}=await signed.json() as {url:string;expires_in:number};
   const target=new URL(url);
   if(target.origin!==config.url||target.protocol!=='https:'||target.username||target.password||!target.pathname.startsWith('/storage/v1/object/sign/fashion-images/')||!target.pathname.endsWith('/'+id+'-360.webp')||!target.searchParams.get('token')||!Number.isFinite(expires_in)||expires_in<60||expires_in>300)return unavailable(503);
-  const result=await fetcher(target.href,{redirect:'error',signal:AbortSignal.timeout(5000)});
+  const result=await fetcher(target.href,{redirect:'manual',signal:AbortSignal.timeout(5000)});
   if(!result.ok||result.headers.get('content-type')?.split(';')[0]!=='image/webp'||Number(result.headers.get('content-length'))>maxBytes)return unavailable(503);
   const bytes=await result.arrayBuffer();
   if(!bytes.byteLength||bytes.byteLength>maxBytes)return unavailable(503);
