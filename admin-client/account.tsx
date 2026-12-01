@@ -6,7 +6,7 @@ import {activityLabels} from './activity';
 import {Team} from './team';
 
 type Identity={id:string;email:string;name:string;isOwner:boolean};
-type Entry={product_id:string;action:string;actor_email:string|null;created_at:string;product_name:string|null};
+type Entry={product_ref:string;action:string;actor_email:string|null;created_at:string;product_name:string|null};
 export function AccountMenu({logout,security}:{logout:()=>void;security:()=>void}){
  const [identity,setIdentity]=useState<Identity|null>(null),[open,setOpen]=useState(false),[dialog,setDialog]=useState<'profile'|'history'|'team'|null>(null);
  const ref=useRef<HTMLDivElement>(null);
@@ -16,6 +16,6 @@ export function AccountMenu({logout,security}:{logout:()=>void;security:()=>void
 }
 export function ActivityHistory({identity}:{identity:Pick<Identity,'id'|'isOwner'>}){
  const [rows,setRows]=useState<Entry[]>([]),[status,setStatus]=useState('Memuat riwayat…');
- useEffect(()=>{let alive=true;void (async()=>{const client=await requireAdmin();let q=client.from('catalog_activity').select('product_id,action,actor_email,created_at,product_name').order('created_at',{ascending:false}).limit(100);if(!identity.isOwner)q=q.eq('actor_id',identity.id);const r=await q;if(r.error)throw r.error;const data=r.data as Entry[];if(alive){setRows(data);setStatus(data.length?'':'Belum ada aktivitas.');}})().catch(()=>{if(alive)setStatus('Riwayat gagal dimuat.');});return()=>{alive=false;};},[identity.id,identity.isOwner]);
- return <div className="account-history">{status&&<p role="status">{status}</p>}{rows.map((r,i)=><div className="account-event" key={r.product_id+'-'+r.created_at+'-'+i}><strong>{activityLabels[r.action]??r.action}</strong><span>{r.product_name??'Produk'} · {r.actor_email??'Akun tidak tercatat'}</span><small>{new Date(r.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})} WIB</small></div>)}</div>;
+ useEffect(()=>{let alive=true;void (async()=>{const client=await requireAdmin();let q=client.from('catalog_activity').select('product_ref,action,actor_email,created_at,product_name').order('created_at',{ascending:false}).limit(100);if(!identity.isOwner)q=q.eq('actor_id',identity.id);const r=await q;if(r.error)throw r.error;const data=r.data as Entry[];if(alive){setRows(data);setStatus(data.length?'':'Belum ada aktivitas.');}})().catch(()=>{if(alive)setStatus('Riwayat gagal dimuat.');});return()=>{alive=false;};},[identity.id,identity.isOwner]);
+ return <div className="account-history">{status&&<p role="status">{status}</p>}{rows.map((r,i)=><div className="account-event" key={r.product_ref+'-'+r.created_at+'-'+i}><strong>{activityLabels[r.action]??r.action}</strong><span>{r.product_name??'Produk'} · {r.actor_email??'Akun tidak tercatat'}</span><small>{new Date(r.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})} WIB</small></div>)}</div>;
 }

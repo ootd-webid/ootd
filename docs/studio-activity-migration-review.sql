@@ -40,27 +40,32 @@ begin
 end $$;
 revoke all on function ootd_private.revoke_member_sessions(uuid) from public,anon,authenticated;
 grant execute on function ootd_private.revoke_member_sessions(uuid) to service_role;
-create function public.ootd_revoke_member_sessions(target uuid) returns void language sql security invoker set search_path='' as $ select ootd_private.revoke_member_sessions(target) $;
+create function public.ootd_revoke_member_sessions(target uuid) returns void language sql security invoker set search_path='' as $$ select ootd_private.revoke_member_sessions(target) $$;
 revoke all on function public.ootd_revoke_member_sessions(uuid) from public,anon,authenticated;
 grant execute on function public.ootd_revoke_member_sessions(uuid) to service_role;
 -- Preserve history when the scheduled trash cleanup permanently removes a product.
-alter table public.catalog_activity add column product_name text;
-update public.catalog_activity a set product_name=p.name from public.products p where p.id=a.product_id;
+alter table public.catalog_activity add column product_name text, add column product_ref uuid;
+update public.catalog_activity a set product_name=p.name,product_ref=a.product_id from public.products p where p.id=a.product_id;
+alter table public.catalog_activity alter column product_ref set not null,alter column product_id drop not null;
 alter table public.catalog_activity drop constraint catalog_activity_product_id_fkey;
+alter table public.catalog_activity add constraint catalog_activity_product_id_fkey foreign key(product_id) references public.products(id) on delete set null;
 create function ootd_private.snapshot_product_name() returns trigger language plpgsql security definer set search_path='' as $$
 begin
+ new.product_ref:=new.product_id;
  select name into new.product_name from public.products where id=new.product_id;
  return new;
 end $$;
 revoke all on function ootd_private.snapshot_product_name() from public,anon,authenticated;
 create trigger activity_product_name before insert on public.catalog_activity for each row execute function ootd_private.snapshot_product_name();
-revoke truncate,trigger,references on public.catalog_activity from anon,authenticated;
+revoke all on public.catalog_activity from public,anon,authenticated;
+grant select on public.catalog_activity to authenticated;
+grant insert on public.catalog_activity to service_role;
 alter table public.catalog_activity alter column actor_id set default auth.uid();
 alter table public.catalog_activity alter column actor_email set default (auth.jwt()->>'email');
 grant insert(product_id,action) on public.catalog_activity to authenticated;
 create policy catalog_activity_copy_insert on public.catalog_activity for insert to authenticated
 with check (
- action in ('copy_link','copy_caption','copy_public_link')
+ action in ('copy_link','copy_caption','copy_caption_link','copy_public_link')
  and actor_id=(select auth.uid())
  and actor_email=(select auth.jwt()->>'email')
  and ((select auth.jwt())->'app_metadata'->>'role')='admin'
@@ -78,7 +83,14 @@ create or replace function public.record_catalog_activity() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
  if tg_table_name='product_images' then
-  insert into public.catalog_activity(product_id,asset_id,action,actor_id,actor_email) values(new.product_id,new.id,'photo',auth.uid(),auth.jwt()->>'email');
+  if tg_op='DELETE' then
+   if exists(select 1 from public.products where id=old.product_id) then insert into public.catalog_activity(product_id,asset_id,action,actor_id,actor_email) values(old.product_id,old.id,'photo_delete',auth.uid(),auth.jwt()->>'email'); end if;
+   return old;
+  elsif tg_op='INSERT' or new is distinct from old then
+   insert into public.catalog_activity(product_id,asset_id,action,actor_id,actor_email) values(new.product_id,new.id,case when tg_op='INSERT' then 'photo' else 'photo_edit' end,auth.uid(),auth.jwt()->>'email');
+  end if;
+ elsif tg_op='DELETE' then
+  insert into public.catalog_activity(product_id,action,actor_id,actor_email) values(old.id,'delete',auth.uid(),auth.jwt()->>'email');return old;
  elsif tg_op='INSERT' then
   insert into public.catalog_activity(product_id,action,actor_id,actor_email) values(new.id,'create',auth.uid(),auth.jwt()->>'email');
   if new.status='active' then
@@ -101,6 +113,14 @@ end $$;
 revoke all on function public.record_catalog_activity() from public,anon,authenticated;
 drop trigger product_activity on public.products;
 create trigger product_activity after insert or update on public.products for each row execute function public.record_catalog_activity();
+create trigger product_activity_delete before delete on public.products for each row execute function public.record_catalog_activity();
+drop trigger photo_activity on public.product_images;
+create trigger photo_activity after insert or update or delete on public.product_images for each row execute function public.record_catalog_activity();
+create function public.ootd_product_permissions(targets uuid[]) returns table(product_id uuid,editable boolean,contributor text) language sql stable security invoker set search_path='' as $$
+ select p.id,ootd_private.can_edit(p.id),a.actor_email from public.products p left join lateral (select ca.actor_email from public.catalog_activity ca where ca.product_id=p.id and ca.action='create' order by ca.created_at limit 1) a on true where p.id=any(targets) and cardinality(targets)<=100 and ootd_private.member() and (coalesce(auth.jwt()->>'aal','')='aal2' or not public.ootd_totp_required())
+$$;
+revoke all on function public.ootd_product_permissions(uuid[]) from public,anon;
+grant execute on function public.ootd_product_permissions(uuid[]) to authenticated;
 create index catalog_activity_actor_time_idx on public.catalog_activity(actor_id,created_at desc);
 
 drop policy catalog_activity_admin on public.catalog_activity;

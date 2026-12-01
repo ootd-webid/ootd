@@ -1,0 +1,44 @@
+-- Run after fixture + actual staged migration; synthetic identities only.
+set role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000002","email":"member@example.invalid","app_metadata":{"role":"admin"},"aal":"aal2","session_id":"10000000-0000-4000-8000-000000000002"}',false);
+do $$ begin
+ if public.ootd_studio_access() is distinct from true or public.ootd_team_owner() is distinct from false then raise exception 'Member role mismatch';end if;
+ if public.ootd_can_edit_product('20000000-0000-4000-8000-000000000001') is distinct from false then raise exception 'Member owns existing owner product';end if;
+ update products set name='bad' where id='20000000-0000-4000-8000-000000000001';if found then raise exception 'Cross-admin write permitted';end if;
+ insert into products(id,name,affiliate_url) values('20000000-0000-4000-8000-000000000002','Own','https://s.shopee.co.id/own?x=1&y=2');
+ if public.ootd_can_edit_product('20000000-0000-4000-8000-000000000002') is distinct from true then raise exception 'Own product unavailable';end if;
+ update products set name='Updated' where id='20000000-0000-4000-8000-000000000002';if not found then raise exception 'Own product write blocked';end if;
+ perform public.ootd_record_copy('20000000-0000-4000-8000-000000000002','copy_link');
+ if not exists(select 1 from catalog_activity where actor_id=auth.uid() and action='copy_link' and product_name='Updated') then raise exception 'Copy audit missing';end if;
+ if (select affiliate_url from products where id='20000000-0000-4000-8000-000000000002')<>'https://s.shopee.co.id/own?x=1&y=2' then raise exception 'Affiliate URL mutated';end if;
+ begin perform public.ootd_record_copy('20000000-0000-4000-8000-000000000001','create');raise exception 'Forged author accepted';exception when insufficient_privilege then null;end;
+ begin insert into catalog_activity(product_id,action,actor_id) values('20000000-0000-4000-8000-000000000001','copy_link','00000000-0000-4000-8000-000000000001');raise exception 'Actor spoof accepted';exception when insufficient_privilege then null;end;
+ begin truncate catalog_activity;raise exception 'Audit truncation permitted';exception when insufficient_privilege then null;end;
+ begin insert into storage.objects values('30000000-0000-4000-8000-000000000001','fashion-images','20000000-0000-4000-8000-000000000001/photo.webp');raise exception 'Cross-admin storage write accepted';exception when insufficient_privilege then null;end;
+ insert into storage.objects values('30000000-0000-4000-8000-000000000002','fashion-images','20000000-0000-4000-8000-000000000002/photo.webp');
+ if (select count(*) from public.ootd_product_permissions(array['20000000-0000-4000-8000-000000000001'::uuid,'20000000-0000-4000-8000-000000000002'::uuid]))<>2 then raise exception 'Batch access lookup failed';end if;
+end $$;
+reset role;
+set role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","email":"ootd.web.id@gmail.com","app_metadata":{"role":"admin"},"aal":"aal2","session_id":"10000000-0000-4000-8000-000000000001"}',false);
+do $$ begin
+ if public.ootd_team_owner() is distinct from true then raise exception 'Owner locked out';end if;
+ update products set name='Owner reviewed' where id='20000000-0000-4000-8000-000000000002';if not found then raise exception 'Owner edit denied';end if;
+end $$;
+reset role;
+update auth.users set raw_app_meta_data='{"role":"disabled_admin"}' where id='00000000-0000-4000-8000-000000000002';
+set role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000002","email":"member@example.invalid","app_metadata":{"role":"admin"},"aal":"aal2","session_id":"10000000-0000-4000-8000-000000000002"}',false);
+do $$ begin if public.ootd_studio_access() is distinct from false then raise exception 'Stale JWT after disable accepted';end if;update products set name='bad' where id='20000000-0000-4000-8000-000000000002';if found then raise exception 'Disabled member write accepted';end if;end $$;
+reset role;
+set role service_role;
+select public.ootd_revoke_member_sessions('00000000-0000-4000-8000-000000000002');
+do $$ begin begin perform public.ootd_revoke_member_sessions('00000000-0000-4000-8000-000000000001');raise exception 'Owner revocation accepted';exception when insufficient_privilege then null;end;end $$;
+reset role;
+update auth.users set raw_app_meta_data='{"role":"admin"}' where id='00000000-0000-4000-8000-000000000002';
+set role authenticated;
+do $$ begin if public.ootd_studio_access() is distinct from false then raise exception 'Revoked session resurrected';end if;end $$;
+reset role;
+delete from products where id='20000000-0000-4000-8000-000000000002';
+do $$ begin if not exists(select 1 from catalog_activity where product_ref='20000000-0000-4000-8000-000000000002' and product_id is null and action='copy_link' and product_name='Updated') then raise exception 'Historical activity lost after cleanup';end if;end $$;
+select 'PASS studio access and immutable affiliate URL' as result;

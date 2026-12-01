@@ -210,6 +210,7 @@ Deno.serve(async(req:Request)=>{
    const saved=await admin.from('ootd_caption_history').insert({product_id:product.id,platform,fingerprint,caption:output.text});
    if(saved.error?.code==='23505'){recent.unshift(output.text);continue;}
    if(saved.error)return json(503,{error:'Caption tidak dapat dicatat. Coba lagi.'});
+   const activity=await admin.from('catalog_activity').insert({product_id:product.id,action:'caption_generated',actor_id:user.user.id,actor_email:user.user.email??null});if(activity.error)console.warn('ootd-caption: activity_not_recorded');
    return json(200,{text:output.text,platform:platformNames[platform],grounded:generated.grounded});
   }
   return json(422,{error:'Caption baru belum memenuhi aturan atau terdeteksi duplikat. Klik buat ulang.'});
