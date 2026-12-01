@@ -11,3 +11,6 @@ Removed the Next admin/login tree, proxy, server auth cookie adapter, server-onl
 
 ## Stage C — shared theme bootstrap (increment 1)
 The static storefront, Studio build and retained Next layout use one pre-paint theme bootstrap and storage key. Tests exercise stored dark/light/invalid preferences and unavailable storage. No runtime dependencies, database schema, authentication policy, or hosting configuration changed. Remaining legacy route/dependency retirement requires a separate compatibility audit.
+
+## Stage D — retired SSR dependency (increment 1)
+Remove the former Next admin cookie adapter dependency `@supabase/ssr` and its now-unreferenced `cookie` dependency from the manifest and lockfile. Keep `@supabase/supabase-js`, Next public compatibility routes, and both CI jobs. Validate with reproducible npm ci, audit, typechecks, tests, builds and browser regression before merging. No database, DNS, or authentication-policy changes. Full retirement of Next still requires an explicit public-route parity review.
