@@ -66,6 +66,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(url.pathname==='/rest/v1/rpc/ootd_studio_access'||url.pathname==='/rest/v1/rpc/ootd_can_edit_product')return reply(200,true);
   if(url.pathname==='/rest/v1/rpc/ootd_product_permissions')return reply(200,[{product_id:item.id,editable:true,contributor:user.email}]);
   if(url.pathname==='/rest/v1/rpc/ootd_record_copy'){assert.equal(req.postDataJSON().target_product,item.id);assert.ok(['copy_link','copy_caption','copy_caption_link','copy_public_link'].includes(req.postDataJSON().copy_action));return reply(200,null);}
+  if(url.pathname==='/functions/v1/ootd-social'){assert.equal(user.email,'ootd.web.id@gmail.com');const b=req.postDataJSON();if(b.action==='save')assert.equal(b.settings.enabled,true);return reply(200,{connection:{state:'disconnected',page_name:null,instagram_username:null,expires_at:null,data_expires_at:null,checked_at:null},settings:b.action==='save'?b.settings:{enabled:false,platforms:['facebook_feed','instagram_feed'],days:[1,2,3,4,5,6,7],times:['09:00','19:00'],caption_mode:'stored'},queue:[],events:[]});}
   if(url.pathname==='/auth/v1/logout'){authenticated=false;return route.fulfill({status:204,headers});}
   if(url.pathname==='/rest/v1/products'){if(req.method()==='PATCH'){const patch=req.postDataJSON();if(url.searchParams.get('updated_at')!=='eq.'+item.updated_at)return reply(406,{code:'PGRST116',message:'Version conflict'});if('name' in patch){productWrites++;assert.equal(patch.category_id,item.category_id);Object.assign(item,patch,{updated_at:'2026-12-01T08:00:00Z'});return reply(200,{id:item.id,slug:item.slug,first_published_at:item.first_published_at,updated_at:item.updated_at});}marketWrites++;assert.equal(patch.price,90000);assert.deepEqual(patch.sizes,['M','L']);assert.deepEqual(patch.colors,['Hitam']);assert.equal(patch.reviews.length,1);assert.ok(patch.price_checked_at);Object.assign(item,patch,{updated_at:'2026-11-30T00:00:00Z'});return reply(200,{updated_at:item.updated_at});}if((req.headers()['accept']||'').includes('vnd.pgrst.object'))return reply(200,item);return route.fulfill({status:200,headers:{...headers,'content-range':'0-0/1','access-control-expose-headers':'content-range'},body:JSON.stringify([item])});}
   if(url.pathname==='/rest/v1/categories'){const c={id:item.category_id,name:'Busana Muslim',slug:'busana-muslim',is_visible:true};return reply(200,url.searchParams.has('slug')?c:[c]);}
@@ -145,6 +146,14 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  assert.equal(await page.evaluate(()=>sessionStorage.getItem('ootd-studio-auth-v1')),null);
  await page.reload();await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
+ user.email='ootd.web.id@gmail.com';
+ await page.getByLabel('Email',{exact:true}).fill(user.email);await page.getByLabel('Kata sandi',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'Masuk',exact:true}).click();
+ await page.getByRole('heading',{name:'Dashboard Produk',exact:true}).waitFor();await page.goto(studio+'/?halaman=automasi');
+ await page.getByRole('heading',{name:'Koneksi Meta',exact:true}).waitFor();
+ assert.equal(await page.getByRole('switch',{name:'Jadwalkan draf'}).isChecked(),false);
+ await page.getByRole('button',{name:'Hubungkan',exact:true}).click();await page.getByLabel('Page Access Token baru',{exact:true}).waitFor();assert.equal(await page.getByLabel('Page Access Token baru',{exact:true}).getAttribute('type'),'password');await page.getByRole('button',{name:'Batal',exact:true}).click();
+ await page.getByRole('switch',{name:'Jadwalkan draf'}).check();await page.getByRole('button',{name:'Simpan pengaturan',exact:true}).click();await page.getByText('Jadwal disimpan.',{exact:true}).waitFor();
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.screenshot({path:'browser-evidence/studio-automation-mobile.png',fullPage:true});await page.setViewportSize({width:1440,height:900});await page.screenshot({path:'browser-evidence/studio-automation-desktop.png',fullPage:true});
  assert.deepEqual(errors,[]);
  console.log('PASS Cloudflare worker fixture: protected routes, session restoration, route preservation and logout');
  }finally{await browser.close();}

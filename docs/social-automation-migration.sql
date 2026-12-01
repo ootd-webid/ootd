@@ -15,6 +15,7 @@ insert into public.ootd_social_settings(id) values(true);
 create table public.ootd_social_connection (
  id boolean primary key default true check(id),
  secret_id uuid,
+ revision bigint not null default 0,
  state text not null default 'disconnected' check(state in ('disconnected','valid','invalid','unknown')),
  page_name text, instagram_username text, expires_at timestamptz, data_expires_at timestamptz, checked_at timestamptz
 );
@@ -46,28 +47,28 @@ grant select,insert on public.ootd_social_events to service_role;
 grant usage,select on sequence public.ootd_social_events_id_seq to service_role;
 create index ootd_social_queue_product_idx on public.ootd_social_queue(product_id,platform,slot desc);
 -- Only the trusted Edge Function may call these RPCs. Never grant the client access to the Vault or secret ID.
-create function ootd_private.social_store_secret(value text) returns void language plpgsql security definer set search_path='' as $$
+create function ootd_private.social_store_secret(value text, metadata jsonb) returns void language plpgsql security definer set search_path='' as $$
 declare sid uuid;
 begin
  select secret_id into sid from public.ootd_social_connection where id=true for update;
  if value is null then
   if sid is not null then delete from vault.secrets where id=sid;end if;
-  update public.ootd_social_connection set secret_id=null,state='disconnected',page_name=null,instagram_username=null,expires_at=null,data_expires_at=null,checked_at=now() where id=true;
+  update public.ootd_social_connection set secret_id=null,revision=revision+1,state='disconnected',page_name=null,instagram_username=null,expires_at=null,data_expires_at=null,checked_at=now() where id=true;
  else
   if length(value)>20000 then raise exception 'Credential too long';end if;
   if sid is null then sid:=vault.create_secret(value,'ootd_social_meta_credentials','OOTD social automation');else perform vault.update_secret(sid,value);end if;
-  update public.ootd_social_connection set secret_id=sid,state='unknown',page_name=null,instagram_username=null,expires_at=null,data_expires_at=null,checked_at=null where id=true;
+  update public.ootd_social_connection set secret_id=sid,revision=revision+1,state='valid',page_name=metadata->>'page_name',instagram_username=metadata->>'instagram_username',expires_at=(metadata->>'expires_at')::timestamptz,data_expires_at=(metadata->>'data_expires_at')::timestamptz,checked_at=now() where id=true;
  end if;
 end $$;
-create function ootd_private.social_read_secret() returns text language sql security definer set search_path='' as $$
- select v.decrypted_secret from public.ootd_social_connection c join vault.decrypted_secrets v on v.id=c.secret_id where c.id=true
+create function ootd_private.social_read_secret() returns jsonb language sql security definer set search_path='' as $$
+ select jsonb_build_object('value',v.decrypted_secret,'revision',c.revision) from public.ootd_social_connection c join vault.decrypted_secrets v on v.id=c.secret_id where c.id=true
 $$;
-revoke all on function ootd_private.social_store_secret(text),ootd_private.social_read_secret() from public,anon,authenticated;
-grant execute on function ootd_private.social_store_secret(text),ootd_private.social_read_secret() to service_role;
-create function public.ootd_social_store_secret(value text) returns void language sql security invoker set search_path='' as $$ select ootd_private.social_store_secret(value) $$;
-create function public.ootd_social_read_secret() returns text language sql security invoker set search_path='' as $$ select ootd_private.social_read_secret() $$;
-revoke all on function public.ootd_social_store_secret(text),public.ootd_social_read_secret() from public,anon,authenticated;
-grant execute on function public.ootd_social_store_secret(text),public.ootd_social_read_secret() to service_role;
+revoke all on function ootd_private.social_store_secret(text,jsonb),ootd_private.social_read_secret() from public,anon,authenticated;
+grant execute on function ootd_private.social_store_secret(text,jsonb),ootd_private.social_read_secret() to service_role;
+create function public.ootd_social_store_secret(value text) returns void language sql security invoker set search_path='' as $$ select ootd_private.social_store_secret(value,metadata) $$;
+create function public.ootd_social_read_secret() returns jsonb language sql security invoker set search_path='' as $$ select ootd_private.social_read_secret() $$;
+revoke all on function public.ootd_social_store_secret(text,jsonb),public.ootd_social_read_secret() from public,anon,authenticated;
+grant execute on function public.ootd_social_store_secret(text,jsonb),public.ootd_social_read_secret() to service_role;
 -- Draft scheduling only. No Meta HTTP call or automatic publication in this release.
 create function ootd_private.social_schedule_drafts() returns void language plpgsql security invoker set search_path='' as $$
 declare cfg public.ootd_social_settings%rowtype; local_slot timestamp; utc_slot timestamptz; target text; picked record; saved_caption text; n integer;
@@ -91,7 +92,7 @@ begin
    select h.caption into saved_caption from public.ootd_caption_history h where h.product_id=picked.id and h.platform=split_part(target,'_',1) order by h.created_at desc limit 1;
   end if;
   insert into public.ootd_social_queue(platform,slot,product_id,product_name,caption,affiliate_url)
-   values(target,utc_slot,picked.id,picked.name,coalesce(nullif(saved_caption,''),picked.name||E'\n'||coalesce(picked.note,''))||E'\n\n#afiliasi',picked.affiliate_url)
+   values(target,utc_slot,picked.id,picked.name,case when coalesce(saved_caption,'') ilike '%#afiliasi%' then saved_caption else coalesce(nullif(saved_caption,''),picked.name||E'\n'||coalesce(picked.note,''))||E'\n\n#afiliasi' end,picked.affiliate_url)
    on conflict(platform,slot) do nothing;
   get diagnostics n=row_count;
   if n>0 then insert into public.ootd_social_events(event) values('draft_created');end if;

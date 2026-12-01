@@ -53,19 +53,18 @@ Deno.serve(async req=>{
    const c={token:typeof b.token==='string'?b.token.trim():'',appSecret:typeof b.appSecret==='string'?b.appSecret.trim():''};
    if(!/^[A-Za-z0-9_-]{30,10000}$/.test(c.token)||! /^[a-f0-9]{32}$/i.test(c.appSecret))return respond(400,{error:'Periksa Page Access Token dan App Secret.'});
    const verified=await validate(c);
-   const store=await db.rpc('ootd_social_store_secret',{value:JSON.stringify(c)});if(store.error)throw Error('Penyimpanan kredensial gagal.');
-   const update=await db.from('ootd_social_connection').update(verified).eq('id',true);if(update.error)throw Error('Status koneksi gagal disimpan.');
+   const store=await db.rpc('ootd_social_store_secret',{value:JSON.stringify(c),metadata:verified});if(store.error)throw Error('Penyimpanan kredensial gagal.');
    await event('token_saved');return respond(200,await snapshot());
   }
   if(b.action==='check'){
    const saved=await db.rpc('ootd_social_read_secret');if(saved.error||!saved.data)return respond(400,{error:'Belum ada token tersimpan.'});
    let verified:Connection;
-   try{verified=await validate(JSON.parse(saved.data));}catch(e){verified={state:e instanceof InvalidToken?'invalid':'unknown',page_name:null,instagram_username:null,expires_at:null,data_expires_at:null,checked_at:new Date().toISOString()};}
-   const update=await db.from('ootd_social_connection').update(verified).eq('id',true);if(update.error)throw Error('Status gagal disimpan.');
+   try{verified=await validate(JSON.parse(saved.data.value));}catch(e){verified={state:e instanceof InvalidToken?'invalid':'unknown',page_name:null,instagram_username:null,expires_at:null,data_expires_at:null,checked_at:new Date().toISOString()};}
+   const update=await db.from('ootd_social_connection').update(verified).eq('id',true).eq('revision',saved.data.revision).select('id').maybeSingle();if(update.error||!update.data)return respond(409,{error:'Token telah berubah. Periksa kembali.'});
    await event('token_checked');return respond(200,await snapshot());
   }
   if(b.action==='disconnect'){
-   const r=await db.rpc('ootd_social_store_secret',{value:null});if(r.error)throw Error('Koneksi gagal diputus.');
+   const r=await db.rpc('ootd_social_store_secret',{value:null,metadata:null});if(r.error)throw Error('Koneksi gagal diputus.');
    await event('disconnected');return respond(200,await snapshot());
   }
   if(b.action==='save'){
