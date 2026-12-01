@@ -55,8 +55,10 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.deepEqual(await seamlessHero(),expectedHero,'mobile hero has no card frame or horizontal overflow');
  await page.setViewportSize({width:1440,height:900});
  assert.deepEqual(await seamlessHero(),expectedHero,'desktop hero blends with page background');
- assert.equal(await page.locator('.hero-art .editorial-art').count(),1,'original editorial artwork is independent of products');
- assert.equal(await page.locator('.fashion-hero img').count(),0,'no marketplace promotional photo in the hero');
+ assert.equal(await page.locator('.hero-photo').getAttribute('data-product-id'),id,'hero selects the newest active product with photography, not a sold-out product');
+ assert.ok(await page.locator('.hero-photo').evaluate(el=>getComputedStyle(el).maskImage!=='none'),'actual product photo fades into the page');
+ await page.waitForFunction(()=>{const img=document.querySelector('.hero-photo img');return img&&img.complete&&img.naturalWidth>0;});
+ assert.ok(await page.evaluate(()=>getComputedStyle(document.body).backgroundImage.includes('gradient')),'continuous page-level gradient is present');
  assert.ok(await page.locator('.product-grid article').first().evaluate(el=>{const s=getComputedStyle(el);return s.borderTopWidth==='0px'&&s.boxShadow==='none';}),'editorial cards are borderless');
  assert.ok(await page.locator('.fashion-hero').evaluate(el=>['::before','::after'].every(p=>{const s=getComputedStyle(el,p);return s.content==='none'||s.content==='normal';})),'no background panel or decorative overlay can create a horizontal seam');
  fs.mkdirSync('browser-evidence',{recursive:true});await page.screenshot({path:'browser-evidence/hero-seamless-desktop.png'});
