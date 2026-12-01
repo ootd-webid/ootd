@@ -14,18 +14,31 @@ class InvalidToken extends Error{}
 async function graph(path:string,token:string,params:Record<string,string>){
  const u=new URL(path,GRAPH);for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
  const r=await fetch(u,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000),redirect:'error'});
- if(!r.ok){if(r.status===400||r.status===401||r.status===403)throw new InvalidToken('Token atau izin Meta tidak valid.');throw Error('Meta sementara tidak tersedia.');}
+ if(!r.ok){if(r.status===400||r.status===401||r.status===403){const reason=path==='debug_token'?'Periksa App Secret, aplikasi OOTD Studio dan masa berlaku token.':path==='me/accounts'?'Periksa izin pages_show_list dan akses halaman OOTD.':'Periksa izin Facebook Page dan akun Instagram yang terhubung.';throw new InvalidToken(reason);}throw Error('Meta sementara tidak tersedia.');}
  return await r.json();
 }
 const date=(n:unknown)=>typeof n==='number'&&n>0&&Number.isFinite(n)?new Date(n*1000).toISOString():null;
-async function validate(c:Credentials):Promise<Connection>{
- const debug=await graph('debug_token',APP+'|'+c.appSecret,{input_token:c.token});
- const d=debug.data;
- if(!d?.is_valid||d.app_id!==APP||d.type!=='PAGE'||(d.profile_id&&d.profile_id!==PAGE))throw new InvalidToken('Gunakan Page Access Token OOTD dari aplikasi yang benar.');
- if(!['pages_manage_posts','pages_read_engagement','instagram_basic','instagram_content_publish'].every(s=>Array.isArray(d.scopes)&&d.scopes.includes(s)))throw new InvalidToken('Izin publikasi Facebook atau Instagram belum lengkap.');
- const p=await graph('me',c.token,{fields:'id,name,instagram_business_account{id,username}'});
- if(p.id!==PAGE||p.instagram_business_account?.id!==IG)throw new InvalidToken('Token tidak sesuai dengan Facebook dan Instagram OOTD.');
- return {state:'valid',page_name:String(p.name||'OOTD').slice(0,100),instagram_username:String(p.instagram_business_account.username||'ootd.web.id').slice(0,100),expires_at:date(d.expires_at),data_expires_at:date(d.data_access_expires_at),checked_at:new Date().toISOString()};
+async function validate(c:Credentials):Promise<{verified:Connection;credentials:Credentials}>{
+ const inspect=async(token:string)=>(await graph('debug_token',APP+'|'+c.appSecret,{input_token:token})).data;
+ let d=await inspect(c.token),token=c.token;
+ if(!d?.is_valid||String(d.app_id)!==APP)throw new InvalidToken('Token tidak valid atau bukan milik aplikasi OOTD Studio.');
+ if(d.type==='USER'){
+  let after:string|undefined;let page:any;
+  for(let i=0;i<5;i++){
+   const accounts=await graph('me/accounts',token,{fields:'id,access_token,instagram_business_account{id}',limit:'100',...(after?{after}:{})});
+   page=accounts.data?.find((p:any)=>p.id===PAGE);
+   if(page||!accounts.paging?.next||!accounts.paging?.cursors?.after)break;
+   after=String(accounts.paging.cursors.after);
+  }
+  if(!page?.access_token||page.instagram_business_account?.id!==IG)throw new InvalidToken('Facebook Page atau Instagram OOTD tidak ditemukan pada akses token pengguna.');
+  token=String(page.access_token);d=await inspect(token);
+ }
+ if(!d?.is_valid||String(d.app_id)!==APP||d.type!=='PAGE'||(d.profile_id&&String(d.profile_id)!==PAGE))throw new InvalidToken('Gunakan token Facebook Page OOTD yang valid.');
+ const missing=['pages_manage_posts','pages_read_engagement','instagram_basic','instagram_content_publish'].filter(s=>!Array.isArray(d.scopes)||!d.scopes.includes(s));
+ if(missing.length)throw new InvalidToken('Izin belum lengkap: '+missing.join(', ')+'.');
+ const [p,ig]=await Promise.all([graph('me',token,{fields:'id,name'}),graph(IG,token,{fields:'id,username'})]);
+ if(String(p.id)!==PAGE||String(ig.id)!==IG)throw new InvalidToken('Token tidak sesuai dengan Facebook dan Instagram OOTD.');
+ return {credentials:{token,appSecret:c.appSecret},verified:{state:'valid',page_name:String(p.name||'OOTD').slice(0,100),instagram_username:String(ig.username||'ootd.web.id').slice(0,100),expires_at:date(d.expires_at),data_expires_at:date(d.data_access_expires_at),checked_at:new Date().toISOString()}};
 }
 async function event(name:string){const r=await db.from('ootd_social_events').insert({event:name});if(r.error)throw Error('Riwayat tidak dapat disimpan.');}
 async function snapshot(){
@@ -44,7 +57,7 @@ Deno.serve(async req=>{
   const token=req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];if(!token)return respond(401,{error:'Sesi tidak sah.'});
   const client=createClient(url,key,{...opts,global:{headers:{Authorization:'Bearer '+token}}});
   const user=await client.auth.getUser(token);if(user.error||!user.data.user)return respond(401,{error:'Sesi tidak sah.'});
-  const owner=await client.rpc('ootd_team_owner');if(owner.error||owner.data!==true)return respond(403,{error:'Hanya Owner dengan authenticator aktif yang dapat mengelola automasi.'});
+  const owner=await client.rpc('ootd_team_owner');if(owner.error)return respond(503,{error:'Hak akses Owner belum dapat diperiksa.'});if(owner.data!==true){const a=await client.auth.mfa.getAuthenticatorAssuranceLevel(token);if(user.data.user.email?.toLowerCase()==='ootd.web.id@gmail.com'&&!a.error&&a.data.currentLevel!=='aal2')return respond(403,{error:'Akun Owner dikenali. Verifikasi authenticator pada perangkat ini terlebih dahulu.',code:'mfa_required'});return respond(403,{error:'Akses Owner tidak sah.'});}
   const raw=await req.text();if(raw.length>22000)return respond(400,{error:'Permintaan terlalu besar.'});
   let b;try{b=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
   if(!b||typeof b!=='object')return respond(400,{error:'Permintaan tidak valid.'});
@@ -52,14 +65,14 @@ Deno.serve(async req=>{
   if(b.action==='connect'){
    const c={token:typeof b.token==='string'?b.token.trim():'',appSecret:typeof b.appSecret==='string'?b.appSecret.trim():''};
    if(!/^[A-Za-z0-9_-]{30,10000}$/.test(c.token)||! /^[a-f0-9]{32}$/i.test(c.appSecret))return respond(400,{error:'Periksa Page Access Token dan App Secret.'});
-   const verified=await validate(c);
-   const store=await db.rpc('ootd_social_store_secret',{value:JSON.stringify(c),metadata:verified});if(store.error)throw Error('Penyimpanan kredensial gagal.');
+   const {verified,credentials}=await validate(c);
+   const store=await db.rpc('ootd_social_store_secret',{value:JSON.stringify(credentials),metadata:verified});if(store.error)throw Error('Penyimpanan kredensial gagal.');
    await event('token_saved');return respond(200,await snapshot());
   }
   if(b.action==='check'){
    const saved=await db.rpc('ootd_social_read_secret');if(saved.error||!saved.data)return respond(400,{error:'Belum ada token tersimpan.'});
    let verified:Connection;
-   try{verified=await validate(JSON.parse(saved.data.value));}catch(e){verified={state:e instanceof InvalidToken?'invalid':'unknown',page_name:null,instagram_username:null,expires_at:null,data_expires_at:null,checked_at:new Date().toISOString()};}
+   try{verified=(await validate(JSON.parse(saved.data.value))).verified;}catch(e){verified={state:e instanceof InvalidToken?'invalid':'unknown',page_name:null,instagram_username:null,expires_at:null,data_expires_at:null,checked_at:new Date().toISOString()};}
    const update=await db.from('ootd_social_connection').update(verified).eq('id',true).eq('revision',saved.data.revision).select('id').maybeSingle();if(update.error||!update.data)return respond(409,{error:'Token telah berubah. Periksa kembali.'});
    await event('token_checked');return respond(200,await snapshot());
   }
