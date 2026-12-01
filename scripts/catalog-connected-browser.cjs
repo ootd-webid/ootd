@@ -50,6 +50,12 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  initialCatalog=false;releaseLooks();
  await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v2')); // proves the first catalog render cannot depend on the optional outfit response
  assert.ok(await page.locator('.fashion-hero').evaluate(el=>el.getBoundingClientRect().height<=180));
+ const seamlessHero=()=>page.locator('.fashion-hero').evaluate(el=>{const s=getComputedStyle(el);return s.borderRadius==='0px'&&s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.boxShadow==='none'&&s.borderTopWidth==='0px'&&el.scrollWidth<=el.clientWidth+1;});
+ assert.ok(await seamlessHero(),'mobile hero has no card frame or horizontal overflow');
+ await page.setViewportSize({width:1440,height:900});
+ assert.ok(await seamlessHero(),'desktop hero blends with page background');
+ assert.ok(await page.locator('.hero-photo').evaluate(el=>getComputedStyle(el).maskImage!=='none'),'product photo edges blend with theme background');
+ await page.setViewportSize({width:360,height:900});
  assert.ok(await page.locator('.site-header .nav-saved').isVisible());
  assert.equal(await page.locator('#looks').count(),0);
  assert.equal(await page.locator('.site-header a').filter({hasText:/Outfit set|Tentang/i}).count(),0);
