@@ -18,6 +18,7 @@ async function graph(path:string,token:string,params:Record<string,string>){
  if(!r.ok){if(r.status===400||r.status===401||r.status===403){const reason=path==='debug_token'?'Periksa App Secret, aplikasi OOTD Studio dan masa berlaku token.':path==='me/accounts'?'Periksa izin pages_show_list dan akses halaman OOTD.':'Periksa izin Facebook Page dan akun Instagram yang terhubung.';throw new InvalidToken(reason);}throw Error('Meta sementara tidak tersedia.');}
  return await r.json();
 }
+const uuid=(v:string)=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 const date=(n:unknown)=>typeof n==='number'&&n>0&&Number.isFinite(n)?new Date(n*1000).toISOString():null;
 async function validate(c:Credentials):Promise<{verified:Connection;credentials:Credentials}>{
  const inspect=async(token:string)=>(await graph('debug_token',APP+'|'+c.appSecret,{input_token:token})).data;
@@ -43,7 +44,7 @@ async function validate(c:Credentials):Promise<{verified:Connection;credentials:
 }
 async function event(name:string){const r=await db.from('ootd_social_events').insert({event:name});if(r.error)throw Error('Riwayat tidak dapat disimpan.');}
 async function snapshot(){
- const now=new Date().toISOString(),queueFields='id,platform,slot,product_name,caption,affiliate_url,state,content_kind,media_paths';
+ const now=new Date().toISOString(),queueFields='id,platform,slot,product_id,product_name,caption,affiliate_url,state,content_kind,media_paths,revision,edited_at';
  const [c,s,q,h,e,p]=await Promise.all([db.from('ootd_social_connection').select(publicConnection).eq('id',true).single(),db.from('ootd_social_settings').select('enabled,platforms,days,times,caption_mode,calendar,updated_at').eq('id',true).single(),db.from('ootd_social_queue').select(queueFields).gte('slot',now).order('slot',{ascending:true}).limit(80),db.from('ootd_social_queue').select(queueFields).lt('slot',now).order('slot',{ascending:false}).limit(80),db.from('ootd_social_events').select('id,event,created_at').order('created_at',{ascending:false}).limit(20),db.from('products').select('id,name').eq('status','active').is('deleted_at',null).order('created_at',{ascending:false}).limit(200)]);
  if([c,s,q,h,e,p].some(x=>x.error))throw Error('Data automasi gagal dimuat.');
  return {connection:c.data,settings:{...s.data,calendar:s.data.calendar??legacyCalendar(s.data)},queue:[...q.data!,...h.data!],events:e.data,products:p.data};
@@ -99,10 +100,28 @@ Deno.serve(async req=>{
    const r=await db.from('ootd_social_settings').update({enabled:s.enabled,platforms:s.platforms,days:s.days,times:s.times,caption_mode:s.caption_mode,updated_at:new Date().toISOString()}).eq('id',true).is('calendar',null).select('id').maybeSingle();if(r.error)throw Error('Jadwal gagal disimpan.');if(!r.data)return respond(409,{error:'Kalender baru sudah aktif. Muat ulang Studio.'});
    await event('schedule_saved');return respond(200,await snapshot());
   }
-  if(b.action==='skip'){
-   if(typeof b.id!=='string'||!/^[a-f0-9-]{36}$/i.test(b.id))return respond(400,{error:'Draf tidak valid.'});
-   const r=await db.from('ootd_social_queue').update({state:'skipped'}).eq('id',b.id).eq('state','draft').select('id').maybeSingle();if(r.error||!r.data)return respond(409,{error:'Draf sudah berubah.'});
-   await event('draft_skipped');return respond(200,await snapshot());
+  if(b.action==='draft_media'){
+   if(typeof b.id!=='string'||!uuid(b.id))return respond(400,{error:'Draf tidak valid.'});
+   const q=await db.from('ootd_social_queue').select('product_id,state,content_kind,platform').eq('id',b.id).neq('state','deleted').maybeSingle();
+   if(q.error||!q.data?.product_id)return respond(404,{error:'Draf tidak ditemukan.'});
+   const [p,i]=await Promise.all([db.from('products').select('video_paths,video_path').eq('id',q.data.product_id).eq('status','active').is('deleted_at',null).maybeSingle(),db.from('product_images').select('url,position').eq('product_id',q.data.product_id).order('position',{ascending:true}).limit(10)]);
+   if(p.error||i.error||!p.data)return respond(409,{error:'Produk tidak lagi aktif.'});
+   const kind=q.data.content_kind??(q.data.platform.endsWith('_reels')?'reels':'photo');
+   const photos=(i.data??[]).map(x=>x.url).filter((x):x is string=>typeof x==='string'&&x.startsWith(q.data!.product_id+'/'));
+   const videos=((p.data.video_paths?.length?p.data.video_paths:p.data.video_path?[p.data.video_path]:[]) as string[]).filter(x=>x.startsWith(q.data!.product_id+'/'));
+   const entries=[...(['photo','multi','stories'].includes(kind)?photos.map(path=>({path,type:'photo',bucket:'fashion-images'})):[]),...(['reels','stories'].includes(kind)?videos.map(path=>({path,type:'video',bucket:'product-videos'})):[])];
+   const media=await Promise.all(entries.map(async({path,type,bucket})=>{const signed=await db.storage.from(bucket).createSignedUrl(path,300);return {path,type,url:signed.data?.signedUrl??null};}));
+   return respond(200,{media});
+  }
+  if(['edit_draft','delete_draft','restore_draft','skip'].includes(b.action)){
+   if(typeof b.id!=='string'||!uuid(b.id)||!Number.isSafeInteger(b.revision)||b.revision<0)return respond(400,{error:'Draf atau versi tidak valid. Muat ulang.'});
+   const operation=b.action==='skip'?'skip':b.action.replace('_draft','');
+   if(operation==='edit'&&(typeof b.caption!=='string'||b.caption.length>2000||!Array.isArray(b.media_paths)||b.media_paths.length>10||!b.media_paths.every((v:unknown)=>typeof v==='string'&&v.length<=512)))return respond(400,{error:'Periksa caption dan media.'});
+   const r=await db.rpc('ootd_social_mutate_draft',{target:b.id,expected_revision:b.revision,operation,new_caption:operation==='edit'?b.caption:null,new_media:operation==='edit'?b.media_paths:null});
+   if(r.error)throw Error('Draf gagal diubah.');
+   const errors:Record<string,string>={not_found:'Draf tidak ditemukan.',conflict:'Draf sudah berubah atau waktu jadwal telah lewat. Muat ulang.',schedule_changed:'Jadwal berubah atau automasi nonaktif.',product_changed:'Produk atau link afiliasi berubah. Periksa jadwal.',caption_invalid:'Caption wajib diisi, maksimal 1.800 karakter, tanpa URL tambahan.',media_invalid:'Media tidak cocok dengan jenis konten atau produk.',media_used:'Media ini sudah digunakan pada platform yang sama.'};
+   if(r.data!=='ok')return respond(409,{error:errors[String(r.data)]??'Perubahan draf ditolak.'});
+   return respond(200,await snapshot());
   }
   return respond(400,{error:'Tindakan tidak dikenal.'});
  }catch(e){return respond(e instanceof InvalidToken?400:503,{error:e instanceof InvalidToken?e.message:'Automasi belum dapat diproses. Coba lagi.'});}
