@@ -16,5 +16,6 @@
     "html_handling": "none",
     "not_found_handling": "none"
   },
+  "previews": {},
   "observability": {"enabled":true}
 }

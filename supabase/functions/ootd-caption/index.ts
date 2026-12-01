@@ -115,6 +115,7 @@ Deno.serve(async(req:Request)=>{
   const {data:user,error:authError}=await client.auth.getUser(token);
   if(authError||!user.user)return json(401,{error:'Sesi tidak sah.'});
   if(user.user.app_metadata?.role!=='admin')return json(403,{error:'Akses administrator diperlukan.'});
+  const membership=await client.rpc('ootd_studio_access');if(membership.error||membership.data!==true)return json(403,{error:'Akses Studio tidak aktif.'});
   const claims=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
   if(claims.aal!=='aal2'){
    const pref=await client.rpc('ootd_totp_required');
@@ -209,6 +210,7 @@ Deno.serve(async(req:Request)=>{
    const saved=await admin.from('ootd_caption_history').insert({product_id:product.id,platform,fingerprint,caption:output.text});
    if(saved.error?.code==='23505'){recent.unshift(output.text);continue;}
    if(saved.error)return json(503,{error:'Caption tidak dapat dicatat. Coba lagi.'});
+   const activity=await admin.from('catalog_activity').insert({product_id:product.id,action:'caption_generated',actor_id:user.user.id,actor_email:user.user.email??null});if(activity.error)console.warn('ootd-caption: activity_not_recorded');
    return json(200,{text:output.text,platform:platformNames[platform],grounded:generated.grounded});
   }
   return json(422,{error:'Caption baru belum memenuhi aturan atau terdeteksi duplikat. Klik buat ulang.'});

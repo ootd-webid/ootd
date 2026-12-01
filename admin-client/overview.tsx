@@ -3,7 +3,7 @@ import {requireAdmin} from './auth';
 
 export type ProductShortcut={id?:string;mode?:'new'|'photo'|'price'};
 type Recent={id:string;name:string;status:string;cover:string};
-type Event={action:string;actor_email:string|null;created_at:string;products:{name:string}|null};
+type Event={action:string;actor_email:string|null;created_at:string;product_name:string|null};
 type Summary={live:number;draft:number;missing:number;stale:number;recent:Recent[];events:Event[]};
 const status:Record<string,string>={active:'Tayang',draft:'Draf',hidden:'Tersembunyi',soldout:'Habis'};
 const actions:Record<string,string>={create:'membuat produk',photo:'mengunggah foto',video:'mengunggah video'};
@@ -24,7 +24,7 @@ export function Overview({open}:{open:(shortcut:ProductShortcut)=>void}){
     client.from('products').select('id,product_images()',{count:'exact',head:true}).is('deleted_at',null).is('product_images',null),
     client.from('products').select('id',{count:'exact',head:true}).is('deleted_at',null).eq('status','active').lte('first_published_at',stalePriceDate()).or('price_checked_at.is.null,price_checked_at.lt.'+stalePriceDate()),
     client.from('products').select('id,name,status,product_images(url,position)').is('deleted_at',null).order('created_at',{ascending:false}).order('id').limit(3),
-    client.from('catalog_activity').select('action,actor_email,created_at,products(name)').order('created_at',{ascending:false}).limit(4),
+    client.from('catalog_activity').select('action,actor_email,created_at,product_name').order('created_at',{ascending:false}).limit(4),
    ]);
    if([live,draft,missing,stale,recent,events].some(result=>result.error))throw Error('Ringkasan gagal dimuat.');
    const rows=await Promise.all((recent.data??[]).map(async row=>{
@@ -51,7 +51,7 @@ export function Overview({open}:{open:(shortcut:ProductShortcut)=>void}){
      {summary.missing>0&&<button onClick={()=>open({mode:'photo'})}><span aria-hidden="true">▧</span>{summary.missing} produk belum punya foto <span aria-hidden="true">→</span></button>}
      {summary.stale>0&&<button onClick={()=>open({mode:'price'})}><span aria-hidden="true">◇</span>{summary.stale} harga perlu diperiksa <span aria-hidden="true">→</span></button>}
     </section>
-    <section className="overview-card"><h2>Aktivitas tim</h2>{summary.events.length?<ul className="overview-events">{summary.events.map((event,index)=><li key={index}><span><b title={event.actor_email??undefined}>{event.actor_email?.split('@')[0]??'Akun tidak tercatat'}</b> {actions[event.action]??event.action} {event.products?.name??''}</span><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short'})}</time></li>)}</ul>:<p>Belum ada aktivitas tercatat.</p>}</section>
+    <section className="overview-card"><h2>Aktivitas tim</h2>{summary.events.length?<ul className="overview-events">{summary.events.map((event,index)=><li key={index}><span><b title={event.actor_email??undefined}>{event.actor_email?.split('@')[0]??'Akun tidak tercatat'}</b> {actions[event.action]??event.action} {event.product_name??''}</span><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short'})}</time></li>)}</ul>:<p>Belum ada aktivitas tercatat.</p>}</section>
    </div>
   </>}
  </div>;

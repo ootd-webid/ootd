@@ -63,6 +63,9 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
   if(url.pathname==='/auth/v1/token'){authenticated=true;return reply(200,session);}
   if(url.pathname==='/auth/v1/user')return authenticated?reply(200,user):reply(401,{message:'Invalid session'});
+  if(url.pathname==='/rest/v1/rpc/ootd_studio_access'||url.pathname==='/rest/v1/rpc/ootd_can_edit_product')return reply(200,true);
+  if(url.pathname==='/rest/v1/rpc/ootd_product_permissions')return reply(200,[{product_id:item.id,editable:true,contributor:user.email}]);
+  if(url.pathname==='/rest/v1/rpc/ootd_record_copy'){assert.equal(req.postDataJSON().target_product,item.id);assert.ok(['copy_link','copy_caption','copy_caption_link','copy_public_link'].includes(req.postDataJSON().copy_action));return reply(200,null);}
   if(url.pathname==='/auth/v1/logout'){authenticated=false;return route.fulfill({status:204,headers});}
   if(url.pathname==='/rest/v1/products'){if(req.method()==='PATCH'){const patch=req.postDataJSON();if(url.searchParams.get('updated_at')!=='eq.'+item.updated_at)return reply(406,{code:'PGRST116',message:'Version conflict'});if('name' in patch){productWrites++;assert.equal(patch.category_id,item.category_id);Object.assign(item,patch,{updated_at:'2026-12-01T08:00:00Z'});return reply(200,{id:item.id,slug:item.slug,first_published_at:item.first_published_at,updated_at:item.updated_at});}marketWrites++;assert.equal(patch.price,90000);assert.deepEqual(patch.sizes,['M','L']);assert.deepEqual(patch.colors,['Hitam']);assert.equal(patch.reviews.length,1);assert.ok(patch.price_checked_at);Object.assign(item,patch,{updated_at:'2026-11-30T00:00:00Z'});return reply(200,{updated_at:item.updated_at});}if((req.headers()['accept']||'').includes('vnd.pgrst.object'))return reply(200,item);return route.fulfill({status:200,headers:{...headers,'content-range':'0-0/1','access-control-expose-headers':'content-range'},body:JSON.stringify([item])});}
   if(url.pathname==='/rest/v1/categories'){const c={id:item.category_id,name:'Busana Muslim',slug:'busana-muslim',is_visible:true};return reply(200,url.searchParams.has('slug')?c:[c]);}
@@ -136,7 +139,8 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  item.updated_at='2026-12-01T08:01:00Z';await page.getByLabel('Harga (Rp)',{exact:true}).fill('95000');await page.getByRole('button',{name:'Simpan perubahan',exact:true}).click();await page.getByText('Produk berubah atau gagal disimpan. Muat ulang sebelum mencoba lagi.',{exact:true}).waitFor();assert.equal(productWrites,1);assert.equal(item.price,90000);
  await page.getByRole('button',{name:'Kembali',exact:true}).click();
  await page.setViewportSize({width:360,height:800});
- await page.getByRole('button',{name:'Menu Studio',exact:true}).click();
+ await page.getByRole('button',{name:'Akun saya',exact:true}).click();
+ assert.equal(await page.getByRole('button',{name:'Manajemen tim',exact:true}).count(),0,'regular admin cannot see team management');
  await page.getByRole('button',{name:'Keluar',exact:true}).click();
  await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  assert.equal(await page.evaluate(()=>sessionStorage.getItem('ootd-studio-auth-v1')),null);
