@@ -1,5 +1,3 @@
--- Review and apply as a tracked migration only after staging validation.
-begin;
 create schema if not exists ootd_private;
 revoke all on schema ootd_private from public,anon,authenticated;
 grant usage on schema ootd_private to authenticated,service_role;
@@ -154,4 +152,3 @@ create policy studio_storage_live on storage.objects as restrictive for all to a
 create policy studio_storage_insert on storage.objects as restrictive for insert to authenticated with check(bucket_id not in ('fashion-images','product-videos') or ootd_private.can_edit_path(name));
 create policy studio_storage_update on storage.objects as restrictive for update to authenticated using(bucket_id not in ('fashion-images','product-videos') or ootd_private.can_edit_path(name)) with check(bucket_id not in ('fashion-images','product-videos') or ootd_private.can_edit_path(name));
 create policy studio_storage_delete on storage.objects as restrictive for delete to authenticated using(bucket_id not in ('fashion-images','product-videos') or ootd_private.can_edit_path(name));
-commit;

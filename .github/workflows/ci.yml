@@ -38,7 +38,7 @@ jobs:
           trap 'docker rm -f ootd-studio-test >/dev/null 2>&1 || true' EXIT
           for i in $(seq 1 45); do if docker exec ootd-studio-test pg_isready -U postgres; then break; fi; sleep 1; done
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/studio-access-fixture.sql
-          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < docs/studio-activity-migration-review.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261201141208_ootd_studio_team_access.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/studio-access-verify.sql
       - name: Public edge live smoke test
         run: node scripts/edge-live.cjs
