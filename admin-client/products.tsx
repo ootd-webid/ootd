@@ -1,6 +1,7 @@
 import {prepareVideo} from './video';
 import {productVideos,maxProductVideos} from '../lib/media-library';
 import {ensureStorageSpace,readStorageUsage} from './storage-budget';
+import {VisualAnalysis} from './visual-analysis';
 import {saveFile,zipFiles} from './download-photos';
 import {useEffect,useState} from 'react';
 import {z} from 'zod';
@@ -195,7 +196,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion}:{product?:Pro
  <section className="studio-panel"><h3>2. Foto dan video</h3>
  {p?<><Gallery id={p.id} disabled={pending} onPhotos={setPhotos} onChange={()=>refresh(n=>n+1)}/>
  <section className="panel"><div className="section-head"><h2>Video produk</h2><span>{videos.length}/3</span></div>{videos.map((v,i)=><div className="studio-video-row" key={v.path}><strong>Video {i+1}</strong><div className="chips"><button type="button" className="btn alt" disabled={uploading||pending||i===0} onClick={()=>void reorderVideos(i,i-1)}>←</button><button type="button" className="btn alt" disabled={uploading||pending||i===videos.length-1} onClick={()=>void reorderVideos(i,i+1)}>→</button><button type="button" className="btn alt" disabled={uploading} onClick={()=>void downloadVideos([v.path])}>Unduh</button></div></div>)}{videos.length>1&&<button type="button" className="btn alt" disabled={uploading} onClick={()=>void downloadVideos(videos.map(v=>v.path))}>Unduh semua video</button>}{videos.length<3&&<label className="studio-video">Unggah video (MP4/WebM)<input type="file" accept="video/mp4,video/webm" disabled={uploading||pending} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file);}}/></label>}</section>{storage!==null&&<p className="muted" role="status">Storage: {(storage/1e6).toFixed(1)} MB / 1.000 MB{storage>=950e6?' · hampir penuh':storage>=850e6?' · kapasitas tinggi':storage>=700e6?' · peringatan kapasitas':''}</p>}
- {message&&<p role="status">{message}</p>}</>:<p>Simpan draf untuk mulai mengunggah foto dan video.</p>}
+ <VisualAnalysis id={p.id} revision={revision} affiliateUrl={p.affiliate_url}/>{message&&<p role="status">{message}</p>}</>:<p>Simpan draf untuk mulai mengunggah foto dan video.</p>}
  </section>
  <section className="studio-panel"><h3>3. Ulasan marketplace</h3><div className="studio-inputs">
  <label>Sumber ulasan<select value={source} onChange={e=>setSource(e.target.value)}>{Object.entries(marketplaceNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>

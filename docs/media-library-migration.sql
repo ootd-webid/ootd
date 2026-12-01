@@ -24,7 +24,7 @@ grant insert(video_paths),update(video_paths) on public.products to authenticate
 grant select(video_paths),insert(video_paths),update(video_paths) on public.products to service_role;
 alter policy product_video_view on storage.objects using(bucket_id='product-videos' and exists(select 1 from public.products p where storage.objects.name=any(p.video_paths) and p.status in ('active','soldout') and p.deleted_at is null));
 -- A coarse global quota shared by existing caption/classification/market requests. No paid features are enabled.
-create table public.ootd_ai_global_budget(id boolean primary key default true check(id),day date not null,daily_count integer not null default 0,minute_start timestamptz not null,minute_count integer not null default 0);
+create table public.ootd_ai_global_budget(id boolean primary key default true check(id),day date not null,daily_count integer not null default 0,minute_start timestamptz not null,minute_count integer not null default 0,blocked_until timestamptz not null default '-infinity');
 insert into public.ootd_ai_global_budget(id,day,minute_start) values(true,(now() at time zone 'America/Los_Angeles')::date,date_trunc('minute',now()));
 alter table public.ootd_ai_global_budget enable row level security;
 revoke all on public.ootd_ai_global_budget from public,anon,authenticated;
@@ -33,7 +33,7 @@ create function public.ootd_ai_take_global() returns boolean language plpgsql se
 declare granted boolean;
 begin
  update public.ootd_ai_global_budget b set day=(now() at time zone 'America/Los_Angeles')::date,daily_count=case when b.day=(now() at time zone 'America/Los_Angeles')::date then b.daily_count+1 else 1 end,minute_start=date_trunc('minute',now()),minute_count=case when b.minute_start=date_trunc('minute',now()) then b.minute_count+1 else 1 end
- where b.id=true and (b.day<>(now() at time zone 'America/Los_Angeles')::date or b.daily_count<20) and (b.minute_start<>date_trunc('minute',now()) or b.minute_count<2) returning true into granted;
+ where b.id=true and b.blocked_until<=now() and (b.day<>(now() at time zone 'America/Los_Angeles')::date or b.daily_count<20) and (b.minute_start<>date_trunc('minute',now()) or b.minute_count<2) returning true into granted;
  return coalesce(granted,false);
 end $$;
 revoke all on function public.ootd_ai_take_global() from public,anon,authenticated;
@@ -49,3 +49,24 @@ grant execute on function ootd_private.media_usage() to authenticated;
 create function public.ootd_media_usage() returns bigint language sql security invoker set search_path='' as $$ select ootd_private.media_usage() $$;
 revoke all on function public.ootd_media_usage() from public,anon,authenticated;
 grant execute on function public.ootd_media_usage() to authenticated;
+
+create table public.ootd_visual_cache (
+ fingerprint text primary key check(fingerprint ~ '^[0-9a-f]{64}$'),
+ state text not null check(state in ('checking','ready','failed')),
+ attempt uuid not null, retry_after timestamptz not null,
+ result jsonb, updated_at timestamptz not null default now()
+);
+alter table public.ootd_visual_cache enable row level security;
+revoke all on public.ootd_visual_cache from public,anon,authenticated;
+grant select,insert,update on public.ootd_visual_cache to service_role;
+create function public.ootd_visual_claim(target text,claim_id uuid) returns boolean language plpgsql security invoker set search_path='' as $$
+declare accepted boolean;
+begin
+ insert into public.ootd_visual_cache as c(fingerprint,state,attempt,retry_after)
+ values(target,'checking',claim_id,now()+interval '5 minutes')
+ on conflict(fingerprint) do update set state='checking',attempt=excluded.attempt,retry_after=excluded.retry_after,updated_at=now()
+ where c.state<>'ready' and c.retry_after<=now() returning true into accepted;
+ return coalesce(accepted,false);
+end $$;
+revoke all on function public.ootd_visual_claim(text,uuid) from public,anon,authenticated;
+grant execute on function public.ootd_visual_claim(text,uuid) to service_role;
