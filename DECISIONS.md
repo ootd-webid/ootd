@@ -1,19 +1,14 @@
-# P0 decisions
+# Keputusan arsitektur OOTD — P1
 
-- Next.js App Router, TypeScript, npm lockfile and read-only CI. CSS tokens match the supplied prototype; no additional palette or font.
-- Public storefront uses anonymous Supabase client (no cookies/service secret), cached data and ISR at 300 seconds. P1/P5 writes must invalidate the storefront tag and public path after successful changes; do not cache admin queries.
-- Manual theme only, default light, localStorage with graceful failure and constant early bootstrap shared across routes. Admin CSP authorizes its exact hash; admin remains dynamic and no-store.
-- Brand and hanger reusable; split styles by tokens/base/storefront/admin. No inactive filter buttons or mock catalog records: product features are P1/P2.
-- Auth checks owner email and trusted app_metadata role, server guards plus proxy, atomic 5-attempt/15-minute limiter, secure cookie cleanup. Initial account, hosting secrets and native Auth settings require confirmation and live configuration. MFA TOTP wajib (AAL2), termasuk RLS dan aksi admin.
-- Eleven recorded remote migrations are canonical; do not reapply recorded migrations. Private fashion-images storage; signed delivery in P1/P2. Cron removes stale limiter rows; existing indexes retained for future features.
-- Remaining P0 acceptance: real owner login/logout, hosting environment, public data revalidation with real settings, full visual/admin browser and production performance measurements. Production runtime and DNS still require verification.
+- Runtime kanonik: Cloudflare Workers + React + Supabase. GitHub Pages hanya preview informasi. Next.js lama bukan jalur produksi.
+- Build browser terpisah untuk storefront dan Studio, tanpa runtime Next. Model katalog, brand, dan tema berada pada modul bersama.
+- Routing produksi berdasarkan hostname. Studio hanya di studio.ootd.web.id dan fallback lokal loopback; admin di apex dan demo ditolak. Preview tidak diindeks.
+- Public REST menggunakan publishable key dan RLS. Tanda tangan Storage dibuat backend setelah validasi referensi. Auth admin memakai trusted app_metadata, aturan MFA akun, dan RLS. Tidak menyimpan token admin di localStorage.
+- Perubahan harga hasil AI harus disetujui admin; simpan produk tetap dapat dilakukan saat AI gagal. Optimistic version check mencegah perubahan editor lama menimpa versi baru.
+- SEO produksi di Worker, bukan Next.js. Sitemap dinamis memiliki fallback snapshot terbatas; preview dan Studio noindex. Analitik Next lama belum dimigrasikan.
+- Produksi dan legacy diperiksa oleh job CI berbeda. Legacy tetap diuji sampai pengganti yang ekuivalen dan rencana rollback tersedia. Lighthouse legacy bukan pengukuran produksi.
+- Editor Outfit Set Studio yang tidak dapat dijangkau dipensiunkan; tabel, migrasi, Storage, RPC, dan rute publik kompatibilitas tidak dihapus pada P1-A.
+- Jangan menghapus indeks FK berdasarkan statistik kosong atau objek Storage tanpa verifikasi referensi dan backup. Jangan mengubah DNS atau autentikasi sebagai bagian refactor.
+- Pengujian akun admin nyata, marketplace nyata, dan Core Web Vitals produksi tetap diperlukan.
 
-## Final QA
-
-- Katalog publik tidak menampilkan outfit dengan kurang dari dua produk yang dapat diakses publik. Sampul dari foto yang tidak tersedia memakai foto item lain; hotspot disembunyikan ketika sampul berubah. Data admin tidak dihapus otomatis.
-- Kode SEO dan UI memakai resolver sampul yang sama. Klien publik tanpa sesi dipakai bersama.
-- Setelah membuat produk, admin langsung menuju halaman edit untuk mengunggah foto.
-- Tidak menghapus indeks FK berdasarkan statistik kosong. Tidak menghapus objek Storage tanpa memastikan referensi dan prosedur pemulihan.
-- CI bukan pengganti pengujian akun admin aktual, data produksi dan Lighthouse. GitHub Pages statis bukan runtime untuk aplikasi ini.
-
-- Migrasi backend publik: `ootd-public` mengembalikan JSON, tidak melakukan redirect langsung. Kunci publik pada header diperiksa sebelum query. RLS anon memutuskan visibilitas; service key hanya untuk tanda tangan Storage. CORS origin produksi eksak. Tidak ada mutasi DB, kredensial privat di browser, atau pencatatan trafik sebelum secret dan trusted IP dikonfirmasi. Frontend Pages tetap pratinjau informasi.
+Keputusan historis sebelumnya tersedia pada commit sebelum P1: 9fa99996f73119578b6988bb7fcbc445a6b98caa.
