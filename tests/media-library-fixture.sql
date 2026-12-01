@@ -1,4 +1,5 @@
 -- Isolated fixture extensions only.
+alter table public.product_images add column position integer not null default 0;
 alter table public.product_images add constraint product_images_six_slots check(position<6);
 alter table storage.objects add column metadata jsonb;
 create policy product_video_view on storage.objects for select using(bucket_id='product-videos');
