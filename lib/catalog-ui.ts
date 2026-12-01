@@ -4,14 +4,14 @@ import type {Product,Look} from './catalog-types';
 export function readCatalogFilters(params:URLSearchParams,slugs:string[]){
   const requested=params.get('kategori')??'';
   const category=['gamis','abaya'].includes(requested)&&slugs.includes('busana-muslim')?'busana-muslim':requested;
-  const order=params.get('urut')??'laris';
+  const order=params.get('urut')??'baru';
   const quick=params.get('cepat')??'';
   return {
     q:(params.get('q')??'').slice(0,160),
     segmen:isAudience(params.get('segmen'))&&params.get('segmen')!=='unknown'?params.get('segmen')!:'' ,
     kategori:category==='tersimpan'||slugs.includes(category)?category:'',
-    urut:['laris','baru','rendah','tinggi'].includes(order)?order:'laris',
-    cepat:['hemat','minggu','laris'].includes(quick)?quick:'',
+    urut:['baru','rendah','tinggi'].includes(order)?order:'baru',
+    cepat:['hemat','minggu'].includes(quick)?quick:'',
   };
 }
 

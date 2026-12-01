@@ -6,7 +6,7 @@ test('valid shared catalogue filters are preserved',()=>{
   assert.deepEqual(readCatalogFilters(new URLSearchParams('kategori=atasan&urut=rendah&q=linen&cepat=hemat'),['atasan']),{kategori:'atasan',urut:'rendah',q:'linen',cepat:'hemat',segmen:''});
 });
 test('invalid URL filters recover to defaults',()=>{
-  assert.deepEqual(readCatalogFilters(new URLSearchParams('kategori=invalid&urut=invalid&cepat=invalid'),['atasan']),{kategori:'',urut:'laris',q:'',cepat:'',segmen:''});
+  assert.deepEqual(readCatalogFilters(new URLSearchParams('kategori=invalid&urut=invalid&cepat=invalid'),['atasan']),{kategori:'',urut:'baru',q:'',cepat:'',segmen:''});
 });
 test('recommendations exclude current and unavailable products and deduplicate',()=>{
   const products=['a','b','c'].map(id=>({id} as Product));
@@ -17,3 +17,5 @@ test('recommendations exclude current and unavailable products and deduplicate',
 test('valid segment URL filters persist and invalid segments are ignored',()=>{assert.equal(readCatalogFilters(new URLSearchParams('segmen=men'),[]).segmen,'men');assert.equal(readCatalogFilters(new URLSearchParams('segmen=bad'),[]).segmen,'');});
 
 test('old gamis and abaya links map to Busana Muslim',()=>{for(const slug of ['gamis','abaya'])assert.equal(readCatalogFilters(new URLSearchParams('kategori='+slug),['busana-muslim']).kategori,'busana-muslim');});
+
+test('retired popularity filters fall back to newest',()=>{const result=readCatalogFilters(new URLSearchParams('urut=laris&cepat=laris'),[]);assert.equal(result.urut,'baru');assert.equal(result.cepat,'');});
