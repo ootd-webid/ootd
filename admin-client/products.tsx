@@ -1,4 +1,8 @@
 import {prepareVideo} from './video';
+import {productVideos,maxProductVideos} from '../lib/media-library';
+import {ensureStorageSpace,readStorageUsage} from './storage-budget';
+import {VisualAnalysis} from './visual-analysis';
+import {saveFile,zipFiles} from './download-photos';
 import {useEffect,useState} from 'react';
 import {z} from 'zod';
 import {requireAdmin} from './auth';
@@ -16,7 +20,7 @@ import {PRODUCT_PAGE_SIZE} from '../lib/admin-ui';
 import {localClassification,requireVersion} from '../lib/product-write';
 type Category={id:string;name:string};
 type Review={source:string;stars:number;text:string};
-type Product={first_published_at?:string|null;updated_at?:string;audience?:Audience;slug?:string;product_images?:{id:string;url:string;position:number}[];reviews?:Review[];video_path?:string|null;id:string;name:string;affiliate_url:string;marketplace:string;category_id:string;price:number;note:string;sizes:string[];colors:string[];status:string;price_checked_at:string|null;deleted_at:string|null};
+type Product={first_published_at?:string|null;updated_at?:string;audience?:Audience;slug?:string;product_images?:{id:string;url:string;position:number}[];reviews?:Review[];video_path?:string|null;video_paths?:string[];id:string;name:string;affiliate_url:string;marketplace:string;category_id:string;price:number;note:string;sizes:string[];colors:string[];status:string;price_checked_at:string|null;deleted_at:string|null};
 const statuses:Record<string,string>={draft:'Draf',active:'Tayang',hidden:'Tersembunyi',soldout:'Habis'};
 const format=(n:number)=>'Rp'+n.toLocaleString('id-ID');
 async function syncTitleAlt(sb:Awaited<ReturnType<typeof requireAdmin>>,id:string,previous:string,next:string){if(previous===next)return;try{const r=await sb.from('product_images').update({alt:next}).eq('product_id',id).eq('alt',previous);if(r.error)console.warn('ootd-studio: generated alt sync failed');}catch{console.warn('ootd-studio: generated alt sync failed');}}
@@ -61,7 +65,7 @@ export function Products({shortcut={}}:{shortcut?:ProductShortcut}){
   return()=>{alive=false;};
  },[shortcut.id]);
  useEffect(()=>{let alive=true,loaded=false;setPending(true);setRows([]);setCount(0);setMsg('');setQueued({});setContributors({});setEditable({});
- (async()=>{const sb=await requireAdmin();let q=sb.from('products').select('id,slug,name,affiliate_url,marketplace,category_id,audience,price,note,sizes,colors,status,price_checked_at,first_published_at,updated_at,deleted_at,reviews,video_path,product_images(id,url,position)',{count:'exact'});
+ (async()=>{const sb=await requireAdmin();let q=sb.from('products').select('id,slug,name,affiliate_url,marketplace,category_id,audience,price,note,sizes,colors,status,price_checked_at,first_published_at,updated_at,deleted_at,reviews,video_path,video_paths,product_images(id,url,position)',{count:'exact'});
  q=status==='sampah'?q.gte('deleted_at',new Date(Date.now()-30*86400000).toISOString()):q.is('deleted_at',null);
  if(reviewFilter==='photo')q=q.is('product_images',null);
  if(reviewFilter==='price')q=q.eq('status','active').lte('first_published_at',stalePriceDate()).or('price_checked_at.is.null,price_checked_at.lt.'+stalePriceDate());
@@ -119,7 +123,7 @@ export function Products({shortcut={}}:{shortcut?:ProductShortcut}){
  {share&&<StudioModal title={share.mode==='photos'?'Unduh foto':share.mode==='manage-photos'?'Kelola foto':'Salin Caption Afiliasi'} subtitle={share.product.name} image={covers[share.product.id]} close={()=>setShare(null)}>{share.mode==='photos'||share.mode==='manage-photos'?<Gallery id={share.product.id} downloadOnly={share.mode==='photos'} onChange={()=>reload(n=>n+1)}/>:<AffiliateContent key={share.product.id+'-'+share.mode} product={share.product.id} affiliateUrl={share.product.affiliate_url} initialPlatform={share.mode}/>}</StudioModal>}
  {marketReview&&<StudioModal title="Rekomendasi data marketplace" subtitle={marketReview.product.name} close={()=>setMarketReview(null)}><MarketReview product={marketReview.product} initial={marketReview.data} done={updates=>{const id=marketReview.product.id;setMarketReview(null);setEdit(old=>old&&old!=='new'&&old.id===id?{...old,...updates}:old);resetEditor(n=>n+1);setSuccess('Data marketplace diperbarui.');reload(n=>n+1);}}/></StudioModal>}
  {trash&&<StudioModal title="Arsipkan produk?" subtitle={trash.name} close={()=>setTrash(null)}><p>Produk dapat dipulihkan dari Sampah selama 30 hari.</p><div className="chips"><button className="btn alt" onClick={()=>setTrash(null)}>Batal</button><button className="btn" onClick={()=>{const p=trash;setTrash(null);void change(p,'trash');}}>Arsipkan</button></div></StudioModal>}
- {edit?<section className="product-workspace"><div className="section-head"><h2>{edit==='new'?'Tambah produk':'Edit produk'}</h2><div className="chips">{(edit==='new'||edit.status==='draft')&&<button className="btn alt" form="studio-product" name="draft" disabled={pending}>Simpan draf</button>}{(edit==='new'||edit.status==='draft')&&<button className="btn" form="studio-product" name="publish" disabled={pending}>Tayangkan</button>}{edit!=='new'&&edit.status!=='draft'&&<button className="btn admin-primary" form="studio-product" disabled={pending}>Simpan perubahan</button>}{edit!=='new'&&<button type="button" className="btn alt" onClick={()=>{setShare({product:edit,mode:'facebook'});}}>Caption &amp; link</button>}<a className="btn alt jump-preview" href="#buyer-preview">Lihat pratinjau</a><button className="btn alt" disabled={pending} onClick={()=>{setEdit(null);const url=new URL(location.href);url.searchParams.delete('produk');if(url.searchParams.get('tinjau')==='new')url.searchParams.delete('tinjau');history.replaceState(null,'',url);setMsg('');reload(n=>n+1);}}>Kembali</button></div></div><Editor key={(edit==='new'?'new':edit.id)+'-'+editorRevision} product={edit==='new'?undefined:edit} categories={categories} pending={pending} save={save} onVideoVersion={(version,path)=>setEdit(old=>old&&old!=='new'&&edit!=='new'&&old.id===edit.id?{...old,updated_at:version,video_path:path}:old)}/></section>:<>
+ {edit?<section className="product-workspace"><div className="section-head"><h2>{edit==='new'?'Tambah produk':'Edit produk'}</h2><div className="chips">{(edit==='new'||edit.status==='draft')&&<button className="btn alt" form="studio-product" name="draft" disabled={pending}>Simpan draf</button>}{(edit==='new'||edit.status==='draft')&&<button className="btn" form="studio-product" name="publish" disabled={pending}>Tayangkan</button>}{edit!=='new'&&edit.status!=='draft'&&<button className="btn admin-primary" form="studio-product" disabled={pending}>Simpan perubahan</button>}{edit!=='new'&&<button type="button" className="btn alt" onClick={()=>{setShare({product:edit,mode:'facebook'});}}>Caption &amp; link</button>}<a className="btn alt jump-preview" href="#buyer-preview">Lihat pratinjau</a><button className="btn alt" disabled={pending} onClick={()=>{setEdit(null);const url=new URL(location.href);url.searchParams.delete('produk');if(url.searchParams.get('tinjau')==='new')url.searchParams.delete('tinjau');history.replaceState(null,'',url);setMsg('');reload(n=>n+1);}}>Kembali</button></div></div><Editor key={(edit==='new'?'new':edit.id)+'-'+editorRevision} product={edit==='new'?undefined:edit} categories={categories} pending={pending} save={save} onVideoVersion={(version,paths)=>setEdit(old=>old&&old!=='new'&&edit!=='new'&&old.id===edit.id?{...old,updated_at:version,video_path:paths[0]??null,video_paths:paths}:old)}/></section>:<>
  <div className="studio-catalog-toolbar"><form className="catalog-search" onSubmit={e=>{e.preventDefault();setSearch(query.trim().slice(0,200));setPage(1);}}><Icon name="search"/><input aria-label="Cari produk" placeholder="Cari produk (nama atau kata kunci)…" value={query} maxLength={200} onChange={e=>setQuery(e.target.value)}/><button type="submit" aria-label="Cari"><Icon name="search"/></button></form><select aria-label="Kategori" value={category} onChange={e=>{setCategory(e.target.value);setPage(1);}}><option value="">Semua kategori</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><select aria-label="Segmen produk" value={audience} onChange={e=>{const v=e.target.value;setAudience(isAudience(v)?v:'');setPage(1);}}><option value="">Semua segmen</option>{Object.entries(audienceLabels).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select><select aria-label="Status produk" value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}><option value="">Semua status</option>{Object.entries(statuses).map(([v,l])=><option key={v} value={v}>{l}</option>)}<option value="sampah">Sampah</option></select><button type="button" className="studio-icon" title="Muat ulang / reset filter" aria-label="Muat ulang produk" disabled={pending} onClick={()=>{setQuery('');setSearch('');setCategory('');setAudience('');setStatus('');setSort('baru');setReviewFilter('');setPage(1);reload(n=>n+1);}}><Icon name="refresh"/></button><button className="btn studio-add" disabled={pending} onClick={()=>{setEdit('new');setMsg('');setSuccess('');}}><Icon name="plus"/> Tambah produk</button></div>
  <div className="studio-grid-tools"><button type="button" className="btn alt" aria-pressed={reviewFilter==='price'} onClick={()=>{setReviewFilter(reviewFilter==='price'?'':'price');setPage(1);}}>Harga perlu ditinjau</button><span>Menampilkan {rows.length} dari {count} produk</span><div><select aria-label="Urutkan" value={sort} onChange={e=>{setSort(e.target.value);setPage(1);}}><option value="baru">Terbaru ditambahkan</option><option value="nama">Nama</option><option value="harga">Harga terendah</option><option value="harga-tinggi">Harga tertinggi</option></select><div className="view-switch"><button type="button" className="studio-icon" aria-label="Tampilan grid" aria-pressed={!listView} onClick={()=>setListView(false)}><Icon name="category"/></button><button type="button" className="studio-icon" aria-label="Tampilan daftar" aria-pressed={listView} onClick={()=>setListView(true)}><Icon name="menu"/></button></div></div></div>
  {reviewFilter&&<p className="muted">{reviewFilter==='photo'?'Produk tanpa foto':'Harga perlu ditinjau · minimal 30 hari sejak tayang dan pemeriksaan terakhir'}</p>}
@@ -128,13 +132,13 @@ export function Products({shortcut={}}:{shortcut?:ProductShortcut}){
  </>;
 }
 const marketplaceNames:Record<string,string>={shopee:'Shopee',tokopedia:'Tokopedia',tiktok_shop:'TikTok Shop'};
-function Editor({product:p,categories,pending,save,onVideoVersion}:{product?:Product;categories:Category[];pending:boolean;save:(f:FormData)=>Promise<void>;onVideoVersion:(version:string,path:string)=>void}){
+function Editor({product:p,categories,pending,save,onVideoVersion}:{product?:Product;categories:Category[];pending:boolean;save:(f:FormData)=>Promise<void>;onVideoVersion:(version:string,paths:string[])=>void}){
  const [link,setLink]=useState(p?.affiliate_url??''),[market,setMarket]=useState(p?.marketplace??'shopee');
  const [name,setName]=useState(p?.name??''),[price,setPrice]=useState(p?.price??0),[note,setNote]=useState(p?.note??'');
  useEffect(()=>{if(p?.name!==undefined)setName(p.name);},[p?.name]);
  const [reviews,setReviews]=useState(p?.reviews??[]),[source,setSource]=useState(market),[stars,setStars]=useState(5),[review,setReview]=useState('');
  const [photos,setPhotos]=useState<{src:string;alt:string}[]>([]),[selected,select]=useState(0);
- const [video,setVideo]=useState(''),[message,setMessage]=useState(''),[uploading,setUploading]=useState(false);
+ const [videos,setVideos]=useState<{path:string;src:string}[]>([]),[storage,setStorage]=useState<number|null>(null),[message,setMessage]=useState(''),[uploading,setUploading]=useState(false);
  const [activity,setActivity]=useState<{action:string;actor_email:string|null;created_at:string}[]>([]);
  const [revision,refresh]=useState(0);
  useEffect(()=>{
@@ -144,27 +148,32 @@ function Editor({product:p,categories,pending,save,onVideoVersion}:{product?:Pro
    const sb=await requireAdmin();
    const entries=await sb.from('catalog_activity').select('action,actor_email,created_at').eq('product_id',p.id).order('created_at',{ascending:false}).limit(30);
    if(active&&!entries.error)setActivity(entries.data);
-   const row=await sb.from('products').select('video_path').eq('id',p.id).single();
-   if(row.data?.video_path){const url=await sb.storage.from('product-videos').createSignedUrl(row.data.video_path,900);if(active)setVideo(url.data?.signedUrl??'');}
+   const row=await sb.from('products').select('video_path,video_paths').eq('id',p.id).single();
+   if(!row.error&&row.data){const paths=productVideos(row.data);const signed=paths.length?await sb.storage.from('product-videos').createSignedUrls(paths,900):null;if(active)setVideos(paths.map((path,i)=>({path,src:signed?.data?.[i]?.signedUrl??''})));}
+   try{const usage=await readStorageUsage();if(active)setStorage(usage);}catch{}
   })().catch(()=>{if(active)setMessage('Media atau riwayat gagal dimuat.');});
   return()=>{active=false;};
  },[p?.id,revision]);
  async function upload(file:File){
   if(!p?.id||uploading)return;
+  const existing=productVideos(p);if(existing.length>=maxProductVideos){setMessage('Maksimal tiga video.');return;}
   if(file.size>25*1024*1024||!['video/mp4','video/webm'].includes(file.type)){setMessage('Pilih MP4 atau WebM hingga 25 MB.');return;}
   setUploading(true);setMessage('');
   try{
    setMessage('Menyiapkan video…');
-   const media=await prepareVideo(file);
+   const media=await prepareVideo(file);await ensureStorageSpace(media.size);
    setMessage('Mengunggah video…');
    const sb=await requireAdmin();const path=p.id+'/'+crypto.randomUUID()+(media.type==='video/mp4'?'.mp4':'.webm');
    const bucket=sb.storage.from('product-videos');
    const stored=await bucket.upload(path,media,{contentType:media.type});if(stored.error)throw Error('Video gagal diunggah.');
-   const result=await sb.from('products').update({video_path:path}).eq('id',p.id).eq('updated_at',requireVersion(p.updated_at)).is('deleted_at',null).select('id,updated_at').single();
+   const paths=[...existing,path];
+   const result=await sb.from('products').update({video_paths:paths}).eq('id',p.id).eq('updated_at',requireVersion(p.updated_at)).is('deleted_at',null).select('id,updated_at').single();
    if(result.error){if(/^[0-9A-Z]{5}$/.test(result.error.code))await bucket.remove([path]);throw Error('Video gagal ditautkan ke produk.');}
-   onVideoVersion(result.data.updated_at,path);setMessage('Video disimpan.');refresh(n=>n+1);
+   onVideoVersion(result.data.updated_at,paths);setMessage('Video disimpan.');refresh(n=>n+1);
   }catch(e){setMessage(e instanceof Error?e.message:'Video gagal disimpan.');}finally{setUploading(false);}
  }
+ async function downloadVideos(paths:string[]){if(uploading||!paths.length)return;setUploading(true);setMessage('Menyiapkan video…');try{const sb=await requireAdmin();const files=[];for(const path of paths){const r=await sb.storage.from('product-videos').download(path);if(r.error||!r.data)throw Error('Video tidak dapat diunduh.');files.push({name:path.split('/').pop()!,data:new Uint8Array(await r.data.arrayBuffer()),blob:r.data});}if(files.length===1)saveFile(files[0].blob,files[0].name);else saveFile(zipFiles(files),'ootd-video.zip');setMessage('Video siap diunduh.');}catch(e){setMessage(e instanceof Error?e.message:'Unduhan gagal.');}finally{setUploading(false);}}
+ async function reorderVideos(from:number,to:number){if(!p||uploading)return;const paths=productVideos(p);if(to<0||to>=paths.length)return;[paths[from],paths[to]]=[paths[to],paths[from]];setUploading(true);try{const sb=await requireAdmin();const r=await sb.from('products').update({video_paths:paths}).eq('id',p.id).eq('updated_at',requireVersion(p.updated_at)).is('deleted_at',null).select('updated_at').single();if(r.error)throw Error('Urutan berubah. Muat ulang.');onVideoVersion(r.data.updated_at,paths);refresh(n=>n+1);}catch(e){setMessage(e instanceof Error?e.message:'Urutan gagal.');}finally{setUploading(false);}}
  const rating=reviews.length?reviews.reduce((n,r)=>n+r.stars,0)/reviews.length:0;
  return <div className="studio">
  <div className="studio-fields">
@@ -186,8 +195,8 @@ function Editor({product:p,categories,pending,save,onVideoVersion}:{product?:Pro
  </form>
  <section className="studio-panel"><h3>2. Foto dan video</h3>
  {p?<><Gallery id={p.id} disabled={pending} onPhotos={setPhotos} onChange={()=>refresh(n=>n+1)}/>
- <label className="studio-video">Unggah video <input type="file" accept="video/mp4,video/webm" disabled={uploading||pending} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file);}}/></label>
- {message&&<p role="status">{message}</p>}</>:<p>Simpan draf untuk mulai mengunggah foto dan video.</p>}
+ <section className="panel"><div className="section-head"><h2>Video produk</h2><span>{videos.length}/3</span></div>{videos.map((v,i)=><div className="studio-video-row" key={v.path}><strong>Video {i+1}</strong><div className="chips"><button type="button" className="btn alt" disabled={uploading||pending||i===0} onClick={()=>void reorderVideos(i,i-1)}>←</button><button type="button" className="btn alt" disabled={uploading||pending||i===videos.length-1} onClick={()=>void reorderVideos(i,i+1)}>→</button><button type="button" className="btn alt" disabled={uploading} onClick={()=>void downloadVideos([v.path])}>Unduh</button></div></div>)}{videos.length>1&&<button type="button" className="btn alt" disabled={uploading} onClick={()=>void downloadVideos(videos.map(v=>v.path))}>Unduh semua video</button>}{videos.length<3&&<label className="studio-video">Unggah video (MP4/WebM)<input type="file" accept="video/mp4,video/webm" disabled={uploading||pending} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file);}}/></label>}</section>{storage!==null&&<p className="muted" role="status">Storage: {(storage/1e6).toFixed(1)} MB / 1.000 MB{storage>=950e6?' · hampir penuh':storage>=850e6?' · kapasitas tinggi':storage>=700e6?' · peringatan kapasitas':''}</p>}
+ <VisualAnalysis id={p.id} revision={revision} affiliateUrl={p.affiliate_url}/>{message&&<p role="status">{message}</p>}</>:<p>Simpan draf untuk mulai mengunggah foto dan video.</p>}
  </section>
  <section className="studio-panel"><h3>3. Ulasan marketplace</h3><div className="studio-inputs">
  <label>Sumber ulasan<select value={source} onChange={e=>setSource(e.target.value)}>{Object.entries(marketplaceNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
@@ -201,7 +210,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion}:{product?:Pro
  <aside id="buyer-preview" className="studio-panel studio-preview" tabIndex={-1}><h3>Pratinjau pembeli</h3><div className="studio-preview-content">
  {photos[selected]?.src?<img className="studio-cover" src={photos[selected].src} alt={photos[selected].alt}/>:<div className="studio-cover studio-placeholder">Foto produk</div>}
  <div className="chips">{photos.map((photo,i)=><button className="studio-thumb" key={i} aria-label={'Lihat foto '+(i+1)} aria-pressed={selected===i} onClick={()=>select(i)}>{photo.src&&<img src={photo.src} alt=""/>}</button>)}</div>
- {video&&<video controls preload="metadata" src={video}/>}
+ {videos.map((v,i)=><video key={v.path} aria-label={'Video '+(i+1)} controls playsInline preload="none" src={v.src||undefined}/>)}
  <h4>{name||'Nama produk'}</h4><strong>{price?format(price):'Harga produk'}</strong>
  {rating>0&&<p><span className="studio-rating">{'★'.repeat(Math.round(rating))}{'☆'.repeat(5-Math.round(rating))}</span> {rating.toLocaleString('id-ID',{maximumFractionDigits:1})} · {reviews.length} ulasan</p>}
  <p>{note}</p>{reviews[0]&&<blockquote>{reviews[0].text}<footer>{marketplaceNames[reviews[0].source]} · {reviews[0].stars}/5</footer></blockquote>}

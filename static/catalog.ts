@@ -28,7 +28,7 @@ async function rows<T>(table:string,params:Record<string,string>){
  if(!Array.isArray(data))throw Error('Data katalog tidak valid.');
  return data as T[];
 }
-const productFields='id,slug,name,price,category_id,audience,marketplace,note,sizes,colors,status,price_checked_at,created_at,reviews,video_path,product_images(id,alt,position)';
+const productFields='id,slug,name,price,category_id,audience,marketplace,note,sizes,colors,status,price_checked_at,created_at,reviews,video_path,video_paths,product_images(id,alt,position)';
 function productPage(offset:number,limit:number){
  return rows<Omit<Product,'popularity'>>('products',{select:productFields,status:'in.(active,soldout)',order:'created_at.desc,id.asc',offset:String(offset),limit:String(limit)});
 }

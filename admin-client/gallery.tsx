@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {z} from 'zod';
 import {requireAdmin} from './auth';
 import {encodePhoto,gallerySlot} from './photo';
+import {ensureStorageSpace} from './storage-budget';
 import {moveItem} from '../lib/admin-ui';
 import {saveFile,socialJpeg,zipFiles} from './download-photos';
 type Photo={id:string;position:number;url:string;alt:string;src:string};
@@ -34,15 +35,16 @@ export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange}
  }
  async function upload(files:File[]){
   if(busy||disabled||!ready||!files.length)return;
-  if(files.length+photos.length>6){setMsg('Maksimal enam foto per produk.');return;}
+  if(files.length+photos.length>10){setMsg('Maksimal sepuluh foto per produk.');return;}
   setBusy(true);setMsg('');let saved=0;
   try{
    for(const file of files){
     const sb=await requireAdmin();
     const [product,slots]=await Promise.all([sb.from('products').select('name').eq('id',id).is('deleted_at',null).maybeSingle(),sb.from('product_images').select('position').eq('product_id',id)]);
     if(product.error||!product.data||slots.error)throw Error('Produk atau galeri tidak tersedia.');
-    const slot=gallerySlot(slots.data.map(p=>p.position));if(slot===undefined)throw Error('Maksimal enam foto.');
+    const slot=gallerySlot(slots.data.map(p=>p.position));if(slot===undefined)throw Error('Maksimal sepuluh foto.');
     const blobs=await encodePhoto(file),imageId=crypto.randomUUID(),prefix=id+'/'+imageId;
+    await ensureStorageSpace(blobs.reduce((sum,b)=>sum+b.size,0));
     const bucket=sb.storage.from('fashion-images'),uploaded:string[]=[];
     for(const [index,width] of [360,1080].entries()){
      const path=prefix+'-'+width+'.webp',r=await bucket.upload(path,blobs[index],{contentType:'image/webp',upsert:false});
@@ -65,12 +67,12 @@ export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange}
    setMsg(files.length+' foto siap disimpan.');
   }catch(e){setMsg(e instanceof Error?e.message:'Foto gagal diunduh.');}finally{setDownloading(false);}
  }
- return <section className="panel"><div className="section-head"><h2>Foto produk</h2><span>{photos.length}/6 foto</span></div>
+ return <section className="panel"><div className="section-head"><h2>Foto produk</h2><span>{photos.length}/10 foto</span></div>
  {busy&&<p role="status">Memproses galeri…</p>}{msg&&<p role="status">{msg}</p>}
  <ol className="product-gallery">{photos.map((p,i)=><li key={p.id} draggable={!busy&&!disabled&&!downloadOnly} onDragStart={()=>setDrag(p.id)} onDragEnd={()=>setDrag('')} onDragOver={e=>e.preventDefault()} onDrop={()=>{if(!downloadOnly)void move(photos.findIndex(p=>p.id===drag),i);}}>
  {p.src?<img src={p.src} alt={p.alt} width={108} height={144}/>:<span>Foto tidak tersedia</span>}<span>{i===0?'Sampul':'Foto '+(i+1)}</span><label className="check gallery-select"><input type="checkbox" aria-label={'Pilih foto '+(i+1)} checked={selected.includes(p.id)} disabled={busy||downloading} onChange={e=>setSelected(old=>e.target.checked?[...old,p.id]:old.filter(x=>x!==p.id))}/>Pilih</label>
  {!downloadOnly&&<><button type="button" disabled={busy||disabled||i===0} onClick={()=>void move(i,i-1)} aria-label={'Majukan foto '+(i+1)}>←</button><button type="button" disabled={busy||disabled||i===photos.length-1} onClick={()=>void move(i,i+1)} aria-label={'Mundurkan foto '+(i+1)}>→</button></>}</li>)}</ol>
  {photos.length>0&&<div className="chips"><label className="check"><input type="checkbox" checked={selected.length===photos.length} disabled={busy||downloading} onChange={e=>setSelected(e.target.checked?photos.map(p=>p.id):[])}/>Pilih semua</label><button type="button" className="btn alt" disabled={busy||downloading||!selected.length} onClick={()=>void download()}>{downloading?'Menyiapkan…':'Unduh '+selected.length+' foto'}</button></div>}
- {!downloadOnly&&ready&&photos.length<6&&<form className="product-form" onSubmit={e=>{e.preventDefault();const files=new FormData(e.currentTarget).getAll('photos').filter((f):f is File=>f instanceof File&&f.size>0);e.currentTarget.reset();void upload(files);}}><label>Foto JPG, PNG, WebP · maksimal 5 MB per foto<input name="photos" type="file" multiple required accept="image/jpeg,image/png,image/webp" disabled={busy||disabled}/></label><button className="btn" disabled={busy||disabled}>Unggah foto</button></form>}
+ {!downloadOnly&&ready&&photos.length<10&&<form className="product-form" onSubmit={e=>{e.preventDefault();const files=new FormData(e.currentTarget).getAll('photos').filter((f):f is File=>f instanceof File&&f.size>0);e.currentTarget.reset();void upload(files);}}><label>Foto JPG, PNG, WebP · maksimal 5 MB per foto<input name="photos" type="file" multiple required accept="image/jpeg,image/png,image/webp" disabled={busy||disabled}/></label><button className="btn" disabled={busy||disabled}>Unggah foto</button></form>}
  <button className="btn alt" disabled={busy||disabled} onClick={()=>reload(n=>n+1)}>Muat ulang galeri</button></section>;
 }
