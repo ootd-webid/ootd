@@ -48,7 +48,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
  assert.equal(await page.locator('.product-grid article').count(),12);
  initialCatalog=false;releaseLooks();
- await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v2')); // proves the first catalog render cannot depend on the optional outfit response
+ await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v3')); // proves the first catalog render cannot depend on the optional outfit response
  assert.ok(await page.locator('.fashion-hero').evaluate(el=>el.getBoundingClientRect().height<=180));
  await page.getByRole('heading',{name:'Pilihan fashion hari ini'}).waitFor();
  const seamlessHero=()=>page.locator('.fashion-hero').evaluate(el=>{const s=getComputedStyle(el);return {radius:s.borderRadius,background:s.backgroundColor,shadow:s.boxShadow,border:s.borderTopWidth,overflow:Math.max(0,el.scrollWidth-el.clientWidth)};});
@@ -79,11 +79,11 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  await page.reload();await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
  const oldGate=releaseWarm;warmGate=null;oldGate();
  for(const [label,delay] of [['4G latency',150],['3G latency',400]]){
-  latency=delay;await page.evaluate(()=>localStorage.removeItem('ootd-public-catalog-v2'));
+  latency=delay;await page.evaluate(()=>localStorage.removeItem('ootd-public-catalog-v3'));
   const started=Date.now();await page.reload();await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
   assert.equal(await page.locator('.product-grid article').count(),12);
   console.log('PASS simulated '+label+' first products in '+(Date.now()-started)+' ms');
-  await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v2'));
+  await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v3'));
  }
  latency=0;
  await page.getByRole('button',{name:'Wanita',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),1);
