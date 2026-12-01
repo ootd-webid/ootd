@@ -1,4 +1,5 @@
 import {build} from 'esbuild';
+import {themeInit} from '../lib/theme-bootstrap.mjs';
 import {buildIcons,iconLinks} from './build-icons.mjs';
 import {mkdir,writeFile,readFile,cp,rm} from 'node:fs/promises';
 const config=JSON.parse(await readFile('config/public-project.json','utf8'));
@@ -13,7 +14,7 @@ const outputs=Object.keys(result.metafile.outputs),js=outputs.find(x=>x.endsWith
 if(!js||!css||/sb_secret_[A-Za-z0-9_-]+/.test(await readFile(js,'utf8')))throw Error('Invalid browser bundle');
 await buildIcons(out);
 await writeFile(out+'/index.html','<!doctype html><html lang="id" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">'+iconLinks(online?'/':'./')+'<title>OOTD — '+(online?'Studio':'Studio privat')+'</title><script src="'+prefix+'theme-init.js"></script><link rel="stylesheet" href="'+prefix+css.slice(out.length+1)+'"></head><body><a href="#main-content" class="skip-link">Lewati ke konten utama</a><div id="root"></div><script type="module" src="'+prefix+js.slice(out.length+1)+'"></script></body></html>');
-await writeFile(out+'/theme-init.js',"try{document.documentElement.dataset.theme=localStorage.getItem('ootd-theme')==='dark'?'dark':'light'}catch{}");
+await writeFile(out+'/theme-init.js',themeInit);
 if(!online){
 await cp('scripts/serve-admin.cjs',out+'/server.cjs');
 await cp('scripts/admin-launch.cmd',out+'/Buka-Admin.cmd');
