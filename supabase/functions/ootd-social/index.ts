@@ -1,4 +1,5 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
+import {calendarError,legacyCalendar} from './calendar.ts';
 const env=(n:string)=>Deno.env.get(n)||'';
 const named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),key=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
@@ -42,9 +43,9 @@ async function validate(c:Credentials):Promise<{verified:Connection;credentials:
 }
 async function event(name:string){const r=await db.from('ootd_social_events').insert({event:name});if(r.error)throw Error('Riwayat tidak dapat disimpan.');}
 async function snapshot(){
- const [c,s,q,e]=await Promise.all([db.from('ootd_social_connection').select(publicConnection).eq('id',true).single(),db.from('ootd_social_settings').select('enabled,platforms,days,times,caption_mode').eq('id',true).single(),db.from('ootd_social_queue').select('id,platform,slot,product_name,caption,affiliate_url,state').order('slot',{ascending:false}).limit(40),db.from('ootd_social_events').select('id,event,created_at').order('created_at',{ascending:false}).limit(20)]);
- if([c,s,q,e].some(x=>x.error))throw Error('Data automasi gagal dimuat.');
- return {connection:c.data,settings:s.data,queue:q.data,events:e.data};
+ const [c,s,q,e,p]=await Promise.all([db.from('ootd_social_connection').select(publicConnection).eq('id',true).single(),db.from('ootd_social_settings').select('enabled,platforms,days,times,caption_mode,calendar,updated_at').eq('id',true).single(),db.from('ootd_social_queue').select('id,platform,slot,product_name,caption,affiliate_url,state,content_kind,media_paths').order('slot',{ascending:false}).limit(40),db.from('ootd_social_events').select('id,event,created_at').order('created_at',{ascending:false}).limit(20),db.from('products').select('id,name').eq('status','active').is('deleted_at',null).order('created_at',{ascending:false}).limit(200)]);
+ if([c,s,q,e,p].some(x=>x.error))throw Error('Data automasi gagal dimuat.');
+ return {connection:c.data,settings:{...s.data,calendar:s.data.calendar??legacyCalendar(s.data)},queue:q.data,events:e.data,products:p.data};
 }
 Deno.serve(async req=>{
  const origin=req.headers.get('origin')||'',headers:Record<string,string>={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
@@ -58,7 +59,7 @@ Deno.serve(async req=>{
   const client=createClient(url,key,{...opts,global:{headers:{Authorization:'Bearer '+token}}});
   const user=await client.auth.getUser(token);if(user.error||!user.data.user)return respond(401,{error:'Sesi tidak sah.'});
   const owner=await client.rpc('ootd_team_owner');if(owner.error)return respond(503,{error:'Hak akses Owner belum dapat diperiksa.'});if(owner.data!==true){if(user.data.user.email?.toLowerCase()==='ootd.web.id@gmail.com')return respond(403,{error:'Akun Owner dikenali. Verifikasi authenticator pada perangkat ini terlebih dahulu.',code:'mfa_required'});return respond(403,{error:'Akses Owner tidak sah.'});}
-  const raw=await req.text();if(raw.length>22000)return respond(400,{error:'Permintaan terlalu besar.'});
+  const raw=await req.text();if(raw.length>240000)return respond(400,{error:'Permintaan terlalu besar.'});
   let b;try{b=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
   if(!b||typeof b!=='object')return respond(400,{error:'Permintaan tidak valid.'});
   if(b.action==='status')return respond(200,await snapshot());
@@ -80,11 +81,18 @@ Deno.serve(async req=>{
    const r=await db.rpc('ootd_social_store_secret',{value:null,metadata:null});if(r.error)throw Error('Koneksi gagal diputus.');
    await event('disconnected');return respond(200,await snapshot());
   }
+  if(b.action==='save_calendar'){
+   const problem=calendarError(b.calendar);
+   if(problem||typeof b.enabled!=='boolean'||!['stored','catalog'].includes(b.caption_mode)||typeof b.version!=='string'||!Number.isFinite(Date.parse(b.version)))return respond(400,{error:problem||'Pengaturan kalender tidak valid. Muat ulang.'});
+   const r=await db.from('ootd_social_settings').update({calendar:b.calendar,enabled:b.enabled,caption_mode:b.caption_mode,updated_at:new Date().toISOString()}).eq('id',true).eq('updated_at',b.version).select('id').maybeSingle();
+   if(r.error)return respond(400,{error:'Kalender gagal disimpan.'});if(!r.data)return respond(409,{error:'Jadwal telah diubah. Muat ulang sebelum menyimpan.'});
+   await event('schedule_saved');return respond(200,await snapshot());
+  }
   if(b.action==='save'){
    const s=b.settings;
    const unique=(a:unknown)=>Array.isArray(a)&&new Set(a).size===a.length;
    if(!s||typeof s.enabled!=='boolean'||!unique(s.platforms)||s.platforms.length<1||s.platforms.length>4||!s.platforms.every((v:unknown)=>platforms.includes(String(v)))||!unique(s.days)||s.days.length<1||s.days.length>7||!s.days.every((v:unknown)=>Number.isInteger(v)&&Number(v)>=1&&Number(v)<=7)||!unique(s.times)||s.times.length<1||s.times.length>5||!s.times.every((v:unknown)=>typeof v==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v))||!['stored','catalog'].includes(s.caption_mode))return respond(400,{error:'Periksa platform, hari dan jam jadwal.'});
-   const r=await db.from('ootd_social_settings').update({enabled:s.enabled,platforms:s.platforms,days:s.days,times:s.times,caption_mode:s.caption_mode,updated_at:new Date().toISOString()}).eq('id',true);if(r.error)throw Error('Jadwal gagal disimpan.');
+   const r=await db.from('ootd_social_settings').update({enabled:s.enabled,platforms:s.platforms,days:s.days,times:s.times,caption_mode:s.caption_mode,updated_at:new Date().toISOString()}).eq('id',true).is('calendar',null).select('id').maybeSingle();if(r.error)throw Error('Jadwal gagal disimpan.');if(!r.data)return respond(409,{error:'Kalender baru sudah aktif. Muat ulang Studio.'});
    await event('schedule_saved');return respond(200,await snapshot());
   }
   if(b.action==='skip'){
