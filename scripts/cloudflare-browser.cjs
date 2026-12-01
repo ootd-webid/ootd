@@ -24,12 +24,15 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  const login=await page.goto(studio+'/');assert.equal(login.status(),200);
  assert.match(login.headers()['content-security-policy'],/frame-ancestors 'none'/);
  assert.equal(login.headers()['cache-control'],'no-store');
+ assert.equal(login.headers()['x-robots-tag'],'noindex, nofollow');assert.equal(login.headers()['strict-transport-security'],'max-age=15552000');assert.equal(login.headers()['x-frame-options'],'DENY');assert.ok(!login.headers()['content-security-policy'].includes('unsafe-inline'));
  await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
- assert.equal(await page.getByLabel('Email',{exact:true}).inputValue(),'');
+ assert.equal(await page.getByLabel('Email',{exact:true}).inputValue(),'');assert.equal(await page.getByLabel('Kata sandi',{exact:true}).getAttribute('type'),'password');
+ await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Lewati ke konten utama');await page.keyboard.press('Enter');assert.equal(new URL(page.url()).hash,'#main-content');await page.goto(studio+'/');await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  assert.equal(await page.getByRole('navigation',{name:'Navigasi admin'}).count(),0);
  await page.waitForURL(studio+'/');
  await page.getByRole('button',{name:'Ganti tema'}).click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ for(const width of [360,768,1280]){await page.setViewportSize({width,height:900});for(const theme of ['light','dark']){const toggle=page.getByRole('button',{name:'Ganti tema'});if(await page.locator('html').getAttribute('data-theme')!==theme)await toggle.click();assert.equal(await toggle.getAttribute('aria-pressed'),String(theme==='dark'));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.screenshot({path:'browser-evidence/studio-login-'+width+'-'+theme+'.png',fullPage:true});}}await page.setViewportSize({width:360,height:800});
  assert.deepEqual(errors,[]);
  await page.screenshot({path:'browser-evidence/cloudflare-admin.png',fullPage:true});
  const retired=await page.goto(origin+'/admin-demo');assert.equal(retired.status(),404);

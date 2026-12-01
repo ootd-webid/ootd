@@ -10,12 +10,3 @@ export function normalizeEmail(email: string): string {
 export function isAdmin(user: { app_metadata?: Record<string, unknown> } | null | undefined): boolean {
   return user?.app_metadata?.role === 'admin';
 }
-export function isAllowedEmail(email: string | undefined, expected: string | undefined): boolean {
-  return !!email && !!expected && normalizeEmail(email) === normalizeEmail(expected);
-}
-export function isAuthorizedAdmin(
-  user: { email?: string; app_metadata?: Record<string, unknown> } | null | undefined,
-  expected: string | undefined,
-): boolean {
-  return isAdmin(user) && isAllowedEmail(user?.email, expected);
-}

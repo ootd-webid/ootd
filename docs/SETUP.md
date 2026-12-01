@@ -16,3 +16,5 @@ Buat akun admin melalui Supabase Authentication setelah persetujuan pemilik, gun
 Pratinjau offline: npm run build:static. Pratinjau terhubung: npm run build:catalog; origin API dapat membatasi akses. Next.js lama hanya untuk kompatibilitas: npm run dev:legacy, npm run build:next, npm run start:legacy. Konfigurasi .env.example untuk jalur lama bukan prasyarat build Cloudflare.
 
 CI memisahkan verify produksi dan job kompatibilitas Next. Migrasi database yang sudah tercatat tidak boleh dijalankan ulang. Tema manual terang/gelap, uji mobile/desktop, keyboard, dan alur admin.
+
+Rute admin Next legacy hanya redirect ke https://studio.ootd.web.id/; jangan menggunakan kredensial pada deployment Next lama. Login, MFA dan CRUD dikelola oleh Studio aktif.

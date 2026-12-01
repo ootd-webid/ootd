@@ -17,7 +17,7 @@ Katalog kurasi fashion dengan tautan afiliasi menuju marketplace. Runtime produk
 - Publik: https://ootd.web.id/; detail produk memakai `/?produk=<slug>`.
 - Studio: https://studio.ootd.web.id/. Admin di domain publik ditolak; demo tidak tersedia.
 - Worker preview bukan situs produksi dan tidak diindeks. GitHub Pages hanya halaman informasi desain tanpa autentikasi/transaksi.
-- Next.js App Router, proxy, route handlers dan server actions lama adalah jalur kompatibilitas terpisah, bukan runtime produksi. Jangan menambah fitur produksi pada implementasi lama.
+- Next.js App Router dan route handlers publik lama adalah jalur kompatibilitas terpisah, bukan runtime produksi. Autentikasi, editor admin, server actions dan proxy admin Next telah dipensiunkan; rute admin legacy hanya mengarahkan ke Studio. Jangan menambah fitur produksi pada implementasi lama.
 
 ## Build dan pengujian
 

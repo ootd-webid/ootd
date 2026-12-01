@@ -12,3 +12,5 @@
 - Pengujian akun admin nyata, marketplace nyata, dan Core Web Vitals produksi tetap diperlukan.
 
 Keputusan historis sebelumnya tersedia pada commit sebelum P1: 9fa99996f73119578b6988bb7fcbc445a6b98caa.
+
+P1-B: autentikasi Next lama dan seluruh aksi tulis admin dipensiunkan. Rute Next admin lama mengarah ke Studio tanpa menerima kredensial. Worker tetap menolak admin pada apex. Database, native Auth limits, RLS dan Cron tidak diubah.
