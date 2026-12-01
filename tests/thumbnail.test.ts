@@ -18,4 +18,4 @@ test('thumbnail caches public WebP only, with bounded TTL and no signed URL expo
  const bad=await thumbnail(request,'bad',undefined,cache,fetcher);assert.equal(bad.status,404);
 });
 
-test('thumbnail rejects upstream redirects without following an untrusted destination',async()=>{let calls=0;const fetcher:typeof fetch=async(_input,init)=>{calls++;assert.equal(init?.redirect,'manual');return new Response(null,{status:302,headers:{location:'https://untrusted.example/'}});};const response=await thumbnail(new Request('https://ootd.web.id/thumb/'+id),id,undefined,undefined,fetcher);assert.equal(response.status,503);assert.equal(calls,1);});
+test('thumbnail rejects upstream redirects without following an untrusted destination',async()=>{const id='33333333-3333-4333-8333-333333333333';let calls=0;const fetcher:typeof fetch=async(_input,init)=>{calls++;assert.equal(init?.redirect,'manual');return new Response(null,{status:302,headers:{location:'https://untrusted.example/'}});};const response=await thumbnail(new Request('https://ootd.web.id/thumb/'+id),id,undefined,undefined,fetcher);assert.equal(response.status,503);assert.equal(calls,1);});
