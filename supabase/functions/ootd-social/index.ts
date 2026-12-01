@@ -57,7 +57,7 @@ Deno.serve(async req=>{
   const token=req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];if(!token)return respond(401,{error:'Sesi tidak sah.'});
   const client=createClient(url,key,{...opts,global:{headers:{Authorization:'Bearer '+token}}});
   const user=await client.auth.getUser(token);if(user.error||!user.data.user)return respond(401,{error:'Sesi tidak sah.'});
-  const owner=await client.rpc('ootd_team_owner');if(owner.error)return respond(503,{error:'Hak akses Owner belum dapat diperiksa.'});if(owner.data!==true){const a=await client.auth.mfa.getAuthenticatorAssuranceLevel(token);if(user.data.user.email?.toLowerCase()==='ootd.web.id@gmail.com'&&!a.error&&a.data.currentLevel!=='aal2')return respond(403,{error:'Akun Owner dikenali. Verifikasi authenticator pada perangkat ini terlebih dahulu.',code:'mfa_required'});return respond(403,{error:'Akses Owner tidak sah.'});}
+  const owner=await client.rpc('ootd_team_owner');if(owner.error)return respond(503,{error:'Hak akses Owner belum dapat diperiksa.'});if(owner.data!==true){if(user.data.user.email?.toLowerCase()==='ootd.web.id@gmail.com')return respond(403,{error:'Akun Owner dikenali. Verifikasi authenticator pada perangkat ini terlebih dahulu.',code:'mfa_required'});return respond(403,{error:'Akses Owner tidak sah.'});}
   const raw=await req.text();if(raw.length>22000)return respond(400,{error:'Permintaan terlalu besar.'});
   let b;try{b=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
   if(!b||typeof b!=='object')return respond(400,{error:'Permintaan tidak valid.'});
