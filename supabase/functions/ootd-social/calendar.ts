@@ -20,8 +20,8 @@ export function slotError(slots:Slot[]):string|null{
  const seen=new Set<string>();for(const s of slots){
   if(!s||typeof s!=='object'||typeof s.time!=='string'||!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s.time)||!['facebook','instagram','both'].includes(s.channel)||!kinds(s.channel).includes(s.kind)||!Number.isInteger(s.photo_count)||s.photo_count<0||s.photo_count>10||(s.kind==='multi'&&s.photo_count===1)||!(s.product_id===null||typeof s.product_id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s.product_id)))return 'Periksa jam, platform, jenis konten dan produk.';
   for(const channel of s.channel==='both'?['facebook','instagram']:[s.channel]){
-   const key=channel+'|'+s.time+'|'+s.kind;
-   if(seen.has(key))return 'Jadwal platform, jam dan jenis konten yang sama terduplikasi.';seen.add(key);
+   const base=channel+'|'+s.time+'|',kind=['photo','multi'].includes(s.kind)?'feed':s.kind,key=base+kind;
+   if(seen.has(key)||seen.has(base+'auto')||(s.kind==='auto'&&[...seen].some(k=>k.startsWith(base))))return 'Jadwal platform, jam dan tujuan konten bertabrakan.';seen.add(key);
   }
  }
  return null;

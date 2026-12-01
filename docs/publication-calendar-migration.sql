@@ -47,7 +47,7 @@ begin
     if chosen='auto' then chosen:=case when cardinality(videos)>0 then 'reels' when cardinality(photos)>1 then 'multi' when cardinality(photos)>0 then 'photo' else null end;end if;
     paths:=null;
     if chosen='photo' and cardinality(photos)>0 then paths:=photos[1:1];
-    elsif chosen='multi' and cardinality(photos)>=case when wanted=0 then 2 else greatest(wanted,2) end then paths:=photos[1:case when wanted=0 then 4 else least(wanted,10) end];
+    elsif chosen='multi' and cardinality(photos)>=(case when wanted=0 then 2 else greatest(wanted,2) end) then paths:=photos[1:(case when wanted=0 then 4 else least(wanted,10) end)];
     elsif chosen='reels' and cardinality(videos)>0 then paths:=videos[1:1];
     elsif chosen='stories' then if cardinality(photos)>0 then paths:=photos[1:1];elsif cardinality(videos)>0 then paths:=videos[1:1];end if;
     elsif chosen='text' then paths:='{}'::text[];end if;
