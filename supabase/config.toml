@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.ootd-team]
 verify_jwt = false
+
+[functions.ootd-social]
+verify_jwt = false
