@@ -1,0 +1,2 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {validVideoPath} from '../static/catalog';
+test('video signing accepts only two UUIDs and an approved format',()=>{const id='11111111-1111-4111-8111-111111111111';assert.equal(validVideoPath(id+'/'+id+'.mp4'),true);assert.equal(validVideoPath(id+'/'+id+'.webm'),true);for(const p of ['-'.repeat(36)+'/'+id+'.mp4',id+'/../file.mp4',id+'/'+id+'.svg',id+'/'+id+'.mp4?x=1'])assert.equal(validVideoPath(p),false);});

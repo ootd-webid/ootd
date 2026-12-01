@@ -118,7 +118,8 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   const [query,setQuery]=useState('');const [limit,setLimit]=useState(12);
   useEffect(()=>{const sync=(event:Event)=>{const value=(event as CustomEvent).detail;if(typeof value==='string')setQuery(value.slice(0,200));};window.addEventListener('ootd-header-search',sync);return()=>window.removeEventListener('ootd-header-search',sync);},[]);
   const [selected,select]=useState<Product|null>(null);const dialog=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{const sync=()=>{const u=new URL(location.href).searchParams;const state=readCatalogFilters(u,categories.map(c=>c.slug));setFilters(state);setQuery(state.q);setLimit(12);};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync);},[]);
+  const categoryKey=JSON.stringify(categories.map(c=>c.slug));
+  useEffect(()=>{const sync=()=>{const u=new URL(location.href).searchParams;const state=readCatalogFilters(u,JSON.parse(categoryKey) as string[]);setFilters(state);setQuery(state.q);setLimit(12);};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync);},[categoryKey]);
   function apply(patch:Partial<typeof filters>,replace=false){const next={...filters,...patch};setFilters(next);setLimit(12);const url=new URL(location.href);for(const [k,v] of Object.entries(next)){if(v&&!(k==='urut'&&v==='baru'))url.searchParams.set(k,v);else url.searchParams.delete(k);}if(replace)history.replaceState(null,'',url);else history.pushState(null,'',url);window.dispatchEvent(new Event('ootd-catalog-filters'));}
   useEffect(()=>{if(query===filters.q)return;const timer=setTimeout(()=>apply({q:query},true),250);return()=>clearTimeout(timer);},[query,filters]);
   useEffect(()=>{if(selected&&!dialog.current?.open)dialog.current?.showModal();},[selected]);

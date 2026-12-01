@@ -57,8 +57,9 @@ export async function loadCatalog(onFirst?:(data:PublicCatalog)=>void){
  if(first.length===firstSize)for(;;){const data=await productPage(offset,nextSize);add(data);offset+=data.length;if(data.length<nextSize)break;}
  const result={...snapshot(),...(await settings??{})};writeCatalogCache(result);return result;
 }
+export function validVideoPath(path:string){return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(mp4|webm)$/i.test(path);}
 export async function publicVideo(path:string){
- if(!url||!key||!/^[-a-f0-9]{36}\/[-a-f0-9]{36}\.(mp4|webm)$/i.test(path))return '';
+ if(!url||!key||!validVideoPath(path))return '';
  const {createClient}=await import('@supabase/supabase-js');
  const client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
  const result=await client.storage.from('product-videos').createSignedUrl(path,300);
