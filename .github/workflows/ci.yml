@@ -129,41 +129,7 @@ jobs:
           for route in /admin /admin/ringkasan /admin/unknown /adminlogin /adminlogin/verifikasi; do
             curl -sS -D /tmp/admin.headers "http://localhost:3100$route" -o /dev/null
             grep -E '^HTTP/[^ ]+ 30[2378]' /tmp/admin.headers
-            grep -iE '^location: https://studio\.ootd\.web\.id/\r?
-          done
-      - uses: actions/cache@v4
-        id: chromium
-        with:
-          path: ~/.cache/ms-playwright
-          key: ootd-chromium-${{ runner.os }}-${{ runner.arch }}-playwright-1.56.1
-      - name: Install isolated browser test tools
-        run: |
-          npm install --prefix /tmp/ootd-browser --no-save playwright@1.56.1 axe-core@4.10.3 lighthouse@12.8.2
-          if [ "${{ steps.chromium.outputs.cache-hit }}" != "true" ]; then
-            /tmp/ootd-browser/node_modules/.bin/playwright install chromium
-          fi
-          /tmp/ootd-browser/node_modules/.bin/playwright install-deps chromium
-      - name: Legacy Next.js accessibility and baseline
-        run: |
-          node node_modules/next/dist/bin/next start --port 3100 > /tmp/ootd-browser-next.log 2>&1 &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; cat /tmp/ootd-browser-next.log' EXIT
-          for i in $(seq 1 30); do
-            if curl -fsS http://localhost:3100/ -o /dev/null; then break; fi
-            sleep 1
-          done
-          node scripts/catalog-browser.cjs
-          node scripts/browser-smoke.cjs
-          export CHROME_PATH="$(node -p "require('/tmp/ootd-browser/node_modules/playwright').chromium.executablePath()")"
-          /tmp/ootd-browser/node_modules/.bin/lighthouse http://localhost:3100/ --quiet --chrome-flags='--headless --no-sandbox' --only-categories=performance,accessibility,best-practices,seo --output=json --output-path=browser-evidence/lighthouse-mobile.json
-          node scripts/lighthouse-summary.cjs browser-evidence/lighthouse-mobile.json
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ootd-legacy-next-evidence
-          path: browser-evidence/
-          if-no-files-found: warn
- /tmp/admin.headers
+            tr -d '\r' < /tmp/admin.headers | grep -iFx 'location: https://studio.ootd.web.id/'
           done
       - uses: actions/cache@v4
         id: chromium
