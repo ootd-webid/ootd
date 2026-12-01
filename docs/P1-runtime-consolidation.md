@@ -14,3 +14,6 @@ The static storefront, Studio build and retained Next layout use one pre-paint t
 
 ## Stage D — retired SSR dependency (increment 1)
 Remove the former Next admin cookie adapter dependency `@supabase/ssr` and its now-unreferenced `cookie` dependency from the manifest and lockfile. Keep `@supabase/supabase-js`, Next public compatibility routes, and both CI jobs. Validate with reproducible npm ci, audit, typechecks, tests, builds and browser regression before merging. No database, DNS, or authentication-policy changes. Full retirement of Next still requires an explicit public-route parity review.
+
+## Final consolidation
+The parallel Next runtime and related server routes, obsolete analytics and media helpers, Next-only SEO, and unreachable dependency graph are retired. Cloudflare storefront, Studio, Supabase Edge Functions, all SQL migrations and GitHub Pages informational preview remain. Legacy product/category/outfit links redirect to the canonical query routes; public admin paths stay blocked. Browser accessibility and responsive catalog checks now exercise the active React build/components. The old Next Lighthouse baseline is retired, not represented as production evidence. Database tables and storage are deliberately retained; no destructive migrations. Verify the full CI and production deployment separately before closing P1.

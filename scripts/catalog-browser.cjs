@@ -9,7 +9,7 @@ const fixture=buildSync({stdin:{contents:`
   import {Catalog,SavedNav} from './components/shopping';
   const products=Array.from({length:26},(_,i)=>({id:'item-'+i,slug:'item-'+i,name:'Item '+i,price:50000+i,category_id:'c',marketplace:'shopee',note:'',sizes:[],colors:[],status:'active',price_checked_at:null,created_at:'2026-01-01',popularity:26-i,product_images:i===0?Array.from({length:8},(_,j)=>({id:'photo-'+j,alt:'Foto '+j,position:j})):[],video_path:i===0?'test.mp4':null}));
   createRoot(document.getElementById('root')).render(<><header><SavedNav/></header><Catalog home products={products} categories={[{id:'c',slug:'atasan',name:'Atasan'}]} looks={[{id:"look",slug:"look",title:"Look",description:"",cover_url:null,outfit_set_items:[{product_id:"item-0",position:0,hotspot_x:null,hotspot_y:null},{product_id:"item-1",position:1,hotspot_x:null,hotspot_y:null}]}]} failed={false}/></>);
-  `,resolveDir:process.cwd(),loader:'tsx'},jsx:'automatic',bundle:true,write:false,define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_OOTD_STATIC':'"0"','process.env.NEXT_PUBLIC_OOTD_EDGE_URL':'""','process.env.NEXT_PUBLIC_SUPABASE_URL':'""','process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY':'""'}}).outputFiles[0].text;
+  `,resolveDir:process.cwd(),loader:'tsx'},jsx:'automatic',bundle:true,write:false,define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_OOTD_EDGE_URL':'""','process.env.NEXT_PUBLIC_SUPABASE_URL':'""','process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY':'""'}}).outputFiles[0].text;
 (async()=>{
  const browser=await chromium.launch();
  try{
@@ -18,12 +18,13 @@ const fixture=buildSync({stdin:{contents:`
    await page.route(/http:\/\/localhost:3100\/test-catalog(?:\?.*)?$/,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="id"><title>Uji etalase</title><main id="root"></main></html>'}));
    await page.goto('http://localhost:3100/test-catalog?src=ig');
    for(const name of ['tokens','base','storefront'])await page.addStyleTag({path:'app/styles/'+name+'.css'});
+   await page.addStyleTag({path:'static/preview.css'});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.addScriptTag({content:fixture});
    await page.waitForFunction(()=>document.querySelectorAll('article').length===12||document.querySelector('#root')?.textContent?.includes('Temukan Gaya Terbaikmu'));assert.deepEqual(errors,[]);
    await page.getByRole('button',{name:'Muat lagi'}).click();
    await page.locator('.card-media a').first().click();
-   await page.getByRole('dialog').locator('a[href="/go/item-0?src=Instagram"]').waitFor();
+   await page.getByRole('dialog').getByRole('button',{name:'Beli di Shopee'}).waitFor();
    assert.ok(await page.locator('.product-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'dialog must fit viewport');
    assert.ok(await page.locator('.media-sequence').evaluate(el=>el.getBoundingClientRect().right<=innerWidth),'gallery must stay within screen');
    if(width>620){assert.ok(await page.locator('.catalog.wrap').evaluate(el=>el.getBoundingClientRect().width>=innerWidth-2),'desktop catalog must span viewport');}
@@ -49,11 +50,12 @@ const fixture=buildSync({stdin:{contents:`
    await page.keyboard.press('Escape');
    await page.goto('http://localhost:3100/test-catalog?kategori=invalid&urut=invalid');
    for(const name of ['tokens','base','storefront'])await page.addStyleTag({path:'app/styles/'+name+'.css'});
+   await page.addStyleTag({path:'static/preview.css'});
    await page.addScriptTag({content:fixture});
    await page.getByText('Filter',{exact:false}).filter({hasText:/^Filter/}).first().click();
    assert.equal(await page.getByLabel('Kategori',{exact:true}).inputValue(),'');
    await page.locator('.card-media a').first().click();
-   await page.getByRole('dialog').locator('a[href="/go/item-0?src=Instagram"]').waitFor();
+   await page.getByRole('dialog').getByRole('button',{name:'Beli di Shopee'}).waitFor();
    await page.keyboard.press('Escape');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    await page.close();
