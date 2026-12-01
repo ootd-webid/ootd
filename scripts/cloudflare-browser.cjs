@@ -84,12 +84,12 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  const field=page.getByRole('textbox',{name:'Caption siap salin'});
  await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Caption siap salin"]')?.value.includes('Caption fixture 1'));
  await new Promise(resolve=>setTimeout(resolve,4000));
- assert.equal(captionCount,2,'one unique successor prepared while reading');
+ assert.equal(captionCount,1,'idle reading must not consume Gemini quota');
  await page.getByRole('button',{name:'Salin caption',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Caption siap salin"]')?.value.includes('Caption fixture 2'));
  assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Caption fixture 1/);
  assert.equal(await field.inputValue(),'Caption fixture 2 #afiliasi\n\n'+item.affiliate_url);
- assert.equal(captionCount,2,'copy reuses the prepared successor');
+ assert.equal(captionCount,2,'copy creates exactly one successor');
  await page.getByRole('button',{name:'Shopee Video',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Caption siap salin"]')?.value.includes('Caption fixture 3'));
  assert.equal(await page.getByRole('button',{name:'Salin caption + link afiliasi',exact:true}).count(),0);

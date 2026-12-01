@@ -37,7 +37,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
   if(initialCatalog&&table==='categories')await productsRequested;
   if(initialCatalog&&table==='products')releaseCategories();
   if(initialCatalog&&table==='outfit_sets')await catalogRendered;
-  const all={settings:[],categories:[{id:category,name:'Atasan',slug:'atasan'}],products,outfit_sets:looks}[table];
+  const all={settings:[{key:'hero_title',value:'Pilihan fashion hari ini'},{key:'hero_description',value:'Kurasi produk pilihan fixture'}],categories:[{id:category,name:'Atasan',slug:'atasan'}],products,outfit_sets:looks}[table];
   if(table==='products'&&Number(u.searchParams.get('offset'))>0&&initialCatalog)await catalogRendered;
   const data=table==='products'?all.slice(Number(u.searchParams.get('offset')||0),Number(u.searchParams.get('offset')||0)+Number(u.searchParams.get('limit')||100)):all;
   if(!data)return route.fulfill({status:404,headers});
@@ -50,6 +50,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  initialCatalog=false;releaseLooks();
  await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v2')); // proves the first catalog render cannot depend on the optional outfit response
  assert.ok(await page.locator('.fashion-hero').evaluate(el=>el.getBoundingClientRect().height<=180));
+ await page.getByRole('heading',{name:'Pilihan fashion hari ini'}).waitFor();
  const seamlessHero=()=>page.locator('.fashion-hero').evaluate(el=>{const s=getComputedStyle(el);return {radius:s.borderRadius,background:s.backgroundColor,shadow:s.boxShadow,border:s.borderTopWidth,overflow:Math.max(0,el.scrollWidth-el.clientWidth)};});
  const expectedHero={radius:'0px',background:'rgba(0, 0, 0, 0)',shadow:'none',border:'0px',overflow:0};
  assert.deepEqual(await seamlessHero(),expectedHero,'mobile hero has no card frame or horizontal overflow');

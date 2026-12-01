@@ -9,7 +9,7 @@ export async function generateMetadata(){const store=await getStorefront();retur
 export default async function Page() {
   const [data,catalog] = await Promise.all([getStorefront(),getCatalog()]);
   return <><StoreHeader home/><main id="main-content">
-    <Catalog home categories={data.categories} products={catalog.products} looks={catalog.looks} failed={data.failed||catalog.failed}/>
+    <Catalog home heroTitle={data.title} heroDescription={data.description} categories={data.categories} products={catalog.products} looks={catalog.looks} failed={data.failed||catalog.failed}/>
     
   </main><StoreFooter/></>;
 }

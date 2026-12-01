@@ -5,18 +5,18 @@ const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPAB
 type Category={id:string;name:string;slug:string};
 export const emptyCatalog={...storefrontDefaults,categories:[] as Category[],products:[] as Product[],looks:[] as Look[],failed:false};
 export type PublicCatalog=typeof emptyCatalog;
-const cacheKey='ootd-public-catalog-v2',cacheLifetime=120_000;
+const cacheKey='ootd-public-catalog-v3',cacheLifetime=120_000;
 export function readCatalogCache():PublicCatalog|null{
  if(!url||!key)return null;
  try{
   const e=JSON.parse(localStorage.getItem(cacheKey)||'null');
-  if(e?.project===url&&Number.isFinite(e.saved)&&Date.now()>=e.saved&&Date.now()-e.saved<cacheLifetime&&Array.isArray(e.products)&&e.products.every((p:Product)=>typeof p.audience==='string')&&Array.isArray(e.categories))return {...emptyCatalog,products:e.products,categories:e.categories};
+  if(e?.project===url&&Number.isFinite(e.saved)&&Date.now()>=e.saved&&Date.now()-e.saved<cacheLifetime&&Array.isArray(e.products)&&e.products.every((p:Product)=>typeof p.audience==='string')&&Array.isArray(e.categories))return {...emptyCatalog,...parseStorefrontSettings([{key:'hero_title',value:e.title},{key:'hero_description',value:e.description},{key:'affiliate_disclosure',value:e.disclosure}]),products:e.products,categories:e.categories};
   localStorage.removeItem(cacheKey);
  }catch{}
  return null;
 }
 function writeCatalogCache(data:PublicCatalog){
- try{const value=JSON.stringify({project:url,saved:Date.now(),products:data.products,categories:data.categories});if(value.length<=1_000_000)localStorage.setItem(cacheKey,value);else localStorage.removeItem(cacheKey);}catch{}
+ try{const value=JSON.stringify({project:url,saved:Date.now(),products:data.products,categories:data.categories,title:data.title,description:data.description,disclosure:data.disclosure});if(value.length<=1_000_000)localStorage.setItem(cacheKey,value);else localStorage.removeItem(cacheKey);}catch{}
 }
 async function rows<T>(table:string,params:Record<string,string>){
  if(!url||!key)throw Error('Katalog belum dikonfigurasi.');
@@ -46,6 +46,7 @@ export async function loadLooks(products:Product[]){
 export async function loadCatalog(onFirst?:(data:PublicCatalog)=>void){
  if(!url||!key)return {...emptyCatalog,failed:true};
  const firstSize=12,nextSize=100;
+ const settings=loadSettings().catch(()=>null);
  const [categories,first]=await Promise.all([rows<Category>('categories',{select:'id,name,slug',is_visible:'eq.true',order:'position.asc,id.asc'}),productPage(0,firstSize)]);
  const categoryIds=new Set(categories.map(c=>c.id)),products=new Map<string,Product>();
  const add=(page:Omit<Product,'popularity'>[])=>{for(const p of page)if(categoryIds.has(p.category_id)&&['active','soldout'].includes(p.status))products.set(p.id,{...p,popularity:0,product_images:[...p.product_images].sort((a,b)=>a.position-b.position)});};
@@ -54,7 +55,7 @@ export async function loadCatalog(onFirst?:(data:PublicCatalog)=>void){
  if(first.length===firstSize)onFirst?.(snapshot());
  let offset=first.length;
  if(first.length===firstSize)for(;;){const data=await productPage(offset,nextSize);add(data);offset+=data.length;if(data.length<nextSize)break;}
- const result=snapshot();writeCatalogCache(result);return result;
+ const result={...snapshot(),...(await settings??{})};writeCatalogCache(result);return result;
 }
 export async function publicVideo(path:string){
  if(!url||!key||!/^[-a-f0-9]{36}\/[-a-f0-9]{36}\.(mp4|webm)$/i.test(path))return '';

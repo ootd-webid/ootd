@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {localClassification,requireVersion} from '../lib/product-write';
+test('AI-independent local classification retains known product category and segment',()=>{assert.deepEqual(localClassification('Gamis wanita',''),{slug:'busana-muslim',label:'Busana Muslim',audience:'women'});assert.equal(localClassification('Pashmina rayon','').slug,'hijab');assert.equal(localClassification('Produk baru','').slug,'lainnya');});
+test('writes fail closed without the version read by the editor',()=>{for(const value of [undefined,null,'','invalid'])assert.throws(()=>requireVersion(value));assert.equal(requireVersion('2026-12-01T08:00:00.123456Z'),'2026-12-01T08:00:00.123456Z');});
