@@ -35,7 +35,7 @@ export function calendarError(value:unknown):string|null{
  return null;
 }
 
-export type QueueMarker={id:string;slot:string;platform:string;state:'draft'|'skipped';content_kind?:Kind;product_name:string};
+export type QueueMarker={id:string;slot:string;platform:string;state:'draft'|'skipped'|'deleted';content_kind?:Kind;product_name:string};
 export function wibSlot(slot:string){return new Date(new Date(slot).getTime()+7*3600000).toISOString().slice(0,16);}
 export function platformChannels(slot:Slot):('facebook'|'instagram')[]{return slot.channel==='both'?['facebook','instagram']:[slot.channel];}
 export function draftMatches(q:QueueMarker,date:string,slot:Slot,channel:string){return wibSlot(q.slot)===date+'T'+slot.time&&q.platform.startsWith(channel+'_')&&(slot.kind==='auto'||(q.content_kind??(q.platform.endsWith('_reels')?'reels':'photo'))===slot.kind);}
