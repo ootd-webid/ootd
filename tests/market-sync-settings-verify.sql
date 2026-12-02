@@ -21,8 +21,9 @@ begin
  result:=public.ootd_finish_market_daily(p.id,p.updated_at,p.affiliate_url,false,'{"price":12345}');
  if (select price from public.products where id=p.id)<>p.price then raise exception 'Unverified price written';end if;
  update public.ootd_market_recommendations set state='checking',settings_revision=cfg.revision where product_id=p.id;
- result:=public.ootd_finish_market_daily(p.id,p.updated_at,p.affiliate_url,true,'{"price":12345,"sizes":[],"colors":[],"reviews":[]}');
+ result:=public.ootd_finish_market_daily(p.id,p.updated_at,p.affiliate_url,true,'{"price":12345,"title":"Judul contoh produk","description":"Deskripsi fakta produk","sizes":["M"],"colors":["Biru"],"reviews":[]}');
  if (select price from public.products where id=p.id)<>12345 then raise exception 'Verified price not updated';end if;
+ if not exists(select from public.products where id=p.id and name='Judul contoh produk' and note='Deskripsi fakta produk' and sizes='["M"]'::jsonb and colors='["Biru"]'::jsonb) then raise exception 'Selected fields not updated';end if;
  if exists(select from ootd_private.market_due() where market_due=p.id) then raise exception 'Interval ignored';end if;
  select * into p from public.products where id=p.id;
  update public.ootd_market_settings set mode='review',fields=array['price'] where id;
