@@ -146,7 +146,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.equal(await page.locator('.studio-product-grid.is-list').count(),0);
  await page.getByRole('button',{name:'Opsi Produk fixture',exact:true}).click();await page.getByRole('button',{name:'Edit produk',exact:true}).click();
  await page.getByLabel('Nama produk',{exact:true}).fill('Gamis wanita fixture');await page.getByRole('button',{name:'Simpan perubahan',exact:true}).click();
- await page.getByText('Produk disimpan dengan kategori kata kunci lokal · Gemini belum tersedia.',{exact:true}).waitFor();assert.equal(productWrites,1);assert.equal(item.name,'Gamis wanita fixture');
+ await page.getByText('Produk disimpan dengan kategori kata kunci lokal · AI belum tersedia.',{exact:true}).waitFor();assert.equal(productWrites,1);assert.equal(item.name,'Gamis wanita fixture');
  // Simulate another administrator updating the database after this editor read the row.
  item.updated_at='2026-12-01T08:01:00Z';await page.getByLabel('Harga (Rp)',{exact:true}).fill('95000');await page.getByRole('button',{name:'Simpan perubahan',exact:true}).click();await page.getByText('Produk berubah atau gagal disimpan. Muat ulang sebelum mencoba lagi.',{exact:true}).waitFor();assert.equal(productWrites,1);assert.equal(item.price,90000);
  await page.getByRole('button',{name:'Kembali',exact:true}).click();
