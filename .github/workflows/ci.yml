@@ -64,6 +64,8 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/instagram-review-sync-fixture.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261202151812_ootd_instagram_bio_shopee_review_sync.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/instagram-review-sync-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261202172011_ootd_draft_readiness_lifecycle.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/draft-lifecycle-verify.sql
       - name: Public edge live smoke test
         run: node scripts/edge-live.cjs
       - name: SEO live catalog smoke test

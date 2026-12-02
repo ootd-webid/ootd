@@ -44,7 +44,7 @@ async function validate(c:Credentials):Promise<{verified:Connection;credentials:
 }
 async function event(name:string){const r=await db.from('ootd_social_events').insert({event:name});if(r.error)throw Error('Riwayat tidak dapat disimpan.');}
 async function snapshot(){
- const now=new Date().toISOString(),queueFields='id,platform,slot,product_id,product_name,caption,affiliate_url,state,content_kind,media_paths,revision,edited_at,comment_hashtags';
+ const now=new Date().toISOString(),queueFields='id,platform,slot,product_id,product_name,caption,affiliate_url,state,content_kind,media_paths,revision,edited_at,comment_hashtags,archived_at';
  const [c,s,q,h,e,p]=await Promise.all([db.from('ootd_social_connection').select(publicConnection).eq('id',true).single(),db.from('ootd_social_settings').select('enabled,platforms,days,times,caption_mode,calendar,updated_at').eq('id',true).single(),db.from('ootd_social_queue').select(queueFields).gte('slot',now).order('slot',{ascending:true}).limit(80),db.from('ootd_social_queue').select(queueFields).lt('slot',now).order('slot',{ascending:false}).limit(80),db.from('ootd_social_events').select('id,event,created_at').order('created_at',{ascending:false}).limit(20),db.from('products').select('id,name').eq('status','active').is('deleted_at',null).order('created_at',{ascending:false}).limit(200)]);
  if([c,s,q,h,e,p].some(x=>x.error))throw Error('Data automasi gagal dimuat.');
  return {connection:c.data,settings:{...s.data,calendar:s.data.calendar??legacyCalendar(s.data)},queue:[...q.data!,...h.data!],events:e.data,products:p.data};
@@ -100,18 +100,27 @@ Deno.serve(async req=>{
    const r=await db.from('ootd_social_settings').update({enabled:s.enabled,platforms:s.platforms,days:s.days,times:s.times,caption_mode:s.caption_mode,updated_at:new Date().toISOString()}).eq('id',true).is('calendar',null).select('id').maybeSingle();if(r.error)throw Error('Jadwal gagal disimpan.');if(!r.data)return respond(409,{error:'Kalender baru sudah aktif. Muat ulang Studio.'});
    await event('schedule_saved');return respond(200,await snapshot());
   }
+  if(b.action==='reschedule_draft'||b.action==='archive_draft'){
+   if(typeof b.id!=='string'||!uuid(b.id)||!Number.isSafeInteger(b.revision)||b.revision<0)return respond(400,{error:'Draf atau versi tidak valid.'});
+   if(b.action==='reschedule_draft'&&(typeof b.slot!=='string'||!/^20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}:00\+07:00$/.test(b.slot)||!Number.isFinite(Date.parse(b.slot))))return respond(400,{error:'Periksa tanggal dan jam WIB.'});
+   const r=await db.rpc('ootd_social_lifecycle',{target:b.id,expected_revision:b.revision,operation:b.action==='archive_draft'?'archive':'reschedule',new_slot:b.action==='reschedule_draft'?b.slot:null});
+   if(r.error)throw Error('Perubahan jadwal gagal.');
+   const errors:Record<string,string>={not_found:'Draf tidak ditemukan.',conflict:'Draf telah berubah. Muat ulang.',not_overdue:'Tindakan ini untuk draf yang lewat jadwal.',slot_invalid:'Pilih waktu mendatang dalam 90 hari.',slot_used:'Slot platform ini sudah terisi, termasuk slot yang dihapus.',schedule_changed:'Pilih waktu yang sesuai kalender, platform, jenis dan produk draf.',cooldown:'Produk masih dalam jeda platform pada waktu tersebut.',product_changed:'Produk atau link afiliasi berubah.',caption_invalid:'Periksa caption draf.',media_invalid:'Media tidak sesuai produk atau jenis konten.',media_used:'Media sudah digunakan draf lain pada platform ini.'};
+   if(r.data!=='ok')return respond(409,{error:errors[String(r.data)]??'Perubahan ditolak.'});
+   return respond(200,await snapshot());
+  }
   if(b.action==='draft_media'){
    if(typeof b.id!=='string'||!uuid(b.id))return respond(400,{error:'Draf tidak valid.'});
-   const q=await db.from('ootd_social_queue').select('product_id,state,content_kind,platform').eq('id',b.id).neq('state','deleted').maybeSingle();
+   const q=await db.from('ootd_social_queue').select('product_id,state,content_kind,platform,affiliate_url').eq('id',b.id).neq('state','deleted').maybeSingle();
    if(q.error||!q.data?.product_id)return respond(404,{error:'Draf tidak ditemukan.'});
-   const [p,i]=await Promise.all([db.from('products').select('video_paths,video_path').eq('id',q.data.product_id).eq('status','active').is('deleted_at',null).maybeSingle(),db.from('product_images').select('url,position').eq('product_id',q.data.product_id).order('position',{ascending:true}).limit(10)]);
+   const [p,i]=await Promise.all([db.from('products').select('video_paths,video_path,affiliate_url').eq('id',q.data.product_id).eq('status','active').is('deleted_at',null).maybeSingle(),db.from('product_images').select('url,position').eq('product_id',q.data.product_id).order('position',{ascending:true}).limit(10)]);
    if(p.error||i.error||!p.data)return respond(409,{error:'Produk tidak lagi aktif.'});
    const kind=q.data.content_kind??(q.data.platform.endsWith('_reels')?'reels':'photo');
    const photos=(i.data??[]).map(x=>x.url).filter((x):x is string=>typeof x==='string'&&x.startsWith(q.data!.product_id+'/'));
    const videos=((p.data.video_paths?.length?p.data.video_paths:p.data.video_path?[p.data.video_path]:[]) as string[]).filter(x=>x.startsWith(q.data!.product_id+'/'));
    const entries=[...(['photo','multi','stories'].includes(kind)?photos.map(path=>({path,type:'photo',bucket:'fashion-images'})):[]),...(['reels','stories'].includes(kind)?videos.map(path=>({path,type:'video',bucket:'product-videos'})):[])];
    const media=await Promise.all(entries.map(async({path,type,bucket})=>{const signed=await db.storage.from(bucket).createSignedUrl(path,300);return {path,type,url:signed.data?.signedUrl??null};}));
-   return respond(200,{media});
+   return respond(200,{media,link_current:p.data.affiliate_url===q.data.affiliate_url});
   }
   if(['edit_draft','delete_draft','restore_draft','skip'].includes(b.action)){
    if(typeof b.id!=='string'||!uuid(b.id)||!Number.isSafeInteger(b.revision)||b.revision<0)return respond(400,{error:'Draf atau versi tidak valid. Muat ulang.'});
