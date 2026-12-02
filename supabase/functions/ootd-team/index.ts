@@ -23,7 +23,7 @@ Deno.serve(async req=>{
  const client=createClient(url,key,{...opts,global:{headers:{Authorization:'Bearer '+token}}});
  const {data,error}=await client.auth.getUser(token);
  if(error||!data.user||data.user.email?.toLowerCase()!==ownerEmail)return json(403,{error:'Akses Owner diperlukan.'});
- const check=await client.rpc('ootd_team_owner');if(check.error||check.data!==true)return json(403,{error:'Masuk kembali dengan authenticator untuk mengelola tim.'});
+ const check=await client.rpc('ootd_team_owner');if(check.error||check.data!==true)return json(403,{error:'Akses Owner atau sesi keamanan tidak sah. Masuk kembali.'});
  const raw=await req.text();if(raw.length>4096)return json(400,{error:'Permintaan terlalu besar.'});
  const body=JSON.parse(raw);if(!body||typeof body!=='object')return json(400,{error:'Permintaan tidak valid.'});
  if(body.action==='list'){
