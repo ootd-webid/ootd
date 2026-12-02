@@ -53,7 +53,8 @@ const fixture=buildSync({stdin:{contents:`
    await page.addStyleTag({path:'static/preview.css'});
    await page.addScriptTag({content:fixture});
    await page.getByText('Filter',{exact:false}).filter({hasText:/^Filter/}).first().click();
-   assert.equal(await page.getByLabel('Kategori',{exact:true}).inputValue(),'');
+   assert.equal(await page.getByRole('button',{name:'Semua',exact:true}).getAttribute('aria-pressed'),'true');
+   assert.equal(await page.getByLabel('Kategori',{exact:true}).count(),0,'category chips are the single category selector');
    await page.locator('.card-media a').first().click();
    await page.getByRole('dialog').getByRole('button',{name:/^(Beli|Lihat) di Shopee$/}).waitFor();
    await page.keyboard.press('Escape');

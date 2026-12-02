@@ -17,7 +17,8 @@ function App(){
  const [initial]=useState(()=>!slug&&!outfit&&!info?readCatalogCache():null);
  const [data,setData]=useState(initial??emptyCatalog),[loading,setLoading]=useState(!initial),[partial,setPartial]=useState(false);
  useEffect(()=>{
-  let active=true,busy=false,hasData=!!initial;
+  let active=true,busy=false,hasData=!!initial,lastRefresh=0;
+  const refreshInterval=5*60*1000;
   if(info){
    if(info==='tentang')void loadSettings().then(settings=>{if(active)setData(d=>({...d,...settings}));}).catch(()=>{});
    setLoading(false);return()=>{active=false;};
@@ -31,15 +32,15 @@ function App(){
     if(!active)return;
     if(outfit&&!slug&&!catalog.failed)catalog.looks=await loadLooks(catalog.products);
     if(!active)return;
-    setData(catalog);setPartial(false);setLoading(false);hasData=!catalog.failed;
+    setData(catalog);setPartial(false);setLoading(false);hasData=!catalog.failed;if(hasData)lastRefresh=Date.now();
 
    }catch{
     if(active){const cached=!slug&&!outfit?readCatalogCache():null;setData(cached??{...emptyCatalog,failed:true});hasData=!!cached;setPartial(false);setLoading(false);}
    }finally{busy=false;}
   };
   void refresh();
-  const tick=()=>{if(document.visibilityState==='visible')void refresh();};
-  const timer=!slug&&!outfit?window.setInterval(tick,60000):undefined;
+  const tick=()=>{if(document.visibilityState==='visible'&&Date.now()-lastRefresh>=refreshInterval)void refresh();};
+  const timer=!slug&&!outfit?window.setInterval(tick,refreshInterval):undefined;
   if(timer!==undefined)document.addEventListener('visibilitychange',tick);
   return()=>{active=false;if(timer!==undefined){clearInterval(timer);document.removeEventListener('visibilitychange',tick);}};
  },[info,outfit,slug,initial]);

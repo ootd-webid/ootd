@@ -105,10 +105,12 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await new Promise(resolve=>setTimeout(resolve,4000));
  assert.equal(captionCount,1,'idle reading must not consume Gemini quota');
  await page.getByRole('button',{name:'Salin caption',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Caption siap salin"]')?.value.includes('Caption fixture 2'));
  assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Caption fixture 1/);
- assert.equal(await field.inputValue(),'Caption fixture 2 #afiliasi\n\n'+item.affiliate_url);
- assert.equal(captionCount,2,'copy creates exactly one successor');
+ assert.equal(await field.inputValue(),'Caption fixture 1 #afiliasi\n\n'+item.affiliate_url);
+ assert.equal(captionCount,1,'copy retains the current caption without another AI request');
+ await page.getByRole('button',{name:'Buat ulang caption',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Caption siap salin"]')?.value.includes('Caption fixture 2'));
+ assert.equal(captionCount,2,'explicit variation creates one new caption');
  await page.getByRole('button',{name:'Shopee Video',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Caption siap salin"]')?.value.includes('Caption fixture 3'));
  assert.equal(await page.getByRole('button',{name:'Salin caption + link afiliasi',exact:true}).count(),0);
@@ -161,6 +163,9 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  session.access_token=jwt.split('.')[0]+'.'+Buffer.from(JSON.stringify({sub:user.id,aud:'authenticated',role:'authenticated',aal:'aal1',amr:[{method:'password',timestamp:now}],exp:now+3600,iat:now})).toString('base64url')+'.'+jwt.split('.')[2];
  await page.getByLabel('Email',{exact:true}).fill(user.email);await page.getByLabel('Kata sandi',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'Masuk',exact:true}).click();
  await page.getByRole('heading',{name:'Dashboard Produk',exact:true}).waitFor();await page.goto(studio+'/?halaman=automasi');
+ await page.getByRole('heading',{name:'Antrean draf',exact:true}).waitFor();
+ assert.equal(await page.getByText('Publikasi manual',{exact:true}).count(),1);
+ assert.ok(await page.getByRole('heading',{name:'Antrean draf',exact:true}).evaluate(el=>el.getBoundingClientRect().top)<await page.getByRole('heading',{name:'Koneksi Meta',exact:true}).evaluate(el=>el.getBoundingClientRect().top));
  await page.getByRole('heading',{name:'Koneksi Meta',exact:true}).waitFor();assert.equal(await page.getByLabel('Kode authenticator',{exact:true}).count(),0);
  await page.getByRole('heading',{name:'Koneksi Meta',exact:true}).waitFor();
  assert.equal(await page.getByRole('switch',{name:'Jadwalkan draf'}).isChecked(),false);
