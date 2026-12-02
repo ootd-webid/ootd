@@ -1,0 +1,22 @@
+do $$ declare p public.products%rowtype; r jsonb; saved jsonb; v timestamptz; original jsonb; t uuid; begin
+ select * into p from public.products where id='20000000-0000-4000-8000-000000000001';
+ original:=p.reviews;
+ insert into public.ootd_market_daily_runs(day) values((now() at time zone 'Asia/Jakarta')::date) returning ticket into t;
+ if not exists(select 1 from public.ootd_claim_market_daily(t) where product_id=p.id) then raise exception 'New Shopee product not due for reviews';end if;
+ r:=public.ootd_finish_market_daily(p.id,p.updated_at,p.affiliate_url,false,'{"reviews":[{"stars":5,"text":"Ringkasan AI: Ulasan simulasi tidak boleh masuk"}]}');
+ if r->>'review_status'<>'unavailable' or (select reviews from public.products where id=p.id) is distinct from original then raise exception 'Unverified review accepted';end if;
+ update public.ootd_market_recommendations set state='checking' where product_id=p.id;
+ r:=public.ootd_finish_market_daily(p.id,p.updated_at,p.affiliate_url,true,'{"reviews":[{"stars":4,"text":"Ringkasan AI: Ulasan simulasi kualitas bahan"},{"stars":0,"text":"Ringkasan AI: Bintang tidak sah"},{"stars":5,"text":"Ringkasan AI: Ulasan simulasi kualitas bahan"}],"price":999999}');
+ if r->>'review_status'<>'synced' or r->>'ready'<>'false' then raise exception 'Review sync or price timing failed: %',r;end if;
+ select reviews,updated_at into saved,v from public.products where id=p.id;
+ if jsonb_array_length(saved)<>2 or not saved @> original or not exists(select 1 from jsonb_array_elements(saved) x where x->>'text'='Ringkasan AI: Ulasan simulasi kualitas bahan' and x->>'stars'='4') then raise exception 'Validation or manual retention failed';end if;
+ if exists(select 1 from public.products x where x.id=p.id and (x.affiliate_url,x.price,x.name,x.note) is distinct from (p.affiliate_url,p.price,p.name,p.note)) then raise exception 'Unrelated fields changed';end if;
+ r:=public.ootd_finish_market_daily(p.id,p.updated_at,p.affiliate_url,true,'{"reviews":[]}');
+ if r->>'review_status'<>'stale' then raise exception 'Stale update allowed';end if;
+ update public.ootd_market_recommendations set state='checking' where product_id=p.id;
+ r:=public.ootd_finish_market_daily(p.id,v,p.affiliate_url,true,'{"reviews":[]}');
+ if r->>'review_status'<>'no_reviews' or (select reviews from public.products where id=p.id) is distinct from saved then raise exception 'Empty fetch erased reviews';end if;
+ if exists(select 1 from public.ootd_social_queue where state='draft' and platform like 'instagram_%' and (caption not ilike '%link di bio%' or cardinality(comment_hashtags)<>4 or caption ~* 'https?://' or caption like '%#OOTD%')) then raise exception 'Instagram draft formatting';end if;
+ if has_function_privilege('authenticated','public.ootd_finish_market_daily(uuid,timestamptz,text,boolean,jsonb)','EXECUTE') then raise exception 'RPC exposed';end if;
+end $$;
+select 'PASS Instagram CTA and review-only automatic update' as result;
