@@ -6,6 +6,7 @@ export function draftReadiness(draft:DraftInput,kind:string,paths:string[],media
  else if(draft.state!=='draft')issues.push('Draf dilewati.');
  if(!Number.isFinite(Date.parse(draft.slot))||Date.parse(draft.slot)<=now)issues.push('Jadwal telah lewat.');
  if(!draft.caption.trim())issues.push('Caption belum diisi.');
+ else if(draft.caption.trim().length>1800||/https?:\/\//i.test(draft.caption))issues.push('Caption maksimal 1.800 karakter tanpa URL tambahan.');
  if(!/^https:\/\//i.test(draft.affiliate_url))issues.push('Link afiliasi belum valid.');
  if(!loaded)issues.push('Produk dan media belum terverifikasi.');
  else if(!linkCurrent)issues.push('Link produk berubah; periksa kembali produk.');
