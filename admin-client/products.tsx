@@ -13,7 +13,7 @@ import {recordCopy,activityLabels} from './activity';
 import {Icon,channels,type Platform} from './studio-icons';
 import {StudioModal} from './studio-modal';
 import {autoCategoryProductInput,affiliateMarketplace} from '../lib/product-input';
-import {autoCategory,marketQueue,type MarketData} from './auto-category';
+import {describeProduct,autoCategory,marketQueue,type MarketData} from './auto-category';
 import {MarketReview} from './market-review';
 import {audienceLabels,isAudience,type Audience} from '../supabase/functions/ootd-caption/audience';
 import {PRODUCT_PAGE_SIZE} from '../lib/admin-ui';
@@ -136,6 +136,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion}:{product?:Pro
  const [link,setLink]=useState(p?.affiliate_url??''),[market,setMarket]=useState(p?.marketplace??'shopee');
  const [name,setName]=useState(p?.name??''),[price,setPrice]=useState(p?.price??0),[note,setNote]=useState(p?.note??'');
  useEffect(()=>{if(p?.name!==undefined)setName(p.name);},[p?.name]);
+ const [descriptionBusy,setDescriptionBusy]=useState(false),[descriptionSuggestion,setDescriptionSuggestion]=useState<{description:string;source:string;name:string;note:string}|null>(null),[descriptionMessage,setDescriptionMessage]=useState('');
  const [reviews,setReviews]=useState(p?.reviews??[]),[source,setSource]=useState(market),[stars,setStars]=useState(5),[review,setReview]=useState('');
  const [photos,setPhotos]=useState<{src:string;alt:string}[]>([]),[selected,select]=useState(0);
  const [videos,setVideos]=useState<{path:string;src:string}[]>([]),[storage,setStorage]=useState<number|null>(null),[message,setMessage]=useState(''),[uploading,setUploading]=useState(false);
@@ -178,7 +179,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion}:{product?:Pro
  return <div className="studio">
  <div className="studio-fields">
  <form id="studio-product" className="product-form studio-form" onSubmit={e=>{
-  e.preventDefault();const form=new FormData(e.currentTarget,e.nativeEvent instanceof SubmitEvent?e.nativeEvent.submitter:null);
+  e.preventDefault();if(descriptionBusy)return;const form=new FormData(e.currentTarget,e.nativeEvent instanceof SubmitEvent?e.nativeEvent.submitter:null);
   if(form.has('publish'))form.set('status','active');else if(form.has('draft'))form.set('status','draft');void save(form);
  }}>
  <section className="studio-panel"><h3>1. Informasi produk</h3><div className="studio-inputs">
@@ -187,6 +188,10 @@ function Editor({product:p,categories,pending,save,onVideoVersion}:{product?:Pro
  <label>Marketplace<select name="marketplace" value={market} onChange={e=>setMarket(e.target.value)}>{Object.entries(marketplaceNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
  <label>Tautan afiliasi<input type="url" name="affiliate_url" value={link} required maxLength={4096} onChange={e=>{setLink(e.target.value);const m=affiliateMarketplace(e.target.value);if(m)setMarket(m);}}/></label>
  <label className="studio-wide">Deskripsi produk<textarea name="note" maxLength={3000} value={note} onChange={e=>setNote(e.target.value)}/></label>
+ <div className="studio-wide"><button type="button" className="btn alt" disabled={pending||descriptionBusy||!name.trim()||!note.trim()} onClick={()=>{const inputName=name,inputNote=note;setDescriptionBusy(true);setDescriptionMessage('');setDescriptionSuggestion(null);void describeProduct(inputName,inputNote).then(r=>setDescriptionSuggestion({...r,name:inputName,note:inputNote})).catch(e=>setDescriptionMessage(e instanceof Error?e.message:'Deskripsi gagal dirapikan.')).finally(()=>setDescriptionBusy(false));}}>{descriptionBusy?'Merapikan…':'Rapikan deskripsi'}</button>
+ {descriptionBusy&&<p role="status">Menggunakan fakta dari nama dan deskripsi admin.</p>}
+ {descriptionSuggestion&&<section aria-label="Usulan deskripsi"><label>Usulan deskripsi<textarea readOnly value={descriptionSuggestion.description}/></label><small>{descriptionSuggestion.source==='local'?'Pembersihan lokal; hasil AI tidak tersedia atau tidak lolos pemeriksaan.':'Usulan AI berdasarkan data admin.'} Periksa sebelum diterapkan.</small><div className="chips"><button type="button" className="btn" disabled={name!==descriptionSuggestion.name||note!==descriptionSuggestion.note} onClick={()=>{setNote(descriptionSuggestion.description);setDescriptionSuggestion(null);setDescriptionMessage('Usulan diterapkan ke form. Simpan produk untuk menyimpannya.');}}>Terapkan deskripsi</button><button type="button" className="btn alt" onClick={()=>setDescriptionSuggestion(null)}>Abaikan usulan</button></div>{(name!==descriptionSuggestion.name||note!==descriptionSuggestion.note)&&<p role="status">Data berubah. Buat usulan baru agar tidak menimpa edit Anda.</p>}</section>}
+ {descriptionMessage&&<p role="status">{descriptionMessage}</p>}</div>
  <label className="studio-wide"><span><input type="checkbox" name="optimize_title" defaultChecked/> Optimalkan judul SEO otomatis saat disimpan</span><small>AI mencoba membaca tautan marketplace; bila tidak tersedia memakai data produk. Jangan masukkan informasi pribadi pada deskripsi atau ulasan.</small></label>
  <div className="auto-category-note"><small>Kategori otomatis</small><strong>{categories.find(c=>c.id===p?.category_id)?.name??'Ditentukan AI saat disimpan'}</strong></div>
  <label>Status<select name="status" defaultValue={p?.status??'draft'}>{Object.entries(statuses).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
