@@ -44,7 +44,7 @@ async function validate(c:Credentials):Promise<{verified:Connection;credentials:
 }
 async function event(name:string){const r=await db.from('ootd_social_events').insert({event:name});if(r.error)throw Error('Riwayat tidak dapat disimpan.');}
 async function snapshot(){
- const now=new Date().toISOString(),queueFields='id,platform,slot,product_id,product_name,caption,affiliate_url,state,content_kind,media_paths,revision,edited_at';
+ const now=new Date().toISOString(),queueFields='id,platform,slot,product_id,product_name,caption,affiliate_url,state,content_kind,media_paths,revision,edited_at,comment_hashtags';
  const [c,s,q,h,e,p]=await Promise.all([db.from('ootd_social_connection').select(publicConnection).eq('id',true).single(),db.from('ootd_social_settings').select('enabled,platforms,days,times,caption_mode,calendar,updated_at').eq('id',true).single(),db.from('ootd_social_queue').select(queueFields).gte('slot',now).order('slot',{ascending:true}).limit(80),db.from('ootd_social_queue').select(queueFields).lt('slot',now).order('slot',{ascending:false}).limit(80),db.from('ootd_social_events').select('id,event,created_at').order('created_at',{ascending:false}).limit(20),db.from('products').select('id,name').eq('status','active').is('deleted_at',null).order('created_at',{ascending:false}).limit(200)]);
  if([c,s,q,h,e,p].some(x=>x.error))throw Error('Data automasi gagal dimuat.');
  return {connection:c.data,settings:{...s.data,calendar:s.data.calendar??legacyCalendar(s.data)},queue:[...q.data!,...h.data!],events:e.data,products:p.data};

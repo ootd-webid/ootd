@@ -4,6 +4,8 @@ export const platformNames:Record<Platform,string>={facebook:'Facebook',instagra
 export function isPlatform(v:unknown):v is Platform{return typeof v==='string'&&(platforms as readonly string[]).includes(v);}
 const validTag=(v:unknown):v is string=>typeof v==='string'&&/^#[\p{L}\p{N}_]{1,50}$/u.test(v);
 const unique=(tags:string[])=>[...new Map(tags.map(tag=>[tag.toLowerCase(),tag])).values()];
+export const instagramCTA='Cek produknya melalui link di bio.';
+export function instagramBody(body:string){const clean=body.trim();return /\blink\s+(?:yang\s+ada\s+)?di\s+bio\b/i.test(clean)?clean:clean+'\n\n'+instagramCTA;}
 export function formatCaption(platform:Platform,value:unknown,required:string[]){
  if(!value||typeof value!=='object')throw Error('Format caption tidak valid.');
  if(!Array.isArray(required)||required.length!==4||!required.every(validTag)||unique(required).length!==4)throw Error('Aturan hashtag belum tersedia.');
@@ -11,12 +13,13 @@ export function formatCaption(platform:Platform,value:unknown,required:string[])
  const base=required.filter(x=>x.toLowerCase()!=='#afiliasi');
  if(platform==='comment'){
   const extra=Array.isArray(v.hashtags)?v.hashtags.filter(validTag).filter(tag=>!/^#(?:afiliasi|fyp|foryou|viral|followforfollow|likeforlike)$/i.test(tag)):[];
-  const tags=unique([...base,...extra.filter(tag=>!base.some(x=>x.toLowerCase()===tag.toLowerCase()))]).slice(0,8);
+  const tags=unique([...base,...extra.filter(tag=>!base.some(x=>x.toLowerCase()===tag.toLowerCase()))]).slice(0,20);
   return {text:tags.join(' '),fingerprint:tags.map(x=>x.toLowerCase()).sort().join(' ')};
  }
  if(typeof v.caption!=='string'||!v.caption.trim()||/https?:\/\/|www\./i.test(v.caption))throw Error('Isi caption tidak valid.');
  let body=v.caption.replace(/#[\p{L}\p{N}_]+/gu,'').trim();
- const suffix='\n\n'+[...base,'#afiliasi'].join(' ');
+ if(platform==='instagram')body=instagramBody(body);
+ const suffix='\n\n'+(platform==='instagram'?'#afiliasi':[...base,'#afiliasi'].join(' '));
  const limit=platform==='shopee'?150:platform==='tiktok'?500:platform==='instagram'?1500:2000;
  if(platform==='shopee'&&body.length+suffix.length>limit){
   const n=limit-suffix.length-1,cut=body.slice(0,n);const boundary=cut.lastIndexOf(' ');

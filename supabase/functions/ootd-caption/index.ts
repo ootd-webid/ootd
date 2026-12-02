@@ -43,10 +43,10 @@ function fastThinking(selected:string){
 }
 const guidance:Record<Platform,string>={
  facebook:'Caption Facebook 2–4 kalimat percakapan, manfaat nyata, pertanyaan atau CTA yang wajar; keyword niat beli. Hashtag niche dan produk ditambahkan server; jangan buat hashtag.',
- instagram:'Caption Instagram/Reels: hook kuat di awal, bahasa Indonesia natural, inspirasi styling, kata kunci produk, CTA singkat. Hashtag niche dan produk ditambahkan server; jangan buat hashtag.',
+ instagram:'Caption Instagram/Reels: hook kuat di awal, bahasa Indonesia natural, inspirasi styling, kata kunci produk, CTA natural untuk cek produk melalui link di bio. Jangan sertakan URL langsung atau hashtag di caption.',
  tiktok:'Caption TikTok: hook pendek dan spesifik, kata kunci yang lazim dicari pembeli, CTA natural ke produk. Hashtag niche dan produk ditambahkan server; jangan buat hashtag. Jangan gunakan tag FYP acak.',
  shopee:'Caption Shopee Video: langsung pada jenis produk dan manfaat terkonfirmasi, ajakan cek produk. Isi pendek maksimal sekitar 75 karakter. Server menambahkan hashtag wajib dan memastikan total maksimal 150 karakter.',
- comment:'Buat 3–4 hashtag tambahan yang spesifik dan relevan dengan jenis produk, gaya dan kebutuhan. Server menambahkan hashtag niche tetap. Tidak ada caption, tidak ada hashtag spam. Hindari duplikasi.'
+ comment:'Buat 16 hashtag tambahan yang relevan dengan jenis produk, kategori fashion, styling, bahan yang diketahui, dan kebutuhan pembeli. Server menambahkan empat hashtag niche dan produk tetap. Ini bank pilihan, bukan instruksi memasang semuanya dalam satu komentar Instagram. Tidak ada caption, tidak ada hashtag spam. Hindari duplikasi.'
 };
 function parseOutput(text:string){const cleaned=text.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,'');return JSON.parse(cleaned);}
 async function generate(platform:Platform,product:unknown,recent:string[],search:boolean){
@@ -60,7 +60,7 @@ async function generate(platform:Platform,product:unknown,recent:string[],search
   const thinkingConfig=fastThinking(selected);
   const actualPrompt=useSearch?prompt:prompt+'\nJangan mencoba menggunakan penelusuran web. Gunakan keyword relevan tanpa mengklaim tren langsung.';
   try{
-   const res=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,signal:AbortSignal.timeout(useSearch?12000:30000),body:JSON.stringify({contents:[{parts:[{text:actualPrompt}]}],generationConfig:{temperature:0.95,maxOutputTokens:useSearch?1200:platform==='shopee'||platform==='comment'?350:850,...(thinkingConfig?{thinkingConfig}:{}),...(!useSearch?{responseMimeType:'application/json'}:{})},...(useSearch?{tools:[{google_search:{}}]}:{})})});
+   const res=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,signal:AbortSignal.timeout(useSearch?12000:30000),body:JSON.stringify({contents:[{parts:[{text:actualPrompt}]}],generationConfig:{temperature:0.95,maxOutputTokens:useSearch?1200:platform==='comment'?750:platform==='shopee'?350:850,...(thinkingConfig?{thinkingConfig}:{}),...(!useSearch?{responseMimeType:'application/json'}:{})},...(useSearch?{tools:[{google_search:{}}]}:{})})});
    if(!res.ok){console.warn('ootd-caption: ai_http='+res.status+' provider='+res.headers.get('x-ootd-ai-provider'));return {status:res.status,data:null};}
    return {status:res.status,data:await res.json(),provider:res.headers.get('x-ootd-ai-provider')};
   }catch(e){const timeout=e instanceof Error&&['TimeoutError','AbortError'].includes(e.name);console.warn('ootd-caption: gemini_'+(timeout?'timeout':'network_error')+' search='+useSearch);return {status:timeout?504:502,data:null};}
@@ -91,17 +91,16 @@ async function inspectProduct(p:{name:string;note:string;affiliate_url:string;ma
     return {link_status:verified?'retrieved' as const:'unavailable' as const,market_data:marketData(value?.market_data,verified)};
    }catch{console.warn('ootd-caption: market_inspect_fallback');return {link_status:'unavailable' as const,market_data:emptyMarketData()};}
 }
-function usefulMarket(data:ReturnType<typeof emptyMarketData>){return data.price!==null||data.sizes.length>0||data.colors.length>0||data.reviews.length>0||!!data.description;}
 async function dailyMarket(ticket:string){
  const claim=await admin.rpc('ootd_claim_market_daily',{run_ticket:ticket});
  if(claim.error)throw Error('daily claim failed');
  const items=(claim.data??[]) as {product_id:string;product_updated_at:string;name:string;note:string;affiliate_url:string;marketplace:string}[];
  const results=await Promise.all(items.map(async p=>{
   const result=await inspectProduct(p);
-  const ready=result.link_status==='retrieved'&&usefulMarket(result.market_data);
-  const r=await admin.from('ootd_market_recommendations').update({state:ready?'ready':'unavailable',market_data:ready?result.market_data:null,checked_at:new Date().toISOString()}).eq('product_id',p.product_id).eq('product_updated_at',p.product_updated_at).eq('state','checking');
+  const r=await admin.rpc('ootd_finish_market_daily',{target:p.product_id,expected_version:p.product_updated_at,original_link:p.affiliate_url,retrieved:result.link_status==='retrieved',market_data:result.market_data});
   if(r.error)throw Error('daily result failed');
-  return ready;
+  console.info('ootd-caption: review_sync='+r.data?.review_status);
+  return r.data?.ready===true;
  }));
  return {checked:items.length,ready:results.filter(Boolean).length};
 }
@@ -256,8 +255,8 @@ Deno.serve(async(req:Request)=>{
    let output;try{output=formatCaption(platform,generated.value,tags);}catch{continue;}
    const fingerprint=await digest(output.fingerprint);
    const saved=await admin.from('ootd_caption_history').insert({product_id:product.id,platform,fingerprint,caption:output.text});
-   if(saved.error?.code==='23505'){recent.unshift(output.text);continue;}
-   if(saved.error)return json(503,{error:'Caption tidak dapat dicatat. Coba lagi.'});
+   if(saved.error?.code==='23505'&&platform!=='comment'){recent.unshift(output.text);continue;}
+   if(saved.error&&saved.error.code!=='23505')return json(503,{error:'Caption tidak dapat dicatat. Coba lagi.'});
    const activity=await admin.from('catalog_activity').insert({product_id:product.id,action:'caption_generated',actor_id:user.user.id,actor_email:user.user.email??null});if(activity.error)console.warn('ootd-caption: activity_not_recorded');
    return json(200,{text:output.text,platform:platformNames[platform],grounded:generated.grounded,provider:generated.provider});
   }
