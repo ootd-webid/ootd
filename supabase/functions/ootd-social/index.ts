@@ -47,7 +47,8 @@ async function snapshot(){
  const now=new Date().toISOString(),queueFields='id,platform,slot,product_id,product_name,caption,affiliate_url,state,content_kind,media_paths,revision,edited_at,comment_hashtags,archived_at';
  const [c,s,q,h,e,p]=await Promise.all([db.from('ootd_social_connection').select(publicConnection).eq('id',true).single(),db.from('ootd_social_settings').select('enabled,platforms,days,times,caption_mode,calendar,updated_at').eq('id',true).single(),db.from('ootd_social_queue').select(queueFields).gte('slot',now).order('slot',{ascending:true}).limit(80),db.from('ootd_social_queue').select(queueFields).lt('slot',now).order('slot',{ascending:false}).limit(80),db.from('ootd_social_events').select('id,event,created_at').order('created_at',{ascending:false}).limit(20),db.from('products').select('id,name').eq('status','active').is('deleted_at',null).order('created_at',{ascending:false}).limit(200)]);
  if([c,s,q,h,e,p].some(x=>x.error))throw Error('Data automasi gagal dimuat.');
- return {connection:c.data,settings:{...s.data,calendar:s.data.calendar??legacyCalendar(s.data)},queue:[...q.data!,...h.data!],events:e.data,products:p.data};
+ const market=await db.rpc('ootd_market_status');if(market.error)throw Error('Sinkronisasi produk gagal dimuat.');
+ return {market:market.data,connection:c.data,settings:{...s.data,calendar:s.data.calendar??legacyCalendar(s.data)},queue:[...q.data!,...h.data!],events:e.data,products:p.data};
 }
 Deno.serve(async req=>{
  const origin=req.headers.get('origin')||'',headers:Record<string,string>={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
@@ -64,6 +65,13 @@ Deno.serve(async req=>{
   const raw=await req.text();if(raw.length>240000)return respond(400,{error:'Permintaan terlalu besar.'});
   let b;try{b=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
   if(!b||typeof b!=='object')return respond(400,{error:'Permintaan tidak valid.'});
+  if(b.action==='save_market'){
+   const v=b.settings,allowedFields=['price','title','description','variants','reviews'];
+   if(!v||typeof v.enabled!=='boolean'||!Number.isInteger(v.min_age_days)||v.min_age_days<1||v.min_age_days>365||!Number.isInteger(v.interval_days)||v.interval_days<1||v.interval_days>365||typeof v.run_time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(v.run_time)||!['automatic','review'].includes(v.mode)||!Array.isArray(v.fields)||!v.fields.length||v.fields.length>5||new Set(v.fields).size!==v.fields.length||v.fields.some((x:unknown)=>typeof x!=='string'||!allowedFields.includes(x))||!Number.isSafeInteger(v.revision)||v.revision<0)return respond(400,{error:'Periksa pengaturan sinkronisasi.'});
+   const saved=await db.from('ootd_market_settings').update({enabled:v.enabled,min_age_days:v.min_age_days,interval_days:v.interval_days,run_time:v.run_time,mode:v.mode,fields:v.fields}).eq('id',true).eq('revision',v.revision).select('id').maybeSingle();
+   if(saved.error)throw Error('Pengaturan sinkronisasi gagal disimpan.');if(!saved.data)return respond(409,{error:'Pengaturan berubah. Muat ulang sebelum menyimpan.'});
+   return respond(200,await snapshot());
+  }
   if(b.action==='status')return respond(200,await snapshot());
   if(b.action==='prepare'){
    const r=await db.rpc('ootd_social_prepare_upcoming');if(r.error)throw Error('Draf belum dapat disiapkan.');return respond(200,await snapshot());

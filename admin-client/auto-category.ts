@@ -1,6 +1,6 @@
 import {requireAdmin} from './auth';
 import {z} from 'zod';
-export const marketSchema=z.object({price:z.number().int().positive().max(2147483647).nullable(),sizes:z.array(z.string().max(48)).max(20),colors:z.array(z.string().max(48)).max(20),reviews:z.array(z.object({stars:z.number().int().min(1).max(5),text:z.string().max(220)})).max(5),description:z.string().max(1600).nullable()});
+export const marketSchema=z.object({title:z.string().min(5).max(120).optional(),price:z.number().int().positive().max(2147483647).nullable(),sizes:z.array(z.string().max(48)).max(20),colors:z.array(z.string().max(48)).max(20),reviews:z.array(z.object({stars:z.number().int().min(1).max(5),text:z.string().max(220)})).max(5),description:z.string().max(1600).nullable()});
 export type MarketData=z.infer<typeof marketSchema>;
 export async function autoCategory(name:string,note:string,affiliateUrl='',reviewNotes:string[]=[],optimize=false){
  const sb=await requireAdmin();const {data}=await sb.auth.getSession();if(!data.session)throw Error('Sesi berakhir. Masuk kembali.');

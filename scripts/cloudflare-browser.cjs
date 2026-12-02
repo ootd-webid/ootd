@@ -56,6 +56,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  const jwt=Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})).toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:user.id,aud:'authenticated',role:'authenticated',aal:'aal2',amr:[{method:'password',timestamp:now},{method:'totp',timestamp:now}],exp:now+3600,iat:now})).toString('base64url')+'.'+Buffer.from('fixture').toString('base64url');
  const session={access_token:jwt,refresh_token:'fixture-refresh-token',token_type:'bearer',expires_in:3600,expires_at:now+3600,user};
  let authenticated=false,captionCount=0,marketCount=0,marketWrites=0,productWrites=0;
+ let marketStatus={settings:{enabled:true,min_age_days:30,interval_days:30,run_time:'02:00',mode:'automatic',fields:['price','title','description','variants','reviews'],revision:0},eligible:2,next_check:'2026-12-04T19:00:00Z',history:[]};
  let socialSettings={enabled:false,platforms:['facebook_feed','instagram_feed'],days:[1,2,3,4,5,6,7],times:['09:00','19:00'],caption_mode:'stored',updated_at:'2026-12-01T00:00:00Z'},socialQueue=[];
  const item={id:'00000000-0000-4000-8000-000000000002',name:'Produk fixture',slug:'produk-fixture',affiliate_url:'https://shopee.co.id/fixture',marketplace:'shopee',category_id:'00000000-0000-4000-8000-000000000003',audience:'women',price:80000,updated_at:'2026-11-01T00:00:00Z',first_published_at:'2026-10-01T00:00:00Z',note:'Contoh',sizes:[],colors:[],status:'active',deleted_at:null,reviews:[],product_images:[]};
  await page.route(authOrigin+'/**',async route=>{
@@ -73,11 +74,12 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(url.pathname==='/functions/v1/ootd-social'){
    assert.equal(user.email,'ootd.web.id@gmail.com');const b=req.postDataJSON();
    if(b.action==='draft_media')return reply(200,{media:[],link_current:true});
+   if(b.action==='save_market'){assert.equal(b.settings.min_age_days,45);assert.equal(b.settings.run_time,'03:30');assert.equal(b.settings.revision,0);marketStatus.settings={...b.settings,revision:1};}
    if(b.action==='connect')return reply(400,{error:'Izin belum lengkap: instagram_content_publish.'});
    if(b.action==='save_calendar'){assert.equal(b.enabled,true);assert.equal(b.calendar.dates[Object.keys(b.calendar.dates)[0]]?.length,5);socialSettings={...socialSettings,enabled:b.enabled,caption_mode:b.caption_mode,calendar:b.calendar,updated_at:'2026-12-01T00:00:01Z'};socialQueue=[{id:'fixture-draft',platform:'facebook_text',slot:Object.keys(b.calendar.dates)[0]+'T15:30:00+07:00',product_name:'Draf terjadwal uji',caption:'Caption fixture',affiliate_url:'https://s.shopee.co.id/fixture',state:'draft',content_kind:'text',media_paths:[],revision:0}];}
    if(b.action==='edit_draft'){assert.equal(b.id,'fixture-draft');assert.equal(b.revision,0);assert.equal(b.caption,'Caption natural uji');assert.deepEqual(b.media_paths,[]);socialQueue[0]={...socialQueue[0],caption:b.caption,revision:1,edited_at:'2026-12-01T00:00:02Z'};}
    if(b.action==='delete_draft'){assert.equal(b.id,'fixture-draft');assert.equal(b.revision,1);socialQueue[0]={...socialQueue[0],state:'deleted',caption:'',affiliate_url:'',product_name:'Draf dihapus',revision:2};}
-   return reply(200,{connection:{state:'disconnected',page_name:null,instagram_username:null,expires_at:null,data_expires_at:null,checked_at:null},settings:socialSettings,queue:socialQueue,events:[]});
+   return reply(200,{market:marketStatus,connection:{state:'disconnected',page_name:null,instagram_username:null,expires_at:null,data_expires_at:null,checked_at:null},settings:socialSettings,queue:socialQueue,events:[]});
   }
   if(url.pathname==='/auth/v1/logout'){authenticated=false;return route.fulfill({status:204,headers});}
   if(url.pathname==='/rest/v1/products'){if(req.method()==='PATCH'){const patch=req.postDataJSON();if(url.searchParams.get('updated_at')!=='eq.'+item.updated_at)return reply(406,{code:'PGRST116',message:'Version conflict'});if('name' in patch){productWrites++;assert.equal(patch.category_id,item.category_id);Object.assign(item,patch,{updated_at:'2026-12-01T08:00:00Z'});return reply(200,{id:item.id,slug:item.slug,first_published_at:item.first_published_at,updated_at:item.updated_at});}marketWrites++;assert.equal(patch.price,90000);assert.deepEqual(patch.sizes,['M','L']);assert.deepEqual(patch.colors,['Hitam']);assert.equal(patch.reviews.length,1);assert.ok(patch.price_checked_at);Object.assign(item,patch,{updated_at:'2026-11-30T00:00:00Z'});return reply(200,{updated_at:item.updated_at});}if((req.headers()['accept']||'').includes('vnd.pgrst.object'))return reply(200,item);return route.fulfill({status:200,headers:{...headers,'content-range':'0-0/1','access-control-expose-headers':'content-range'},body:JSON.stringify([item])});}
@@ -173,6 +175,18 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  session.access_token=jwt.split('.')[0]+'.'+Buffer.from(JSON.stringify({sub:user.id,aud:'authenticated',role:'authenticated',aal:'aal1',amr:[{method:'password',timestamp:now}],exp:now+3600,iat:now})).toString('base64url')+'.'+jwt.split('.')[2];
  await page.getByLabel('Email',{exact:true}).fill(user.email);await page.getByLabel('Kata sandi',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'Masuk',exact:true}).click();
  await page.getByRole('heading',{name:'Dashboard Produk',exact:true}).waitFor();await page.goto(studio+'/?halaman=automasi');
+ await page.getByRole('heading',{name:'Pembaruan produk otomatis',exact:true}).waitFor();
+ assert.equal(await page.getByLabel('Usia awal produk (hari)',{exact:true}).inputValue(),'30');
+ assert.equal(await page.getByLabel('Interval pemeriksaan (hari)',{exact:true}).inputValue(),'30');
+ await page.getByLabel('Usia awal produk (hari)',{exact:true}).fill('45');await page.getByLabel('Jam pemeriksaan WIB',{exact:true}).fill('03:30');
+ await page.getByRole('button',{name:'Simpan pengaturan sinkronisasi',exact:true}).click();
+ await page.getByText('Pengaturan sinkronisasi disimpan.',{exact:true}).first().waitFor();
+ for(const width of [320,360,390,768,1440]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'sync overflow '+width);await page.screenshot({path:'browser-evidence/automation-sync-'+width+'.png',fullPage:true});}
+ await page.setViewportSize({width:360,height:800});
+ await page.getByRole('tab',{name:'Riwayat',exact:true}).click();await page.getByRole('heading',{name:'Aktivitas jadwal konten',exact:true}).waitFor();
+ await page.getByRole('tab',{name:'Jadwal Konten',exact:true}).click();
+ await page.getByText('Kelola koneksi Meta',{exact:true}).click();
+
  await page.getByRole('heading',{name:'Antrean draf',exact:true}).waitFor();
  assert.equal(await page.getByText('Publikasi manual',{exact:true}).count(),1);
  assert.ok(await page.getByRole('heading',{name:'Antrean draf',exact:true}).evaluate(el=>el.getBoundingClientRect().top)<await page.getByRole('heading',{name:'Koneksi Meta',exact:true}).evaluate(el=>el.getBoundingClientRect().top));
