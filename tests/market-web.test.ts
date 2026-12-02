@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {marketplaceSearchPayload,verifiedSearchValue,openaiMarketplace} from '../supabase/functions/ootd-caption/market-web';
+import {marketplaceSearchPayload,verifiedSearchValue,openaiMarketplace,resolveShopeeProduct} from '../supabase/functions/ootd-caption/market-web';
 const link='https://shopee.co.id/product/123/456?utm_source=affiliate';
 const canonical='https://shopee.co.id/gamis-i.123.456';
 const review={stars:3,visible:true,summary:'Jahitan kurang rapi menurut pembeli',evidence:'jahitan kurang rapi',source_url:canonical};
@@ -27,4 +27,14 @@ test('OpenAI provider failure is returned for existing Gemini fallback',async()=
  assert.equal(v,null);
  const ok=await openaiMarketplace(link,'test','fake',async()=>new Response(JSON.stringify(response())),()=>{});
  assert.equal(ok?.provider,'openai');
+});
+
+test('short links resolve only through allowlisted explicit redirects',async()=>{
+ const short='https://s.shopee.co.id/abc';let calls=0;
+ const safe=await resolveShopeeProduct(short,async(url,init)=>{calls++;assert.equal(url,short);assert.equal(init?.method,'HEAD');assert.equal(init?.redirect,'manual');return new Response(null,{status:302,headers:{location:canonical}});});
+ assert.equal(safe,canonical);assert.equal(calls,1);
+ const rejected=await resolveShopeeProduct(short,async()=>new Response(null,{status:302,headers:{location:'https://evil.invalid/product/123/456'}}));
+ assert.equal(rejected,short);
+ const found=await openaiMarketplace(short,'test','fake',async(url)=>String(url)===short?new Response(null,{status:302,headers:{location:canonical}}):new Response(JSON.stringify(response())),()=>{});
+ assert.equal(found?.source_url,canonical);
 });
