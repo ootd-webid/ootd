@@ -123,11 +123,11 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('button',{name:'Opsi Produk fixture',exact:true}).click();
  assert.equal(await page.getByRole('button',{name:'Edit produk',exact:true}).count(),0);
  await page.getByRole('button',{name:'Opsi Produk fixture',exact:true}).click();
- await page.getByRole('button',{name:'Periksa harga & data dengan Gemini',exact:true}).click();
+ await page.getByRole('button',{name:'Periksa harga & data dengan AI',exact:true}).click();
  await page.getByRole('heading',{name:'Rekomendasi data marketplace'}).waitFor();
  await page.getByText('URL atau data produk tidak terverifikasi. Data lama dipertahankan.',{exact:true}).waitFor();
  assert.equal(marketWrites,0);
- await page.getByRole('button',{name:'Periksa ulang dengan Gemini'}).click();
+ await page.getByRole('button',{name:'Periksa ulang dengan AI'}).click();
  await page.getByRole('button',{name:'Terapkan pilihan'}).waitFor();
  assert.equal(marketWrites,0,'AI must not overwrite price before approval');
  await page.getByRole('button',{name:'Terapkan pilihan'}).click();
