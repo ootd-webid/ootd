@@ -37,12 +37,12 @@ export async function checkAdmin(){
  const membership=await sb.rpc('ootd_studio_access');
  if(membership.error)throw Error('Akses Studio belum dapat diverifikasi.');
  if(membership.data!==true){await sb.auth.signOut({scope:'local'});clearAdminStorage();return 'login';}
+ const preference=await sb.rpc('ootd_totp_required');
+ if(preference.error||typeof preference.data!=='boolean')throw Error('Pengaturan keamanan belum dapat diverifikasi. Coba lagi.');
+ if(!preference.data)return 'ready';
  const a=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
  if(a.error)throw Error('Verifikasi keamanan gagal.');
- if(a.data.currentLevel==='aal2')return 'ready';
- const preference=await sb.rpc('ootd_totp_required');
- if(preference.error)throw Error('Pengaturan keamanan belum dapat diverifikasi. Coba lagi.');
- return preference.data===false?'ready':'mfa';
+ return a.data.currentLevel==='aal2'?'ready':'mfa';
 }
 export async function signIn(email:string,password:string){
  if(!sb)throw Error('Panel belum dikonfigurasi atau origin tidak sah.');
@@ -56,6 +56,6 @@ export async function signIn(email:string,password:string){
  return checkAdmin();
 }
 export async function requireAdmin(){
- if(!sb||await checkAdmin()!=='ready')throw Error('Sesi administrator dengan MFA diperlukan.');
+ if(!sb||await checkAdmin()!=='ready')throw Error('Sesi administrator yang sah diperlukan.');
  return sb;
 }

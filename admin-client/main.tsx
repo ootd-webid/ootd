@@ -59,11 +59,11 @@ function AuthenticatorSetting(){
   try{
    const result=await sb.rpc('ootd_set_totp_required',{required:value});
    if(result.error)throw result.error;
-   setRequired(value);setMessage(value?'Kode authenticator diwajibkan saat masuk berikutnya.':'Kode authenticator dimatikan untuk akun ini.');
+   setRequired(value);setMessage(value?'Kode authenticator diwajibkan saat verifikasi sesi berikutnya.':'Kode authenticator dimatikan untuk akun ini.');
   }catch{setMessage('Pengaturan gagal disimpan. Masuk dengan kode authenticator untuk mematikannya.');}
   finally{setBusy(false);}
  }
- return <section className="panel"><h2>Keamanan akun</h2><label className="check"><input type="checkbox" role="switch" checked={required??false} disabled={required===undefined||busy} onChange={e=>void toggle(e.target.checked)}/>Wajibkan kode authenticator</label><p>Pengaturan ini hanya berlaku untuk akun Anda. Kata sandi tetap diperlukan.</p>{message&&<p role="status">{message}</p>}</section>;
+ return <section className="panel"><h2>Keamanan akun</h2><label className="check"><input type="checkbox" role="switch" checked={required??false} disabled={required===undefined||busy} onChange={e=>void toggle(e.target.checked)}/>Wajibkan kode authenticator</label><p>OFF: masuk dengan email dan kata sandi, termasuk menu Automasi dan Tim. ON: kode authenticator diwajibkan. Hanya berlaku untuk akun Anda.</p>{message&&<p role="status">{message}</p>}</section>;
 }
 const adminTabs:[string,string,IconName][]=[['Produk','produk','home'],['Ringkasan','ringkasan','chart'],['Kategori','kategori','category'],['Automasi','automasi','refresh'],['Pengaturan','pengaturan','settings']];
 function readAdminPage(){
