@@ -23,7 +23,7 @@ export function CoverAutomation({products}:{products:{id:string;name:string}[]})
  useEffect(()=>{if(busy||!data?.jobs.some(pending))return;let active=true;const timer=window.setInterval(()=>{void call('cover_status').then(d=>{if(active)setData(d);}).catch(()=>{});},20000);return()=>{active=false;window.clearInterval(timer);};},[busy,data]);
  const covered=data?.covered.includes(selected)??false,working=data?.jobs.some(j=>j.product_id===selected&&pending(j))??false;
  const name=products.find(p=>p.id===selected)?.name??'';
- return <div className="automation-grid">
+ return <div className="automation-grid cover-automation-grid">
  {message&&<p role={error?'alert':'status'} className={'automation-notice'+(error?' is-error':'')}>{message}</p>}
  <section className="panel">
  <div className="section-head"><h2>AI Product Cover</h2>{data&&<label className="check"><input type="checkbox" role="switch" aria-label="Otomatis membuat cover AI" disabled={busy} checked={data.settings.enabled} onChange={e=>void run('cover_configure',{enabled:e.target.checked,version:data.settings.updated_at},'Pengaturan disimpan.')}/> {data.settings.enabled?'Aktif':'Nonaktif'}</label>}</div>
@@ -38,7 +38,7 @@ export function CoverAutomation({products}:{products:{id:string;name:string}[]})
  <div className="automation-actions"><button className="btn" disabled={busy||!data||!selected||working} onClick={()=>setConfirm('generate')}>{covered?'Generasi ulang':'Buat foto AI'}</button><button className="btn alt" disabled={busy||!data||!selected||working||!covered} onClick={()=>setConfirm('restore')}>Pulihkan foto asli</button></div>
  {confirm&&<div className="automation-confirm"><p>{confirm==='generate'?'Buat foto baru untuk '+name+'? Kuota OpenAI digunakan; foto saat ini tetap tampil hingga foto baru lolos validasi.':'Kembalikan foto asli '+name+' sebagai foto utama?'}</p><div className="automation-actions"><button className="btn alt" disabled={busy} onClick={()=>setConfirm(null)}>Batal</button><button className="btn" disabled={busy} onClick={()=>void run(confirm==='generate'?'cover_enqueue':'cover_restore',{product_id:selected},confirm==='generate'?'Produk masuk antrean.':'Foto asli dipulihkan.')}>Konfirmasi</button></div></div>}
  </section>
- <section className="panel"><div className="section-head"><h2>Riwayat generasi</h2><small>50 aktivitas terakhir</small></div>
+ <section className="panel cover-history"><div className="section-head"><h2>Riwayat generasi</h2><small>50 aktivitas terakhir</small></div>
  {!data?.jobs.length&&<p className="muted">{busy?'Memuat…':'Belum ada riwayat generasi.'}</p>}
  {data?.jobs.map(j=>{const p=Array.isArray(j.products)?j.products[0]:j.products;return <div className="automation-event" key={j.id}><div><strong>{p?.name??j.product_id}</strong> <span className="sync-badge">{statuses[j.state]??j.state}</span>{j.current&&<span className="sync-badge">Cover aktif</span>}</div><small>{fmt(j.created_at)} WIB · {j.automatic?'Otomatis':'Manual'} · {j.model}</small><small>Generasi: {tokens(j.usage)} · Validasi: {tokens(j.verification_usage)}{j.fidelity?' · '+(j.fidelity==='pass'?'Validasi lulus':'Perlu tinjauan'):''}</small>{j.error_code&&<small role="status">Kegagalan: {j.error_code}</small>}</div>;})}
  </section></div>;

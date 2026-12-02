@@ -1,0 +1,8 @@
+# AI Product Cover
+Owner-only Automation tab. Default disabled; automatic candidates must be first published after enablement, have an original gallery, and have no previous cover job. Manual generation and restore work independently of the automatic switch. One automatic or manual queued job is processed at a time by the minute scheduler; the original gallery remains in place until a validated replacement is published. Restore removes only the generated gallery entry and retains the original media. Historical generated files are retained; storage cleanup is a separate task.
+ 
+The history shows the latest 50 jobs, generation and verification token usage when recorded, validation and failure status. Existing historic verification usage may be unavailable. Product selection uses the existing Studio snapshot of the latest 200 active products. No price or affiliate data is changed.
+
+The worker verifies a private job ticket as well as the public API key for scheduled dispatch. Settings and history are exposed only via the Owner session and underlying database tables are service-only. No automatic retries after a failed generation; owners may queue a new attempt. Turning automation off cancels remaining automatic jobs before the next stage; manual jobs are unaffected. Existing jobs do not trigger backfill. 
+ 
+Production verification: transactional rollback tests verified default disabled, Owner-service-only grants, versioned configuration, source selection for regeneration, busy restore refusal, original gallery restoration and disabled scheduler behavior. Edge deployment and cron installation are separate from Studio deployment. Do not turn on automatic processing before confirming Studio UI and a real end-to-end test.
