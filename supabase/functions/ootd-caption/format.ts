@@ -2,24 +2,27 @@ export const platforms=['facebook','instagram','tiktok','shopee','comment'] as c
 export type Platform=typeof platforms[number];
 export const platformNames:Record<Platform,string>={facebook:'Facebook',instagram:'Instagram',tiktok:'TikTok',shopee:'Shopee Video',comment:'Hashtag komentar'};
 export function isPlatform(v:unknown):v is Platform{return typeof v==='string'&&(platforms as readonly string[]).includes(v);}
-export function formatCaption(platform:Platform,value:unknown){
+const validTag=(v:unknown):v is string=>typeof v==='string'&&/^#[\p{L}\p{N}_]{1,50}$/u.test(v);
+const unique=(tags:string[])=>[...new Map(tags.map(tag=>[tag.toLowerCase(),tag])).values()];
+export function formatCaption(platform:Platform,value:unknown,required:string[]){
  if(!value||typeof value!=='object')throw Error('Format caption tidak valid.');
+ if(!Array.isArray(required)||required.length!==4||!required.every(validTag)||unique(required).length!==4)throw Error('Aturan hashtag belum tersedia.');
  const v=value as {caption?:unknown;hashtags?:unknown};
- if(!Array.isArray(v.hashtags)||v.hashtags.some(x=>typeof x!=='string'||!/^#[\p{L}\p{N}_]{1,50}$/u.test(x)))throw Error('Hashtag tidak valid.');
- const tags=[...new Map(v.hashtags.map((tag:string)=>[tag.toLowerCase(),tag])).values()];
+ const base=required.filter(x=>x.toLowerCase()!=='#afiliasi');
  if(platform==='comment'){
-  if(tags.length<5||tags.length>12)throw Error('Jumlah hashtag komentar tidak valid.');
+  const extra=Array.isArray(v.hashtags)?v.hashtags.filter(validTag).filter(tag=>!/^#(?:afiliasi|fyp|foryou|viral|followforfollow|likeforlike)$/i.test(tag)):[];
+  const tags=unique([...base,...extra.filter(tag=>!base.some(x=>x.toLowerCase()===tag.toLowerCase()))]).slice(0,8);
   return {text:tags.join(' '),fingerprint:tags.map(x=>x.toLowerCase()).sort().join(' ')};
  }
- if(typeof v.caption!=='string'||!v.caption.trim()||/#|https?:\/\/|www\./i.test(v.caption))throw Error('Isi caption tidak valid.');
- const body=v.caption.trim();
- // A clear affiliate label is always part of the platform limit.
- const disclosure='#afiliasi';
- const hashtags=tags.filter(x=>x.toLowerCase()!==disclosure);
- if(hashtags.length<1||hashtags.length>4)throw Error('Jumlah hashtag tidak valid.');
- hashtags.push(disclosure);
- const text=body+'\n\n'+hashtags.join(' ');
+ if(typeof v.caption!=='string'||!v.caption.trim()||/https?:\/\/|www\./i.test(v.caption))throw Error('Isi caption tidak valid.');
+ let body=v.caption.replace(/#[\p{L}\p{N}_]+/gu,'').trim();
+ const suffix='\n\n'+[...base,'#afiliasi'].join(' ');
  const limit=platform==='shopee'?150:platform==='tiktok'?500:platform==='instagram'?1500:2000;
+ if(platform==='shopee'&&body.length+suffix.length>limit){
+  const n=limit-suffix.length-1,cut=body.slice(0,n);const boundary=cut.lastIndexOf(' ');
+  body=(boundary>n/2?cut.slice(0,boundary):cut).trimEnd().replace(/[,\s;:]+$/,'')+'…';
+ }
+ const text=body+suffix;
  if(text.length>limit)throw Error('Caption melebihi batas karakter.');
  const fingerprint=body.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
  if(!fingerprint)throw Error('Isi caption kosong.');
