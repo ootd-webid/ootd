@@ -1,3 +1,4 @@
+import {usesSupportedFacts} from './content-policy.ts';
 // Server-side allowlist: only marketplace URLs; no direct scraping, cookies or arbitrary fetch.
 const hosts = {
   shopee: ['shopee.co.id', 's.shopee.co.id', 'shope.ee'],
@@ -13,10 +14,11 @@ export function affiliateMarketplace(value:string) {
 }
 
 export type LinkStatus='not_requested'|'unavailable'|'retrieved';
-export function safeTitle(value:unknown,original:string):string{
+export function safeTitle(value:unknown,original:string,facts?:string):string{
  if(typeof value!=='string')return original;
  const title=value.normalize('NFC').replace(/\s+/g,' ').trim();
  if(title.length<5||title.length>120||/[<>\u0000-\u001f\u007f]/.test(title)||/https?:|www\.|#[\p{L}\p{N}]|\b(?:termurah|terlaris|viral|diskon|gratis ongkir|100% original|dijamin|best seller)\b/iu.test(title))return original;
+ if(facts!==undefined&&!usesSupportedFacts(title,facts))return original;
  return title;
 }
 // Match the requested URL or an independently identifiable canonical product.
