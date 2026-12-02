@@ -1,7 +1,9 @@
 -- Isolated fixture only. Verify real scheduler behavior without any Meta requests.
-do $$ declare c public.ootd_social_settings%rowtype; n integer;begin
+do $$ declare c public.ootd_social_settings%rowtype; n integer; legacy_slot timestamp;begin
  select * into c from public.ootd_social_settings where id=true;
- select count(*) into n from ootd_private.social_calendar_slots(c,date_trunc('minute',now() at time zone 'Asia/Jakarta'));
+ -- The prior fixture's configured slot is authoritative, not the current wall clock.
+ legacy_slot:=date '2030-01-07'+(c.days[1]-1)+c.times[1]::time;
+ select count(*) into n from ootd_private.social_calendar_slots(c,legacy_slot);
  if n<>2 then raise exception 'Legacy schedule changed: %',n;end if;
  update public.ootd_social_settings set calendar='{"cooldown":7,"weekly":{"1":[],"2":[],"3":[{"time":"08:00","channel":"both","kind":"photo","photo_count":1,"product_id":null}],"4":[],"5":[],"6":[],"7":[]},"dates":{"2030-01-02":[],"2030-01-03":[{"time":"12:00","channel":"facebook","kind":"text","photo_count":0,"product_id":null},{"time":"19:00","channel":"instagram","kind":"reels","photo_count":0,"product_id":null}]}}' where id=true;
  select * into c from public.ootd_social_settings where id=true;

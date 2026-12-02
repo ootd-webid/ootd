@@ -1,3 +1,5 @@
+-- Use one transaction clock so a wall-clock minute rollover cannot invalidate the schedule.
+begin;
 -- Run only in isolated test fixture.
 do $$ begin
  if (select enabled from public.ootd_social_settings) then raise exception 'Draft scheduler enabled by default';end if;
@@ -26,3 +28,5 @@ do $$ begin
  if not exists(select 1 from public.ootd_social_queue where affiliate_url='https://s.shopee.co.id/legacy?x=1' and state='draft' and platform='facebook_feed' and caption='Caption #afiliasi') then raise exception 'Draft content changed';end if;
 end $$;
 select 'PASS social draft scheduler and credential authorization' as result;
+
+commit;
