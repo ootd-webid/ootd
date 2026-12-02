@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.ootd-social]
 verify_jwt = false
+
+[functions.ootd-cover]
+verify_jwt = false
