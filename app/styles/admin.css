@@ -313,7 +313,7 @@
 .sync-settings .section-head{align-items:start;gap:16px}
 .sync-settings .section-head p{margin:0}
 .sync-switch{display:flex;gap:8px;align-items:center;white-space:nowrap;font-size:13px}
-.sync-switch input{accent-color:var(--accent);width:20px;height:20px}
+.sync-switch input{appearance:none;position:relative;width:42px;height:24px;border:1px solid var(--line);border-radius:999px;background:var(--line);cursor:pointer;flex:none}.sync-switch input:before{content:'';position:absolute;width:18px;height:18px;left:2px;top:2px;border-radius:50%;background:white;transition:transform .15s}.sync-switch input:checked{background:#4d913d;border-color:#4d913d}.sync-switch input:checked:before{transform:translateX(18px)}.sync-switch input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.sync-switch input:disabled{opacity:.6;cursor:wait}@media(prefers-reduced-motion:reduce){.sync-switch input:before{transition:none}}
 .sync-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px;margin:24px 0}
 .sync-fields label{display:grid;gap:7px;font-size:13px;font-weight:600;min-width:0}
 .sync-fields select,.sync-input{border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:42px;box-sizing:border-box;min-width:0;width:100%}
