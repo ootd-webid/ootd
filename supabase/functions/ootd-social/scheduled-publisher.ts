@@ -102,7 +102,9 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
    await finish(state,q.remote_id,state==='failed'?'facebook_video_rejected':null);
    return {processed:true,state};
   }
-  const tags=(q.comment_hashtags??[]).filter(tag=>typeof tag==='string'&&/^#[\p{L}\p{N}_]+$/u.test(tag)).slice(0,30).join(' ');
+  const captionTags=new Set((q.caption.match(/#[\p{L}\p{N}_]+/gu)??[]).map(tag=>tag.toLowerCase()));
+  const uniqueTags=new Map((q.comment_hashtags??[]).filter(tag=>typeof tag==='string'&&/^#[\p{L}\p{N}_]+$/u.test(tag)&&!captionTags.has(tag.toLowerCase())).map(tag=>[tag.toLowerCase(),tag]));
+  const tags=[...uniqueTags.values()].slice(0,Math.max(0,5-captionTags.size)).join(' ');
   const canComment=credentials.scopes.includes('instagram_manage_comments');
   const media=await assets(db,q);
   let checkpoint:ContainerCheckpoint|undefined;

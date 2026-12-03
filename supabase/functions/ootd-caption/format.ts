@@ -13,13 +13,14 @@ export function formatCaption(platform:Platform,value:unknown,required:string[])
  const base=required.filter(x=>x.toLowerCase()!=='#afiliasi');
  if(platform==='comment'){
   const extra=Array.isArray(v.hashtags)?v.hashtags.filter(validTag).filter(tag=>!/^#(?:afiliasi|fyp|foryou|viral|followforfollow|likeforlike)$/i.test(tag)):[];
-  const tags=unique([...base,...extra.filter(tag=>!base.some(x=>x.toLowerCase()===tag.toLowerCase()))]).slice(0,20);
+  const tags=unique(extra.filter(tag=>!base.some(x=>x.toLowerCase()===tag.toLowerCase()))).slice(0,20);
+  if(!tags.length)throw Error('Bank hashtag komentar belum tersedia.');
   return {text:tags.join(' '),fingerprint:tags.map(x=>x.toLowerCase()).sort().join(' ')};
  }
  if(typeof v.caption!=='string'||!v.caption.trim()||/https?:\/\/|www\./i.test(v.caption))throw Error('Isi caption tidak valid.');
  let body=v.caption.replace(/#[\p{L}\p{N}_]+/gu,'').trim();
  if(platform==='instagram')body=instagramBody(body);
- const suffix='\n\n'+(platform==='instagram'?'#afiliasi':[...base,'#afiliasi'].join(' '));
+ const suffix='\n\n'+(platform==='instagram'?[base[2],'#afiliasi'].join(' '):[...base,'#afiliasi'].join(' '));
  const limit=platform==='shopee'?150:platform==='tiktok'?500:platform==='instagram'?1500:2000;
  if(platform==='shopee'&&body.length+suffix.length>limit){
   const n=limit-suffix.length-1,cut=body.slice(0,n);const boundary=cut.lastIndexOf(' ');
