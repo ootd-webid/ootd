@@ -16,7 +16,7 @@ const platforms=[['facebook_feed','Facebook Feed'],['facebook_reels','Facebook R
 const events:Record<string,string>={token_saved:'Token diperbarui',token_checked:'Status token diperiksa',disconnected:'Koneksi diputus',schedule_saved:'Jadwal disimpan',draft_created:'Draf disiapkan',draft_skipped:'Draf dilewati',draft_edited:'Draf diedit',draft_deleted:'Draf dihapus',draft_restored:'Draf dipulihkan'};
 const when=(v:string|null)=>v?new Date(v).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'}):'—';
 const statusText:Record<Connection['state'],string>={disconnected:'Belum terhubung',valid:'Valid saat diperiksa',invalid:'Token tidak valid',unknown:'Belum terverifikasi'};
-async function request<T=Snapshot>(action:string,body:Record<string,unknown>={}):Promise<T>{
+export async function request<T=Snapshot>(action:string,body:Record<string,unknown>={}):Promise<T>{
  const client=await requireAdmin();const s=await client.auth.getSession();if(!s.data.session)throw Error('Sesi berakhir.');
  const r=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-social',{method:'POST',cache:'no-store',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+s.data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action,...body})});
  const d=await r.json();if(!r.ok)throw Error(d.error||'Automasi gagal dimuat.');return d;
@@ -24,7 +24,7 @@ async function request<T=Snapshot>(action:string,body:Record<string,unknown>={})
 const loadDraftMedia=(id:string)=>request<{media:{path:string;type:'photo'|'video';url:string|null}[];link_current?:boolean}>('draft_media',{id});
 export function Automation(){
  const [dateQueue,setDateQueue]=useState<{date:string;rows:Draft[]}|null>(null),[queueError,setQueueError]=useState('');
- const [tab,setTab]=useState<'sync'|'cover'|'content'|'history'>('sync');
+ const [tab,setTab]=useState<'sync'|'cover'|'content'|'history'>('content');
  const [data,setData]=useState<Snapshot|null>(null),[settings,setSettings]=useState<Settings|null>(null),[busy,setBusy]=useState(true),[msg,setMsg]=useState(''),[failure,setFailure]=useState(false),[edit,setEdit]=useState(false),[confirm,setConfirm]=useState(false),[selected,setSelected]=useState<string|null>(null),[selectedDate,setSelectedDate]=useState(todayWib),[showArchive,setShowArchive]=useState(false);
  function accept(d:Snapshot,reset:boolean){setDateQueue(null);setData(d);if(reset)setSettings({...d.settings,calendar:d.settings.calendar??legacyCalendar(d.settings)});}
  useEffect(()=>{let active=true;void request('status').then(d=>{if(active)accept(d,true);}).catch(e=>{if(active)setMsg(e.message);}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[]);

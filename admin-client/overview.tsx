@@ -1,4 +1,7 @@
 import {useEffect,useState} from 'react';
+import {request} from './automation';
+import {type SocialDraft,publicationLabels} from './social-draft-editor';
+import {todayWib} from '../supabase/functions/ootd-social/calendar';
 import {requireAdmin} from './auth';
 
 export type ProductShortcut={id?:string;mode?:'new'|'photo'|'price'};
@@ -9,7 +12,9 @@ const status:Record<string,string>={active:'Tayang',draft:'Draf',hidden:'Tersemb
 const actions:Record<string,string>={create:'membuat produk',photo:'mengunggah foto',video:'mengunggah video'};
 export const stalePriceDate=()=>new Date(Date.now()-30*86400000).toISOString();
 
-export function Overview({open}:{open:(shortcut:ProductShortcut)=>void}){
+export function Overview({open,content}:{content:()=>void;open:(shortcut:ProductShortcut)=>void}){
+ const [agenda,setAgenda]=useState<SocialDraft[]|null>();
+ useEffect(()=>{let active=true;void request<{queue:SocialDraft[]}>('queue_date',{date:todayWib()}).then(({queue})=>{if(active)setAgenda(queue.filter(q=>q.state==='draft'&&!q.archived_at).sort((a,b)=>a.slot.localeCompare(b.slot)));}).catch(()=>{if(active)setAgenda(null);});return()=>{active=false;};},[]);
  const [summary,setSummary]=useState<Summary>();
  const [failed,setFailed]=useState(false);
  const [attempt,retry]=useState(0);
@@ -40,17 +45,20 @@ export function Overview({open}:{open:(shortcut:ProductShortcut)=>void}){
  },[attempt]);
  return <div className="overview">
   {failed?<p role="alert">Ringkasan gagal dimuat. <button className="btn alt" onClick={()=>{setFailed(false);retry(n=>n+1);}}>Coba lagi</button></p>:!summary?<p role="status">Memuat ringkasan…</p>:<>
-   <div className="overview-stats">{[['Produk tayang',summary.live],['Draf produk',summary.draft],['Harga perlu ditinjau',summary.stale]].map(([label,count])=><section key={label}><h2>{label}</h2><strong>{Number(count).toLocaleString('id-ID')}</strong></section>)}</div>
-   <div className="overview-grid">
+   <div className="overview-grid studio-home">
+    <section className="overview-card overview-review"><h2>Perlu tindakan</h2>
+     {summary.missing===0&&summary.stale===0&&!agenda?.some(q=>q.publication?.state==='failed')&&<p>Semua produk siap.</p>}
+     {summary.missing>0&&<button onClick={()=>open({mode:'photo'})}><span aria-hidden="true">▧</span>{summary.missing} produk belum punya foto <span aria-hidden="true">→</span></button>}
+     {summary.stale>0&&<button onClick={()=>open({mode:'price'})}><span aria-hidden="true">◇</span>{summary.stale} harga perlu diperiksa <span aria-hidden="true">→</span></button>}
+    {agenda?.filter(q=>q.publication?.state==='failed').map(q=><button key={q.id} onClick={content}>{q.platform} · Gagal terbit →</button>)}
+    </section>
+    <section className="overview-card studio-agenda"><h2>Jadwal hari ini</h2>{agenda===undefined?<p>Memuat jadwal…</p>:agenda===null?<button className="btn alt" onClick={content}>Periksa jadwal di Konten</button>:agenda.length===0?<p>Belum ada draf terjadwal hari ini.</p>:agenda.map(q=><button key={q.id} onClick={content}><time>{new Date(q.slot).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})}</time><span>{q.platform.split('_')[0]} · {q.product_name}</span><small>{q.publication?publicationLabels[q.publication.state]:'Draf'}</small></button>)}</section>
+
     <section className="overview-card overview-recent"><h2>Produk terbaru</h2>{summary.recent.length?<ul>{summary.recent.map(p=><li key={p.id}>
      {p.cover?<img src={p.cover} alt="" width="92" height="66"/>:<span className="overview-photo" aria-label="Tanpa foto">◇</span>}
      <div><strong>{p.name}</strong><span className={'catalog-status '+p.status}>{status[p.status]}</span></div><button className="btn alt" onClick={()=>open({id:p.id})}>Edit<span className="overview-sr"> {p.name}</span></button>
     </li>)}</ul>:<p>Belum ada produk.</p>}</section>
-    <section className="overview-card overview-review"><h2>Perlu ditinjau</h2>
-     {summary.missing===0&&summary.stale===0&&<p>Semua produk siap.</p>}
-     {summary.missing>0&&<button onClick={()=>open({mode:'photo'})}><span aria-hidden="true">▧</span>{summary.missing} produk belum punya foto <span aria-hidden="true">→</span></button>}
-     {summary.stale>0&&<button onClick={()=>open({mode:'price'})}><span aria-hidden="true">◇</span>{summary.stale} harga perlu diperiksa <span aria-hidden="true">→</span></button>}
-    </section>
+
     <section className="overview-card"><h2>Aktivitas tim</h2>{summary.events.length?<ul className="overview-events">{summary.events.map((event,index)=><li key={index}><span><b title={event.actor_email??undefined}>{event.actor_email?.split('@')[0]??'Akun tidak tercatat'}</b> {actions[event.action]??event.action} {event.product_name??''}</span><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short'})}</time></li>)}</ul>:<p>Belum ada aktivitas tercatat.</p>}</section>
    </div>
   </>}
