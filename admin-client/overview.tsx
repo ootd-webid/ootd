@@ -13,6 +13,9 @@ const actions:Record<string,string>={create:'membuat produk',photo:'mengunggah f
 export const stalePriceDate=()=>new Date(Date.now()-30*86400000).toISOString();
 
 export function Overview({open,content}:{content:(id?:string)=>void;open:(shortcut:ProductShortcut)=>void}){
+ type ThreadItem={id:string;slot:string;product_name:string;topic:string;state:string};
+ const [threads,setThreads]=useState<ThreadItem[]|null>();
+ useEffect(()=>{let active=true;void request<{queue:ThreadItem[]}>('threads_status').then(({queue})=>{if(active)setThreads(queue.filter(item=>new Date(Date.parse(item.slot)+7*3600000).toISOString().slice(0,10)===todayWib()&&item.state!=='cancelled'));}).catch(()=>{if(active)setThreads(null);});return()=>{active=false;};},[]);
  const [agenda,setAgenda]=useState<SocialDraft[]|null>();
  useEffect(()=>{let active=true;void request<{queue:SocialDraft[]}>('queue_date',{date:todayWib()}).then(({queue})=>{if(active)setAgenda(queue.filter(q=>q.state==='draft'&&!q.archived_at).sort((a,b)=>a.slot.localeCompare(b.slot)));}).catch(()=>{if(active)setAgenda(null);});return()=>{active=false;};},[]);
  const [summary,setSummary]=useState<Summary>();
@@ -52,7 +55,7 @@ export function Overview({open,content}:{content:(id?:string)=>void;open:(shortc
      {summary.stale>0&&<button onClick={()=>open({mode:'price'})}><span aria-hidden="true">◇</span>{summary.stale} harga perlu diperiksa <span aria-hidden="true">→</span></button>}
     {agenda?.filter(q=>q.publication?.state==='failed').map(q=><button key={q.id} onClick={()=>content(q.id)}>{q.platform.split('_')[0]} · Gagal terbit →</button>)}
     </section>
-    <section className="overview-card studio-agenda"><h2>Jadwal hari ini</h2>{agenda===undefined?<p>Memuat jadwal…</p>:agenda===null?<button className="btn alt" onClick={()=>content()}>Periksa jadwal di Konten</button>:agenda.length===0?<p>Belum ada draf terjadwal hari ini.</p>:agenda.map(q=><button key={q.id} onClick={()=>content(q.id)}><time>{new Date(q.slot).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})}</time><span>{q.platform.split('_')[0]} · {q.product_name}</span><small>{q.publication?publicationLabels[q.publication.state]:'Draf'}</small></button>)}</section>
+    <section className="overview-card studio-agenda"><h2>Jadwal hari ini</h2>{agenda===undefined?<p>Memuat jadwal…</p>:agenda===null?<button className="btn alt" onClick={()=>content()}>Periksa jadwal di Konten</button>:agenda.length===0?(!threads?.length&&threads!==undefined?<p>Belum ada draf Meta terjadwal hari ini.</p>:null):agenda.map(q=><button key={q.id} onClick={()=>content(q.id)}><time>{new Date(q.slot).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})}</time><span>{q.platform.split('_')[0]} · {q.product_name}</span><small>{q.publication?publicationLabels[q.publication.state]:'Draf'}</small></button>)}{threads===null?<p>Jadwal Threads belum dapat dimuat.</p>:threads?.map(q=><button key={q.id} onClick={()=>content()}><time>{new Date(q.slot).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})}</time><span>Threads · {q.topic||q.product_name}</span><small>{q.state==='published'?'Terbit':q.state==='failed'?'Gagal':q.state==='queued'?'Terjadwal':'Dalam proses'}</small></button>)}</section>
 
     <section className="overview-card overview-recent"><h2>Produk terbaru</h2>{summary.recent.length?<ul>{summary.recent.map(p=><li key={p.id}>
      {p.cover?<img src={p.cover} alt="" width="92" height="66"/>:<span className="overview-photo" aria-label="Tanpa foto">◇</span>}
