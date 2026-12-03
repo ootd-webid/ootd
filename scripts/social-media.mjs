@@ -93,7 +93,9 @@ async function convert(input,output,purpose){
  }else{
   verifyMp4Layout(await readFile(output));
   const duration=Number(out.format?.duration);
-  if(ov?.codec_name!=='h264'||ov.width!==720||ov.height!==1280||ov.pix_fmt!=='yuv420p'||ov.avg_frame_rate!=='30/1'||oa?.codec_name!=='aac'||!Number.isFinite(duration)||Math.abs(duration-inputDuration)>0.5)throw problem('output_invalid');
+  const [frameNumerator,frameDenominator]=String(ov?.avg_frame_rate??'').split('/').map(Number);
+  const averageFps=frameNumerator/frameDenominator;
+  if(ov?.codec_name!=='h264'||ov.width!==720||ov.height!==1280||ov.pix_fmt!=='yuv420p'||ov.r_frame_rate!=='30/1'||!Number.isFinite(averageFps)||Math.abs(averageFps-30)>0.5||oa?.codec_name!=='aac'||!Number.isFinite(duration)||Math.abs(duration-inputDuration)>0.5)throw problem('output_invalid');
  }
  return size;
 }
