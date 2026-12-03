@@ -16,27 +16,27 @@ const platforms=[['facebook_feed','Facebook Feed'],['facebook_reels','Facebook R
 const events:Record<string,string>={token_saved:'Token diperbarui',token_checked:'Status token diperiksa',disconnected:'Koneksi diputus',schedule_saved:'Jadwal disimpan',draft_created:'Draf disiapkan',draft_skipped:'Draf dilewati',draft_edited:'Draf diedit',draft_deleted:'Draf dihapus',draft_restored:'Draf dipulihkan'};
 const when=(v:string|null)=>v?new Date(v).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'}):'—';
 const statusText:Record<Connection['state'],string>={disconnected:'Belum terhubung',valid:'Valid saat diperiksa',invalid:'Token tidak valid',unknown:'Belum terverifikasi'};
-async function request<T=Snapshot>(action:string,body:Record<string,unknown>={}):Promise<T>{
+export async function request<T=Snapshot>(action:string,body:Record<string,unknown>={}):Promise<T>{
  const client=await requireAdmin();const s=await client.auth.getSession();if(!s.data.session)throw Error('Sesi berakhir.');
  const r=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-social',{method:'POST',cache:'no-store',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+s.data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action,...body})});
  const d=await r.json();if(!r.ok)throw Error(d.error||'Automasi gagal dimuat.');return d;
 }
 const loadDraftMedia=(id:string)=>request<{media:{path:string;type:'photo'|'video';url:string|null}[];link_current?:boolean}>('draft_media',{id});
-export function Automation(){
+export function Automation({initialDraft=null}:{initialDraft?:string|null}={}){
  const [dateQueue,setDateQueue]=useState<{date:string;rows:Draft[]}|null>(null),[queueError,setQueueError]=useState('');
- const [tab,setTab]=useState<'sync'|'cover'|'content'|'history'>('sync');
- const [data,setData]=useState<Snapshot|null>(null),[settings,setSettings]=useState<Settings|null>(null),[busy,setBusy]=useState(true),[msg,setMsg]=useState(''),[failure,setFailure]=useState(false),[edit,setEdit]=useState(false),[confirm,setConfirm]=useState(false),[selected,setSelected]=useState<string|null>(null),[selectedDate,setSelectedDate]=useState(todayWib),[showArchive,setShowArchive]=useState(false);
+ const [tab,setTab]=useState<'sync'|'cover'|'content'|'history'>('content');
+ const [data,setData]=useState<Snapshot|null>(null),[settings,setSettings]=useState<Settings|null>(null),[busy,setBusy]=useState(true),[msg,setMsg]=useState(''),[failure,setFailure]=useState(false),[edit,setEdit]=useState(false),[confirm,setConfirm]=useState(false),[selected,setSelected]=useState<string|null>(initialDraft),[selectedDate,setSelectedDate]=useState(todayWib),[showArchive,setShowArchive]=useState(false);
  function accept(d:Snapshot,reset:boolean){setDateQueue(null);setData(d);if(reset)setSettings({...d.settings,calendar:d.settings.calendar??legacyCalendar(d.settings)});}
  useEffect(()=>{let active=true;void request('status').then(d=>{if(active)accept(d,true);}).catch(e=>{if(active)setMsg(e.message);}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[]);
  async function run(action:string,body:Record<string,unknown>={},reset=false){if(busy)return false;setBusy(true);setMsg('');setFailure(false);try{accept(await request(action,body),reset);if(action==='connect'){setEdit(false);setMsg('Token baru tersimpan secara aman.');}else if(action==='save'||action==='save_calendar')setMsg('Jadwal disimpan.');else if(action==='prepare')setMsg('Antrean diperbarui.');else if(action==='save_publish')setMsg('Pengaturan publikasi disimpan.');else if(action==='edit_draft')setMsg('Draf disimpan.');else if(action==='delete_draft')setMsg('Draf dihapus.');else if(action==='restore_draft')setMsg('Draf dipulihkan.');else if(action==='reschedule_draft')setMsg('Draf dijadwalkan ulang. Pilih tanggal baru untuk melihatnya.');else if(action==='archive_draft')setMsg('Draf diarsipkan.');else if(action==='skip')setMsg('Draf dilewati.');else if(action==='disconnect'){setConfirm(false);setMsg('Token dihapus dari OOTD.');}return true;}catch(e){setFailure(true);setMsg(e instanceof Error?e.message:'Permintaan gagal.');return false;}finally{setBusy(false);}}
  useEffect(()=>{
-  if(tab!=='content'||busy||selected||edit||confirm)return;
+  if(tab!=='content'||busy||(selected&&dateQueue?.date===selectedDate)||edit||confirm)return;
   let active=true,pending=false;
   const refresh=async()=>{if(pending||document.visibilityState!=='visible')return;pending=true;try{const result=await request<{queue:Draft[]}>('queue_date',{date:selectedDate});if(active){setDateQueue({date:selectedDate,rows:result.queue});setQueueError('');}}catch{if(active)setQueueError('Antrean belum dapat diperbarui. Coba muat ulang.');}finally{pending=false;}};
   void refresh();const timer=window.setInterval(()=>void refresh(),30000);
   const onVisible=()=>{if(document.visibilityState==='visible')void refresh();};document.addEventListener('visibilitychange',onVisible);
   return()=>{active=false;window.clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);};
- },[tab,selectedDate,busy,selected,edit,confirm]);
+ },[tab,selectedDate,busy,selected,edit,confirm,dateQueue?.date]);
  if(!data||!settings)return <section className="panel">{msg&&<p role="alert">{msg}</p>}{busy?<p role="status">Memuat automasi…</p>:<button className="btn alt" onClick={()=>void run('status',{},true)}>Muat ulang</button>}</section>;
  const c=data.connection,expiry=c.expires_at&&new Date(c.expires_at).getTime()<=Date.now()||c.data_expires_at&&new Date(c.data_expires_at).getTime()<=Date.now(),state=expiry?'invalid':c.state;
  const calendar=settings.calendar??legacyCalendar(settings),calendarProblem=calendarError(calendar);

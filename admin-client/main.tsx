@@ -18,6 +18,7 @@ import '../app/styles/base.css';
 import '../app/styles/storefront.css';
 import '../app/styles/admin.css';
 import '../static/preview.css';
+import './studio-layout.css';
 const adminEntry=onlineMode?'/':localOrigin;
 type Stage='checking'|'retry'|'login'|'mfa'|'ready'|'review';
 type Row={id:string;name?:string;title?:string;status?:string;price?:number;position?:number;is_visible?:boolean};
@@ -68,17 +69,17 @@ function AuthenticatorSetting(){
  }
  return <section className="panel"><h2>Keamanan akun</h2><label className="check"><input type="checkbox" role="switch" checked={required??false} disabled={required===undefined||busy} onChange={e=>void toggle(e.target.checked)}/>Wajibkan kode authenticator</label><p>OFF: masuk dengan email dan kata sandi, termasuk menu Automasi dan Tim. ON: kode authenticator diwajibkan. Hanya berlaku untuk akun Anda.</p>{message&&<p role="status">{message}</p>}</section>;
 }
-const adminTabs:[string,string,IconName][]=[['Produk','produk','home'],['Ringkasan','ringkasan','chart'],['Kategori','kategori','category'],['Automasi','automasi','refresh'],['Pengaturan','pengaturan','settings']];
+const adminTabs:[string,string,IconName][]=[['Ringkasan','ringkasan','chart'],['Produk','produk','home'],['Kategori','kategori','category'],['Automasi','automasi','refresh'],['Pengaturan','pengaturan','settings']];
 function readAdminPage(){
  const url=new URL(location.href);
- const tab=adminTabs.find(([,slug])=>slug===(url.searchParams.get('halaman')??url.pathname.split('/')[2]))?.[0]??'Produk';
+ const tab=adminTabs.find(([,slug])=>slug===(url.searchParams.get('halaman')??url.pathname.split('/')[2]))?.[0]??'Ringkasan';
  const mode=url.searchParams.get('tinjau');
  const id=url.searchParams.get('produk');
  const shortcut:ProductShortcut=tab==='Produk'?{
   mode:mode==='new'||mode==='photo'||mode==='price'?mode:undefined,
   id:id??undefined,
  }:{};
- return {tab,shortcut};
+ return {tab,shortcut,draftId:url.searchParams.get('draf')};
 }
 function Dashboard({logout,error}:{logout:()=>void;error:string}){
  const [page,setPage]=useState(readAdminPage),[menu,setMenu]=useState(false),[rows,setRows]=useState<Row[]>([]),[settings,setSettings]=useState<ReturnType<typeof parseStorefrontSettings>|null>(null),[msg,setMsg]=useState(''),[pending,setPending]=useState(false),[revision,refresh]=useState(0);
@@ -90,14 +91,15 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
   window.addEventListener('popstate',sync);
   return()=>window.removeEventListener('popstate',sync);
  },[]);
- function navigate(tab:string,shortcut:ProductShortcut={}){
+ function navigate(tab:string,shortcut:ProductShortcut={},draftId:string|null=null){
   const url=new URL(location.href);
   url.search='';
   url.searchParams.set('halaman',adminTabs.find(([name])=>name===tab)?.[1]??'produk');
   if(shortcut.mode)url.searchParams.set('tinjau',shortcut.mode);
   if(shortcut.id)url.searchParams.set('produk',shortcut.id);
+  if(draftId)url.searchParams.set('draf',draftId);
   history.pushState(null,'',url);
-  setPage({tab,shortcut});
+  setPage({tab,shortcut,draftId});
   setMenu(false);
  }
  useEffect(()=>{let alive=true;setRows([]);setSettings(null);setMsg('');setPending(true);
@@ -109,10 +111,10 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
  async function saveCategory(f:FormData,id?:string){if(pending)return;setPending(true);setMsg('');try{const client=await requireAdmin();const name=String(f.get('name')??'').trim(),position=String(f.get('position')??'');if(!name||name.length>100||!/^\d{1,9}$/.test(position))throw Error('Periksa nama dan urutan.');const v={name,position:Number(position),is_visible:f.has('visible')};const slug=(name.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'kategori')+'-'+crypto.randomUUID().slice(0,8);const r=id?await client.from('categories').update(v).eq('id',id).select('id').single():await client.from('categories').insert({...v,slug});if(r.error)throw Error('Kategori gagal disimpan.');refresh(n=>n+1);}catch(e){setMsg(e instanceof Error?e.message:'Gagal menyimpan.');}finally{setPending(false);}}
  async function saveSettings(f:FormData){if(pending)return;setPending(true);setMsg('');try{const client=await requireAdmin();const title=String(f.get('title')??'').trim(),description=String(f.get('description')??'').trim();if(!title||title.length>120||!description||description.length>500)throw Error('Periksa isian.');const r=await client.from('settings').upsert([{key:'hero_title',value:title},{key:'hero_description',value:description},{key:'affiliate_disclosure',value:f.has('disclosure')}],{onConflict:'key'});if(r.error)throw Error('Pengaturan gagal disimpan.');refresh(n=>n+1);}catch(e){setMsg(e instanceof Error?e.message:'Gagal menyimpan.');}finally{setPending(false);}}
  const categoryForm=(r?:Row)=><form className="category-form" onSubmit={e=>{e.preventDefault();void saveCategory(new FormData(e.currentTarget),r?.id);}}><label>Nama kategori<input name="name" defaultValue={r?.name} maxLength={100} required/></label><label>Urutan<input type="number" name="position" min={0} max={999999999} defaultValue={r?.position??0} required/></label><label><input type="checkbox" name="visible" defaultChecked={r?.is_visible??true}/> Tayang</label><button className="btn" disabled={pending}>{r?'Simpan':'Tambah kategori'}</button></form>;
- return <div className="admin admin-workspace"><aside className="admin-sidebar"><a className="studio-brand" href={adminEntry}><b>OOTD <i>STUDIO</i></b></a><button className="chip admin-menu-toggle" aria-expanded={menu} aria-controls="studio-utilities" aria-label="Menu Studio" onClick={()=>setMenu(!menu)}><Icon name="menu"/></button><nav id="admin-navigation" className="admin-nav" data-owner={identity?.isOwner===true} data-expanded={menu} aria-label="Navigasi admin">{adminTabs.filter(([t])=>!['Kategori','Automasi'].includes(t)||identity?.isOwner).map(([t,,icon])=><button key={t} type="button" className="chip" aria-current={tab===t?'page':undefined} onClick={()=>navigate(t)}><span className="admin-nav-icon"><Icon name={icon}/></span>{t==='Produk'?'Produk':t==='Ringkasan'?'Statistik':t==='Automasi'?'Otomasi':t}</button>)}</nav><div className="admin-controls" id="studio-utilities" data-expanded={menu}><a href="https://ootd.web.id" target="_blank" rel="noopener" className="btn alt">Lihat publik</a><ThemeToggle/></div><div className="studio-account-slot"><AccountMenu logout={logout} security={()=>navigate('Pengaturan')}/></div></aside><main id="main-content"><div className="section-head studio-page-heading"><div><span className="studio-eyebrow">Pusat afiliasi OOTD</span><h1>{tab==='Produk'?'Produk':tab==='Ringkasan'?'Statistik':tab==='Automasi'?'Otomasi':tab}</h1>{tab==='Produk'&&<p>Kelola produk, salin caption &amp; link afiliasi dengan cepat.</p>}</div>{tab==='Ringkasan'&&<button className="btn admin-primary" onClick={()=>navigate('Produk',{mode:'new'})}>＋ Tambah produk</button>}</div>{(error||msg)&&<p role="alert">{error||msg}</p>}{pending&&<p role="status">Memuat…</p>}
- {tab==='Ringkasan'&&identity&&(identity.isOwner?<Overview open={target=>navigate('Produk',target)}/>:<ActivityHistory identity={identity}/>)}
+ return <div className="admin admin-workspace"><aside className="admin-sidebar"><a className="studio-brand" href={adminEntry}><b>OOTD <i>STUDIO</i></b></a><button className="chip admin-menu-toggle" aria-expanded={menu} aria-controls="studio-utilities" aria-label="Menu Studio" onClick={()=>setMenu(!menu)}><Icon name="menu"/></button><nav id="admin-navigation" className="admin-nav" data-owner={identity?.isOwner===true} data-expanded={menu} aria-label="Navigasi admin">{adminTabs.filter(([t])=>t!=='Kategori'&&(t!=='Automasi'||identity?.isOwner)).map(([t,,icon])=><button key={t} type="button" className="chip" aria-current={(tab===t||(tab==='Kategori'&&t==='Produk'))?'page':undefined} onClick={()=>navigate(t)}><span className="admin-nav-icon"><Icon name={icon}/></span>{t==='Produk'?'Produk':t==='Ringkasan'?'Beranda':t==='Automasi'?'Konten':t}</button>)}</nav><div className="admin-controls" id="studio-utilities" data-expanded={menu}><a href="https://ootd.web.id" target="_blank" rel="noopener" className="btn alt">Buka etalase</a><ThemeToggle/></div><div className="studio-account-slot"><AccountMenu logout={logout} security={()=>navigate('Pengaturan')}/></div></aside><main id="main-content"><div className="section-head studio-page-heading"><div><h1>{tab==='Produk'?'Produk':tab==='Ringkasan'?'Beranda':tab==='Automasi'?'Konten':tab}</h1></div>{tab==='Produk'&&identity?.isOwner&&<button className="btn alt" onClick={()=>navigate('Kategori')}>Kelola kategori</button>}{tab==='Ringkasan'&&<button className="btn admin-primary" onClick={()=>navigate('Produk',{mode:'new'})}>＋ Tambah produk</button>}</div>{(error||msg)&&<p role="alert">{error||msg}</p>}{pending&&<p role="status">Memuat…</p>}
+ {tab==='Ringkasan'&&identity&&(identity.isOwner?<Overview content={id=>navigate('Automasi',{},id)} open={target=>navigate('Produk',target)}/>:<ActivityHistory identity={identity}/>)}
  {tab==='Kategori'&&identity?.isOwner&&<><section className="panel"><h2>Tambah kategori</h2>{categoryForm()}</section>{rows.map(r=><details key={r.id}><summary>{r.name} · {r.is_visible?'Tayang':'Tersembunyi'}</summary>{categoryForm(r)}</details>)}</>}
- {tab==='Automasi'&&(identity?.isOwner?<OwnerVerification><Automation/></OwnerVerification>:identity?<p role="alert">Halaman ini hanya tersedia untuk Owner.</p>:null)}
+ {tab==='Automasi'&&(identity?.isOwner?<OwnerVerification><Automation key={page.draftId} initialDraft={page.draftId}/></OwnerVerification>:identity?<p role="alert">Halaman ini hanya tersedia untuk Owner.</p>:null)}
  {tab==='Produk'&&<Products key={JSON.stringify(shortcut)} shortcut={shortcut}/>}
  {tab==='Pengaturan'&&<>{identity?.isOwner&&<LoginModeSetting/>}<AuthenticatorSetting/><p className="muted">Statistik afiliasi · Pelacakan belum aktif</p></>}
  {tab==='Pengaturan'&&identity?.isOwner&&settings&&<form className="product-form panel" onSubmit={e=>{e.preventDefault();void saveSettings(new FormData(e.currentTarget));}}><h2>Beranda etalase</h2><label>Judul utama<input name="title" defaultValue={settings.title} maxLength={120} required/></label><label>Paragraf pembuka<textarea name="description" defaultValue={settings.description} maxLength={500} required/></label><label className="check"><input type="checkbox" name="disclosure" defaultChecked={settings.disclosure}/> Catatan afiliasi</label><button className="btn" disabled={pending}>Simpan</button></form>}
