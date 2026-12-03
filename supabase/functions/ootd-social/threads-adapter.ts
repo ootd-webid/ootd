@@ -29,3 +29,20 @@ export async function prepareThreads(t:ThreadsTransport,account:string,text:stri
  await ready(container);
  return async()=>id((await t.post(id(account)+'/threads_publish',{creation_id:container})).id);
 }
+
+/** Only used after a successful debug_token call authenticated with the app access token
+ * obtained using the configured Threads App ID and secret. Threads metadata may omit
+ * Facebook-specific app_id/is_valid. Explicit negative/mismatched values fail closed.
+ */
+export function validateThreadsMetadata(value:unknown,now=Date.now()){
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('threads_debug_missing');
+ const d=value as Record<string,unknown>;
+ if(d.error!=null||('is_valid' in d&&d.is_valid!==true))throw Error('threads_token_invalid');
+ if('app_id' in d&&String(d.app_id)!==THREADS_APP&&String(d.app_id)!=='1142690281880683')throw Error('threads_app_mismatch');
+ if(!Array.isArray(d.scopes)||!d.scopes.includes('threads_basic'))throw Error('threads_basic_missing');
+ if(!d.scopes.includes('threads_content_publish'))throw Error('threads_publish_scope_missing');
+ if(!validId(d.user_id))throw Error('threads_debug_user_missing');
+ const expires=d.expires_at;
+ if(typeof expires!=='number'||!Number.isSafeInteger(expires)||expires*1000<=now||expires*1000>8640000000000000)throw Error('threads_expiry_invalid');
+ return {accountId:d.user_id,expiresAt:new Date(expires*1000).toISOString()};
+}

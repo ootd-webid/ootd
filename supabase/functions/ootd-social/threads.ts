@@ -1,5 +1,5 @@
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
-import {THREADS_APP,THREADS_USER,validId,threadsText,prepareThreads,type ThreadsTransport} from './threads-adapter.ts';
+import {THREADS_APP,THREADS_USER,validId,threadsText,prepareThreads,validateThreadsMetadata,type ThreadsTransport} from './threads-adapter.ts';
 import {assets} from './scheduled-publisher.ts';
 const root='https://graph.threads.net/';
 const connectionFields='state,username,expires_at,checked_at,enabled,revision';
@@ -16,12 +16,10 @@ async function call(path:string,params:Record<string,string>,token='',method='GE
 async function validate(c:Credentials){
  const app=await call('oauth/access_token',{grant_type:'client_credentials',client_id:THREADS_APP,client_secret:c.appSecret});
  if(typeof app.access_token!=='string')throw Error('threads_app_token_invalid');
- const d=(await call('debug_token',{input_token:c.token},app.access_token)).data;
- if(d?.is_valid!==true||String(d.app_id)!==THREADS_APP||!Array.isArray(d.scopes)||!['threads_basic','threads_content_publish'].every(s=>d.scopes.includes(s)))throw Error('threads_token_or_scope_invalid');
+ const d=validateThreadsMetadata((await call('debug_token',{input_token:c.token},app.access_token)).data);
  const me=await call('me',{fields:'id,username'},c.token);
- if(!validId(me.id)||String(me.username).toLowerCase()!==THREADS_USER||String(d.user_id)!==me.id)throw Error('threads_account_mismatch');
- if(typeof d.expires_at!=='number'||d.expires_at*1000<=Date.now())throw Error('threads_expiry_invalid');
- return {username:THREADS_USER,account_id:me.id,expires_at:new Date(d.expires_at*1000).toISOString()};
+ if(!validId(me.id)||String(me.username).toLowerCase()!==THREADS_USER||d.accountId!==me.id)throw Error('threads_account_mismatch');
+ return {username:THREADS_USER,account_id:me.id,expires_at:d.expiresAt};
 }
 async function status(db:SupabaseClient){
  const [c,q]=await Promise.all([db.from('ootd_threads_connection').select(connectionFields).eq('id',true).single(),db.from('ootd_threads_queue').select(queueFields).order('slot',{ascending:false}).limit(100)]);
