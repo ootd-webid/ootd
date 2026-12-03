@@ -66,6 +66,7 @@ Deno.serve(async req=>{
  try{
   const ticket=req.headers.get('x-ootd-publish-ticket');
   if(ticket!==null){
+   if(env('OOTD_SOCIAL_PUBLISH_READY')!=='true')return respond(503,{error:'Publisher belum aktif.'});
    if(origin||!uuid(ticket))return respond(403,{error:'Tiket tidak valid.'});
    const raw=await req.text();if(raw.length>200)return respond(400,{error:'Permintaan tidak valid.'});
    let payload;try{payload=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
