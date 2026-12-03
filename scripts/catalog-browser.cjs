@@ -28,7 +28,7 @@ const fixture=buildSync({stdin:{contents:`
    assert.ok(await page.locator('.product-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'dialog must fit viewport');
    assert.ok(await page.locator('.media-sequence').evaluate(el=>el.getBoundingClientRect().right<=innerWidth),'gallery must stay within screen');
    if(width>620){assert.ok(await page.locator('.catalog.wrap').evaluate(el=>el.getBoundingClientRect().width>=innerWidth-2),'desktop catalog must span viewport');}
-   const columns=await page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);assert.equal(columns,width>=1440?6:width>=950?5:width>=540?3:2,'responsive editorial grid');
+   const columns=await page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);assert.equal(columns,width>=1440?6:width>=950?5:width>620?3:2,'responsive editorial grid');
    if(width<=620){
     assert.equal(await page.locator('.card-video').first().isVisible(),false);
     assert.ok(await page.locator('.media-sequence').evaluate(el=>el.scrollWidth>el.clientWidth),'thumbnail row scrolls independently');
@@ -55,6 +55,7 @@ const fixture=buildSync({stdin:{contents:`
    await page.getByText('Filter',{exact:false}).filter({hasText:/^Filter/}).first().click();
    assert.equal(await page.getByRole('button',{name:'Semua',exact:true}).getAttribute('aria-pressed'),'true');
    assert.equal(await page.getByLabel('Kategori',{exact:true}).count(),0,'category chips are the single category selector');
+   await page.getByRole('button',{name:'Tutup filter',exact:true}).click();
    await page.locator('.card-media a').first().click();
    await page.getByRole('dialog').getByRole('button',{name:/^(Beli|Lihat) di Shopee$/}).waitFor();
    await page.keyboard.press('Escape');

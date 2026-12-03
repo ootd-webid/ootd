@@ -203,3 +203,33 @@ dialog .details-grid .media-player {max-height:45vh;border-radius:10px}
 
 /* Same complete portrait in all catalog viewports. */
 .catalog-editorial .product-grid article .product-photo,.catalog-editorial .product-grid article .missing-photo{aspect-ratio:4/5;object-fit:contain;object-position:center;background:var(--surface)}
+
+/* Compact storefront discovery */
+body:has(.catalog-editorial){background-size:100% 340px}
+.site-header-home .header-search{max-width:620px}
+.fashion-hero{min-height:150px;height:clamp(150px,12vw,180px);margin-bottom:12px;grid-template-columns:minmax(0,1fr) minmax(0,32%)}
+.hero-copy{padding:12px clamp(6px,2vw,30px)}
+.hero-copy>span{font-size:10px;letter-spacing:.14em}
+.hero-copy h1{font-size:clamp(28px,3vw,44px);margin:7px 0 8px}
+.hero-copy p{font-size:14px;max-width:55ch}
+.hero-photo{mask-image:linear-gradient(90deg,transparent 0%,#000 12%,#000 90%,transparent 100%)}
+.hero-photo :is(.product-photo,.missing-photo){object-fit:contain;object-position:center}
+.catalog-controls{display:flex;align-items:flex-start;gap:12px;min-width:0;margin-bottom:12px}
+body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{float:none;order:2;flex:none;margin:0}
+.catalog-controls>.fashion-categories{order:1;flex:1;min-width:0;margin:0}
+.catalog-controls .catalog-filter summary{min-height:40px;padding:9px 14px;font-size:13px;white-space:nowrap}
+.catalog-controls .fashion-categories .chip{min-height:40px;padding:8px 14px;font-size:13px}
+.catalog-popover .fashion-audiences{flex-wrap:wrap;overflow:visible;margin:0 0 12px}
+.filter-selection{font-size:12px;color:var(--accent)}
+.catalog-editorial .product-grid article .product-photo,.catalog-editorial .product-grid article .missing-photo{background:color-mix(in srgb,var(--surface) 70%,var(--bg));object-fit:contain}
+@media(min-width:621px){body:has(.header-search) .catalog-controls>.catalog-toolbar>input{display:none}}
+@media(max-width:620px){
+ .fashion-hero{display:none}
+ .catalog-controls{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{order:0;display:flex;width:100%;gap:8px}
+ .catalog-controls .catalog-toolbar>input{display:block;min-width:0;flex:1;width:0;font-size:16px}
+ .catalog-controls>.fashion-categories{width:100%;flex:auto}
+ .catalog-controls .fashion-categories .chip{font-size:12px;min-height:40px;padding:8px 12px}
+ .filter-selection{display:none}
+ .catalog-editorial .product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
