@@ -31,6 +31,11 @@ jobs:
         run: npm run typecheck:production
       - name: Unit tests
         run: npm test
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Scheduled publisher Edge typecheck
+        run: deno check --no-lock supabase/functions/ootd-social/scheduled-publisher.ts
       - name: Isolated PostgreSQL Studio authorization tests
         run: |
           set -euo pipefail
