@@ -67,7 +67,7 @@ function AuthenticatorSetting(){
   }catch{setMessage('Pengaturan gagal disimpan. Masuk dengan kode authenticator untuk mematikannya.');}
   finally{setBusy(false);}
  }
- return <section className="panel"><h2>Keamanan akun</h2><label className="check"><input type="checkbox" role="switch" checked={required??false} disabled={required===undefined||busy} onChange={e=>void toggle(e.target.checked)}/>Wajibkan kode authenticator</label><p>OFF: masuk dengan email dan kata sandi, termasuk menu Automasi dan Tim. ON: kode authenticator diwajibkan. Hanya berlaku untuk akun Anda.</p>{message&&<p role="status">{message}</p>}</section>;
+ return <section className="panel"><h2>Keamanan akun</h2><label className="check"><input type="checkbox" role="switch" checked={required??false} disabled={required===undefined||busy} onChange={e=>void toggle(e.target.checked)}/>Wajibkan kode authenticator</label><p>Tambahkan kode verifikasi saat masuk ke akun Anda.</p>{message&&<p role="status">{message}</p>}</section>;
 }
 const adminTabs:[string,string,IconName][]=[['Ringkasan','ringkasan','chart'],['Produk','produk','home'],['Kategori','kategori','category'],['Automasi','automasi','refresh'],['Pengaturan','pengaturan','settings']];
 function readAdminPage(){
@@ -84,6 +84,8 @@ function readAdminPage(){
 function Dashboard({logout,error}:{logout:()=>void;error:string}){
  const [page,setPage]=useState(readAdminPage),[menu,setMenu]=useState(false),[rows,setRows]=useState<Row[]>([]),[settings,setSettings]=useState<ReturnType<typeof parseStorefrontSettings>|null>(null),[msg,setMsg]=useState(''),[pending,setPending]=useState(false),[revision,refresh]=useState(0);
  const {tab,shortcut}=page;
+ const [productArea,setProductArea]=useState<'catalog'|'sync'|'cover'>('catalog');
+ const [settingsArea,setSettingsArea]=useState<'access'|'automation'|'storefront'>('access');
  const [identity,setIdentity]=useState<{id:string;isOwner:boolean}|null>(null);
  useEffect(()=>{let active=true;void requireAdmin().then(c=>c.auth.getUser()).then(r=>{if(active&&r.data.user)setIdentity({id:r.data.user.id,isOwner:r.data.user.email?.toLowerCase()===owner});}).catch(()=>{});return()=>{active=false;};},[]);
  useEffect(()=>{
@@ -99,6 +101,7 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
   if(shortcut.id)url.searchParams.set('produk',shortcut.id);
   if(draftId)url.searchParams.set('draf',draftId);
   history.pushState(null,'',url);
+  setProductArea('catalog');
   setPage({tab,shortcut,draftId});
   setMenu(false);
  }
@@ -115,9 +118,11 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
  {tab==='Ringkasan'&&identity&&(identity.isOwner?<Overview content={id=>navigate('Automasi',{},id)} open={target=>navigate('Produk',target)}/>:<ActivityHistory identity={identity}/>)}
  {tab==='Kategori'&&identity?.isOwner&&<><section className="panel"><h2>Tambah kategori</h2>{categoryForm()}</section>{rows.map(r=><details key={r.id}><summary>{r.name} · {r.is_visible?'Tayang':'Tersembunyi'}</summary>{categoryForm(r)}</details>)}</>}
  {tab==='Automasi'&&(identity?.isOwner?<OwnerVerification><Automation key={page.draftId} initialDraft={page.draftId}/></OwnerVerification>:identity?<p role="alert">Halaman ini hanya tersedia untuk Owner.</p>:null)}
- {tab==='Produk'&&<Products key={JSON.stringify(shortcut)} shortcut={shortcut}/>}
- {tab==='Pengaturan'&&<>{identity?.isOwner&&<LoginModeSetting/>}<AuthenticatorSetting/><p className="muted">Statistik afiliasi · Pelacakan belum aktif</p></>}
- {tab==='Pengaturan'&&identity?.isOwner&&settings&&<form className="product-form panel" onSubmit={e=>{e.preventDefault();void saveSettings(new FormData(e.currentTarget));}}><h2>Beranda etalase</h2><label>Judul utama<input name="title" defaultValue={settings.title} maxLength={120} required/></label><label>Paragraf pembuka<textarea name="description" defaultValue={settings.description} maxLength={500} required/></label><label className="check"><input type="checkbox" name="disclosure" defaultChecked={settings.disclosure}/> Catatan afiliasi</label><button className="btn" disabled={pending}>Simpan</button></form>}
+ {tab==='Produk'&&<>{identity?.isOwner&&<div className="studio-subnav" aria-label="Bagian produk">{([['catalog','Katalog'],['sync','Pembaruan harga'],['cover','Gambar AI']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={productArea===key} onClick={()=>setProductArea(key)}>{label}</button>)}</div>}{productArea==='catalog'?<Products key={JSON.stringify(shortcut)} shortcut={shortcut}/>:<OwnerVerification><Automation key={productArea} area={productArea}/></OwnerVerification>}</>}
+ {tab==='Pengaturan'&&<div className="studio-subnav" aria-label="Bagian pengaturan">{([['access','Akses & akun'],['automation','Otomatisasi & koneksi'],['storefront','Etalase']] as const).filter(([key])=>key==='access'||identity?.isOwner).map(([key,label])=><button type="button" key={key} aria-pressed={settingsArea===key} onClick={()=>setSettingsArea(key)}>{label}</button>)}</div>}
+ {tab==='Pengaturan'&&settingsArea==='automation'&&identity?.isOwner&&<OwnerVerification><Automation area="settings"/></OwnerVerification>}
+ {tab==='Pengaturan'&&settingsArea==='access'&&<>{identity?.isOwner&&<LoginModeSetting/>}<AuthenticatorSetting/></>}
+ {tab==='Pengaturan'&&settingsArea==='storefront'&&identity?.isOwner&&settings&&<form className="product-form panel" onSubmit={e=>{e.preventDefault();void saveSettings(new FormData(e.currentTarget));}}><h2>Beranda etalase</h2><label>Judul utama<input name="title" defaultValue={settings.title} maxLength={120} required/></label><label>Paragraf pembuka<textarea name="description" defaultValue={settings.description} maxLength={500} required/></label><label className="check"><input type="checkbox" name="disclosure" defaultChecked={settings.disclosure}/> Catatan afiliasi</label><button className="btn" disabled={pending}>Simpan</button></form>}
  </main></div>;
 }
 createRoot(document.getElementById('root')!).render(<Admin/>);
