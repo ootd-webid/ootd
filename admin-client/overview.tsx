@@ -9,7 +9,7 @@ type Recent={id:string;name:string;status:string;cover:string};
 type Event={action:string;actor_email:string|null;created_at:string;product_name:string|null};
 type Summary={live:number;draft:number;missing:number;stale:number;recent:Recent[];events:Event[]};
 const status:Record<string,string>={active:'Tayang',draft:'Draf',hidden:'Tersembunyi',soldout:'Habis'};
-const actions:Record<string,string>={create:'membuat produk',photo:'mengunggah foto',video:'mengunggah video'};
+const actions:Record<string,string>={create:'membuat produk',photo:'mengunggah foto',video:'mengunggah video',caption_generated:'membuat caption',copy_caption:'menyalin caption',update:'memperbarui produk',delete:'menghapus produk',restore:'memulihkan produk'};
 export const stalePriceDate=()=>new Date(Date.now()-30*86400000).toISOString();
 
 export function Overview({open,content}:{content:(id?:string)=>void;open:(shortcut:ProductShortcut)=>void}){
@@ -49,20 +49,20 @@ export function Overview({open,content}:{content:(id?:string)=>void;open:(shortc
  return <div className="overview">
   {failed?<p role="alert">Ringkasan gagal dimuat. <button className="btn alt" onClick={()=>{setFailed(false);retry(n=>n+1);}}>Coba lagi</button></p>:!summary?<p role="status">Memuat ringkasan…</p>:<>
    <div className="overview-grid studio-home">
-    <section className="overview-card overview-review"><h2>Perlu tindakan</h2>
+    <section className={'overview-card overview-review'+(summary.missing===0&&summary.stale===0?' is-clear':'')}><h2>Perlu tindakan</h2>
      {summary.missing===0&&summary.stale===0&&!agenda?.some(q=>q.publication?.state==='failed')&&<p>Semua produk siap.</p>}
      {summary.missing>0&&<button onClick={()=>open({mode:'photo'})}><span aria-hidden="true">▧</span>{summary.missing} produk belum punya foto <span aria-hidden="true">→</span></button>}
      {summary.stale>0&&<button onClick={()=>open({mode:'price'})}><span aria-hidden="true">◇</span>{summary.stale} harga perlu diperiksa <span aria-hidden="true">→</span></button>}
     {agenda?.filter(q=>q.publication?.state==='failed').map(q=><button key={q.id} onClick={()=>content(q.id)}>{q.platform.split('_')[0]} · Gagal terbit →</button>)}
     </section>
-    <section className="overview-card studio-agenda"><h2>Jadwal hari ini</h2>{agenda===undefined?<p>Memuat jadwal…</p>:agenda===null?<button className="btn alt" onClick={()=>content()}>Periksa jadwal di Konten</button>:agenda.length===0?(!threads?.length&&threads!==undefined?<p>Belum ada draf Meta terjadwal hari ini.</p>:null):agenda.map(q=><button key={q.id} onClick={()=>content(q.id)}><time>{new Date(q.slot).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})}</time><span>{q.platform.split('_')[0]} · {q.product_name}</span><small>{q.publication?publicationLabels[q.publication.state]:'Draf'}</small></button>)}{threads===null?<p>Jadwal Threads belum dapat dimuat.</p>:threads?.map(q=><button key={q.id} onClick={()=>content()}><time>{new Date(q.slot).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})}</time><span>Threads · {q.topic||q.product_name}</span><small>{q.state==='published'?'Terbit':q.state==='failed'?'Gagal':q.state==='queued'?'Terjadwal':'Dalam proses'}</small></button>)}</section>
+    <section className="overview-card studio-agenda"><h2>Jadwal hari ini</h2>{agenda===undefined||threads===undefined?<p>Memuat jadwal…</p>:null}{agenda===null&&<p>Jadwal Meta belum dapat dimuat.</p>}{threads===null&&<p>Jadwal Threads belum dapat dimuat.</p>}{[...(agenda??[]).map(q=>({id:q.id,slot:q.slot,title:q.product_name,channel:q.platform.split('_')[0],label:q.publication?publicationLabels[q.publication.state]:'Perlu ditinjau',state:q.publication?.state??'review'})),...(threads??[]).map(q=>({id:undefined,slot:q.slot,title:q.topic||q.product_name,channel:'Threads',label:q.state==='published'?'Terbit':q.state==='failed'?'Gagal':q.state==='queued'?'Terjadwal':'Dalam proses',state:q.state}))].sort((a,b)=>a.slot.localeCompare(b.slot)).map((q,i)=><button key={q.channel+q.slot+i} onClick={()=>content(q.id)}><time>{new Date(q.slot).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})}</time><span>{q.channel.charAt(0).toUpperCase()+q.channel.slice(1)} · {q.title}</span><small data-state={q.state}>{q.label}</small></button>)}{agenda?.length===0&&threads?.length===0&&<p>Belum ada jadwal hari ini.</p>}</section>
 
     <section className="overview-card overview-recent"><h2>Produk terbaru</h2>{summary.recent.length?<ul>{summary.recent.map(p=><li key={p.id}>
      {p.cover?<img src={p.cover} alt="" width="92" height="66"/>:<span className="overview-photo" aria-label="Tanpa foto">◇</span>}
      <div><strong>{p.name}</strong><span className={'catalog-status '+p.status}>{status[p.status]}</span></div><button className="btn alt" onClick={()=>open({id:p.id})}>Edit<span className="overview-sr"> {p.name}</span></button>
     </li>)}</ul>:<p>Belum ada produk.</p>}</section>
 
-    <section className="overview-card"><h2>Aktivitas tim</h2>{summary.events.length?<ul className="overview-events">{summary.events.map((event,index)=><li key={index}><span><b title={event.actor_email??undefined}>{event.actor_email?.split('@')[0]??'Akun tidak tercatat'}</b> {actions[event.action]??event.action} {event.product_name??''}</span><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short'})}</time></li>)}</ul>:<p>Belum ada aktivitas tercatat.</p>}</section>
+    <details className="overview-card studio-activity"><summary>Aktivitas terbaru</summary>{summary.events.length?<ul className="overview-events">{summary.events.filter((event,index,rows)=>rows.findIndex(other=>other.action===event.action&&other.actor_email===event.actor_email&&other.product_name===event.product_name)===index).map((event,index)=><li key={index}><span><b title={event.actor_email??undefined}>{event.actor_email?.split('@')[0]??'Akun tidak tercatat'}</b> {actions[event.action]??'mengubah produk'} {event.product_name??''}</span><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short'})}</time></li>)}</ul>:<p>Belum ada aktivitas tercatat.</p>}</details>
    </div>
   </>}
  </div>;

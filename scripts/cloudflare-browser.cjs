@@ -182,7 +182,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByLabel('Email',{exact:true}).fill(user.email);await page.getByLabel('Kata sandi',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'Masuk',exact:true}).click();
  await page.getByRole('heading',{name:'Produk',exact:true}).waitFor();await page.goto(studio+'/?halaman=automasi');
  await page.getByRole('heading',{name:'Antrean konten',exact:true}).waitFor();
- await page.getByRole('tab',{name:'Data produk',exact:true}).click();
+ await page.getByRole('button',{name:'Produk',exact:true}).click();await page.getByRole('button',{name:'Pembaruan harga',exact:true}).click();
  await page.getByRole('heading',{name:'Pembaruan produk otomatis',exact:true}).waitFor();
  assert.equal(await page.getByLabel('Usia awal produk (hari)',{exact:true}).inputValue(),'30');
  assert.equal(await page.getByLabel('Interval pemeriksaan (hari)',{exact:true}).inputValue(),'30');
@@ -191,7 +191,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByText('Pengaturan sinkronisasi disimpan.',{exact:true}).first().waitFor();
  for(const width of [320,360,390,768,1440]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'sync overflow '+width);await page.screenshot({path:'browser-evidence/automation-sync-'+width+'.png',fullPage:true});}
  await page.setViewportSize({width:360,height:800});
- await page.getByRole('tab',{name:'Gambar AI',exact:true}).click();
+ await page.getByRole('button',{name:'Gambar AI',exact:true}).click();
  await page.getByRole('heading',{name:'Buat gambar produk',exact:true}).waitFor();
  await page.waitForFunction(()=>document.querySelectorAll('.cover-result').length===5);
  assert.equal(await page.locator('.cover-result').count(),5,'recent results are bounded by default');
@@ -205,19 +205,21 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('button',{name:'Tampilkan lebih sedikit',exact:true}).click();assert.equal(await page.locator('.cover-result').count(),5);
  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'cover workspace overflow '+width);await page.screenshot({path:'browser-evidence/cover-workspace-'+width+'.png',fullPage:true});}
  await page.setViewportSize({width:360,height:800});
- await page.getByRole('tab',{name:'Riwayat',exact:true}).click();await page.getByRole('heading',{name:'Aktivitas jadwal konten',exact:true}).waitFor();
- await page.getByRole('tab',{name:'Publikasi',exact:true}).click();
+ await page.getByRole('button',{name:'Konten',exact:true}).click();
+ 
 
 
  await page.getByRole('heading',{name:'Antrean konten',exact:true}).waitFor();
- assert.equal(await page.getByText('Publikasi manual',{exact:true}).count(),1);
- await page.getByRole('button',{name:'Koneksi akun',exact:true}).click();
+ assert.ok(await page.locator('.studio-status-line').filter({hasText:'Publikasi manual'}).isVisible());
+ assert.ok(await page.locator('.studio-page-heading h1').evaluate(el=>getComputedStyle(el).fontFamily).then(font=>!font.includes('Georgia')),'Studio uses sans-serif headings');
+ assert.ok(await page.locator('.studio-page-heading h1').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)<=28),'compact page heading');
+ await page.getByRole('button',{name:'Pengaturan',exact:true}).click();await page.getByRole('button',{name:'Otomatisasi & koneksi',exact:true}).click();await page.getByRole('button',{name:'Koneksi akun',exact:true}).click();
  await page.getByRole('heading',{name:'Koneksi Meta',exact:true}).waitFor();assert.equal(await page.getByLabel('Kode authenticator',{exact:true}).count(),0);
  await page.getByRole('heading',{name:'Koneksi Meta',exact:true}).waitFor();
 
  await page.getByRole('button',{name:'Hubungkan',exact:true}).click();await page.getByLabel('Access Token Meta',{exact:true}).waitFor();assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).getAttribute('type'),'password');await page.getByLabel('Access Token Meta',{exact:true}).fill('fixture-token-not-real');await page.getByLabel('Meta App Secret',{exact:true}).fill('00000000000000000000000000000000');await page.getByRole('button',{name:'Validasi & simpan',exact:true}).click();await page.getByRole('alert').filter({hasText:'Izin belum lengkap'}).waitFor();assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).inputValue(),'fixture-token-not-real');await page.getByRole('button',{name:'Batal',exact:true}).click();
  await page.getByRole('button',{name:'Jadwal otomatis',exact:true}).click();
- await page.getByRole('switch',{name:'Jadwalkan draf'}).check();await page.getByRole('button',{name:'Tambah jadwal'}).click();await page.getByLabel('Jam jadwal 5',{exact:true}).fill('15:30');await page.getByLabel('Jenis jadwal 5',{exact:true}).selectOption('text');await page.getByRole('button',{name:'Simpan pengaturan',exact:true}).click();await page.getByText('Jadwal disimpan.',{exact:true}).waitFor();assert.ok(await page.locator('.publication-month-grid button[data-custom=true][data-ready=true]').count()===1);await page.getByRole('button',{name:'Agenda',exact:true}).click();await page.getByRole('button',{name:/Draf terjadwal uji/}).click();await page.getByLabel('Caption draf',{exact:true}).waitFor();await page.getByRole('region',{name:'Preview Facebook'}).waitFor();await page.getByRole('button',{name:'Edit draf',exact:true}).click();await page.getByLabel('Edit caption',{exact:true}).fill('Caption natural uji');await page.getByRole('button',{name:'Simpan draf',exact:true}).click();await page.getByText('Draf disimpan.',{exact:true}).waitFor();assert.match(await page.getByLabel('Caption draf',{exact:true}).inputValue(),/Caption natural uji/);await page.getByRole('button',{name:'Hapus draf',exact:true}).click();await page.getByRole('button',{name:'Ya, hapus draf',exact:true}).click();await page.getByText('Draf dihapus.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:/Draf terjadwal uji/}).count(),0);
+ await page.getByRole('switch',{name:'Jadwalkan draf'}).check();await page.getByRole('button',{name:'Tambah jadwal'}).click();await page.getByLabel('Jam jadwal 5',{exact:true}).fill('15:30');await page.getByLabel('Jenis jadwal 5',{exact:true}).selectOption('text');await page.getByRole('button',{name:'Simpan pengaturan',exact:true}).click();await page.getByText('Jadwal disimpan.',{exact:true}).waitFor();assert.ok(await page.locator('.publication-month-grid button[data-custom=true][data-ready=true]').count()===1);await page.getByRole('button',{name:'Konten',exact:true}).click();await page.getByRole('button',{name:/Draf terjadwal uji/}).click();await page.getByLabel('Caption draf',{exact:true}).waitFor();await page.getByRole('region',{name:'Preview Facebook'}).waitFor();await page.getByRole('button',{name:'Edit draf',exact:true}).click();await page.getByLabel('Edit caption',{exact:true}).fill('Caption natural uji');await page.getByRole('button',{name:'Simpan draf',exact:true}).click();await page.getByText('Draf disimpan.',{exact:true}).waitFor();assert.match(await page.getByLabel('Caption draf',{exact:true}).inputValue(),/Caption natural uji/);await page.getByRole('button',{name:'Hapus draf',exact:true}).click();await page.getByRole('button',{name:'Ya, hapus draf',exact:true}).click();await page.getByText('Draf dihapus.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:/Draf terjadwal uji/}).count(),0);
  for(const width of [320,360,390,768]){await page.setViewportSize({width,height:800});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'automation overflow '+width);assert.deepEqual(await page.locator('#admin-navigation button').allTextContents(),['Beranda','Produk','Konten','Pengaturan']);}
  await page.setViewportSize({width:360,height:800});await page.screenshot({path:'browser-evidence/studio-automation-mobile.png',fullPage:true});await page.setViewportSize({width:1440,height:900});await page.screenshot({path:'browser-evidence/studio-automation-desktop.png',fullPage:true});
  assert.deepEqual(errors,[]);

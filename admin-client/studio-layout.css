@@ -56,3 +56,86 @@
 .admin-workspace .automation-draft {max-width:100%;flex-wrap:wrap}
 .admin-workspace .automation-content-status {flex-wrap:wrap;max-width:100%}
 .studio-advanced summary {padding:10px 0;font-weight:600;cursor:pointer}
+
+/* Compact operational workspace */
+.admin.admin-workspace {font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:14px;grid-template-columns:220px minmax(0,1fr)}
+.admin-workspace .studio-page-heading h1 {font:650 28px/1.2 Inter,ui-sans-serif,system-ui,sans-serif;letter-spacing:-.035em;margin:0}
+.admin-workspace .studio-page-heading {padding-bottom:16px;margin-bottom:16px;min-height:52px;align-items:center}
+.admin-workspace .studio-brand {min-height:44px;justify-content:flex-start;padding:0 8px}
+.admin-workspace .studio-brand b {font:700 24px/1.1 Inter,system-ui,sans-serif;letter-spacing:-.06em;text-align:left}
+.admin-workspace .studio-brand i {font:500 10px/1.2 system-ui,sans-serif;letter-spacing:.2em;margin:5px 0 0}
+.admin-workspace .admin-sidebar {padding:24px 14px;gap:24px}
+.admin-workspace .admin-nav .chip {min-height:42px;font-size:13px;border-radius:8px}
+.admin-workspace :is(.btn,.chip,.studio-icon) {font-family:inherit;border-radius:8px}
+.admin-workspace .btn {min-height:40px;font-size:13px;line-height:1.3;padding:10px 14px}
+.admin-workspace :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {font:inherit;min-height:40px;padding:9px 11px}
+.admin-workspace input:is([type=checkbox],[type=radio]) {width:18px;height:18px;min-height:0;accent-color:var(--accent);flex:none}
+.admin-workspace :is(.panel,.overview-card,.studio-panel) {padding:18px}
+.admin-workspace .panel h2 {font:650 17px/1.3 Inter,system-ui,sans-serif;margin:0 0 12px}
+.admin-workspace .panel p {font-size:13px;line-height:1.6}
+.admin-workspace .overview-review.is-clear {border:0;background:transparent;padding:0 4px}
+.overview-review.is-clear h2 {display:none}
+.overview-review.is-clear p {font-size:13px;margin:0;color:var(--mute)}
+.admin-workspace .studio-home {grid-template-columns:minmax(0,1fr) minmax(260px,.65fr);gap:16px}
+.admin-workspace .studio-home .overview-recent {grid-row:2}
+.admin-workspace .studio-home .studio-activity {grid-column:1/-1}
+.studio-activity summary {cursor:pointer;font-size:13px;font-weight:600}
+.admin-workspace .overview-recent li {gap:12px;padding:12px 0}
+.admin-workspace .overview-recent img {width:64px;height:72px;object-fit:contain;border-radius:6px;background:var(--bg)}
+.admin-workspace .overview-recent strong {font-size:13px;line-height:1.4}
+.admin-workspace .catalog-status {background:transparent;color:var(--mute);padding:0;font-size:11px}
+.admin-workspace .studio-agenda button {padding:14px 0;font-size:13px}
+.admin-workspace .studio-agenda button small {font-size:11px;white-space:nowrap}
+.admin-workspace [data-state=review] {color:#966414;background:#fff4d9}
+.admin-workspace [data-state=failed] {color:#a3323e;background:#ffe9ed}
+.admin-workspace [data-state=queued] {color:#24599c;background:#e9f2ff}
+.admin-workspace [data-state=published] {color:#26714d;background:#e7f5ed}
+.admin-workspace small[data-state],.admin-workspace span[data-state] {border-radius:5px;padding:4px 7px;font-size:11px}
+.studio-status-line {margin:0 0 12px;color:var(--mute);font-size:12px}
+.studio-thread-row summary {list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer}
+.studio-thread-row summary>span:first-child {display:grid;gap:4px;min-width:0}
+.studio-thread-row p {white-space:pre-wrap}
+.admin-workspace .publication-queue-summary {gap:12px;align-items:center;padding:8px 0 16px}
+.admin-workspace .publication-queue-summary>strong {display:none}
+.admin-workspace .publication-queue-summary label {font-size:12px}
+.admin-workspace .studio-catalog-toolbar {padding:0 0 12px;gap:8px}
+.admin-workspace .catalog-search {border-radius:8px}
+.admin-workspace .catalog-search input {border:0;background:transparent}
+.admin-workspace .catalog-search>svg {display:none}
+.admin-workspace .studio-product-grid:not(.is-list) {grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:12px}
+.admin-workspace .studio-product-card .card-media {aspect-ratio:1/1}
+.admin-workspace .studio-product-card .card-info {padding:10px}
+.admin-workspace .studio-product-card .card-info h3 {font:600 13px/1.4 Inter,system-ui,sans-serif;min-height:2.8em}
+.admin-workspace .studio-product-card .card-actions {gap:2px}
+.admin-workspace .sync-summary {display:flex;flex-wrap:wrap;gap:16px;margin-bottom:16px}
+.admin-workspace .sync-summary article {padding:0;border:0;background:transparent;display:flex;align-items:center;gap:8px}
+.admin-workspace .sync-summary article strong {font-size:13px}
+.admin-workspace .sync-summary article small {font-size:11px}
+.admin-workspace .sync-columns {grid-template-columns:minmax(0,1fr)}
+.admin-workspace .sync-aside {display:none}
+.admin-workspace .sync-save {position:static}
+.admin-workspace .cover-workspace {max-width:1100px}
+.admin-workspace .cover-workspace .panel {padding:18px;border-radius:12px;background:var(--surface)}
+.admin-workspace .cover-purpose-option {padding:12px 8px;gap:5px}
+.admin-workspace .cover-purpose-option small {font-size:11px}
+.admin-workspace .cover-action-bar {padding-top:12px}
+.admin-workspace .publication-calendar {grid-template-columns:minmax(230px,.65fr) minmax(0,1fr)}
+.admin-workspace .publication-month-grid button {min-height:40px;border-radius:5px}
+.admin-workspace .publication-month-grid button:not(.chosen) {border-color:transparent;background:transparent}
+.admin-workspace .publication-slot .btn {min-height:32px;padding:7px 10px;font-size:11px}
+:root[data-theme=dark] .admin-workspace [data-state=review] {background:#423722;color:#f0cd8a}
+:root[data-theme=dark] .admin-workspace [data-state=failed] {background:#482830;color:#ffc2c9}
+:root[data-theme=dark] .admin-workspace [data-state=queued] {background:#253449;color:#b7d2ff}
+:root[data-theme=dark] .admin-workspace [data-state=published] {background:#234034;color:#a9e2c6}
+@media(max-width:1050px){.admin-workspace .studio-home {grid-template-columns:minmax(0,1fr)}.admin-workspace .studio-home .overview-recent {grid-row:auto}}
+@media(max-width:820px){
+ .admin.admin-workspace {grid-template-columns:minmax(0,1fr)}
+ .admin-workspace .admin-sidebar {padding:8px 12px;gap:8px}
+ .admin-workspace .studio-brand {min-height:40px}
+ .admin-workspace .admin-nav .chip {min-height:52px}
+ .admin-workspace .studio-page-heading h1 {font-size:24px}
+ .admin-workspace .publication-calendar {grid-template-columns:minmax(0,1fr)}
+ .admin-workspace .studio-product-grid:not(.is-list) {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .admin-workspace .studio-product-card .card-info h3 {font-size:12px}
+ .admin-workspace :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {font-size:16px}
+}
