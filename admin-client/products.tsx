@@ -182,7 +182,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion}:{product?:Pro
   e.preventDefault();if(descriptionBusy)return;const form=new FormData(e.currentTarget,e.nativeEvent instanceof SubmitEvent?e.nativeEvent.submitter:null);
   if(form.has('publish'))form.set('status','active');else if(form.has('draft'))form.set('status','draft');void save(form);
  }}>
- <section className="studio-panel"><h3>1. Informasi produk</h3><div className="studio-inputs">
+ <section className="studio-panel"><h3>Informasi produk</h3><div className="studio-inputs">
  <label>Nama produk<input name="name" required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label>
  <label>Harga (Rp)<input name="price" type="number" required min={1} max={2147483647} value={price||''} onChange={e=>setPrice(Number(e.target.value))}/></label>
  <label>Marketplace<select name="marketplace" value={market} onChange={e=>setMarket(e.target.value)}>{Object.entries(marketplaceNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
@@ -192,24 +192,24 @@ function Editor({product:p,categories,pending,save,onVideoVersion}:{product?:Pro
  {descriptionBusy&&<p role="status">Menggunakan fakta dari nama dan deskripsi admin.</p>}
  {descriptionSuggestion&&<section aria-label="Usulan deskripsi"><label>Usulan deskripsi<textarea aria-label="Usulan deskripsi" readOnly value={descriptionSuggestion.description}/></label><small>{descriptionSuggestion.source==='local'?'Pembersihan lokal; hasil AI tidak tersedia atau tidak lolos pemeriksaan.':'Usulan AI berdasarkan data admin.'} Periksa sebelum diterapkan.</small><div className="chips"><button type="button" className="btn" disabled={name!==descriptionSuggestion.name||note!==descriptionSuggestion.note} onClick={()=>{setNote(descriptionSuggestion.description);setDescriptionSuggestion(null);setDescriptionMessage('Usulan diterapkan ke form. Simpan produk untuk menyimpannya.');}}>Terapkan deskripsi</button><button type="button" className="btn alt" onClick={()=>setDescriptionSuggestion(null)}>Abaikan usulan</button></div>{(name!==descriptionSuggestion.name||note!==descriptionSuggestion.note)&&<p role="status">Data berubah. Buat usulan baru agar tidak menimpa edit Anda.</p>}</section>}
  {descriptionMessage&&<p role="status">{descriptionMessage}</p>}</div>
- <label className="studio-wide"><span><input type="checkbox" name="optimize_title" defaultChecked/> Optimalkan judul SEO otomatis saat disimpan</span><small>AI mencoba membaca tautan marketplace; bila tidak tersedia memakai data produk. Jangan masukkan informasi pribadi pada deskripsi atau ulasan.</small></label>
+ <details className="studio-wide studio-advanced"><summary>Optimasi judul dan kategori</summary><label><span><input type="checkbox" name="optimize_title" defaultChecked/> Optimalkan judul SEO otomatis saat disimpan</span><small>AI mencoba membaca tautan marketplace; bila tidak tersedia memakai data produk. Jangan masukkan informasi pribadi pada deskripsi atau ulasan.</small></label>
  <div className="auto-category-note"><small>Kategori otomatis</small><strong>{categories.find(c=>c.id===p?.category_id)?.name??'Ditentukan AI saat disimpan'}</strong></div>
- <label>Status<select name="status" defaultValue={p?.status??'draft'}>{Object.entries(statuses).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
- <label>Ukuran (pisahkan koma)<input name="sizes" maxLength={500} defaultValue={p?.sizes.join(', ')}/></label><label>Warna (pisahkan koma)<input name="colors" maxLength={500} defaultValue={p?.colors.join(', ')}/></label>
- </div><input type="hidden" name="reviews" value={JSON.stringify(reviews)}/></section>
+ </details><label>Status<select name="status" defaultValue={p?.status??'draft'}>{Object.entries(statuses).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+ <details className="studio-wide studio-advanced"><summary>Varian ukuran dan warna</summary><div className="studio-inputs"><label>Ukuran (pisahkan koma)<input name="sizes" maxLength={500} defaultValue={p?.sizes.join(', ')}/></label><label>Warna (pisahkan koma)<input name="colors" maxLength={500} defaultValue={p?.colors.join(', ')}/></label>
+ </div></details></div><input type="hidden" name="reviews" value={JSON.stringify(reviews)}/></section>
  </form>
- <section className="studio-panel"><h3>2. Foto dan video</h3>
+ <section className="studio-panel"><h3>Foto dan video</h3>
  {p?<><Gallery id={p.id} disabled={pending} onPhotos={setPhotos} onChange={()=>refresh(n=>n+1)}/>
  <section className="panel"><div className="section-head"><h2>Video produk</h2><span>{videos.length}/3</span></div>{videos.map((v,i)=><div className="studio-video-row" key={v.path}><strong>Video {i+1}</strong><div className="chips"><button type="button" className="btn alt" disabled={uploading||pending||i===0} onClick={()=>void reorderVideos(i,i-1)}>←</button><button type="button" className="btn alt" disabled={uploading||pending||i===videos.length-1} onClick={()=>void reorderVideos(i,i+1)}>→</button><button type="button" className="btn alt" disabled={uploading} onClick={()=>void downloadVideos([v.path])}>Unduh</button></div></div>)}{videos.length>1&&<button type="button" className="btn alt" disabled={uploading} onClick={()=>void downloadVideos(videos.map(v=>v.path))}>Unduh semua video</button>}{videos.length<3&&<label className="studio-video">Unggah video (MP4/WebM)<input type="file" accept="video/mp4,video/webm" disabled={uploading||pending} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file);}}/></label>}</section>{storage!==null&&<p className="muted" role="status">Storage: {(storage/1e6).toFixed(1)} MB / 1.000 MB{storage>=950e6?' · hampir penuh':storage>=850e6?' · kapasitas tinggi':storage>=700e6?' · peringatan kapasitas':''}</p>}
  <VisualAnalysis id={p.id} revision={revision} affiliateUrl={p.affiliate_url}/>{message&&<p role="status">{message}</p>}</>:<p>Simpan draf untuk mulai mengunggah foto dan video.</p>}
  </section>
- <section className="studio-panel"><h3>3. Ulasan marketplace</h3><div className="studio-inputs">
+ <details className="studio-panel"><summary>Ulasan marketplace · {reviews.length}</summary><div className="studio-inputs">
  <label>Sumber ulasan<select value={source} onChange={e=>setSource(e.target.value)}>{Object.entries(marketplaceNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
  <fieldset><legend>Penilaian</legend><div className="studio-stars">{[1,2,3,4,5].map(n=><button key={n} type="button" aria-pressed={stars===n} aria-label={n+' bintang'} onClick={()=>setStars(n)}>{n<=stars?'★':'☆'}</button>)}</div></fieldset>
  <label className="studio-wide">Isi ulasan asli<textarea value={review} maxLength={1500} onChange={e=>setReview(e.target.value)}/></label>
  <button className="btn" disabled={!review.trim()||reviews.length>=30} onClick={()=>{setReviews([...reviews,{source,stars,text:review.trim()}]);setReview('');}}>Tambah ulasan</button>
  {reviews.map((r,i)=><div className="studio-wide" key={i}><p>{r.text} · {r.stars}/5 · {marketplaceNames[r.source]}</p><button className="btn alt" onClick={()=>setReviews(reviews.filter((_,j)=>j!==i))}>Hapus ulasan {i+1}</button></div>)}
- </div></section>
+ </div></details>
  {p&&<details className="studio-panel"><summary>Riwayat produk dan unggahan</summary>{activity.length?<ul>{activity.map((event,index)=><li key={index}>{activityLabels[event.action]??event.action} · {event.actor_email??'Akun tidak tercatat'} · {new Date(event.created_at).toLocaleString('id-ID')}</li>)}</ul>:<p>Belum ada riwayat yang tercatat.</p>}</details>}
  </div>
  <aside id="buyer-preview" className="studio-panel studio-preview" tabIndex={-1}><h3>Pratinjau pembeli</h3><div className="studio-preview-content">
