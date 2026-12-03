@@ -14,15 +14,20 @@ async function command(program,args,timeout=120000){
  try{return (await exec(program,args,{timeout,maxBuffer:1024*1024,windowsHide:true})).stdout;}
  catch{throw problem('conversion_failed');}
 }
-async function probe(path){
- try{return JSON.parse(await command('ffprobe',['-v','error','-show_streams','-show_format','-of','json',path],15000));}
+async function probe(path,format){
+ try{return JSON.parse(await command('ffprobe',['-v','error','-protocol_whitelist','file,pipe',...(format?['-f',format]:[]),'-show_streams','-show_format','-of','json',path],15000));}
  catch{throw problem('source_invalid');}
 }
 const geometry=(w,h)=>"scale="+w+":"+h+":force_original_aspect_ratio=decrease:force_divisible_by=2,pad="+w+":"+h+":(ow-iw)/2:(oh-ih)/2:color=0xF2F0ED,setsar=1";
 async function convert(input,output,purpose){
- const source=await probe(input),v=source.streams?.find(s=>s.codec_type==='video'&&s.disposition?.attached_pic!==1);
+ const b=await readFile(input);
+ const format=b.subarray(0,4).toString()==='RIFF'&&b.subarray(8,12).toString()==='WEBP'?'webp_pipe':
+  b[0]===255&&b[1]===216?'jpeg_pipe':b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'png_pipe':
+  b.subarray(0,4).equals(Buffer.from([26,69,223,163]))?'matroska':b.subarray(4,8).toString()==='ftyp'?'mov':null;
+ if(!format||(purpose==='feed'?!['webp_pipe','jpeg_pipe','png_pipe'].includes(format):!['matroska','mov'].includes(format)))throw problem('unsupported_source');
+ const source=await probe(input,format),v=source.streams?.find(s=>s.codec_type==='video'&&s.disposition?.attached_pic!==1);
  if(!v||v.width<2||v.height<2||v.width>8192||v.height>8192)throw problem('source_invalid');
- const common=['-nostdin','-v','error','-y','-threads','2','-filter_threads','1','-i',input];
+ const common=['-nostdin','-v','error','-y','-threads','2','-filter_threads','1','-protocol_whitelist','file,pipe','-f',format,'-i',input];
  if(purpose==='feed'){
   if(!['webp','mjpeg','png'].includes(v.codec_name))throw problem('unsupported_source');
   await command('ffmpeg',[...common,'-map','0:v:0','-frames:v','1','-vf',geometry(1080,1350),'-q:v','3','-pix_fmt','yuvj420p','-an','-map_metadata','-1',output]);
