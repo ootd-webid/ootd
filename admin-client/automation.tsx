@@ -35,7 +35,7 @@ export function Automation(){
  const ready=visibleQueue.filter(q=>q.state==='draft'&&new Date(q.slot).getTime()>Date.now()).length,deleted=dayQueue.filter(q=>q.state==='deleted').length;
  return <div className="automation automation-modern">
  <p className="automation-intro">Kelola pembaruan produk, visual AI, dan jadwal konten.</p>
- <div role="tablist" aria-label="Bagian otomasi" className="automation-tabs">{([['sync','Sinkronisasi Produk'],['cover','AI Product Cover'],['content','Jadwal Konten'],['history','Riwayat']] as const).map(([key,label])=><button type="button" role="tab" aria-selected={tab===key} aria-controls={'automation-'+key} id={'tab-'+key} key={key} onClick={()=>setTab(key)}>{label}</button>)}</div>
+ <div role="tablist" aria-label="Bagian otomasi" className="automation-tabs">{([['sync','Data produk'],['cover','Gambar AI'],['content','Konten'],['history','Riwayat']] as const).map(([key,label])=><button type="button" role="tab" aria-selected={tab===key} aria-controls={'automation-'+key} id={'tab-'+key} key={key} onClick={()=>setTab(key)}>{label}</button>)}</div>
  {msg&&<p role={failure?'alert':'status'} className={'automation-notice'+(failure?' is-error':'')}>{msg}</p>}
  <section id="automation-sync" role="tabpanel" aria-labelledby="tab-sync" hidden={tab!=='sync'}><MarketSync data={data.market} busy={busy} onSave={value=>run('save_market',{settings:value})} onHistory={()=>setTab('history')}/></section>
  <section id="automation-cover" role="tabpanel" aria-labelledby="tab-cover" hidden={tab!=='cover'}>{tab==='cover'&&<CoverAutomation products={data.products??[]}/>}</section>
