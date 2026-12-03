@@ -1,8 +1,9 @@
 import {createRoot} from 'react-dom/client';
 import {useEffect,useState} from 'react';
-import {localOrigin,onlineMode,sb,signIn,checkAdmin,requireAdmin,clearAdminStorage} from './auth';
+import {localOrigin,onlineMode,sb,signIn,checkAdmin,requireAdmin,clearAdminStorage,publicReviewAllowed} from './auth';
 import {Products} from './products';
 import {Automation} from './automation';
+import {PublicStudioReview,LoginModeSetting} from './public-studio-review';
 import {OwnerVerification} from './owner-verification';
 import {AccountMenu,ActivityHistory} from './account';
 import {Activation} from './activation';
@@ -18,13 +19,14 @@ import '../app/styles/storefront.css';
 import '../app/styles/admin.css';
 import '../static/preview.css';
 const adminEntry=onlineMode?'/':localOrigin;
-type Stage='checking'|'retry'|'login'|'mfa'|'ready';
+type Stage='checking'|'retry'|'login'|'mfa'|'ready'|'review';
 type Row={id:string;name?:string;title?:string;status?:string;price?:number;position?:number;is_visible?:boolean};
 function Admin(){
  const [activation,setActivation]=useState(()=>new URLSearchParams(location.hash.slice(1)).get('aktivasi')||'');
  const [stage,setStage]=useState<Stage>(sb?'checking':'login'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[factor,setFactor]=useState(''),[qr,setQr]=useState('');
  const task=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await fn();}catch(e){setError(e instanceof Error?e.message:'Permintaan gagal.');}finally{setBusy(false);}};
- const sync=async()=>{const next=await checkAdmin();if(next==='mfa'&&sb){const r=await sb.auth.mfa.listFactors();if(r.error)throw Error('Faktor gagal dimuat.');setFactor(r.data.totp[0]?.id??'');}else{setFactor('');setQr('');}setStage(next);};
+ const [forceLogin,setForceLogin]=useState(()=>new URLSearchParams(location.search).get('masuk')==='1');
+ const sync=async()=>{const verified=await checkAdmin();const next=verified==='login'&&!forceLogin&&await publicReviewAllowed()?'review':verified;if(next==='mfa'&&sb){const r=await sb.auth.mfa.listFactors();if(r.error)throw Error('Faktor gagal dimuat.');setFactor(r.data.totp[0]?.id??'');}else{setFactor('');setQr('');}setStage(next);};
  const restore=async()=>{setStage('checking');setError('');try{await sync();}catch(e){setStage('retry');setError(e instanceof Error?e.message:'Sesi belum dapat diperiksa.');}};
  useEffect(()=>{if(activation){history.replaceState(null,'',location.pathname+location.search);return;}if(sb)void restore();},[]);
  useEffect(()=>{if(!sb)return;const {data}=sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){setStage('login');setFactor('');setQr('');}});return()=>data.subscription.unsubscribe();},[]);
@@ -36,6 +38,7 @@ function Admin(){
  useEffect(()=>{if(!onlineMode)return;const path='/';if(location.pathname!==path)history.replaceState(null,'',path+location.search);},[stage]);
  if(activation)return <Activation token={activation} done={()=>{setActivation('');setStage('login');}}/>;
  if(stage==='ready')return <Dashboard logout={logout} error={error}/>;
+ if(stage==='review')return <PublicStudioReview login={()=>{setForceLogin(true);setStage('login');}} closed={()=>{setForceLogin(true);setStage('login');}}/>;
  if(stage==='checking'||stage==='retry')return <main id="main-content" className="login admin-access"><section className="login-box"><Brand href={adminEntry}/><h1>{stage==='checking'?'Memeriksa sesi…':'Sesi belum dapat diperiksa'}</h1>{stage==='checking'?<p role="status">Memulihkan sesi Studio secara aman.</p>:<><p role="alert">{error}</p><button className="btn" onClick={()=>void restore()}>Coba lagi</button><button className="btn alt" disabled={busy} onClick={logout}>Keluar</button></>}</section></main>;
  return <main id="main-content" className="login admin-access"><section className="login-box"><div className="login-heading"><Brand href={adminEntry}/><ThemeToggle/></div><h1>{stage==='login'?'Masuk admin':'Verifikasi admin'}</h1><p>{onlineMode?'Gunakan akun pengelola untuk mengakses katalog.':'Panel privat lokal · OOTD'}</p>
  {!sb?<p role="alert">Panel hanya dapat dijalankan pada origin OOTD yang diizinkan dengan konfigurasi Supabase yang sah.</p>:stage==='login'?<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const email=String(f.get('email')),pass=String(f.get('password'));e.currentTarget.reset();void task(async()=>{await signIn(email,pass);await sync();});}} aria-busy={busy}><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="username" required/><label htmlFor="password">Kata sandi</label><input id="password" name="password" type="password" autoComplete="current-password" minLength={8} maxLength={1024} required/><button className="btn" disabled={busy}>{busy?'Memproses…':'Masuk'}</button></form>:<>
@@ -111,7 +114,7 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
  {tab==='Kategori'&&identity?.isOwner&&<><section className="panel"><h2>Tambah kategori</h2>{categoryForm()}</section>{rows.map(r=><details key={r.id}><summary>{r.name} · {r.is_visible?'Tayang':'Tersembunyi'}</summary>{categoryForm(r)}</details>)}</>}
  {tab==='Automasi'&&(identity?.isOwner?<OwnerVerification><Automation/></OwnerVerification>:identity?<p role="alert">Halaman ini hanya tersedia untuk Owner.</p>:null)}
  {tab==='Produk'&&<Products key={JSON.stringify(shortcut)} shortcut={shortcut}/>}
- {tab==='Pengaturan'&&<><AuthenticatorSetting/><p className="muted">Statistik afiliasi · Pelacakan belum aktif</p></>}
+ {tab==='Pengaturan'&&<>{identity?.isOwner&&<LoginModeSetting/>}<AuthenticatorSetting/><p className="muted">Statistik afiliasi · Pelacakan belum aktif</p></>}
  {tab==='Pengaturan'&&identity?.isOwner&&settings&&<form className="product-form panel" onSubmit={e=>{e.preventDefault();void saveSettings(new FormData(e.currentTarget));}}><h2>Beranda etalase</h2><label>Judul utama<input name="title" defaultValue={settings.title} maxLength={120} required/></label><label>Paragraf pembuka<textarea name="description" defaultValue={settings.description} maxLength={500} required/></label><label className="check"><input type="checkbox" name="disclosure" defaultChecked={settings.disclosure}/> Catatan afiliasi</label><button className="btn" disabled={pending}>Simpan</button></form>}
  </main></div>;
 }
