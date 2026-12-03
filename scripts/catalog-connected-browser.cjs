@@ -78,6 +78,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.ok(await page.locator('.site-header .theme-toggle svg').isVisible());
  assert.ok(await page.getByRole('heading',{name:'Baju Uji',exact:true}).evaluate(el=>el.getBoundingClientRect().top<innerHeight));const image=page.getByAltText('Foto baju uji').first();await image.waitFor();
  await page.waitForFunction(()=>Array.from(document.images).some(i=>i.alt==='Foto baju uji'&&i.complete&&i.naturalWidth>0));
+ const squarePhoto=page.locator('.product-grid .card-media img').first();await squarePhoto.waitFor();assert.deepEqual(await squarePhoto.evaluate(img=>{const r=img.getBoundingClientRect(),frame=img.parentElement.getBoundingClientRect();return {square:Math.abs(r.width-r.height)<=1,fills:Math.abs(r.width-frame.width)<=1&&Math.abs(r.height-frame.height)<=1,fit:getComputedStyle(img).objectFit};}),{square:true,fills:true,fit:'cover'});
  assert.ok(edgeRequests>0);
  let releaseWarm;warmGate=new Promise(resolve=>{releaseWarm=resolve;});
  await page.reload();await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
@@ -121,6 +122,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  await page.getByRole('button',{name:'Baju Uji',exact:true}).click();
  await page.getByRole('link',{name:'Baju Uji · Lihat produk'}).click();
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
+ const detailImage=page.locator('.product-details .detail-media .product-photo').first();await detailImage.waitFor();assert.equal(await detailImage.evaluate(el=>getComputedStyle(el).objectFit),'contain');
  const related=page.locator('.related-products');await related.getByRole('heading',{name:'Produk terkait',exact:true}).waitFor();
  assert.equal(await related.getByRole('link',{name:'Celana Uji · Rp120.000',exact:true}).getAttribute('href'),'/?produk=celana');
  assert.equal(await related.getByRole('link',{name:/Baju Uji/}).count(),0);
