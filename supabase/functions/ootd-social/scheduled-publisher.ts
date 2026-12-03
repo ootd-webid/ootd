@@ -111,7 +111,26 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
    const scopes=(await r.json()).data?.scopes;
    if(!Array.isArray(scopes)||!scopes.includes('instagram_manage_comments'))throw new PublishProblem('instagram_comment_permission_required');
   }
-  const prepared=await prepareMeta(t,page,ig,q,await assets(db,q));
+  const media=await assets(db,q);
+  let checkpoint:import('./meta-publisher.ts').ReelCheckpoint|undefined;
+  if(q.platform==='instagram_reels'){
+   const assetPath=new URL(media[0].url).pathname;
+   const savedContainer=await db.from('ootd_social_publications')
+    .select('instagram_container_id,instagram_container_asset')
+    .eq('queue_id',q.queue_id).eq('ticket',ticket).eq('state','preparing').maybeSingle();
+   if(savedContainer.error||!savedContainer.data)throw new PublishProblem('container_checkpoint_read_failed',true);
+   const existing=savedContainer.data.instagram_container_id;
+   if(existing&&(!safeId(existing)||savedContainer.data.instagram_container_asset!==assetPath))
+    throw new PublishProblem('instagram_container_asset_changed');
+   checkpoint={container:existing??undefined,save:async container=>{
+    const r=await db.from('ootd_social_publications')
+     .update({instagram_container_id:container,instagram_container_asset:assetPath})
+     .eq('queue_id',q.queue_id).eq('ticket',ticket).eq('state','preparing')
+     .is('instagram_container_id',null).select('queue_id').maybeSingle();
+    if(r.error||!r.data)throw new PublishProblem('container_checkpoint_write_failed',true);
+   }};
+  }
+  const prepared=await prepareMeta(t,page,ig,q,media,checkpoint);
   const begin=await db.rpc('ootd_social_publish_begin',{run_ticket:ticket});
   if(begin.error)throw new PublishProblem('begin_failed',true);
   if(begin.data!==true)return {processed:false};

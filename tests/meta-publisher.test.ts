@@ -60,3 +60,24 @@ test('Facebook feed photo records the actual post ID, not the photo object',asyn
  const {t,calls}=fixture();const p=await prepareMeta(t,'1','2',{...q,platform:'facebook_feed',content_kind:'photo'},image);
  assert.equal(calls.length,0);assert.deepEqual(await p.send(),{state:'published',id:'1_2'});
 });
+
+test('Instagram Reel retries resume the saved nonpublic container instead of uploading again',async()=>{
+ const {t,calls}=fixture();let saved:string|undefined;let polls=0;
+ const checkpoint={save:async(container:string)=>{saved=container;}};
+ t.get=async(path,params)=>{calls.push({method:'GET',path,params});polls++;return {status_code:polls<=4?'IN_PROGRESS':'FINISHED'};};
+ await assert.rejects(()=>prepareMeta(t,'1','2',q,video,checkpoint),/instagram_processing/);
+ assert.equal(saved,'100');
+ assert.equal(calls.filter(c=>c.path==='2/media').length,1);
+ assert.equal(calls.filter(c=>c.path==='2/media_publish').length,0);
+ const p=await prepareMeta(t,'1','2',q,video,{...checkpoint,container:saved});
+ assert.equal(calls.filter(c=>c.path==='2/media').length,1);
+ assert.equal(calls.filter(c=>c.path==='100').length,5);
+ await p.send();
+ assert.equal(calls.filter(c=>c.path==='2/media_publish').length,1);
+ assert.equal(calls.at(-1)?.params.creation_id,'100');
+});
+test('Checkpoint persistence failure cannot start public send',async()=>{
+ const {t,calls}=fixture();
+ await assert.rejects(()=>prepareMeta(t,'1','2',q,video,{save:async()=>{throw Error('checkpoint failed');}}),/checkpoint failed/);
+ assert.deepEqual(calls.map(c=>c.path),['2/media']);
+});
