@@ -6,6 +6,7 @@ import {categoryTaxonomy,isCategorySlug,fallbackCategory,type CategorySlug} from
 import {audienceLabels,isAudience,fallbackAudience} from './audience.ts';
 import {affiliateMarketplace,safeTitle,retrievedMarketplace,type LinkStatus} from './product-seo.ts';
 import {marketData,emptyMarketData,marketPrompt,evidencedMarketData} from './market-data.ts';
+import {threadsPrompt,formatThreadsDraft,type Style} from './threads-strategy.ts';
 import {routeAI,openaiModel} from './provider.ts';
 import {openaiMarketplace} from './market-web.ts';
 const env=(name:string)=>Deno.env.get(name)||'';
@@ -95,6 +96,23 @@ async function dailyMarket(ticket:string){
  }));
  return {checked:items.length,ready:results.filter(Boolean).length};
 }
+async function generateThreads(ticket:string){
+ const claim=await admin.rpc('ootd_threads_generation_claim',{run_ticket:ticket});if(claim.error||!claim.data)return false;
+ const q=claim.data;let reason='generation_failed';
+ try{
+  const selected=await model(),thinkingConfig=fastThinking(selected);
+  const prompt=threadsPrompt(q.style as Style,q.product,q.recent,q.slot);
+  const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.8,maxOutputTokens:500,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
+  if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
+  const result=await response.json(),raw=result.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
+  reason='threads_caption_invalid';const output=formatThreadsDraft(parseOutput(raw),q.style,q.affiliate_url);
+  const provider=response.headers.get('x-ootd-ai-provider');
+  if(provider!=='openai'&&provider!=='gemini')throw Error('provider_missing');
+  const finished=await admin.rpc('ootd_threads_generation_finish',{run_ticket:ticket,body:output.caption,topic_value:output.topic,ai_provider:provider,reason:null});
+  if(finished.error)throw Error('generation_finish_failed');
+  return finished.data===true;
+ }catch{await admin.rpc('ootd_threads_generation_finish',{run_ticket:ticket,body:null,topic_value:null,ai_provider:null,reason});return false;}
+}
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get('origin')??'';
  const headers:Record<string,string>={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Vary':'Origin'};
@@ -103,6 +121,11 @@ Deno.serve(async(req:Request)=>{
  if(origin&&!allowed.has(origin))return json(403,{error:'Origin tidak diizinkan.'});
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return json(405,{error:'Metode tidak diizinkan.'});
+ const threadsTicket=req.headers.get('x-ootd-threads-generation-ticket');
+ if(threadsTicket!==null){
+  if(origin||! /^[a-f0-9-]{36}$/i.test(threadsTicket))return json(403,{error:'Job tidak sah.'});
+  try{return json(200,{accepted:await generateThreads(threadsTicket)});}catch{return json(503,{error:'Job gagal.'});}
+ }
  const jobTicket=req.headers.get('x-ootd-job-ticket');
  if(jobTicket!==null){
   if(origin||!/^[-a-f0-9]{36}$/i.test(jobTicket)||req.headers.get('apikey')!==key)return json(401,{error:'Job tidak sah.'});

@@ -66,7 +66,7 @@ export function Automation(){
  <section className="panel"><div className="section-head"><h2>Kalender draf</h2><small>Asia/Jakarta</small></div><PublicationCalendar calendar={calendar} onChange={next=>setSettings(old=>old?{...old,calendar:next}:old)} products={data.products??[]} busy={busy} date={selectedDate} onDateChange={value=>{setSelectedDate(value);setSelected(null);}} queue={[...data.queue.filter(q=>wibSlot(q.slot).slice(0,10)!==selectedDate),...dayQueue]} enabled={settings.enabled}/>{calendarProblem&&<p role="alert">{calendarProblem}</p>}<div className="publication-save"><button className="btn" disabled={busy||!!calendarProblem}>Simpan pengaturan</button></div></section>
  </form>
 
- {tab==='content'&&<ThreadsAutomation products={data.products??[]} request={request}/>}
+ {tab==='content'&&<ThreadsAutomation products={data.products??[]} request={request} selectedDate={selectedDate}/>}
  </section>
  <section id="automation-history" role="tabpanel" aria-labelledby="tab-history" hidden={tab!=='history'}><SyncHistory data={data.market}/><section className="panel"><h2>Aktivitas jadwal konten</h2>{!data.events.length?<p className="muted">Belum ada aktivitas.</p>:data.events.map(e=><div className="automation-event" key={e.id}><strong>{events[e.event]||e.event}</strong><small>{when(e.created_at)} WIB</small></div>)}</section></section>
  </div>;
