@@ -181,6 +181,8 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  session.access_token=jwt.split('.')[0]+'.'+Buffer.from(JSON.stringify({sub:user.id,aud:'authenticated',role:'authenticated',aal:'aal1',amr:[{method:'password',timestamp:now}],exp:now+3600,iat:now})).toString('base64url')+'.'+jwt.split('.')[2];
  await page.getByLabel('Email',{exact:true}).fill(user.email);await page.getByLabel('Kata sandi',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'Masuk',exact:true}).click();
  await page.getByRole('heading',{name:'Produk',exact:true}).waitFor();await page.goto(studio+'/?halaman=automasi');
+ await page.getByRole('heading',{name:'Antrean konten',exact:true}).waitFor();
+ await page.getByRole('tab',{name:'Data produk',exact:true}).click();
  await page.getByRole('heading',{name:'Pembaruan produk otomatis',exact:true}).waitFor();
  assert.equal(await page.getByLabel('Usia awal produk (hari)',{exact:true}).inputValue(),'30');
  assert.equal(await page.getByLabel('Interval pemeriksaan (hari)',{exact:true}).inputValue(),'30');
