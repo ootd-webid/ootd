@@ -26,7 +26,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Check Edge worker
-        run: deno check --no-lock supabase/functions/ootd-social-media/index.ts
+        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-social-media/index.ts
       - name: Check FFmpeg
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
