@@ -49,7 +49,7 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/owner-optional-authenticator-fixture.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261202032732_ootd_owner_optional_authenticator.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/owner-optional-authenticator-verify.sql
-          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261203154500_ootd_studio_login_mode.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261203153006_ootd_studio_login_mode.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/studio-login-mode-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/social-automation-fixture.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261201162819_ootd_social_automation_drafts.sql
@@ -100,6 +100,8 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/threads-strategy-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261203151500_ootd_threads_insights.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/threads-insights-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261203160000_ootd_facebook_editorial.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/facebook-editorial-verify.sql
       - name: Public edge live smoke test
         run: node scripts/edge-live.cjs
       - name: SEO live catalog smoke test

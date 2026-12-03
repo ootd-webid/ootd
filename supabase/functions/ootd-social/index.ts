@@ -54,13 +54,13 @@ async function attachReceipts(queue:any[]){
  return queue.map(row=>({...row,publication:receipts.get(row.id)??null}));
 }
 async function queueForDate(date:string){
- const r=await db.from('ootd_social_queue').select(queueFields).gte('slot',date+'T00:00:00+07:00').lt('slot',datePlus(date,1)+'T00:00:00+07:00').order('slot',{ascending:true}).order('platform',{ascending:true});
+ const r=await db.from('ootd_social_queue').select(queueFields).eq('editorial',false).gte('slot',date+'T00:00:00+07:00').lt('slot',datePlus(date,1)+'T00:00:00+07:00').order('slot',{ascending:true}).order('platform',{ascending:true});
  if(r.error)throw Error('Antrean tanggal gagal dimuat.');
  return attachReceipts(r.data??[]);
 }
 async function snapshot(){
  const now=new Date().toISOString();
- const [c,s,q,h,e,p]=await Promise.all([db.from('ootd_social_connection').select(publicConnection).eq('id',true).single(),db.from('ootd_social_settings').select('enabled,platforms,days,times,caption_mode,calendar,updated_at').eq('id',true).single(),db.from('ootd_social_queue').select(queueFields).gte('slot',now).order('slot',{ascending:true}).limit(80),db.from('ootd_social_queue').select(queueFields).lt('slot',now).order('slot',{ascending:false}).limit(80),db.from('ootd_social_events').select('id,event,created_at').order('created_at',{ascending:false}).limit(20),db.from('products').select('id,name').eq('status','active').is('deleted_at',null).order('created_at',{ascending:false}).limit(200)]);
+ const [c,s,q,h,e,p]=await Promise.all([db.from('ootd_social_connection').select(publicConnection).eq('id',true).single(),db.from('ootd_social_settings').select('enabled,platforms,days,times,caption_mode,calendar,updated_at').eq('id',true).single(),db.from('ootd_social_queue').select(queueFields).eq('editorial',false).gte('slot',now).order('slot',{ascending:true}).limit(80),db.from('ootd_social_queue').select(queueFields).eq('editorial',false).lt('slot',now).order('slot',{ascending:false}).limit(80),db.from('ootd_social_events').select('id,event,created_at').order('created_at',{ascending:false}).limit(20),db.from('products').select('id,name').eq('status','active').is('deleted_at',null).order('created_at',{ascending:false}).limit(200)]);
  if([c,s,q,h,e,p].some(x=>x.error))throw Error('Data automasi gagal dimuat.');
  const market=await db.rpc('ootd_market_status');if(market.error)throw Error('Sinkronisasi produk gagal dimuat.');
  const queue=[...q.data!,...h.data!];
@@ -97,6 +97,17 @@ Deno.serve(async req=>{
   let b;try{b=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
   if(!b||typeof b!=='object')return respond(400,{error:'Permintaan tidak valid.'});
   if(typeof b.action==='string'&&b.action.startsWith('threads_')){try{return respond(200,await threadsAction(db,b));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed'});}}
+  if(b.action==='facebook_editorial_status'||b.action==='facebook_editorial_save'){
+   if(!isoDate(b.date))return respond(400,{error:'Tanggal tidak valid.'});
+   if(b.action==='facebook_editorial_save'){
+    if(typeof b.enabled!=='boolean'||!Array.isArray(b.times)||!Number.isSafeInteger(b.revision))return respond(400,{error:'Periksa jadwal branding.'});
+    const saved=await db.rpc('ootd_facebook_editorial_save',{active:b.enabled,slots:b.times,expected:b.revision});
+    if(saved.error||saved.data!==true)return respond(409,{error:'Jadwal tidak valid atau telah berubah.'});
+   }
+   const report=await db.rpc('ootd_facebook_editorial_status',{day:b.date});
+   if(report.error)return respond(503,{error:'Branding Facebook belum tersedia.'});
+   return respond(200,report.data);
+  }
   if(b.action==='save_market'){
    const v=b.settings,allowedFields=['price','title','description','variants','reviews'];
    if(!v||typeof v.enabled!=='boolean'||!Number.isInteger(v.min_age_days)||v.min_age_days<1||v.min_age_days>365||!Number.isInteger(v.interval_days)||v.interval_days<1||v.interval_days>365||typeof v.run_time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(v.run_time)||!['automatic','review'].includes(v.mode)||!Array.isArray(v.fields)||!v.fields.length||v.fields.length>5||new Set(v.fields).size!==v.fields.length||v.fields.some((x:unknown)=>typeof x!=='string'||!allowedFields.includes(x))||!Number.isSafeInteger(v.revision)||v.revision<0)return respond(400,{error:'Periksa pengaturan sinkronisasi.'});
