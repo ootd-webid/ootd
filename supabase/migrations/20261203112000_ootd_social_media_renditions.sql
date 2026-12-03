@@ -15,6 +15,7 @@ create table public.ootd_social_media_jobs(
  lease_until timestamptz,
  error_code text,
  bytes bigint,
+ output_path text,
  updated_at timestamptz not null default now(),
  unique(source_object,source_version,purpose)
 );
@@ -62,7 +63,7 @@ end $$;
 
 create function public.ootd_social_media_finish(job uuid,claim uuid,code text default null,output_bytes bigint default null) returns boolean
 language plpgsql security definer set search_path='' as $$
-declare j public.ootd_social_media_jobs%rowtype; output_path text;
+declare j public.ootd_social_media_jobs%rowtype; destination text;
 begin
  select * into j from public.ootd_social_media_jobs where id=job and lease=claim and state='working' and lease_until>now() for update;
  if not found then return false;end if;
@@ -70,18 +71,18 @@ begin
   if code!~'^[a-z0-9_]{1,80}$' then return false;end if;
   update public.ootd_social_media_jobs set state=case when code in ('duration_invalid','source_invalid','media_limit','unsupported_source') or attempt>=3 then 'failed' else 'queued' end,error_code=code,lease=null,lease_until=null,updated_at=now() where id=job;return true;
  end if;
- output_path:=j.id::text||case when j.purpose='reels' then '.mp4' else '.jpg' end;
- if output_bytes is null or output_bytes<=0 or output_bytes>12582912 or not exists(select 1 from storage.objects o where o.id=j.source_object and o.updated_at=j.source_version and o.bucket_id=j.source_bucket and o.name=j.source_path) or not exists(select 1 from storage.objects o where o.bucket_id='ootd-social-media' and o.name=output_path and o.metadata->>'size'=output_bytes::text) then return false;end if;
- update public.ootd_social_media_jobs set state='ready',bytes=output_bytes,error_code=null,lease=null,lease_until=null,updated_at=now() where id=job;
+ destination:=j.id::text||'/'||claim::text||case when j.purpose='reels' then '.mp4' else '.jpg' end;
+ if output_bytes is null or output_bytes<=0 or output_bytes>12582912 or not exists(select 1 from storage.objects o where o.id=j.source_object and o.updated_at=j.source_version and o.bucket_id=j.source_bucket and o.name=j.source_path) or not exists(select 1 from storage.objects o where o.bucket_id='ootd-social-media' and o.name=destination and o.metadata->>'size'=output_bytes::text) then return false;end if;
+ update public.ootd_social_media_jobs set state='ready',bytes=output_bytes,output_path=destination,error_code=null,lease=null,lease_until=null,updated_at=now() where id=job;
  return true;
 end $$;
 
 create function public.ootd_social_media_resolve(bucket text,path text,kind text) returns text language sql stable security definer set search_path='' as $$
- select j.id::text||case when j.purpose='reels' then '.mp4' else '.jpg' end
+ select j.output_path
  from public.ootd_social_media_jobs j
  join storage.objects o on o.id=j.source_object and o.updated_at=j.source_version and o.name=j.source_path and o.bucket_id=j.source_bucket
  where j.source_bucket=bucket and j.source_path=path and j.purpose=kind and j.state='ready'
- and exists(select 1 from storage.objects d where d.bucket_id='ootd-social-media' and d.name=j.id::text||case when j.purpose='reels' then '.mp4' else '.jpg' end)
+ and exists(select 1 from storage.objects d where d.bucket_id='ootd-social-media' and d.name=j.output_path)
  limit 1
 $$;
 revoke all on function public.ootd_social_media_claim(),public.ootd_social_media_finish(uuid,uuid,text,bigint),public.ootd_social_media_resolve(text,text,text) from public,anon,authenticated;
