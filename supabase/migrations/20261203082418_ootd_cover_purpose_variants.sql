@@ -32,7 +32,7 @@ begin
  if j.state='published' then return 'published';end if;
  if j.state<>'ready' or j.fidelity is distinct from 'pass' then return 'not_ready';end if;
  if p.id is null or p.updated_at is distinct from j.product_version or p.deleted_at is not null or p.status<>'active' then return 'stale';end if;
- if j.pipeline_version<>'purpose-v4' or j.output_width<>1080 or j.output_height<>case when j.purpose='social_thumbnail_vertical' then 1920 else 1350 end then return 'invalid_dimensions';end if;
+ if j.pipeline_version<>'purpose-v4' or j.output_width is distinct from 1080 or j.output_height is distinct from (case when j.purpose='social_thumbnail_vertical' then 1920 else 1350 end) then return 'invalid_dimensions';end if;
  if (select count(*) from storage.objects where bucket_id='fashion-images' and name in (j.product_id::text||'/'||j.id::text||'-1080.webp',j.product_id::text||'/'||j.id::text||'-360.webp'))<>2 then return 'missing_media';end if;
  update public.ootd_cover_jobs set state='published',updated_at=now() where id=j.id;
  return 'published';

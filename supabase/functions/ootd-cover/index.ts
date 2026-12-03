@@ -82,9 +82,10 @@ Deno.serve(async(req)=>{
  const raw=await req.text();if(raw.length>2000)return respond(413,{error:'Request terlalu besar.'});let b:any;try{b=JSON.parse(raw);}catch{return respond(400,{error:'Request tidak valid.'});}
  const internal=req.headers.get('x-ootd-cover-job');
  if(internal!==null){
-  if(origin||req.headers.get('apikey')!==pub||!uuid(internal)||!['generate','process','apply'].includes(b.action))return respond(403,{error:'Job tidak sah.'});
+  if(origin||req.headers.get('apikey')!==pub||!uuid(internal)||!['generate','process','apply','preview'].includes(b.action))return respond(403,{error:'Job tidak sah.'});
   const queued=await job(internal);
   if(!queued||req.headers.get('x-ootd-cover-ticket')!==queued.internal_ticket)return respond(403,{error:'Job tidak sah.'});
+  if(b.action==='preview')return respond(200,{job:await view(queued)});
   if(b.action==='apply'){const result=await apply(internal);if(result!=='published'&&result!=='not_ready')await update(internal,'ready',{state:'failed',error_code:result});return respond(200,{result});}
   const j=b.action==='generate'?await generate(internal):await process(internal);return respond(200,{state:j?.state,error_code:j?.error_code});
  }
