@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {Image} from 'npm:imagescript@3.20.3';
-import {imageForm,webp,fidelityPayload,fidelityPass,fidelityDecision,containSize,purposes,isPurpose,type Purpose,type ProductContext} from './model.ts';
+import {imageForm,webp,fidelityPayload,fidelityPass,fidelityDecision,containSize,safeRect,purposes,isPurpose,type Purpose,type ProductContext} from './model.ts';
 const env=(n:string)=>{try{return Deno.env.get(n)||'';}catch{return '';}},named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),pub=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY'),openai=['OOTD APIGPT','OOTD_APIGPT','OPENAI_API_KEY'].map(n=>env(n).trim()).find(Boolean)||'';
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
@@ -63,10 +63,12 @@ async function process(id:string){
  const j=await update(id,'generated',{state:'processing'});if(!j)return job(id);
  try{
  if(!await permitted(j))throw Error('automation_disabled');const context=await productContext(j),a=await source(j),b=await download(path(j,1080));
- const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+openai,'Content-Type':'application/json'},body:JSON.stringify(fidelityPayload(a,b,context,isPurpose(j.purpose)?j.purpose:'catalog_cover')),signal:AbortSignal.timeout(60000)});
+ const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';const img=await Image.decode(b),expected=purposes[purpose];if(img.width!==expected.width||img.height!==expected.height)throw Error('image_dimensions');
+ const area=safeRect(purpose),usable=await img.clone().crop(area.x,area.y,area.width,area.height).encodeWebP({quality:85,effort:0,threads:1});
+ const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+openai,'Content-Type':'application/json'},body:JSON.stringify(fidelityPayload(a,b,context,purpose,usable)),signal:AbortSignal.timeout(60000)});
  console.info('ootd-cover: fidelity_api_status='+r.status);
  const reviewed=await r.json().catch(()=>null);if(!r.ok||!fidelityPass(reviewed))return update(id,'processing',{state:'failed',fidelity:'review',error_code:r.ok?'fidelity_or_focus_not_confirmed':'verification_http_'+r.status,verification_usage:reviewed?.usage??null,verification_result:fidelityDecision(reviewed)??{error:r.ok?'invalid_review':'verification_http_'+r.status}});
- const img=await Image.decode(b),expected=purposes[isPurpose(j.purpose)?j.purpose:'catalog_cover'];if(img.width!==expected.width||img.height!==expected.height)throw Error('image_dimensions');
+ 
  img.resize({width:Math.min(360,img.width)});let thumb=await img.encodeWebP({quality:75,effort:0,threads:1});if(thumb.length>80*1024)thumb=await img.encodeWebP({quality:60,effort:0,threads:1});if(thumb.length>100*1024||!webp(thumb))throw Error('thumbnail_invalid');
  await store(j,360,thumb);return update(id,'processing',{state:'ready',fidelity:'pass',verification_usage:reviewed?.usage??null,verification_result:fidelityDecision(reviewed)});
  }catch(e){const code=errorCode(e);console.warn('ootd-cover: '+code);return update(id,'processing',{state:'failed',error_code:code});}

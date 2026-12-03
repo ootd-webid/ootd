@@ -41,3 +41,10 @@ test('purpose-specific prompts and exact frames preserve every source pixel',asy
  assert.match(promptFor(hijab,'social_thumbnail_vertical'),/x=12%..80%, y=18%..75%/);
  assert.throws(()=>containSize(8000,8000,'catalog_cover'),/image_dimensions/);
 });
+
+test('vertical review receives both final frame and usable-area evidence without conflating identity and framing',()=>{
+ const payload=fidelityPayload(fake,fake,hijab,'social_thumbnail_vertical',fake);
+ assert.equal(payload.input[1].content.length,4);assert.equal(payload.store,false);
+ assert.match(String(payload.input[0].content),/Assess pass ONLY for product identity/);
+ assert.match(String(payload.input[0].content),/third image/);
+});
