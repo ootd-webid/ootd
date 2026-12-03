@@ -3,7 +3,7 @@ import {THREADS_APP,THREADS_USER,validId,threadsText,prepareThreads,validateThre
 import {assets} from './scheduled-publisher.ts';
 const root='https://graph.threads.net/';
 const connectionFields='state,username,expires_at,checked_at,enabled,revision';
-const queueFields='id,slot,product_name,caption,topic,content_kind,state,remote_id,error_code';
+const queueFields='id,slot,product_name,caption,topic,content_kind,state,remote_id,error_code,style,source,provider';
 const safeError=(e:unknown)=>e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed';
 type Credentials={token:string;appSecret:string};
 async function call(path:string,params:Record<string,string>,token='',method='GET'){
@@ -22,8 +22,8 @@ async function validate(c:Credentials){
  return {username:THREADS_USER,account_id:me.id,expires_at:d.expiresAt};
 }
 async function status(db:SupabaseClient){
- const [c,q]=await Promise.all([db.from('ootd_threads_connection').select(connectionFields).eq('id',true).single(),db.from('ootd_threads_queue').select(queueFields).order('slot',{ascending:false}).limit(100)]);
- if(c.error||q.error)throw Error('threads_status_failed');return {connection:c.data,queue:q.data};
+ const [c,q,s]=await Promise.all([db.from('ootd_threads_connection').select(connectionFields).eq('id',true).single(),db.from('ootd_threads_queue').select(queueFields).order('slot',{ascending:false}).limit(100),db.from('ootd_threads_strategy').select('enabled,times,revision').eq('id',true).single()]);
+ if(c.error||q.error||s.error)throw Error('threads_status_failed');return {connection:c.data,queue:q.data,strategy:s.data};
 }
 async function secret(db:SupabaseClient){const r=await db.rpc('ootd_threads_secret');if(r.error||!r.data?.value)throw Error('threads_not_connected');return {...r.data,credentials:JSON.parse(r.data.value) as Credentials};}
 async function save(db:SupabaseClient,c:Credentials|null,metadata:unknown,revision:number){const r=await db.rpc('ootd_threads_store',{value:c?JSON.stringify(c):null,metadata,expected:revision});if(r.error||r.data!==true)throw Error('threads_connection_changed');}
@@ -38,6 +38,9 @@ export async function threadsAction(db:SupabaseClient,b:any){
  else if(b.action==='threads_enable'){
   if(typeof b.enabled!=='boolean'||(b.enabled&&(c.state!=='valid'||Date.parse(c.expires_at)<=Date.now())))throw Error('threads_not_connected');
   const r=await db.from('ootd_threads_connection').update({enabled:b.enabled,revision:c.revision+1}).eq('id',true).eq('revision',c.revision).select('id').maybeSingle();if(r.error||!r.data)throw Error('threads_connection_changed');
+ }else if(b.action==='threads_save_strategy'){
+  if(typeof b.enabled!=='boolean'||!Array.isArray(b.times)||!Number.isSafeInteger(b.revision))throw Error('threads_strategy_invalid');
+  const r=await db.rpc('ootd_threads_save_strategy',{active:b.enabled,slots:b.times,expected:b.revision});if(r.error||r.data!==true)throw Error('threads_strategy_invalid');
  }else if(b.action==='threads_schedule'){
   if(c.state!=='valid'||Date.parse(c.expires_at)<=Date.now())throw Error('threads_not_connected');
   if(typeof b.product!=='string'||!/^[a-f0-9-]{36}$/i.test(b.product)||typeof b.slot!=='string'||!Number.isFinite(Date.parse(b.slot))||Date.parse(b.slot)<Date.now()+60000||Date.parse(b.slot)>Date.now()+90*86400000||typeof b.caption!=='string'||typeof b.topic!=='string'||!b.topic.trim()||b.topic.length>50||/[#\r\n]/.test(b.topic)||!['text','photo','multi','reels'].includes(b.kind))throw Error('threads_schedule_invalid');
@@ -56,7 +59,7 @@ export async function threadsAction(db:SupabaseClient,b:any){
   if(r.error)throw Error(r.error.code==='23505'?'threads_slot_exists':'threads_schedule_failed');
  }else if(b.action==='threads_cancel'){
   if(typeof b.id!=='string'||!/^[a-f0-9-]{36}$/i.test(b.id))throw Error('threads_schedule_invalid');
-  const r=await db.from('ootd_threads_queue').update({state:'cancelled',updated_at:new Date().toISOString()}).eq('id',b.id).eq('state','queued').select('id').maybeSingle();if(r.error||!r.data)throw Error('threads_already_processing');
+  const r=await db.from('ootd_threads_queue').update({state:'cancelled',updated_at:new Date().toISOString()}).eq('id',b.id).in('state',['queued','generating']).select('id').maybeSingle();if(r.error||!r.data)throw Error('threads_already_processing');
  }else throw Error('threads_action_invalid');
  return status(db);
 }
@@ -74,7 +77,8 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
  const q=claim.data;let sending=false;
  try{
   const s=await secret(db);const me=await call('me',{fields:'id,username'},s.credentials.token);if(me.id!==s.account_id||String(me.username).toLowerCase()!==THREADS_USER)throw Error('threads_account_mismatch');
-  const media=await assets(db,{...q,mode:'publish',queue_id:q.id,platform:'threads',comment_hashtags:[]});
+  const noncommercial=q.source==='auto'&&['conversation','education','interaction'].includes(q.style)&&q.content_kind==='text'&&!q.product_id&&q.affiliate_url==='';
+  const media=noncommercial?[]:await assets(db,{...q,mode:'publish',queue_id:q.id,platform:'threads',comment_hashtags:[]});
   const t:ThreadsTransport={get:(p,v)=>call(p,v,s.credentials.token),post:(p,v)=>call(p,v,s.credentials.token,'POST'),wait:ms=>new Promise(resolve=>setTimeout(resolve,ms))};
   const send=await prepareThreads(t,s.account_id,q.caption,q.topic,q.content_kind,media);
   const begin=await db.rpc('ootd_threads_begin',{run_ticket:ticket,expected:s.revision});if(begin.error||begin.data!==true)throw Error('threads_schedule_changed');
