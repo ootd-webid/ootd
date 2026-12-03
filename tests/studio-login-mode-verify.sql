@@ -12,7 +12,8 @@ do $$ begin
 end $$;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","app_metadata":{"role":"admin"},"aal":"aal2","session_id":"10000000-0000-4000-8000-000000000001"}',true);
 do $$ begin
- if not public.ootd_set_studio_login_required(false) or public.ootd_studio_login_required() then raise exception 'owner OFF failed';end if;
+ if not public.ootd_set_studio_login_required(false) then raise exception 'owner OFF write failed';end if;
+ if public.ootd_studio_login_required() then raise exception 'owner OFF read failed';end if;
 end $$;
 reset role;
 set local role anon;
@@ -24,6 +25,7 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","app_metadata":{"role":"admin"},"aal":"aal2","session_id":"10000000-0000-4000-8000-000000000001"}',true);
 do $$ begin
- if not public.ootd_set_studio_login_required(true) or not public.ootd_studio_login_required() then raise exception 'owner ON failed';end if;
+ if not public.ootd_set_studio_login_required(true) then raise exception 'owner ON write failed';end if;
+ if not public.ootd_studio_login_required() then raise exception 'owner ON read failed';end if;
 end $$;
 rollback;
