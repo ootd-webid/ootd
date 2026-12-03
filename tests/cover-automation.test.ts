@@ -24,3 +24,18 @@ test('fidelity AND focus must explicitly pass; malformed, negative or incomplete
  assert.equal(fidelityPass({...response('{"pass":true,"focus_pass":true}'),status:'incomplete'}),false);
  assert.equal(fidelityPass({status:'completed',output:[{type:'message',content:[{type:'refusal'}]}]}),false);
 });
+
+// Purpose composition and output geometry must remain independent.
+test('purpose-specific prompts and exact frames preserve every source pixel',async()=>{
+ const {purposes,containSize,pipelineVersion,isPurpose}=await import('../supabase/functions/ootd-cover/model');
+ assert.equal(pipelineVersion,'purpose-v4');assert.equal(isPurpose('__proto__'),false);
+ for(const purpose of ['catalog_cover','social_thumbnail_feed','social_thumbnail_vertical'] as const){
+  const size=containSize(1024,1536,purpose),target=purposes[purpose];
+  assert.equal(size.width,1080);assert.equal(size.height,purpose==='social_thumbnail_vertical'?1920:1350);
+  assert.ok(size.x>=0&&size.y>=0&&size.innerWidth<=target.width&&size.innerHeight<=target.height);
+  assert.equal(imageForm(new Blob([fake],{type:'image/webp'}),hijab,purpose).get('size'),'1024x1536');
+ }
+ assert.notEqual(promptFor(hijab,'catalog_cover'),promptFor(hijab,'social_thumbnail_feed'));
+ assert.match(promptFor(hijab,'social_thumbnail_vertical'),/x=12%..80%, y=18%..75%/);
+ assert.throws(()=>containSize(8000,8000,'catalog_cover'),/image_dimensions/);
+});

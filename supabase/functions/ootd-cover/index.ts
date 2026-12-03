@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {Image} from 'npm:imagescript@3.20.3';
-import {imageForm,webp,fidelityPayload,fidelityPass,type ProductContext} from './model.ts';
+import {imageForm,webp,fidelityPayload,fidelityPass,containSize,purposes,isPurpose,type Purpose,type ProductContext} from './model.ts';
 const env=(n:string)=>{try{return Deno.env.get(n)||'';}catch{return '';}},named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),pub=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY'),openai=['OOTD APIGPT','OOTD_APIGPT','OPENAI_API_KEY'].map(n=>env(n).trim()).find(Boolean)||'';
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
@@ -29,34 +29,44 @@ async function permitted(j:any){
 async function coverSnapshot(){
  const [cfg,h,images]=await Promise.all([
  db.from('ootd_cover_settings').select('enabled,style,updated_at').eq('id',true).single(),
- db.from('ootd_cover_jobs').select('id,product_id,state,model,fidelity,error_code,usage,verification_usage,automatic,created_at,updated_at,products(name)').order('created_at',{ascending:false}).limit(50),
+ db.from('ootd_cover_jobs').select('id,product_id,state,model,purpose,pipeline_version,output_width,output_height,fidelity,error_code,usage,verification_usage,automatic,created_at,updated_at,products(name)').order('created_at',{ascending:false}).limit(50),
  db.from('product_images').select('id,product_id').like('alt','Visual AI:%').limit(1000)
  ]);
  if(cfg.error||h.error||images.error)throw Error('cover_snapshot');
  const current=new Set(images.data.map(i=>i.id));
  return {settings:cfg.data,jobs:h.data.map(j=>({...j,current:current.has(j.id)})),covered:images.data.map(i=>i.product_id)};
 }
+async function normalize(bytes:Uint8Array,purpose:Purpose){
+ const decoded=await Image.decode(bytes),fit=containSize(decoded.width,decoded.height,purpose);
+ decoded.resize(fit.innerWidth,fit.innerHeight);
+ const canvas=new Image(fit.width,fit.height).fill(0xf3eee8ff);
+ canvas.composite(decoded,fit.x,fit.y);
+ const encoded=await canvas.encodeWebP({quality:78,effort:0,threads:1});
+ if(!webp(encoded)||encoded.length>1024*1024)throw Error('normalized_media_invalid');
+ return encoded;
+}
 async function generate(id:string){
  const j=await update(id,'queued',{state:'generating'});if(!j)return job(id);
  try{
  if(!await permitted(j))throw Error('automation_disabled');if(!openai)throw Error('openai_key_missing');const context=await productContext(j),original=await source(j);
- const r=await fetch('https://api.openai.com/v1/images/edits',{method:'POST',headers:{Authorization:'Bearer '+openai},body:imageForm(new Blob([original],{type:'image/webp'}),context),signal:AbortSignal.timeout(100000)});
+ const r=await fetch('https://api.openai.com/v1/images/edits',{method:'POST',headers:{Authorization:'Bearer '+openai},body:imageForm(new Blob([original],{type:'image/webp'}),context,isPurpose(j.purpose)?j.purpose:'catalog_cover'),signal:AbortSignal.timeout(100000)});
  console.info('ootd-cover: image_api_status='+r.status);
  if(!r.ok){const e=await r.json().catch(()=>null);throw Error('image_http_'+r.status+'_'+String(e?.error?.code??'unknown').replace(/[^a-zA-Z0-9_]/g,'').slice(0,60));}
  const v=await r.json(),b=v?.data?.[0]?.b64_json;if(typeof b!=='string'||b.length>2*1024*1024)throw Error('image_output_invalid');
  const bytes=Uint8Array.from(atob(b),c=>c.charCodeAt(0));if(!webp(bytes)||bytes.length>1024*1024)throw Error('image_output_invalid');
- await store(j,1080,bytes);
- return update(id,'generating',{state:'generated',usage:v.usage??null});
+ const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';
+ await store(j,1080,await normalize(bytes,purpose));
+ return update(id,'generating',{state:'generated',usage:v.usage??null,output_width:purposes[purpose].width,output_height:purposes[purpose].height});
  }catch(e){const code=errorCode(e);console.warn('ootd-cover: '+code);return update(id,'generating',{state:'failed',error_code:code});}
 }
 async function process(id:string){
  const j=await update(id,'generated',{state:'processing'});if(!j)return job(id);
  try{
  if(!await permitted(j))throw Error('automation_disabled');const context=await productContext(j),a=await source(j),b=await download(path(j,1080));
- const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+openai,'Content-Type':'application/json'},body:JSON.stringify(fidelityPayload(a,b,context)),signal:AbortSignal.timeout(22000)});
+ const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+openai,'Content-Type':'application/json'},body:JSON.stringify(fidelityPayload(a,b,context,isPurpose(j.purpose)?j.purpose:'catalog_cover')),signal:AbortSignal.timeout(22000)});
  console.info('ootd-cover: fidelity_api_status='+r.status);
  const reviewed=await r.json().catch(()=>null);if(!r.ok||!fidelityPass(reviewed))return update(id,'processing',{state:'failed',fidelity:'review',error_code:'fidelity_or_focus_not_confirmed',verification_usage:reviewed?.usage??null});
- const img=await Image.decode(b);if(img.width>2048||img.height>2048||img.width*img.height>2200000)throw Error('image_dimensions');
+ const img=await Image.decode(b),expected=purposes[isPurpose(j.purpose)?j.purpose:'catalog_cover'];if(img.width!==expected.width||img.height!==expected.height)throw Error('image_dimensions');
  img.resize({width:Math.min(360,img.width)});let thumb=await img.encodeWebP({quality:75,effort:0,threads:1});if(thumb.length>80*1024)thumb=await img.encodeWebP({quality:60,effort:0,threads:1});if(thumb.length>100*1024||!webp(thumb))throw Error('thumbnail_invalid');
  await store(j,360,thumb);return update(id,'processing',{state:'ready',fidelity:'pass',verification_usage:reviewed?.usage??null});
  }catch(e){const code=errorCode(e);console.warn('ootd-cover: '+code);return update(id,'processing',{state:'failed',error_code:code});}
@@ -82,6 +92,7 @@ Deno.serve(async(req)=>{
  const client=createClient(url,pub,{...opts,global:{headers:{Authorization:'Bearer '+token}}}),{data,error}=await client.auth.getUser(token);if(error||data.user?.app_metadata?.role!=='admin')return respond(403,{error:'Akses admin diperlukan.'});
  const access=await client.rpc('ootd_studio_access');if(access.error||access.data!==true)return respond(403,{error:'Akses Studio tidak aktif.'});
  const claims=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(claims.aal!=='aal2'){const pref=await client.rpc('ootd_totp_required');if(pref.error||pref.data!==false)return respond(403,{error:'Verifikasi diperlukan.'});}
+ const ownerAccess=await client.rpc('ootd_team_owner');if(ownerAccess.error||ownerAccess.data!==true)return respond(403,{error:'Akses Owner diperlukan.'});
  if(['cover_status','cover_configure','cover_enqueue','cover_restore','cover_preview'].includes(b.action)){
   const owner=await client.rpc('ootd_team_owner');if(owner.error||owner.data!==true)return respond(403,{error:'Akses Owner diperlukan.'});
   if(b.action==='cover_status')return respond(200,await coverSnapshot());
@@ -95,7 +106,8 @@ Deno.serve(async(req)=>{
   if(!uuid(b.product_id))return respond(400,{error:'Produk tidak valid.'});
   const perm=await client.rpc('ootd_can_edit_product',{target:b.product_id});if(perm.error||perm.data!==true)return respond(403,{error:'Akses edit produk diperlukan.'});
   if(b.action==='cover_enqueue'){
-   const r=await db.rpc('ootd_cover_enqueue',{target:b.product_id,job:crypto.randomUUID()});
+   if(b.purpose!==undefined&&!isPurpose(b.purpose))return respond(400,{error:'Tujuan gambar tidak valid.'});
+   const r=await db.rpc('ootd_cover_enqueue_variant',{target:b.product_id,job:crypto.randomUUID(),variant:b.purpose??'catalog_cover'});
    if(r.error)return respond(409,{error:'Produk tidak aktif, galeri penuh, foto sumber tidak tersedia, atau job masih berjalan.'});
   }else{
    const r=await db.rpc('ootd_cover_restore',{target:b.product_id});if(r.error)throw Error('restore_failed');
