@@ -40,8 +40,8 @@ async function ready(t:MetaTransport,container:string){
  }
  throw new PublishProblem('instagram_processing',true);
 }
-export type ReelCheckpoint={container?:string;save:(container:string)=>Promise<void>};
-export async function prepareMeta(t:MetaTransport,page:string,ig:string,q:PublishDraft,media:MediaAsset[],checkpoint?:ReelCheckpoint):Promise<Prepared>{
+export type ContainerCheckpoint={container?:string;children?:string[];save:(container:string)=>Promise<void>;saveChildren?:(children:string[])=>Promise<void>};
+export async function prepareMeta(t:MetaTransport,page:string,ig:string,q:PublishDraft,media:MediaAsset[],checkpoint?:ContainerCheckpoint):Promise<Prepared>{
  const kind=q.content_kind,instagram=q.platform.startsWith('instagram_');
  // Story publishing needs a separate visual-disclosure check before enabling.
  if(!validCount(kind,media)||!['facebook_feed','facebook_reels','facebook_text','instagram_feed','instagram_reels'].includes(q.platform))
@@ -51,20 +51,24 @@ export async function prepareMeta(t:MetaTransport,page:string,ig:string,q:Publis
  const caption=makeCaption(q);
  if(instagram){
   let container:string;
-  if(kind==='multi'){
-   const children:string[]=[];
-   for(const m of media)children.push(id((await t.post(ig+'/media',{image_url:m.url,is_carousel_item:'true'})).id));
-   for(const child of children)await ready(t,child);
-   container=id((await t.post(ig+'/media',{media_type:'CAROUSEL',children:children.join(','),caption})).id);
-  }else if(kind==='reels'){
-   if(checkpoint?.container)container=id(checkpoint.container);
-   else{
+  if(checkpoint?.container)container=id(checkpoint.container);
+  else{
+   if(kind==='multi'){
+    const children=(checkpoint?.children??[]).map(id);
+    if(children.length>media.length||new Set(children).size!==children.length)throw new PublishProblem('invalid_carousel_checkpoint');
+    if(checkpoint&&!checkpoint.saveChildren)throw new PublishProblem('carousel_checkpoint_unavailable');
+    for(const asset of media.slice(children.length)){
+     children.push(id((await t.post(ig+'/media',{image_url:asset.url,is_carousel_item:'true'})).id));
+     if(checkpoint?.saveChildren)await checkpoint.saveChildren([...children]);
+    }
+    for(const child of children)await ready(t,child);
+    container=id((await t.post(ig+'/media',{media_type:'CAROUSEL',children:children.join(','),caption})).id);
+   }else if(kind==='reels'){
     container=id((await t.post(ig+'/media',{media_type:'REELS',video_url:media[0].url,caption,share_to_feed:'true'})).id);
-    // Persist before polling. A retry must reuse this exact nonpublic container.
-    if(checkpoint)await checkpoint.save(container);
+   }else{
+    container=id((await t.post(ig+'/media',{image_url:media[0].url,caption})).id);
    }
-  }else{
-   container=id((await t.post(ig+'/media',{image_url:media[0].url,caption})).id);
+   if(checkpoint)await checkpoint.save(container);
   }
   await ready(t,container);
   return {send:async()=>({state:'published',id:id((await t.post(ig+'/media_publish',{creation_id:container})).id)})};

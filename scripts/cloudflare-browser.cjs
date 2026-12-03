@@ -78,6 +78,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(url.pathname==='/functions/v1/ootd-social'){
    assert.equal(user.email,'ootd.web.id@gmail.com');const b=req.postDataJSON();
    if(b.action==='draft_media')return reply(200,{media:[],link_current:true});
+   if(b.action==='queue_date'){assert.match(b.date,/^20\d{2}-\d{2}-\d{2}$/);return reply(200,{queue:socialQueue.filter(q=>new Date(Date.parse(q.slot)+7*3600000).toISOString().slice(0,10)===b.date)});}
    if(b.action==='save_market'){assert.equal(b.settings.min_age_days,45);assert.equal(b.settings.run_time,'03:30');assert.equal(b.settings.revision,0);marketStatus.settings={...b.settings,revision:1};}
    if(b.action==='connect')return reply(400,{error:'Izin belum lengkap: instagram_content_publish.'});
    if(b.action==='save_calendar'){assert.equal(b.enabled,true);assert.equal(b.calendar.dates[Object.keys(b.calendar.dates)[0]]?.length,5);socialSettings={...socialSettings,enabled:b.enabled,caption_mode:b.caption_mode,calendar:b.calendar,updated_at:'2026-12-01T00:00:01Z'};socialQueue=[{id:'fixture-draft',platform:'facebook_text',slot:Object.keys(b.calendar.dates)[0]+'T15:30:00+07:00',product_name:'Draf terjadwal uji',caption:'Caption fixture',affiliate_url:'https://s.shopee.co.id/fixture',state:'draft',content_kind:'text',media_paths:[],revision:0}];}
@@ -206,9 +207,9 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('tab',{name:'Konten',exact:true}).click();
  await page.getByText('Kelola koneksi Meta',{exact:true}).click();
 
- await page.getByRole('heading',{name:'Antrean draf',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Antrean konten',exact:true}).waitFor();
  assert.equal(await page.getByText('Publikasi manual',{exact:true}).count(),1);
- assert.ok(await page.getByRole('heading',{name:'Antrean draf',exact:true}).evaluate(el=>el.getBoundingClientRect().top)<await page.getByRole('heading',{name:'Koneksi Meta',exact:true}).evaluate(el=>el.getBoundingClientRect().top));
+ assert.ok(await page.getByRole('heading',{name:'Antrean konten',exact:true}).evaluate(el=>el.getBoundingClientRect().top)<await page.getByRole('heading',{name:'Koneksi Meta',exact:true}).evaluate(el=>el.getBoundingClientRect().top));
  await page.getByRole('heading',{name:'Koneksi Meta',exact:true}).waitFor();assert.equal(await page.getByLabel('Kode authenticator',{exact:true}).count(),0);
  await page.getByRole('heading',{name:'Koneksi Meta',exact:true}).waitFor();
  assert.equal(await page.getByRole('switch',{name:'Jadwalkan draf'}).isChecked(),false);

@@ -1,5 +1,5 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
-import {calendarError,legacyCalendar} from './calendar.ts';
+import {calendarError,legacyCalendar,isoDate,datePlus} from './calendar.ts';
 import {scheduledPublication} from './scheduled-publisher.ts';
 const env=(n:string)=>Deno.env.get(n)||'';
 const named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
@@ -21,7 +21,7 @@ async function graph(path:string,token:string,params:Record<string,string>){
 }
 const uuid=(v:string)=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 const date=(n:unknown)=>typeof n==='number'&&n>0&&Number.isFinite(n)?new Date(n*1000).toISOString():null;
-async function validate(c:Credentials):Promise<{verified:Connection;credentials:Credentials}>{
+async function validate(c:Credentials):Promise<{verified:Connection;credentials:Credentials;scopes:string[]}>{
  const inspect=async(token:string)=>(await graph('debug_token',APP+'|'+c.appSecret,{input_token:token})).data;
  let d=await inspect(c.token),token=c.token;
  if(!d?.is_valid||String(d.app_id)!==APP)throw new InvalidToken('Token tidak valid atau bukan milik aplikasi OOTD Studio.');
@@ -41,20 +41,31 @@ async function validate(c:Credentials):Promise<{verified:Connection;credentials:
  if(missing.length)throw new InvalidToken('Izin belum lengkap: '+missing.join(', ')+'.');
  const [p,ig]=await Promise.all([graph('me',token,{fields:'id,name'}),graph(IG,token,{fields:'id,username'})]);
  if(String(p.id)!==PAGE||String(ig.id)!==IG)throw new InvalidToken('Token tidak sesuai dengan Facebook dan Instagram OOTD.');
- return {credentials:{token,appSecret:c.appSecret},verified:{state:'valid',page_name:String(p.name||'OOTD').slice(0,100),instagram_username:String(ig.username||'ootd.web.id').slice(0,100),expires_at:date(d.expires_at),data_expires_at:date(d.data_access_expires_at),checked_at:new Date().toISOString()}};
+ return {credentials:{token,appSecret:c.appSecret},scopes:(d.scopes as unknown[]).filter((v):v is string=>typeof v==='string'),verified:{state:'valid',page_name:String(p.name||'OOTD').slice(0,100),instagram_username:String(ig.username||'ootd.web.id').slice(0,100),expires_at:date(d.expires_at),data_expires_at:date(d.data_access_expires_at),checked_at:new Date().toISOString()}};
 }
 async function event(name:string){const r=await db.from('ootd_social_events').insert({event:name});if(r.error)throw Error('Riwayat tidak dapat disimpan.');}
+const queueFields='id,platform,slot,product_id,product_name,caption,affiliate_url,state,content_kind,media_paths,revision,edited_at,comment_hashtags,archived_at';
+async function attachReceipts(queue:any[]){
+ const ids=queue.map(row=>row.id);
+ const r=ids.length?await db.from('ootd_social_publications').select('queue_id,state,attempts,remote_id,published_at,error_code,comment_state').in('queue_id',ids):{data:[],error:null};
+ if(r.error)throw Error('Status publikasi gagal dimuat.');
+ const receipts=new Map((r.data??[]).map(row=>[row.queue_id,row]));
+ return queue.map(row=>({...row,publication:receipts.get(row.id)??null}));
+}
+async function queueForDate(date:string){
+ const r=await db.from('ootd_social_queue').select(queueFields).gte('slot',date+'T00:00:00+07:00').lt('slot',datePlus(date,1)+'T00:00:00+07:00').order('slot',{ascending:true}).order('platform',{ascending:true});
+ if(r.error)throw Error('Antrean tanggal gagal dimuat.');
+ return attachReceipts(r.data??[]);
+}
 async function snapshot(){
- const now=new Date().toISOString(),queueFields='id,platform,slot,product_id,product_name,caption,affiliate_url,state,content_kind,media_paths,revision,edited_at,comment_hashtags,archived_at';
+ const now=new Date().toISOString();
  const [c,s,q,h,e,p]=await Promise.all([db.from('ootd_social_connection').select(publicConnection).eq('id',true).single(),db.from('ootd_social_settings').select('enabled,platforms,days,times,caption_mode,calendar,updated_at').eq('id',true).single(),db.from('ootd_social_queue').select(queueFields).gte('slot',now).order('slot',{ascending:true}).limit(80),db.from('ootd_social_queue').select(queueFields).lt('slot',now).order('slot',{ascending:false}).limit(80),db.from('ootd_social_events').select('id,event,created_at').order('created_at',{ascending:false}).limit(20),db.from('products').select('id,name').eq('status','active').is('deleted_at',null).order('created_at',{ascending:false}).limit(200)]);
  if([c,s,q,h,e,p].some(x=>x.error))throw Error('Data automasi gagal dimuat.');
  const market=await db.rpc('ootd_market_status');if(market.error)throw Error('Sinkronisasi produk gagal dimuat.');
  const queue=[...q.data!,...h.data!];
- const ids=queue.map(x=>x.id);
- const [control,publications]=await Promise.all([db.from('ootd_social_publish_control').select('enabled_since').eq('id',true).single(),ids.length?db.from('ootd_social_publications').select('queue_id,state,attempts,remote_id,published_at,error_code,comment_state').in('queue_id',ids):Promise.resolve({data:[],error:null})]);
- if(control.error||publications.error)throw Error('Status publikasi gagal dimuat.');
- const receipts=new Map((publications.data??[]).map(x=>[x.queue_id,x]));
- return {market:market.data,connection:c.data,settings:{...s.data,calendar:s.data.calendar??legacyCalendar(s.data)},queue:queue.map(row=>({...row,publication:receipts.get(row.id)??null})),publish_enabled_since:control.data.enabled_since,events:e.data,products:p.data};
+ const [control,withReceipts]=await Promise.all([db.from('ootd_social_publish_control').select('enabled_since').eq('id',true).single(),attachReceipts(queue)]);
+ if(control.error)throw Error('Status publikasi gagal dimuat.');
+ return {market:market.data,connection:c.data,settings:{...s.data,calendar:s.data.calendar??legacyCalendar(s.data)},queue:withReceipts,publish_enabled_since:control.data.enabled_since,events:e.data,products:p.data};
 }
 Deno.serve(async req=>{
  const origin=req.headers.get('origin')||'',headers:Record<string,string>={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
@@ -71,7 +82,7 @@ Deno.serve(async req=>{
    const raw=await req.text();if(raw.length>200)return respond(400,{error:'Permintaan tidak valid.'});
    let payload;try{payload=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
    if(payload?.action!=='publish_scheduled')return respond(400,{error:'Permintaan tidak valid.'});
-   const result=await scheduledPublication(db,ticket,PAGE,IG,GRAPH,async c=>(await validate(c)).credentials,APP);
+   const result=await scheduledPublication(db,ticket,PAGE,IG,GRAPH,async c=>{const v=await validate(c);return {...v.credentials,scopes:v.scopes};});
    // Do not reveal work IDs, credentials, signed URLs, or the ticket itself.
    return respond(result.processed?200:403,{accepted:result.processed});
   }
@@ -88,6 +99,10 @@ Deno.serve(async req=>{
    const saved=await db.from('ootd_market_settings').update({enabled:v.enabled,min_age_days:v.min_age_days,interval_days:v.interval_days,run_time:v.run_time,mode:v.mode,fields:v.fields}).eq('id',true).eq('revision',v.revision).select('id').maybeSingle();
    if(saved.error)throw Error('Pengaturan sinkronisasi gagal disimpan.');if(!saved.data)return respond(409,{error:'Pengaturan berubah. Muat ulang sebelum menyimpan.'});
    return respond(200,await snapshot());
+  }
+  if(b.action==='queue_date'){
+   if(!isoDate(b.date))return respond(400,{error:'Tanggal tidak valid.'});
+   return respond(200,{queue:await queueForDate(b.date)});
   }
   if(b.action==='status')return respond(200,await snapshot());
   if(b.action==='save_publish'){
