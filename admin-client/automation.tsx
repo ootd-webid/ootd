@@ -76,7 +76,7 @@ export function Automation({initialDraft=null,area='content'}:{initialDraft?:str
  </form></div>
 
  <div hidden={workspace!=='facebook'}>{tab==='content'&&<FacebookEditorial request={request} date={selectedDate}/>}</div>
- <div hidden={workspace!=='threads'}>{tab==='content'&&<ThreadsAutomation products={data.products??[]} request={request} selectedDate={selectedDate}/>}</div>
+ <div hidden={workspace!=='threads'}>{tab==='content'&&<ThreadsAutomation view={area==='settings'?'settings':'content'} products={data.products??[]} request={request} selectedDate={selectedDate}/>}</div>
  </section>
  <section id="automation-history" role="tabpanel" aria-labelledby="tab-history" hidden={tab!=='history'}><button type="button" className="btn alt" onClick={()=>setTab(area==='sync'?'sync':'content')}>← Kembali</button><SyncHistory data={data.market}/><section className="panel"><h2>Aktivitas jadwal konten</h2>{!data.events.length?<p className="muted">Belum ada aktivitas.</p>:data.events.map(e=><div className="automation-event" key={e.id}><strong>{events[e.event]||e.event}</strong><small>{when(e.created_at)} WIB</small></div>)}</section></section>
  </div>;
