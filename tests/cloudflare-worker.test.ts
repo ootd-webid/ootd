@@ -6,7 +6,7 @@ const requests:string[]=[];
 const env={ASSETS:{fetch:async(r:Request)=>{requests.push(new URL(r.url).pathname);return new Response('asset',{headers:{'Content-Type':'text/html'}});}}};
 test('worker serves distinct public and admin shells, no shared HTML cache',async()=>{
  for(const [url,path] of [['https://ootd.web.id/','/index.html'],['https://studio.ootd.web.id/','/admin/index.html']]){
-  const r=await worker.fetch(new Request(url),env);
+  const original=globalThis.fetch;let r:Response;try{globalThis.fetch=async()=>Response.json([]);r=await worker.fetch(new Request(url),env);}finally{globalThis.fetch=original;}
   assert.equal(r.status,200);assert.equal(requests.at(-1),path);assert.equal(r.headers.get('cache-control'),'no-store');
   assert.match(r.headers.get('content-security-policy')??'',/frame-ancestors 'none'/);
   if(url.startsWith('https://studio.')){assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');assert.ok(!r.headers.get('content-security-policy')?.includes('unsafe-inline'));}
@@ -94,7 +94,7 @@ test('native fetch wrapper keeps the Workers receiver and accepts string URLs',a
 });
 test('sitemap retries transient upstream failures, caches only successful public XML and fails closed',async()=>{
  let calls=0,stored:Response|undefined;
- const fetcher:typeof fetch=async(input,init)=>{calls++;assert.equal(typeof input,'string');const url=new URL(String(input));if(calls===1){assert.equal(url.searchParams.get('select'),'slug');assert.equal(url.searchParams.get('status'),'in.(active,soldout)');}else{assert.ok(url.pathname.endsWith('/seo/sitemap'));assert.equal(url.searchParams.get('offset'),'0');}assert.ok(new Headers(init?.headers).get('apikey')?.startsWith('sb_publishable_'));if(calls===1)return new Response(null,{status:503});return Response.json([{slug:'valid-product'},{slug:'<bad>'},{slug:'valid-product'}]);};
+ const fetcher:typeof fetch=async(input,init)=>{calls++;assert.equal(typeof input,'string');const url=new URL(String(input));if(calls===1){assert.equal(url.searchParams.get('select'),'slug,product_images(id,position)');assert.equal(url.searchParams.get('status'),'in.(active,soldout)');}else{assert.ok(url.pathname.endsWith('/seo/sitemap'));assert.equal(url.searchParams.get('offset'),'0');}assert.ok(new Headers(init?.headers).get('apikey')?.startsWith('sb_publishable_'));if(calls===1)return new Response(null,{status:503});return Response.json([{slug:'valid-product'},{slug:'<bad>'},{slug:'valid-product'}]);};
  const cache={match:async()=>stored?.clone(),put:async(_key:RequestInfo|URL,res:Response)=>{stored=res.clone();}};
  const map=await sitemap(fetcher,cache);assert.equal(map.status,200);assert.equal(calls,2);const xml=await map.text();assert.equal(xml.split('produk=valid-product').length,2);assert.ok(!xml.includes('<bad>'));
  assert.equal((await sitemap(fetcher,cache)).status,200);assert.equal(calls,2);
@@ -108,7 +108,7 @@ test('only a fresh valid build snapshot can serve as sitemap fallback',async()=>
  assert.equal(await sitemapSnapshot(Response.json({generated_at:now-86400001,xml}),now),null);assert.equal(await sitemapSnapshot(Response.json({generated_at:now,xml:'bad'}),now),null);
 });
 
-test('unavailable SEO metadata does not block a product page from loading its live client catalog',async()=>{const offline:typeof fetch=async()=>new Response(null,{status:503});const page=await publicMetadata(new Response('<html><head><title>Preview</title></head><body><div id="root"></div></body></html>'),new URL('https://ootd.web.id/?produk=baju'),'GET',offline);assert.equal(page.status,200);assert.equal(page.headers.get('x-robots-tag'),'noindex, follow');assert.equal(page.headers.get('x-ootd-metadata-status'),'unavailable');assert.match(await page.text(),/id="root"/);});
+test('unavailable SEO metadata returns retryable 503 rather than a false noindex',async()=>{const offline:typeof fetch=async()=>new Response(null,{status:503});const page=await publicMetadata(new Response('<html><head><title>Preview</title></head><body><div id="root"></div></body></html>'),new URL('https://ootd.web.id/?produk=baju'),'GET',offline);assert.equal(page.status,503);assert.equal(page.headers.get('x-robots-tag'),null);assert.equal(page.headers.get('retry-after'),'300');assert.equal(page.headers.get('x-ootd-metadata-status'),'unavailable');assert.match(await page.text(),/id="root"/);});
 
 test('SEO subrequests use Worker-compatible manual redirect mode and reject redirect responses',async()=>{let calls=0;const redirect:typeof fetch=async(_input,init)=>{calls++;assert.equal(init?.redirect,'manual');return new Response(null,{status:302,headers:{location:'https://untrusted.example/'}});};const response=await sitemap(redirect);assert.equal(response.status,503);assert.equal(calls,2);});
 

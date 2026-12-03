@@ -1,5 +1,6 @@
 import {thumbnail} from './thumbnail';
 import {catalog} from './catalog';
+import type {SeoCatalog} from './seo-render';
 import {sitemap,publicMetadata,validSlug,sitemapSnapshot} from './seo';
 type Env={ASSETS:{fetch(request:Request):Promise<Response>}};
 const apex='ootd.web.id',studio='studio.ootd.web.id',preview='ootd.ootd-web-id.workers.dev';
@@ -50,7 +51,12 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
  else if(!/^\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path)&&path!=='/theme-init.js')return plain(404,'Halaman tidak ditemukan');
  const assetUrl=new URL(path,u.origin);
  const response=await env.ASSETS.fetch(new Request(assetUrl,{method:request.method}));
- if(path==='/index.html'&&u.hostname===apex)return secure(await publicMetadata(response,u,request.method),false,false);
+ if(path==='/index.html'&&u.hostname===apex)return secure(await publicMetadata(response,u,request.method,undefined,async slug=>{
+  // Reuse the same public 30s cache as the browser API; no additional private access.
+  // A non-HTML test fixture is not a storefront document.
+  const endpoint=new URL('/api/catalog',u.origin);if(slug)endpoint.searchParams.set('slug',slug);
+  const r=await catalog(new Request(endpoint),ctx);if(!r.ok)throw Error('Public catalog unavailable');return await r.json() as SeoCatalog;
+ }),false,false);
  if(u.hostname===preview){const headers=new Headers(response.headers);headers.set('X-Robots-Tag','noindex, nofollow');return secure(new Response(response.body,{status:response.status,headers}),false,assetPattern.test(path));}
  return secure(response,admin,assetPattern.test(path),demo);
 }};

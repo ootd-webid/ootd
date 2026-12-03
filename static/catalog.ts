@@ -47,6 +47,21 @@ async function edgeCatalog(slug?:string):Promise<FirstPage|null>{
  }catch{return null;}
 }
 function asProduct(p:ProductRow):Product{return {...p,popularity:0,product_images:[...p.product_images].sort((a,b)=>a.position-b.position)};}
+export function readInitialCatalog(slug:string|null):PublicCatalog|null{
+ try{
+  const node=document.getElementById('ootd-initial-catalog');if(!node)return null;
+  const data=JSON.parse(node.textContent||'null') as FirstPage;node.remove();
+  if(!data||!Array.isArray(data.categories)||!Array.isArray(data.products)||!Array.isArray(data.settings))return null;
+  const ids=new Set(data.categories.map(c=>c.id));
+  const products=data.products.filter(p=>ids.has(p.category_id)&&['active','soldout'].includes(p.status)&&(!slug||p.slug===slug)).map(asProduct);
+  if(slug&&!products.length)return null;
+  return {...emptyCatalog,...parseStorefrontSettings(data.settings),categories:data.categories,products};
+ }catch{return null;}
+}
+export async function loadRelated(p:Product):Promise<Product[]>{
+ const list=await rows<ProductRow>('products',{...productParams(0,7),category_id:'eq.'+p.category_id,id:'neq.'+p.id});
+ return list.filter(x=>x.id!==p.id&&x.category_id===p.category_id&&['active','soldout'].includes(x.status)).slice(0,6).map(asProduct);
+}
 export async function loadProduct(slug:string):Promise<PublicCatalog>{
  if(!url||!key)return {...emptyCatalog,failed:true};
  if(!/^[a-z0-9][a-z0-9-]{0,240}$/.test(slug))return {...emptyCatalog};

@@ -10,7 +10,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
 (async()=>{
  const browser=await chromium.launch();try{
  const page=await browser.newPage({viewport:{width:360,height:900}});
- let edgeRequests=0,buyRequests=0,unexpectedVisits=0;
+ let edgeRequests=0,buyRequests=0,unexpectedVisits=0,relatedRequests=0;
  let releaseCategories,releaseLooks;const productsRequested=new Promise(resolve=>{releaseCategories=resolve;});const catalogRendered=new Promise(resolve=>{releaseLooks=resolve;});
  let initialCatalog=true;let warmGate=null;let latency=0;
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -32,6 +32,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
    edgeRequests++;return route.fulfill({status:200,headers,json:{url:project+'/storage/v1/object/sign/fashion-images/'+photo+'.webp?token=test',expires_in:300}});
   }
   const table=p.split('/').pop();
+  if(table==='products'&&u.searchParams.has('id')){assert.equal(u.searchParams.get('id'),'neq.'+id);assert.equal(u.searchParams.get('category_id'),'eq.'+category);assert.equal(u.searchParams.get('limit'),'7');relatedRequests++;}
   if(warmGate&&['categories','products'].includes(table))await warmGate;
   if(latency&&['categories','products'].includes(table))await new Promise(resolve=>setTimeout(resolve,latency));
   if(initialCatalog&&table==='categories')await productsRequested;
@@ -39,7 +40,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
   if(initialCatalog&&table==='outfit_sets')await catalogRendered;
   const all={settings:[{key:'hero_title',value:'Pilihan fashion hari ini'},{key:'hero_description',value:'Kurasi produk pilihan fixture'}],categories:[{id:category,name:'Atasan',slug:'atasan'}],products,outfit_sets:looks}[table];
   if(table==='products'&&Number(u.searchParams.get('offset'))>0&&initialCatalog)await catalogRendered;
-  const data=table==='products'?(u.searchParams.has('slug')?all.filter(p=>'eq.'+p.slug===u.searchParams.get('slug')):all).slice(Number(u.searchParams.get('offset')||0),Number(u.searchParams.get('offset')||0)+Number(u.searchParams.get('limit')||100)):all;
+  const data=table==='products'?all.filter(p=>(!u.searchParams.has('slug')||'eq.'+p.slug===u.searchParams.get('slug'))&&(!u.searchParams.has('category_id')||'eq.'+p.category_id===u.searchParams.get('category_id'))&&(!u.searchParams.has('id')||'neq.'+p.id!==u.searchParams.get('id'))).slice(Number(u.searchParams.get('offset')||0),Number(u.searchParams.get('offset')||0)+Number(u.searchParams.get('limit')||100)):all;
   if(!data)return route.fulfill({status:404,headers});
   return route.fulfill({status:200,headers,json:data});
  });
@@ -114,6 +115,10 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  await page.getByRole('button',{name:'Baju Uji',exact:true}).click();
  await page.getByRole('link',{name:'Baju Uji · Lihat produk'}).click();
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
+ const related=page.locator('.related-products');await related.getByRole('heading',{name:'Produk terkait',exact:true}).waitFor();
+ assert.equal(await related.getByRole('link',{name:'Celana Uji · Rp120.000',exact:true}).getAttribute('href'),'/?produk=celana');
+ assert.equal(await related.getByRole('link',{name:/Baju Uji/}).count(),0);
+ assert.equal(await related.getByRole('link').count(),6);assert.equal(relatedRequests,1);
  await page.getByRole('button',{name:'Beli di Shopee'}).click();
  await page.waitForURL('https://shopee.co.id/item-uji');
  assert.equal(buyRequests,1);assert.equal(unexpectedVisits,0);assert.deepEqual(errors,[]);
