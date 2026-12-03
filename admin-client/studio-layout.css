@@ -21,3 +21,27 @@
  .studio-page-heading:has(.admin-primary) {display:grid}
  .studio-page-heading .admin-primary {width:100%}
 }
+
+/* Workspace surfaces and focused subpages */
+.admin-workspace {--bg:#f7f8fa;--surface:#fff;--ink:#20232b;--mute:#697180;--line:#e7e9ee;--accent:#782e45;background:var(--bg);color:var(--ink)}
+.admin-workspace main {max-width:1600px;width:100%;margin-inline:auto;padding:28px;min-width:0}
+.admin-workspace .admin-sidebar {background:var(--surface);border-right:1px solid var(--line)}
+.admin-workspace :is(.panel,.overview-card,.studio-panel) {background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:none;padding:22px}
+.admin-workspace :is(h1,h2,h3) {color:var(--ink);font-family:inherit}
+.admin-workspace h1 {font-size:27px;font-weight:650;letter-spacing:-.04em}
+.admin-workspace h2 {font-size:18px;font-weight:650}
+.admin-workspace h3 {font-size:15px}
+.admin-workspace :is(input,select,textarea) {background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:none}
+.admin-workspace .automation-tabs {background:transparent;border:0;border-bottom:1px solid var(--line);padding:0;gap:20px;border-radius:0}
+.admin-workspace .automation-tabs button {border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--mute);padding:14px 0}
+.admin-workspace .automation-tabs button[aria-selected=true] {color:var(--accent);border-bottom-color:var(--accent);background:transparent;box-shadow:none}
+.studio-subnav {display:flex;gap:6px;overflow-x:auto;padding:8px 0 18px;max-width:100%}
+.studio-subnav button {flex:none;border:0;background:transparent;color:var(--mute);border-radius:8px;padding:10px 13px;min-height:44px;cursor:pointer;font:inherit;font-size:13px}
+.studio-subnav button[aria-pressed=true] {color:var(--ink);background:var(--surface);box-shadow:0 1px 4px #17223b12}
+.admin-workspace [hidden] {display:none!important}
+.admin-workspace .automation-grid {display:block}
+.admin-workspace .automation-content-status {background:transparent;border:0;padding:8px 0 18px}
+.admin-workspace .automation-draft {background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:18px 6px}
+.admin-workspace details.studio-panel summary {font-weight:600;cursor:pointer;min-height:32px}
+:root[data-theme=dark] .admin-workspace {--bg:#15171c;--surface:#1e2128;--ink:#f1f2f5;--mute:#a7aebb;--line:#323641;--accent:#e8a9bc}
+@media(max-width:700px){.admin-workspace main{padding:18px 14px 100px}.admin-workspace :is(.panel,.overview-card,.studio-panel){padding:16px}.studio-subnav{gap:0}.admin-workspace h1{font-size:24px}}
