@@ -27,9 +27,14 @@ export function makeCaption(q:PublishDraft){
 }
 async function ready(t:MetaTransport,container:string){
  for(let i=0;i<4;i++){
-  const s=await t.get(container,{fields:'status_code'});
+  const s=await t.get(container,{fields:'status_code,status'});
   if(s.status_code==='FINISHED')return;
-  if(s.status_code==='ERROR'||s.status_code==='EXPIRED')throw new PublishProblem('instagram_media_rejected');
+  if(s.status_code==='ERROR'||s.status_code==='EXPIRED'){
+   // Persist only a recognized numeric code, never raw Meta text or signed URLs.
+   const code=String(s.status??'').match(/\b(220[0-9]{4})\b/)?.[1];
+   if(code)console.warn('Instagram media processing error:',code);
+   throw new PublishProblem(s.status_code==='EXPIRED'?'instagram_container_expired':code?'instagram_media_rejected_'+code:'instagram_media_rejected');
+  }
   if(s.status_code!=='IN_PROGRESS')throw new PublishProblem('instagram_container_unknown');
   if(i<3)await t.wait(5000);
  }

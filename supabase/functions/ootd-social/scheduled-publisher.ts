@@ -13,7 +13,13 @@ function transport(graphRoot:string,token:string):MetaTransport{
   let r:Response;
   try{r=await fetch(u,{method,headers:{Authorization:'Bearer '+token},body:method==='POST'?new URLSearchParams(params):undefined,signal:AbortSignal.timeout(12000),redirect:'error'});}
   catch{throw new PublishProblem('meta_network_error',true);}
-  if(!r.ok)throw new PublishProblem('meta_http_'+r.status,r.status===429||r.status>=500);
+  if(!r.ok){
+   let detail:any;try{detail=(await r.json()).error;}catch{/* non-JSON response */}
+   const numeric=(x:unknown)=>typeof x==='number'&&Number.isSafeInteger(x)&&x>0&&x<100000000?String(x):'';
+   const code=numeric(detail?.code),sub=numeric(detail?.error_subcode);
+   if(code)console.warn('Meta API failure:',r.status,code,sub);
+   throw new PublishProblem('meta_http_'+r.status+(code?'_'+code:'')+(sub?'_'+sub:''),r.status===429||r.status>=500);
+  }
   try{return await r.json();}catch{throw new PublishProblem('meta_response_invalid',true);}
  }
  return {get:(p,v)=>call('GET',p,v),post:(p,v)=>call('POST',p,v),wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),upload:async(raw,fileUrl)=>{
