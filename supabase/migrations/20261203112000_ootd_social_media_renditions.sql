@@ -52,7 +52,10 @@ begin
  on conflict(source_object,source_version,purpose) do nothing;
  select m.* into j from public.ootd_social_media_jobs m
  join storage.objects o on o.id=m.source_object and o.updated_at=m.source_version and o.bucket_id=m.source_bucket and o.name=m.source_path
- where m.state='queued' and m.attempt<3
+ where m.state='queued' and m.attempt<3 and (m.attempt=0 or m.updated_at<now()-interval '10 minutes')
+ and exists(select 1 from public.products p where p.status='active' and p.deleted_at is null
+ and (case when m.purpose='reels' then m.source_path=any(coalesce(nullif(p.video_paths,'{}'),case when p.video_path is not null then array[p.video_path] else '{}'::text[] end))
+ else exists(select 1 from public.product_images i where i.product_id=p.id and i.url=m.source_path and coalesce(i.alt,'') not like 'Visual AI:%') or m.source_path=any(public.ootd_cover_social_media(p.id,'photo')) end))
  order by (case when exists(select 1 from public.ootd_social_queue q where q.state='draft' and q.slot>=now() and q.slot<now()+interval '24 hours' and m.source_path=any(q.media_paths)) then 0 when m.purpose='reels' then 1 else 2 end),m.updated_at,m.id
  limit 1 for update of m skip locked;
  if not found then return null;end if;
