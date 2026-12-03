@@ -50,3 +50,5 @@ test('vertical review receives both final frame and usable-area evidence without
 });
 
 test('catalog covers are native square with no padding or crop; social variants stay independent',async()=>{const {containSize,versionFor}=await import('../supabase/functions/ootd-cover/model');assert.deepEqual(containSize(1024,1024,'catalog_cover'),{width:1080,height:1080,innerWidth:1080,innerHeight:1080,x:0,y:0});assert.throws(()=>containSize(1024,1536,'catalog_cover'),/catalog_not_square/);assert.equal(versionFor('catalog_cover'),'catalog-square-v5');assert.equal(versionFor('social_thumbnail_feed'),'purpose-v4');assert.match(promptFor(top),/full-bleed/);assert.match(promptFor(top),/1024x1024 native square/);});
+
+test('square hijab composition prohibits outfit-dominant images',()=>{assert.match(promptFor(hijab),/MANDATORY HIJAB FRAMING/);assert.match(promptFor(hijab),/no full-body person, dress, legs, arms/);assert.doesNotMatch(promptFor(top),/MANDATORY HIJAB FRAMING/);assert.doesNotMatch(promptFor(hijab,'social_thumbnail_feed'),/MANDATORY HIJAB FRAMING/);});
