@@ -1,5 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {calendarError,legacyCalendar} from './calendar.ts';
+import {scheduledPublication} from './scheduled-publisher.ts';
 const env=(n:string)=>Deno.env.get(n)||'';
 const named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),key=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
@@ -48,7 +49,12 @@ async function snapshot(){
  const [c,s,q,h,e,p]=await Promise.all([db.from('ootd_social_connection').select(publicConnection).eq('id',true).single(),db.from('ootd_social_settings').select('enabled,platforms,days,times,caption_mode,calendar,updated_at').eq('id',true).single(),db.from('ootd_social_queue').select(queueFields).gte('slot',now).order('slot',{ascending:true}).limit(80),db.from('ootd_social_queue').select(queueFields).lt('slot',now).order('slot',{ascending:false}).limit(80),db.from('ootd_social_events').select('id,event,created_at').order('created_at',{ascending:false}).limit(20),db.from('products').select('id,name').eq('status','active').is('deleted_at',null).order('created_at',{ascending:false}).limit(200)]);
  if([c,s,q,h,e,p].some(x=>x.error))throw Error('Data automasi gagal dimuat.');
  const market=await db.rpc('ootd_market_status');if(market.error)throw Error('Sinkronisasi produk gagal dimuat.');
- return {market:market.data,connection:c.data,settings:{...s.data,calendar:s.data.calendar??legacyCalendar(s.data)},queue:[...q.data!,...h.data!],events:e.data,products:p.data};
+ const queue=[...q.data!,...h.data!];
+ const ids=queue.map(x=>x.id);
+ const [control,publications]=await Promise.all([db.from('ootd_social_publish_control').select('enabled_since').eq('id',true).single(),ids.length?db.from('ootd_social_publications').select('queue_id,state,attempts,remote_id,published_at,error_code,comment_state').in('queue_id',ids):Promise.resolve({data:[],error:null})]);
+ if(control.error||publications.error)throw Error('Status publikasi gagal dimuat.');
+ const receipts=new Map((publications.data??[]).map(x=>[x.queue_id,x]));
+ return {market:market.data,connection:c.data,settings:{...s.data,calendar:s.data.calendar??legacyCalendar(s.data)},queue:queue.map(row=>({...row,publication:receipts.get(row.id)??null})),publish_enabled_since:control.data.enabled_since,events:e.data,products:p.data};
 }
 Deno.serve(async req=>{
  const origin=req.headers.get('origin')||'',headers:Record<string,string>={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
@@ -58,6 +64,17 @@ Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return respond(405,{error:'Metode tidak diizinkan.'});
  try{
+  const ticket=req.headers.get('x-ootd-publish-ticket');
+  if(ticket!==null){
+   if(env('OOTD_SOCIAL_PUBLISH_READY')!=='true')return respond(503,{error:'Publisher belum aktif.'});
+   if(origin||!uuid(ticket))return respond(403,{error:'Tiket tidak valid.'});
+   const raw=await req.text();if(raw.length>200)return respond(400,{error:'Permintaan tidak valid.'});
+   let payload;try{payload=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
+   if(payload?.action!=='publish_scheduled')return respond(400,{error:'Permintaan tidak valid.'});
+   const result=await scheduledPublication(db,ticket,PAGE,IG,GRAPH,async c=>(await validate(c)).credentials,APP);
+   // Do not reveal work IDs, credentials, signed URLs, or the ticket itself.
+   return respond(result.processed?200:403,{accepted:result.processed});
+  }
   const token=req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];if(!token)return respond(401,{error:'Sesi tidak sah.'});
   const client=createClient(url,key,{...opts,global:{headers:{Authorization:'Bearer '+token}}});
   const user=await client.auth.getUser(token);if(user.error||!user.data.user)return respond(401,{error:'Sesi tidak sah.'});
@@ -73,6 +90,20 @@ Deno.serve(async req=>{
    return respond(200,await snapshot());
   }
   if(b.action==='status')return respond(200,await snapshot());
+  if(b.action==='save_publish'){
+   if(typeof b.enabled!=='boolean')return respond(400,{error:'Pengaturan publikasi tidak valid.'});
+   // Deployment gate is independent from the owner setting. An unverified worker
+   // must never turn on live publication, even if the admin enables drafts.
+   if(b.enabled&&env('OOTD_SOCIAL_PUBLISH_READY')!=='true')return respond(409,{error:'Publisher belum lolos verifikasi produksi.'});
+   const current=await db.from('ootd_social_publish_control').select('enabled_since').eq('id',true).single();
+   if(current.error)throw Error('Pengaturan publikasi gagal dimuat.');
+   const desired=b.enabled?(current.data.enabled_since??new Date().toISOString()):null;
+   let query=db.from('ootd_social_publish_control').update({enabled_since:desired}).eq('id',true);
+   query=current.data.enabled_since===null?query.is('enabled_since',null):query.eq('enabled_since',current.data.enabled_since);
+   const saved=await query.select('id').maybeSingle();
+   if(saved.error||!saved.data)return respond(409,{error:'Pengaturan berubah. Muat ulang.'});
+   return respond(200,await snapshot());
+  }
   if(b.action==='prepare'){
    const r=await db.rpc('ootd_social_prepare_upcoming');if(r.error)throw Error('Draf belum dapat disiapkan.');return respond(200,await snapshot());
   }

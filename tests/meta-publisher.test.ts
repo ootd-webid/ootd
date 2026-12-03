@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {prepareMeta,facebookReelState,makeCaption,type MetaTransport,type PublishDraft} from '../supabase/functions/ootd-social/meta-publisher';
+
+function fixture(){
+ const calls:{method:string;path:string;params:Record<string,string>}[]=[];
+ let next=100;
+ const t:MetaTransport={
+  async get(path,params){calls.push({method:'GET',path,params});return {status_code:'FINISHED'};},
+  async post(path,params){
+   calls.push({method:'POST',path,params});
+   if(params.upload_phase==='start')return {video_id:'123',upload_url:'https://rupload.facebook.com/example'};
+   if(params.upload_phase==='finish')return {success:true};
+   if(path.endsWith('/photos'))return {id:String(next++),post_id:'1_2'};
+   return {id:String(next++)};
+  },
+  async upload(path,fileUrl){calls.push({method:'UPLOAD',path,params:{fileUrl}});},
+  async wait(){}
+ };
+ return {t,calls};
+}
+const q:PublishDraft={platform:'instagram_reels',content_kind:'reels',caption:'Cek melalui link di bio. #afiliasi',affiliate_url:'https://s.shopee.co.id/example',comment_hashtags:['#OOTD']};
+const video=[{url:'https://storage.example/video.mp4',type:'video' as const}];
+const image=[{url:'https://storage.example/photo.jpg',type:'photo' as const}];
+
+test('Instagram does not send a public request until send()',async()=>{
+ const {t,calls}=fixture();const p=await prepareMeta(t,'1','2',q,video);
+ assert.deepEqual(calls.map(c=>c.path),['2/media','100']);
+ assert.equal(calls[0].params.video_url,video[0].url);
+ assert.equal(calls[0].params.caption,q.caption);
+ assert.deepEqual(await p.send(),{state:'published',id:'101'});
+ assert.equal(calls[2].path,'2/media_publish');
+});
+test('Facebook Reel finish remains submitted until status confirms publication',async()=>{
+ const {t,calls}=fixture();const p=await prepareMeta(t,'1','2',{...q,platform:'facebook_reels'},video);
+ assert.equal(calls.length,2);assert.equal(calls[0].params.upload_phase,'start');
+ assert.deepEqual(await p.send(),{state:'submitted',id:'123'});
+ assert.equal(calls[2].params.upload_phase,'finish');
+ assert.ok(calls[2].params.description.includes(q.affiliate_url));
+ assert.equal(facebookReelState({status:{publishing_phase:{status:'complete',publish_status:'published'}}}),'published');
+ assert.equal(facebookReelState({status:{publishing_phase:{status:'complete'}}}),'submitted');
+});
+test('Facebook carousel stages unpublished photos and sends one public feed post',async()=>{
+ const {t,calls}=fixture();const p=await prepareMeta(t,'1','2',{...q,platform:'facebook_feed',content_kind:'multi'},[...image,{...image[0],url:'https://storage.example/second.jpg'}]);
+ assert.equal(calls.length,2);assert.ok(calls.every(c=>c.params.published==='false'));
+ await p.send();assert.equal(calls[2].path,'1/feed');
+ assert.deepEqual(JSON.parse(calls[2].params.attached_media),[{media_fbid:'100'},{media_fbid:'101'}]);
+});
+test('Instagram rejects unknown container status, bad count and invalid caption before publishing',async()=>{
+ const {t,calls}=fixture();
+ await assert.rejects(()=>prepareMeta(t,'1','2',q,image),/unsupported_content_or_media/);
+ assert.equal(calls.length,0);
+ t.get=async()=>({status_code:'ERROR'});
+ await assert.rejects(()=>prepareMeta(t,'1','2',q,video),/instagram_media_rejected/);
+ assert.ok(calls.every(c=>!c.path.endsWith('/media_publish')));
+ assert.throws(()=>makeCaption({...q,caption:'No disclosure'}),/missing_disclosure/);
+ assert.throws(()=>makeCaption({...q,caption:'https://example.com #afiliasi'}),/invalid_caption/);
+});
+test('Facebook feed photo records the actual post ID, not the photo object',async()=>{
+ const {t,calls}=fixture();const p=await prepareMeta(t,'1','2',{...q,platform:'facebook_feed',content_kind:'photo'},image);
+ assert.equal(calls.length,0);assert.deepEqual(await p.send(),{state:'published',id:'1_2'});
+});

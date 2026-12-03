@@ -1,0 +1,91 @@
+// Meta adapter: separate reversible preparation from the single public send.
+export type MetaTransport = {
+ get(path:string,params:Record<string,string>):Promise<any>;
+ post(path:string,params:Record<string,string>):Promise<any>;
+ upload(url:string,fileUrl:string):Promise<void>;
+ wait(ms:number):Promise<void>;
+};
+export type MediaAsset={url:string;type:'photo'|'video'};
+export type PublishDraft={platform:string;content_kind:string;caption:string;affiliate_url:string;comment_hashtags:string[]};
+export type Prepared={send:()=>Promise<{state:'published'|'submitted';id:string}>};
+export class PublishProblem extends Error {
+ constructor(public code:string,public retryable=false){super(code);}
+}
+function id(value:unknown):string{
+ if(typeof value!=='string'||!/^[0-9_]{1,100}$/.test(value))throw new PublishProblem('invalid_meta_id');
+ return value;
+}
+function validCount(kind:string,media:MediaAsset[]){
+ return kind==='text'?media.length===0:kind==='multi'?media.length>=2&&media.length<=10&&media.every(m=>m.type==='photo'):
+ kind==='photo'?media.length===1&&media[0].type==='photo':kind==='reels'?media.length===1&&media[0].type==='video':false;
+}
+export function makeCaption(q:PublishDraft){
+ const body=q.caption.trim();
+ if(!body||body.length>2000||/https?:\/\//i.test(body)||!/^https:\/\//i.test(q.affiliate_url))throw new PublishProblem('invalid_caption');
+ if(!/#afiliasi\b/i.test(body))throw new PublishProblem('missing_disclosure');
+ return q.platform.startsWith('instagram_')?body:body+'\n\n'+q.affiliate_url;
+}
+async function ready(t:MetaTransport,container:string){
+ for(let i=0;i<4;i++){
+  const s=await t.get(container,{fields:'status_code'});
+  if(s.status_code==='FINISHED')return;
+  if(s.status_code==='ERROR'||s.status_code==='EXPIRED')throw new PublishProblem('instagram_media_rejected');
+  if(s.status_code!=='IN_PROGRESS')throw new PublishProblem('instagram_container_unknown');
+  if(i<3)await t.wait(5000);
+ }
+ throw new PublishProblem('instagram_processing',true);
+}
+export async function prepareMeta(t:MetaTransport,page:string,ig:string,q:PublishDraft,media:MediaAsset[]):Promise<Prepared>{
+ const kind=q.content_kind,instagram=q.platform.startsWith('instagram_');
+ // Story publishing needs a separate visual-disclosure check before enabling.
+ if(!validCount(kind,media)||!['facebook_feed','facebook_reels','facebook_text','instagram_feed','instagram_reels'].includes(q.platform))
+  throw new PublishProblem('unsupported_content_or_media');
+ if((kind==='reels')!==q.platform.endsWith('_reels')||(kind==='text')!==(q.platform==='facebook_text'))
+  throw new PublishProblem('platform_kind_mismatch');
+ const caption=makeCaption(q);
+ if(instagram){
+  let container:string;
+  if(kind==='multi'){
+   const children:string[]=[];
+   for(const m of media)children.push(id((await t.post(ig+'/media',{image_url:m.url,is_carousel_item:'true'})).id));
+   for(const child of children)await ready(t,child);
+   container=id((await t.post(ig+'/media',{media_type:'CAROUSEL',children:children.join(','),caption})).id);
+  }else if(kind==='reels'){
+   container=id((await t.post(ig+'/media',{media_type:'REELS',video_url:media[0].url,caption,share_to_feed:'true'})).id);
+  }else{
+   container=id((await t.post(ig+'/media',{image_url:media[0].url,caption})).id);
+  }
+  await ready(t,container);
+  return {send:async()=>({state:'published',id:id((await t.post(ig+'/media_publish',{creation_id:container})).id)})};
+ }
+ if(kind==='reels'){
+  const started=await t.post(page+'/video_reels',{upload_phase:'start'});
+  const video=id(started.video_id);
+  if(typeof started.upload_url!=='string')throw new PublishProblem('invalid_upload_url');
+  await t.upload(started.upload_url,media[0].url);
+  return {send:async()=>{
+   const result=await t.post(page+'/video_reels',{upload_phase:'finish',video_id:video,video_state:'PUBLISHED',description:caption});
+   if(result.success!==true)throw new PublishProblem('facebook_finish_unconfirmed');
+   // Finish acknowledges submission, not necessarily that a Reel is public.
+   return {state:'submitted',id:video};
+  }};
+ }
+ if(kind==='text'){
+  return {send:async()=>({state:'published',id:id((await t.post(page+'/feed',{message:caption})).id)})};
+ }
+ if(kind==='photo'){
+  return {send:async()=>({state:'published',id:id((await t.post(page+'/photos',{url:media[0].url,caption,published:'true'})).post_id)})};
+ }
+ const attached:{media_fbid:string}[]=[];
+ for(const m of media){
+  const photo=await t.post(page+'/photos',{url:m.url,published:'false'});
+  attached.push({media_fbid:id(photo.id)});
+ }
+ return {send:async()=>({state:'published',id:id((await t.post(page+'/feed',{message:caption,attached_media:JSON.stringify(attached)})).id)})};
+}
+export function facebookReelState(result:any):'published'|'submitted'|'failed'{
+ const s=result?.status;
+ if(s?.publishing_phase?.status==='complete'&&s?.publishing_phase?.publish_status==='published')return 'published';
+ if([s?.uploading_phase,s?.processing_phase,s?.publishing_phase].some(p=>p?.status==='error')||s?.video_status==='error')return 'failed';
+ return 'submitted';
+}
