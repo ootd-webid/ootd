@@ -1,6 +1,7 @@
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {THREADS_APP,THREADS_USER,validId,threadsText,prepareThreads,validateThreadsMetadata,type ThreadsTransport} from './threads-adapter.ts';
 import {assets} from './scheduled-publisher.ts';
+import {insightNames,parseThreadInsights} from './threads-insights.ts';
 const root='https://graph.threads.net/';
 const connectionFields='state,username,expires_at,checked_at,enabled,revision';
 const queueFields='id,slot,product_name,caption,topic,content_kind,state,remote_id,error_code,style,source,provider';
@@ -29,6 +30,10 @@ async function secret(db:SupabaseClient){const r=await db.rpc('ootd_threads_secr
 async function save(db:SupabaseClient,c:Credentials|null,metadata:unknown,revision:number){const r=await db.rpc('ootd_threads_store',{value:c?JSON.stringify(c):null,metadata,expected:revision});if(r.error||r.data!==true)throw Error('threads_connection_changed');}
 export async function threadsAction(db:SupabaseClient,b:any){
  if(b.action==='threads_status')return status(db);
+ if(b.action==='threads_insights_status'||b.action==='threads_insights_refresh'){
+  if(b.action==='threads_insights_refresh'){const kick=await db.rpc('ootd_threads_insights_dispatch');if(kick.error)throw Error('threads_insights_sync_failed');}
+  const report=await db.rpc('ootd_threads_insights_report');if(report.error)throw Error('threads_insights_status_failed');return report.data;
+ }
  const row=await db.from('ootd_threads_connection').select('revision,state,expires_at,enabled').eq('id',true).single();if(row.error)throw Error('threads_status_failed');const c=row.data;
  if(b.action==='threads_connect'){
   if(typeof b.token!=='string'||!/^[A-Za-z0-9_|-]{20,10000}$/.test(b.token)||typeof b.appSecret!=='string'||!/^[a-f0-9]{32}$/i.test(b.appSecret))throw Error('threads_credentials_invalid');
@@ -63,7 +68,31 @@ export async function threadsAction(db:SupabaseClient,b:any){
  }else throw Error('threads_action_invalid');
  return status(db);
 }
+async function syncInsights(db:SupabaseClient,ticket:string){
+ const claim=await db.rpc('ootd_threads_insights_claim',{run_ticket:ticket});if(claim.error||!claim.data)return false;
+ const finish=async(outcome:string,reason:string|null)=>{const r=await db.rpc('ootd_threads_insights_finish',{run_ticket:ticket,outcome,reason});return !r.error&&r.data===true;};
+ try{
+  const s=await secret(db);if(s.revision!==claim.data.revision)throw Error('threads_connection_changed');
+  // App-authenticated inspection; never return raw scope response or credentials.
+  const app=await call('oauth/access_token',{grant_type:'client_credentials',client_id:THREADS_APP,client_secret:s.credentials.appSecret});
+  if(typeof app.access_token!=='string')throw Error('threads_app_token_invalid');
+  const debug=(await call('debug_token',{input_token:s.credentials.token},app.access_token)).data;
+  const identity=validateThreadsMetadata(debug);if(identity.accountId!==s.account_id)throw Error('threads_account_mismatch');
+  if(!debug.scopes.includes('threads_manage_insights'))return await finish('permission_missing','threads_manage_insights_missing');
+  const items=Array.isArray(claim.data.items)?claim.data.items:[];let failures=0;
+  await Promise.all(items.map(async(item:{queue_id:string;remote_id:string})=>{
+   try{
+    if(!validId(item.remote_id))throw Error('invalid_threads_id');
+    const values=parseThreadInsights(await call(item.remote_id+'/insights',{metric:insightNames.join(',')},s.credentials.token));
+    const r=await db.rpc('ootd_threads_insights_record',{run_ticket:ticket,target:item.queue_id,post_id:item.remote_id,metric_values:values,reason:null});
+    if(r.error||r.data!==true)throw Error('threads_insights_store_failed');
+   }catch(e){failures++;await db.rpc('ootd_threads_insights_record',{run_ticket:ticket,target:item.queue_id,post_id:item.remote_id,metric_values:null,reason:safeError(e)});}
+  }));
+  return await finish(failures?(failures===items.length?'error':'partial'):'ready',failures?'threads_insights_post_failed':null);
+ }catch(e){return await finish('error',safeError(e));}
+}
 export async function threadsWorker(db:SupabaseClient,ticket:string,action:string){
+ if(action==='insights')return syncInsights(db,ticket);
  if(action==='refresh'){
   const r=await db.from('ootd_threads_connection').update({refresh_ticket:null}).eq('id',true).eq('refresh_ticket',ticket).gt('refresh_dispatched_at',new Date(Date.now()-180000).toISOString()).select('revision').maybeSingle();
   if(r.error||!r.data)return false;
