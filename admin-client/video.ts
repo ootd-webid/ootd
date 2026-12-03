@@ -1,12 +1,18 @@
 import {videoLimit} from '../lib/video-cache';
 
 export async function prepareVideo(file:File):Promise<Blob>{
- if(file.size<=2*1024*1024)return file;
+ if(file.size<=2*1024*1024&&file.type==='video/mp4')return file;
  // Keep compatible smaller originals when the browser cannot safely transcode audio.
  const video=document.createElement('video') as HTMLVideoElement & {captureStream?:()=>MediaStream};
  const canvas=document.createElement('canvas');
  const context=canvas.getContext('2d');
- const mime=['video/webm;codecs=vp8,opus','video/webm'].find(type=>globalThis.MediaRecorder?.isTypeSupported(type));
+ const mp4Mime=['video/mp4;codecs=avc1.42001E,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2'].find(type=>globalThis.MediaRecorder?.isTypeSupported(type));
+ // Never replace an MP4 source with WebM just to save space. Existing WebM is
+ // still supported for the catalog on browsers without an MP4 encoder.
+ if(!mp4Mime&&file.type==='video/mp4'){if(file.size<=videoLimit)return file;throw Error('Browser tidak mendukung kompresi MP4. Gunakan MP4 H.264/AAC maksimal 5 MB.');}
+ if(!mp4Mime&&file.size<=2*1024*1024)return file;
+ const mime=mp4Mime??['video/webm;codecs=vp8,opus','video/webm'].find(type=>globalThis.MediaRecorder?.isTypeSupported(type));
+ const format=mime?.startsWith('video/mp4')?'video/mp4':'video/webm';
  const unsupported='Browser ini belum bisa mengompres video. Gunakan Chrome desktop atau pilih MP4/WebM maksimal 5 MB.';
  if(!mime||!context||!video.captureStream||!canvas.captureStream){if(file.size<=videoLimit)return file;throw Error(unsupported);}
  const url=URL.createObjectURL(file);
@@ -42,7 +48,11 @@ export async function prepareVideo(file:File):Promise<Blob>{
   const parts:Blob[]=[];
   const result=await new Promise<Blob>((resolve,reject)=>{
    encoder.ondataavailable=e=>{if(e.data.size)parts.push(e.data);};
-   encoder.onstop=()=>resolve(new Blob(parts,{type:'video/webm'}));
+   encoder.onstop=()=>{
+    const actual=encoder.mimeType.split(';')[0].trim().toLowerCase();
+    if(actual!==format){reject(Error('Format hasil kompresi tidak sesuai.'));return;}
+    resolve(new Blob(parts,{type:format}));
+   };
    encoder.onerror=()=>reject(Error('Kompresi video gagal.'));
    video.onended=()=>{if(encoder.state!=='inactive')encoder.stop();};
    deadline=window.setTimeout(()=>reject(Error('Kompresi terlalu lama. Biarkan tab aktif dan coba lagi.')),75000);
@@ -52,7 +62,7 @@ export async function prepareVideo(file:File):Promise<Blob>{
    timer=window.setInterval(draw,1000/24);
    if(video.ended)encoder.stop();
   });
-  if(file.size<=videoLimit&&file.size<=result.size)return file;
+  if(file.type===format&&file.size<=videoLimit&&file.size<=result.size)return file;
   if(!result.size||result.size>videoLimit)throw Error('Hasil kompresi melebihi 5 MB. Gunakan klip lebih pendek.');
   return result;
  }finally{
