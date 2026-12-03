@@ -30,12 +30,12 @@ test('purpose-specific prompts and exact frames preserve every source pixel',asy
  const {purposes,containSize,pipelineVersion,isPurpose}=await import('../supabase/functions/ootd-cover/model');
  assert.equal(pipelineVersion,'purpose-v4');assert.equal(isPurpose('__proto__'),false);
  for(const purpose of ['catalog_cover','social_thumbnail_feed','social_thumbnail_vertical'] as const){
-  const size=containSize(1024,1536,purpose),target=purposes[purpose];
-  assert.equal(size.width,1080);assert.equal(size.height,purpose==='social_thumbnail_vertical'?1920:1350);
+  const size=containSize(1024,purpose==='catalog_cover'?1024:1536,purpose),target=purposes[purpose];
+  assert.equal(size.width,1080);assert.equal(size.height,purpose==='catalog_cover'?1080:purpose==='social_thumbnail_vertical'?1920:1350);
   assert.ok(size.x>=0&&size.y>=0&&size.innerWidth<=target.width&&size.innerHeight<=target.height);
   if(purpose==='social_thumbnail_feed'){assert.ok(size.x>=Math.ceil(1080*.08)&&size.y>=Math.ceil(1350*.08));assert.ok(size.x+size.innerWidth<=1080*.92&&size.y+size.innerHeight<=1350*.92);}
   if(purpose==='social_thumbnail_vertical'){assert.ok(size.x>=Math.ceil(1080*.12)&&size.y>=Math.ceil(1920*.18));assert.ok(size.x+size.innerWidth<=1080*.80&&size.y+size.innerHeight<=1920*.75);}
-  assert.equal(imageForm(new Blob([fake],{type:'image/webp'}),hijab,purpose).get('size'),'1024x1536');
+  assert.equal(imageForm(new Blob([fake],{type:'image/webp'}),hijab,purpose).get('size'),purpose==='catalog_cover'?'1024x1024':'1024x1536');
  }
  assert.notEqual(promptFor(hijab,'catalog_cover'),promptFor(hijab,'social_thumbnail_feed'));
  assert.match(promptFor(hijab,'social_thumbnail_vertical'),/x=12%..80%, y=18%..75%/);
@@ -48,3 +48,7 @@ test('vertical review receives both final frame and usable-area evidence without
  assert.match(String(payload.input[0].content),/Assess pass ONLY for product identity/);
  assert.match(String(payload.input[0].content),/third image/);
 });
+
+test('catalog covers are native square with no padding or crop; social variants stay independent',async()=>{const {containSize,versionFor}=await import('../supabase/functions/ootd-cover/model');assert.deepEqual(containSize(1024,1024,'catalog_cover'),{width:1080,height:1080,innerWidth:1080,innerHeight:1080,x:0,y:0});assert.throws(()=>containSize(1024,1536,'catalog_cover'),/catalog_not_square/);assert.equal(versionFor('catalog_cover'),'catalog-square-v5');assert.equal(versionFor('social_thumbnail_feed'),'purpose-v4');assert.match(promptFor(top),/full-bleed/);assert.match(promptFor(top),/1024x1024 native square/);});
+
+test('square hijab composition prohibits outfit-dominant images',()=>{assert.match(promptFor(hijab),/MANDATORY HIJAB FRAMING/);assert.match(promptFor(hijab),/no full-body person, dress, legs, arms/);assert.doesNotMatch(promptFor(top),/MANDATORY HIJAB FRAMING/);assert.doesNotMatch(promptFor(hijab,'social_thumbnail_feed'),/MANDATORY HIJAB FRAMING/);});

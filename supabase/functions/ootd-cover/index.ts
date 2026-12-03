@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {Image} from 'npm:imagescript@3.20.3';
-import {imageForm,webp,fidelityPayload,fidelityPass,fidelityDecision,containSize,safeRect,purposes,isPurpose,type Purpose,type ProductContext} from './model.ts';
+import {imageForm,webp,fidelityPayload,fidelityPass,fidelityDecision,containSize,safeRect,purposes,isPurpose,versionFor,type Purpose,type ProductContext} from './model.ts';
 const env=(n:string)=>{try{return Deno.env.get(n)||'';}catch{return '';}},named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),pub=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY'),openai=['OOTD APIGPT','OOTD_APIGPT','OPENAI_API_KEY'].map(n=>env(n).trim()).find(Boolean)||'';
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
@@ -56,14 +56,14 @@ async function generate(id:string){
  const bytes=Uint8Array.from(atob(b),c=>c.charCodeAt(0));if(!webp(bytes)||bytes.length>1024*1024)throw Error('image_output_invalid');
  const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';
  await store(j,1080,await normalize(bytes,purpose));
- return update(id,'generating',{state:'generated',usage:v.usage??null,output_width:purposes[purpose].width,output_height:purposes[purpose].height});
+ return update(id,'generating',{state:'generated',pipeline_version:versionFor(purpose),usage:v.usage??null,output_width:purposes[purpose].width,output_height:purposes[purpose].height});
  }catch(e){const code=errorCode(e);console.warn('ootd-cover: '+code);return update(id,'generating',{state:'failed',error_code:code});}
 }
 async function process(id:string){
  const j=await update(id,'generated',{state:'processing'});if(!j)return job(id);
  try{
  if(!await permitted(j))throw Error('automation_disabled');const context=await productContext(j),a=await source(j),b=await download(path(j,1080));
- const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';const img=await Image.decode(b),expected=purposes[purpose];if(img.width!==expected.width||img.height!==expected.height)throw Error('image_dimensions');
+ const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';const img=await Image.decode(b),expected=purposes[purpose];if(j.pipeline_version!==versionFor(purpose)||img.width!==expected.width||img.height!==expected.height)throw Error('image_dimensions');
  const area=safeRect(purpose),usable=await img.clone().crop(area.x,area.y,area.width,area.height).encodeWebP({quality:85,effort:0,threads:1});
  const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+openai,'Content-Type':'application/json'},body:JSON.stringify(fidelityPayload(a,b,context,purpose,usable)),signal:AbortSignal.timeout(60000)});
  console.info('ootd-cover: fidelity_api_status='+r.status);
