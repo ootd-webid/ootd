@@ -9,7 +9,7 @@ begin
  if variant not in ('catalog_cover','social_thumbnail_feed','social_thumbnail_vertical') or variant is null then raise exception 'invalid_purpose';end if;
  select updated_at into v from public.products where id=target and status='active' and deleted_at is null for update;
  if not found then raise exception 'product_unavailable';end if;
- select j.id into cached from public.ootd_cover_jobs j where j.product_id=target and j.product_version=v and j.purpose=variant and j.pipeline_version='purpose-v4' and j.state='published' and j.fidelity='pass'
+ select j.id into cached from public.ootd_cover_jobs j where j.product_id=target and (j.product_version=v or (variant='catalog_cover' and j.updated_at=v and exists(select 1 from public.product_images active where active.id=j.id and active.product_id=target and active.position=0))) and j.purpose=variant and j.pipeline_version='purpose-v4' and j.state='published' and j.fidelity='pass'
  and exists(select 1 from public.product_images i where i.id=j.source_id and i.product_id=target)
  and exists(select 1 from storage.objects o where o.bucket_id='fashion-images' and o.name=target::text||'/'||j.id::text||'-1080.webp') order by j.created_at desc limit 1;
  if cached is not null then return cached;end if;
