@@ -1,6 +1,7 @@
 import type {Product,Look} from '../lib/catalog-types';
 import {visibleLooks} from '../lib/catalog-integrity';
 import {parseStorefrontSettings,storefrontDefaults} from '../lib/storefront-config';
+import {categoryParams,settingParams,productParams,firstCatalogSize} from '../lib/public-catalog-fields';
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 type Category={id:string;name:string;slug:string};
 export const emptyCatalog={...storefrontDefaults,categories:[] as Category[],products:[] as Product[],looks:[] as Look[],failed:false};
@@ -28,12 +29,31 @@ async function rows<T>(table:string,params:Record<string,string>){
  if(!Array.isArray(data))throw Error('Data katalog tidak valid.');
  return data as T[];
 }
-const productFields='id,slug,name,price,category_id,audience,marketplace,note,sizes,colors,status,price_checked_at,created_at,reviews,video_path,video_paths,product_images(id,alt,position)';
-function productPage(offset:number,limit:number){
- return rows<Omit<Product,'popularity'>>('products',{select:productFields,status:'in.(active,soldout)',order:'created_at.desc,id.asc',offset:String(offset),limit:String(limit)});
+type ProductRow=Omit<Product,'popularity'>;
+type SettingsRow={key:string;value:unknown};
+type FirstPage={categories:Category[];products:ProductRow[];settings:SettingsRow[];received:number};
+function productPage(offset:number,limit:number,slug?:string){
+ return rows<ProductRow>('products',productParams(offset,limit,slug));
 }
 export async function loadSettings(){
- return parseStorefrontSettings(await rows<{key:string;value:unknown}>('settings',{select:'key,value',key:'in.(hero_title,hero_description,affiliate_disclosure)'}));
+ return parseStorefrontSettings(await rows<SettingsRow>('settings',settingParams));
+}
+async function edgeCatalog(slug?:string):Promise<FirstPage|null>{
+ if(process.env.NEXT_PUBLIC_OOTD_CLOUDFLARE!=='1'||typeof location==='undefined'||location.origin!=='https://ootd.web.id')return null;
+ try{
+  const r=await fetch('/api/catalog'+(slug?'?slug='+encodeURIComponent(slug):''),{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(6500)});
+  if(!r.ok)return null;const d=await r.json() as FirstPage;
+  return Array.isArray(d.categories)&&Array.isArray(d.products)&&Array.isArray(d.settings)&&Number.isInteger(d.received)&&d.received>=d.products.length&&d.received<=(slug?1:firstCatalogSize)?d:null;
+ }catch{return null;}
+}
+function asProduct(p:ProductRow):Product{return {...p,popularity:0,product_images:[...p.product_images].sort((a,b)=>a.position-b.position)};}
+export async function loadProduct(slug:string):Promise<PublicCatalog>{
+ if(!url||!key)return {...emptyCatalog,failed:true};
+ if(!/^[a-z0-9][a-z0-9-]{0,240}$/.test(slug))return {...emptyCatalog};
+ const edge=await edgeCatalog(slug);
+ const [categories,products]=edge?[edge.categories,edge.products]:await Promise.all([rows<Category>('categories',categoryParams),productPage(0,1,slug)]);
+ const ids=new Set(categories.map(c=>c.id));
+ return {...emptyCatalog,categories,products:products.filter(p=>p.slug===slug&&ids.has(p.category_id)&&['active','soldout'].includes(p.status)).map(asProduct)};
 }
 export async function loadLooks(products:Product[]){
  const looks:Look[]=[];
@@ -45,16 +65,18 @@ export async function loadLooks(products:Product[]){
 }
 export async function loadCatalog(onFirst?:(data:PublicCatalog)=>void){
  if(!url||!key)return {...emptyCatalog,failed:true};
- const firstSize=12,nextSize=100;
- const settings=loadSettings().catch(()=>null);
- const [categories,first]=await Promise.all([rows<Category>('categories',{select:'id,name,slug',is_visible:'eq.true',order:'position.asc,id.asc'}),productPage(0,firstSize)]);
+ const firstSize=firstCatalogSize,nextSize=100;
+ const edge=await edgeCatalog();
+ const settings=edge?Promise.resolve(parseStorefrontSettings(edge.settings)):loadSettings().catch(()=>null);
+ const [categories,first]=edge?[edge.categories,edge.products]:await Promise.all([rows<Category>('categories',categoryParams),productPage(0,firstSize)]);
  const categoryIds=new Set(categories.map(c=>c.id)),products=new Map<string,Product>();
- const add=(page:Omit<Product,'popularity'>[])=>{for(const p of page)if(categoryIds.has(p.category_id)&&['active','soldout'].includes(p.status))products.set(p.id,{...p,popularity:0,product_images:[...p.product_images].sort((a,b)=>a.position-b.position)});};
- const snapshot=()=>({...emptyCatalog,categories,products:[...products.values()]});
+ const add=(page:ProductRow[])=>{for(const p of page)if(categoryIds.has(p.category_id)&&['active','soldout'].includes(p.status))products.set(p.id,asProduct(p));};
+ const snapshot=()=>({...emptyCatalog,...(edge?parseStorefrontSettings(edge.settings):{}),categories,products:[...products.values()]});
  add(first);
- if(first.length===firstSize)onFirst?.(snapshot());
- let offset=first.length;
- if(first.length===firstSize)for(;;){const data=await productPage(offset,nextSize);add(data);offset+=data.length;if(data.length<nextSize)break;}
+ const received=edge?.received??first.length;
+ if(first.length)onFirst?.(snapshot());
+ let offset=received;
+ if(received===firstSize)for(;;){const data=await productPage(offset,nextSize);add(data);offset+=data.length;if(data.length<nextSize)break;}
  const result={...snapshot(),...(await settings??{})};writeCatalogCache(result);return result;
 }
 export function validVideoPath(path:string){return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(mp4|webm)$/i.test(path);}

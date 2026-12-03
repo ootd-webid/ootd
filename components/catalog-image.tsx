@@ -12,7 +12,7 @@ export function useCatalogImage(path:string,priority=false){
  useEffect(()=>{if(cdn||!path||!edgeConfigured||!(visible||priority))return;
   let active=true;setFailed(false);resolvePhoto(path).then(url=>{if(active)setResolved({path,url});}).catch(()=>{if(active)setFailed(true);});return()=>{active=false;};
  },[path,visible,priority,cdn]);
- const src=cdn?'/thumb/'+path.slice(6,42):(resolved.path===path&&!failed?resolved.url:'');
+ const src=cdn?(visible||priority?'/thumb/'+path.slice(6,42):''):(resolved.path===path&&!failed?resolved.url:'');
  return {ref,src,fail:()=>{if(cdn){setCdnFailed(path);setVisible(true);}else setFailed(true);}};
 }
 export function CatalogImage({path,alt,priority=false,lazy=true}:{path:string;alt:string;priority?:boolean;lazy?:boolean}){

@@ -17,23 +17,7 @@ export async function openProductVideo(path:string,sign:()=>Promise<string>){
   }
   if(cached)await cache?.delete(key);
  }catch{cache=undefined;}
- const url=await sign();
- if(url&&cache){
-  try{const blob=await storeVideo(cache,key,url);if(blob)return URL.createObjectURL(blob);}catch{}
- }
- return url;
-}
-async function storeVideo(cache:Cache,key:URL,url:string){
- const headers=await fetch(url,{method:'HEAD',signal:AbortSignal.timeout(2000)});
- const size=Number(headers.headers.get('content-length'));
- if(!headers.ok||!Number.isFinite(size)||size<1||size>videoLimit)return;
- const response=await fetch(url,{signal:AbortSignal.timeout(4000)});
- const type=response.headers.get('content-type')??'';
- if(!response.ok||!type.startsWith('video/')){await response.body?.cancel().catch(()=>{});return;}
- const bytes=await readBoundedBody(response,videoLimit);if(!bytes)return;
- const blob=new Blob([bytes],{type});
- const keys=await cache.keys();
- for(const old of keys.slice(0,Math.max(0,keys.length-3)))await cache.delete(old);
- await cache.put(key,new Response(blob,{headers:{'Content-Type':blob.type,'x-ootd-cached-at':String(Date.now())}})).catch(()=>{});
- return blob;
+ // A cache miss must not wait for a HEAD request and a full video download.
+ // Let the browser stream/range-fetch the authorized URL directly.
+ return sign();
 }

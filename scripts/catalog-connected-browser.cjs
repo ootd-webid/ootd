@@ -39,7 +39,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
   if(initialCatalog&&table==='outfit_sets')await catalogRendered;
   const all={settings:[{key:'hero_title',value:'Pilihan fashion hari ini'},{key:'hero_description',value:'Kurasi produk pilihan fixture'}],categories:[{id:category,name:'Atasan',slug:'atasan'}],products,outfit_sets:looks}[table];
   if(table==='products'&&Number(u.searchParams.get('offset'))>0&&initialCatalog)await catalogRendered;
-  const data=table==='products'?all.slice(Number(u.searchParams.get('offset')||0),Number(u.searchParams.get('offset')||0)+Number(u.searchParams.get('limit')||100)):all;
+  const data=table==='products'?(u.searchParams.has('slug')?all.filter(p=>'eq.'+p.slug===u.searchParams.get('slug')):all).slice(Number(u.searchParams.get('offset')||0),Number(u.searchParams.get('offset')||0)+Number(u.searchParams.get('limit')||100)):all;
   if(!data)return route.fulfill({status:404,headers});
   return route.fulfill({status:200,headers,json:data});
  });
