@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 export type Platform='facebook'|'instagram'|'tiktok'|'shopee'|'comment';
 export const channels:[Platform,string][]=[['facebook','Facebook'],['instagram','Instagram'],['tiktok','TikTok'],['shopee','Shopee Video'],['comment','Komentar']];
-export type IconName=Platform|'link'|'download'|'more'|'edit'|'image'|'status'|'archive'|'external'|'search'|'home'|'plus'|'layers'|'chart'|'settings'|'category'|'close'|'copy'|'refresh'|'hanger'|'menu'|'user';
+export type IconName=Platform|'link'|'download'|'more'|'edit'|'image'|'status'|'archive'|'external'|'search'|'home'|'plus'|'layers'|'chart'|'settings'|'category'|'close'|'copy'|'refresh'|'hanger'|'menu'|'user'|'trash';
 export function Icon({name}:{name:IconName}){
  const paths:Partial<Record<IconName,ReactNode>>={
  link:<><path d="m10 13 4-4M8 15l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M13 8l1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 1)"/></>,
@@ -10,6 +10,7 @@ export function Icon({name}:{name:IconName}){
  edit:<><path d="m15 5 4 4M4 20l4-1 12-12-4-4L4 15z"/></>,
  image:<><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="2"/><path d="m3 18 6-6 4 4 3-3 5 5"/></>,
  status:<><rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="8" cy="12" r="2.5"/></>,
+ trash:<><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></>,
  archive:<><rect x="4" y="7" width="16" height="14" rx="2"/><path d="M3 3h18v4H3zm7 9h4"/></>,
  external:<><path d="M13 4h7v7m0-7-9 9M10 4H4v16h16v-6"/></>,
  search:<><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></>,
