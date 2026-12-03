@@ -6,6 +6,7 @@ import {categoryTaxonomy,isCategorySlug,fallbackCategory,type CategorySlug} from
 import {audienceLabels,isAudience,fallbackAudience} from './audience.ts';
 import {affiliateMarketplace,safeTitle,retrievedMarketplace,type LinkStatus} from './product-seo.ts';
 import {marketData,emptyMarketData,marketPrompt,evidencedMarketData} from './market-data.ts';
+import {facebookEditorialPrompt,formatFacebookEditorial} from './facebook-editorial.ts';
 import {threadsPrompt,formatThreadsDraft,type Style} from './threads-strategy.ts';
 import {eligibleInsightEvidence} from './threads-insights-evidence.ts';
 import {routeAI,openaiModel} from './provider.ts';
@@ -116,6 +117,20 @@ async function generateThreads(ticket:string){
   return finished.data===true;
  }catch{await admin.rpc('ootd_threads_generation_finish',{run_ticket:ticket,body:null,topic_value:null,ai_provider:null,reason});return false;}
 }
+async function generateFacebookEditorial(ticket:string){
+ const claim=await admin.rpc('ootd_facebook_editorial_claim',{run_ticket:ticket});if(claim.error||!claim.data)return false;
+ let reason='generation_failed';
+ try{
+  const q=claim.data,selected=await model(),thinkingConfig=fastThinking(selected);
+  const prompt=facebookEditorialPrompt(q.style,q.recent,q.slot);
+  const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.8,maxOutputTokens:500,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
+  if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
+  const data=await response.json(),raw=data.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
+  reason='editorial_caption_invalid';const body=formatFacebookEditorial(parseOutput(raw)),provider=response.headers.get('x-ootd-ai-provider');
+  if(provider!=='openai'&&provider!=='gemini')throw Error('provider_missing');
+  const result=await admin.rpc('ootd_facebook_editorial_finish',{run_ticket:ticket,body,ai_provider:provider,reason:null});if(result.error)throw Error('generation_store_failed');return result.data===true;
+ }catch{await admin.rpc('ootd_facebook_editorial_finish',{run_ticket:ticket,body:null,ai_provider:null,reason});return false;}
+}
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get('origin')??'';
  const headers:Record<string,string>={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Vary':'Origin'};
@@ -124,6 +139,11 @@ Deno.serve(async(req:Request)=>{
  if(origin&&!allowed.has(origin))return json(403,{error:'Origin tidak diizinkan.'});
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return json(405,{error:'Metode tidak diizinkan.'});
+ const editorialTicket=req.headers.get('x-ootd-facebook-editorial-ticket');
+ if(editorialTicket!==null){
+  if(origin||!/^[a-f0-9-]{36}$/i.test(editorialTicket))return json(403,{error:'Job tidak sah.'});
+  try{return json(200,{accepted:await generateFacebookEditorial(editorialTicket)});}catch{return json(503,{error:'Job gagal.'});}
+ }
  const threadsTicket=req.headers.get('x-ootd-threads-generation-ticket');
  if(threadsTicket!==null){
   if(origin||! /^[a-f0-9-]{36}$/i.test(threadsTicket))return json(403,{error:'Job tidak sah.'});

@@ -106,7 +106,9 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
   const uniqueTags=new Map((q.comment_hashtags??[]).filter(tag=>typeof tag==='string'&&/^#[\p{L}\p{N}_]+$/u.test(tag)&&!captionTags.has(tag.toLowerCase())).map(tag=>[tag.toLowerCase(),tag]));
   const tags=[...uniqueTags.values()].slice(0,Math.max(0,5-captionTags.size)).join(' ');
   const canComment=credentials.scopes.includes('instagram_manage_comments');
-  const media=await assets(db,q);
+  const editorial=q.editorial===true&&q.platform==='facebook_text'&&q.content_kind==='text'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===0;
+  if(q.editorial&&!editorial)throw new PublishProblem('invalid_editorial_payload');
+  const media=editorial?[]:await assets(db,q);
   let checkpoint:ContainerCheckpoint|undefined;
   if(q.platform.startsWith('instagram_')){
    const assetPath=media.map(asset=>new URL(asset.url).pathname).join(',');

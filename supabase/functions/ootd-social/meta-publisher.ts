@@ -6,7 +6,7 @@ export type MetaTransport = {
  wait(ms:number):Promise<void>;
 };
 export type MediaAsset={url:string;type:'photo'|'video'};
-export type PublishDraft={platform:string;content_kind:string;caption:string;affiliate_url:string;comment_hashtags:string[]};
+export type PublishDraft={editorial?:boolean;platform:string;content_kind:string;caption:string;affiliate_url:string;comment_hashtags:string[]};
 export type Prepared={send:()=>Promise<{state:'published'|'submitted';id:string}>};
 export class PublishProblem extends Error {
  constructor(public code:string,public retryable=false){super(code);}
@@ -21,6 +21,10 @@ function validCount(kind:string,media:MediaAsset[]){
 }
 export function makeCaption(q:PublishDraft){
  const body=q.caption.trim();
+ if(q.editorial===true){
+  if(q.platform!=='facebook_text'||q.content_kind!=='text'||q.affiliate_url!==''||q.comment_hashtags.length!==0||body.length<60||body.length>600||/https?:\/\/|www\.|#/i.test(body))throw new PublishProblem('invalid_editorial_caption');
+  return body;
+ }
  if(!body||body.length>2000||/https?:\/\//i.test(body)||!/^https:\/\//i.test(q.affiliate_url))throw new PublishProblem('invalid_caption');
  if(!/#afiliasi\b/i.test(body))throw new PublishProblem('missing_disclosure');
  return q.platform.startsWith('instagram_')?body:body+'\n\n'+q.affiliate_url;
