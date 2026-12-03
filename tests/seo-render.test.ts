@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {publicMetadata,sitemap} from '../cloudflare/seo';
+import {type SeoCatalog} from '../cloudflare/seo-render';
+import {photoAlt,productDescription} from '../lib/seo-content';
+const id='33333333-3333-4333-8333-333333333333';
+const item={id:'a',slug:'baju-koko',name:'Kemeja koko <embos>',price:74800,category_id:'c',status:'active',marketplace:'shopee',note:'Bahan rayon </script><script>alert(1)</script>',sizes:['M'],colors:['Hitam'],price_checked_at:null,created_at:'2026-12-01',product_images:[{id,position:0,alt:'Foto 1'}]};
+const data:SeoCatalog={categories:[{id:'c',name:'Busana Muslim',slug:'busana-muslim'}],products:[item],settings:[],received:1};
+const shell=()=>new Response('<html><head><title>Preview</title><meta name="robots" content="noindex,nofollow"></head><body><div id="root"></div></body></html>');
+const url=(path='')=>new URL('https://ootd.web.id/'+path);
+test('raw product HTML includes visible facts, safe JSON-LD, canonical and image without JavaScript',async()=>{
+ const res=await publicMetadata(shell(),url('?produk=baju-koko&src=wa'),'GET',undefined,async()=>data);
+ assert.equal(res.status,200);assert.equal(res.headers.get('x-robots-tag'),null);
+ const html=await res.text();assert.match(html,/<h1>Kemeja koko &lt;embos&gt;<\/h1>/);assert.match(html,/Rp74\.800/);assert.ok(html.includes('/thumb/'+id));assert.ok(html.includes('https://ootd.web.id/?produk=baju-koko"'));assert.ok(!html.includes('<script>alert(1)</script>'));
+ const json=JSON.parse(html.match(/<script type="application\/ld\+json">([^]*?)<\/script>/)![1]);const product=json['@graph'].find((x:{'@type':string})=>x['@type']==='Product');
+ assert.equal(product.offers.price,74800);assert.equal(product.offers.priceCurrency,'IDR');assert.equal(product.offers.availability,undefined);assert.equal(product.aggregateRating,undefined);assert.equal(product.offers.seller,undefined);
+ assert.ok(html.includes('id="ootd-initial-catalog"'));
+});
+test('home renders actual product links, filters stay noindex, missing products are 404 and outages retryable',async()=>{
+ const home=await publicMetadata(shell(),url(),'GET',undefined,async()=>data);assert.match(await home.text(),/href="https:\/\/ootd.web.id\/\?produk=baju-koko"/);
+ const missing=await publicMetadata(shell(),url('?produk=missing'),'GET',undefined,async()=>({...data,products:[]}));assert.equal(missing.status,404);
+ const filter=await publicMetadata(shell(),url('?q=koko'),'GET',undefined,async()=>{throw Error('must not query');});assert.equal(filter.headers.get('x-robots-tag'),'noindex, follow');
+ const outage=await publicMetadata(shell(),url('?produk=baju-koko'),'HEAD',undefined,async()=>{throw Error('offline');});assert.equal(outage.status,503);assert.equal(outage.headers.get('retry-after'),'300');assert.equal(outage.headers.get('x-robots-tag'),null);assert.equal(await outage.text(),'');
+});
+test('sitemap includes crawlable stable image URL and excludes invalid IDs',async()=>{
+ const r=await sitemap(async()=>Response.json([{slug:'baju-koko',product_images:[{id,position:0},{id:'invalid',position:1}]}]));
+ const xml=await r.text();assert.ok(xml.includes('<image:loc>https://ootd.web.id/thumb/'+id+'</image:loc>'));assert.ok(!xml.includes('/thumb/invalid'));
+});
+test('automatic description and alt text use real product details only',()=>{
+ assert.equal(photoAlt(item,'Foto 1'),'Kemeja koko <embos>');assert.ok(productDescription(item).length<=160);
+});

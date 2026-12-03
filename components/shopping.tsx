@@ -3,6 +3,7 @@ import {productVideos} from '../lib/media-library';
 import {publicVideo} from '../static/catalog';
 import {productHref} from '../lib/site-paths';
 import {CatalogImage} from './catalog-image';
+import {photoAlt} from '../lib/seo-content';
 import {AffiliateLink} from './attribution';
 import {shareProduct} from '../lib/attribution';
 import {useState,useEffect,useRef,useMemo} from 'react';
@@ -49,7 +50,7 @@ function Rating({p}:{p:Product}){const reviews=p.reviews??[];return <span classN
 function Photo({p,index=0,small=false,priority=false}:{p:Product;index?:number;small?:boolean;priority?:boolean}){
   const image=p.product_images[index];
   const path=image?'/foto/'+image.id+(small?'?size=small':''):'';
-  return <CatalogImage path={path} alt={image?.alt||p.name} priority={priority} lazy={small}/>;
+  return <CatalogImage path={path} alt={photoAlt(p,image?.alt,index)} priority={priority} lazy={small}/>;
 }
 function CardPhoto({p,open,priority=false}:{p:Product;open:()=>void;priority?:boolean}){
   const [second,setSecond]=useState(false);const start=useRef<number|null>(null);const swiped=useRef(false);
@@ -112,7 +113,7 @@ function Details({p,saved,toggle,related=[],full=false,startVideo=false}:{startV
     <div className="detail-purchase"><div className="chips"><Buy p={p} detail/><button className="btn alt detail-bookmark" aria-label={saved?'Tersimpan':'Simpan'} aria-pressed={saved} onClick={toggle}><Bookmark active={saved}/></button></div><small>Tautan afiliasi</small></div>{p.price_checked_at&&<p>Harga dicek {new Date(p.price_checked_at).toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta'})}.</p>}<p>Harga bisa berubah di marketplace.</p><p>{p.note}</p>
     {!!p.reviews?.length&&<section className="market-reviews"><h3>Ulasan marketplace</h3><p>{(p.reviews.reduce((sum,r)=>sum+r.stars,0)/p.reviews.length).toLocaleString('id-ID',{maximumFractionDigits:1})} dari 5 · {p.reviews.length} ulasan pilihan yang dicantumkan (bukan rating keseluruhan marketplace)</p>{p.reviews.map((r,i)=><blockquote key={i}><p>{r.text}</p><footer>{shops[r.source]} · {r.stars} dari 5 <span aria-hidden="true">{'★'.repeat(Math.max(0,Math.min(5,Number(r.stars)||0)))}</span></footer></blockquote>)}<p><AffiliateLink className="text-link" slug={p.slug}>Lihat ulasan asli di {shops[p.marketplace]}</AffiliateLink></p></section>}
     {p.sizes.length>0&&<p>Ukuran · {p.sizes.join(', ')}</p>}{p.colors.length>0&&<p>Warna · {p.colors.join(', ')}</p>}
-    <p><a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(p.name+' '+shareProduct(p.slug))} target="_blank" rel="noopener noreferrer">Kirim ke WhatsApp</a></p>{related.length>0&&<section className="related-products"><h3>Cocok dipadukan dengan</h3><ul>{related.map(item=><li key={item.id}><a className="text-link" href={productHref(item.slug)}>{item.name} · {currency(item.price)}</a></li>)}</ul></section>}</div></div>;
+    <p><a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(p.name+' '+shareProduct(p.slug))} target="_blank" rel="noopener noreferrer">Kirim ke WhatsApp</a></p>{related.length>0&&<section className="related-products"><h3>Produk terkait</h3><ul>{related.map(item=><li key={item.id}><a className="text-link" href={productHref(item.slug)}>{item.name} · {currency(item.price)}</a></li>)}</ul></section>}</div></div>;
 }
 export function ProductDetails({p,related=[]}:{p:Product;related?:Product[]}){const f=useFavorites();return <Details full p={p} related={related} saved={f.ids.includes(p.id)} toggle={()=>f.toggle(p.id)}/>;}
 export function Catalog({products,categories,failed,looks=[],home=false,partial=false,heroTitle='Temukan Gaya Terbaikmu',heroDescription='Kurasi fashion wanita, pria, dan aksesori pilihan untuk setiap gaya dan kesempatan.'}:{heroTitle?:string;heroDescription?:string;partial?:boolean;home?:boolean;products:Product[];categories:{id:string;name:string;slug:string}[];failed:boolean;looks?:Look[]}){
