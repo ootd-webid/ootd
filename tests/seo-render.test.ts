@@ -29,3 +29,21 @@ test('sitemap includes crawlable stable image URL and excludes invalid IDs',asyn
 test('automatic description and alt text use real product details only',()=>{
  assert.equal(photoAlt(item,'Foto 1'),'Kemeja koko <embos>');assert.ok(productDescription(item).length<=160);
 });
+
+import worker from '../cloudflare/worker';
+test('production Worker returns crawlable HTML and isolates private studio from public catalog',async()=>{
+ const original=globalThis.fetch;let calls=0;
+ const env={ASSETS:{fetch:async()=>shell()}};
+ try{
+  globalThis.fetch=async(input)=>{calls++;const u=new URL(String(input));if(u.pathname.endsWith('/categories'))return Response.json(data.categories);if(u.pathname.endsWith('/settings'))return Response.json([]);if(u.pathname.endsWith('/products'))return Response.json(u.searchParams.get('slug')==='eq.missing'?[]:data.products);return new Response(null,{status:404});};
+  const home=await worker.fetch(new Request('https://ootd.web.id/'),env);
+  assert.equal(home.status,200);assert.match(await home.text(),/data-ootd-prerender="true"/);
+  const detail=await worker.fetch(new Request('https://ootd.web.id/?produk=baju-koko'),env);assert.equal(detail.status,200);assert.match(await detail.text(),/application\/ld\+json/);
+  const missing=await worker.fetch(new Request('https://ootd.web.id/?produk=missing'),env);assert.equal(missing.status,404);
+  const before=calls;const studio=await worker.fetch(new Request('https://studio.ootd.web.id/'),env);assert.equal(studio.headers.get('x-robots-tag'),'noindex, nofollow');assert.equal(calls,before);assert.ok(!(await studio.text()).includes('ootd-initial-catalog'));
+ }finally{globalThis.fetch=original;}
+});
+test('metadata replacement treats product dollar sequences as literal text',async()=>{
+ const res=await publicMetadata(shell(),url('?produk=baju-koko'),'GET',undefined,async()=>({...data,products:[{...item,name:'Koko $& special'}]}));
+ const html=await res.text();assert.ok(html.includes('<title>Koko $&amp; special | OOTD</title>'));
+});

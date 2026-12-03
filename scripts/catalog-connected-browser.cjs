@@ -39,7 +39,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
   if(initialCatalog&&table==='outfit_sets')await catalogRendered;
   const all={settings:[{key:'hero_title',value:'Pilihan fashion hari ini'},{key:'hero_description',value:'Kurasi produk pilihan fixture'}],categories:[{id:category,name:'Atasan',slug:'atasan'}],products,outfit_sets:looks}[table];
   if(table==='products'&&Number(u.searchParams.get('offset'))>0&&initialCatalog)await catalogRendered;
-  const data=table==='products'?(u.searchParams.has('slug')?all.filter(p=>'eq.'+p.slug===u.searchParams.get('slug')):all).slice(Number(u.searchParams.get('offset')||0),Number(u.searchParams.get('offset')||0)+Number(u.searchParams.get('limit')||100)):all;
+  const data=table==='products'?all.filter(p=>(!u.searchParams.has('slug')||'eq.'+p.slug===u.searchParams.get('slug'))&&(!u.searchParams.has('category_id')||'eq.'+p.category_id===u.searchParams.get('category_id'))&&(!u.searchParams.has('id')||'neq.'+p.id===u.searchParams.get('id'))).slice(Number(u.searchParams.get('offset')||0),Number(u.searchParams.get('offset')||0)+Number(u.searchParams.get('limit')||100)):all;
   if(!data)return route.fulfill({status:404,headers});
   return route.fulfill({status:200,headers,json:data});
  });
@@ -114,6 +114,10 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  await page.getByRole('button',{name:'Baju Uji',exact:true}).click();
  await page.getByRole('link',{name:'Baju Uji · Lihat produk'}).click();
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
+ const related=page.locator('.related-products');await related.getByRole('heading',{name:'Produk terkait',exact:true}).waitFor();
+ assert.equal(await related.getByRole('link',{name:'Celana Uji · Rp120.000',exact:true}).getAttribute('href'),'/?produk=celana');
+ assert.equal(await related.getByRole('link',{name:/Baju Uji/}).count(),0);
+ assert.equal(await related.getByRole('link').count(),6);
  await page.getByRole('button',{name:'Beli di Shopee'}).click();
  await page.waitForURL('https://shopee.co.id/item-uji');
  assert.equal(buyRequests,1);assert.equal(unexpectedVisits,0);assert.deepEqual(errors,[]);
