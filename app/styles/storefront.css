@@ -222,7 +222,7 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
 .catalog-popover .fashion-audiences{flex-wrap:wrap;overflow:visible;margin:0 0 12px}
 .filter-selection{font-size:12px;color:var(--accent)}
 .catalog-editorial .product-grid article .product-photo,.catalog-editorial .product-grid article .missing-photo{background:color-mix(in srgb,var(--surface) 70%,var(--bg));object-fit:contain}
-@media(min-width:621px){.catalog-controls>.catalog-toolbar>input{display:none}}
+@media(min-width:621px){body:has(.header-search) .catalog-controls>.catalog-toolbar>input{display:none}}
 @media(max-width:620px){
  .fashion-hero{display:none}
  .catalog-controls{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
