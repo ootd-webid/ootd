@@ -7,7 +7,7 @@ import {LookDetail} from '../components/looks';
 import {TermsContent,ContactContent} from '../components/site-information';
 import {lookProducts} from '../lib/catalog-integrity';
 import {relatedProducts} from '../lib/catalog-ui';
-import {emptyCatalog,loadCatalog,loadSettings,loadLooks,readCatalogCache} from './catalog';
+import {emptyCatalog,loadCatalog,loadProduct,loadSettings,loadLooks,readCatalogCache} from './catalog';
 import '../app/styles/tokens.css';
 import '../app/styles/base.css';
 import '../app/styles/storefront.css';
@@ -26,7 +26,7 @@ function App(){
   const refresh=async()=>{
    if(busy||!active)return;busy=true;
    try{
-    const catalog=await loadCatalog(!slug&&!outfit&&!hasData?first=>{
+    const catalog=slug?await loadProduct(slug):await loadCatalog(!slug&&!outfit&&!hasData?first=>{
      if(active&&first.products.length){setData(first);setPartial(true);setLoading(false);hasData=true;}
     }:undefined);
     if(!active)return;

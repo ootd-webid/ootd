@@ -1,4 +1,5 @@
 import {thumbnail} from './thumbnail';
+import {catalog} from './catalog';
 import {sitemap,publicMetadata,validSlug,sitemapSnapshot} from './seo';
 type Env={ASSETS:{fetch(request:Request):Promise<Response>}};
 const apex='ootd.web.id',studio='studio.ootd.web.id',preview='ootd.ootd-web-id.workers.dev';
@@ -13,7 +14,7 @@ function secure(response:Response,admin:boolean,asset:boolean,demo=false,media=f
  headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=()');
  headers.set('Cross-Origin-Opener-Policy','same-origin');
  headers.set('Strict-Transport-Security','max-age=15552000');
- headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'"+(admin?"":" 'unsafe-inline'")+"; img-src 'self' data: blob: "+(demo?"":project)+"; connect-src "+(demo?"'none'":project)+"; media-src "+(demo?"blob:":project+" blob:")+"; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+ headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'"+(admin?"":" 'unsafe-inline'")+"; img-src 'self' data: blob: "+(demo?"":project)+"; connect-src "+(demo?"'none'":(admin?project:"'self' "+project))+"; media-src "+(demo?"blob:":project+" blob:")+"; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
  headers.set('Cache-Control',media&&response.ok?(response.headers.get('Cache-Control')||'no-store'):asset&&response.ok?'public, max-age=31536000, immutable':'no-store');
  if(admin)headers.set('X-Robots-Tag','noindex, nofollow');
  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
@@ -36,6 +37,7 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
   const headers=new Headers(icon.headers);headers.set('Content-Type',iconTypes[u.pathname]);headers.set('Cache-Control','public, max-age=3600, must-revalidate');
   return secure(new Response(icon.body,{status:icon.status,headers}),admin,false,false,true);
  }
+ if(u.hostname===apex&&u.pathname==='/api/catalog')return secure(await catalog(request,ctx),false,false);
  const thumb=/^\/thumb\/([0-9a-f-]{36})$/i.exec(u.pathname);
  if(thumb&&u.hostname===apex&&!u.search)return secure(await thumbnail(request,thumb[1],ctx),false,false,false,true);
  let path=u.pathname;

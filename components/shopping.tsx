@@ -1,5 +1,4 @@
 'use client';
-import {openProductVideo} from '../lib/video-cache';
 import {productVideos} from '../lib/media-library';
 import {publicVideo} from '../static/catalog';
 import {productHref} from '../lib/site-paths';
@@ -66,7 +65,7 @@ function ProductVideo({path}:{path:string}){
  useEffect(()=>{
   let active=true;
   let objectUrl='';
-  void openProductVideo(path,()=>publicVideo(path)).then(value=>{
+  void import('../lib/video-cache').then(({openProductVideo})=>openProductVideo(path,()=>publicVideo(path))).then(value=>{
    if(value.startsWith('blob:'))objectUrl=value;
    if(active){setUrl(value);setFailed(!value);}else if(objectUrl)URL.revokeObjectURL(objectUrl);
   }).catch(()=>{if(active)setFailed(true);});
@@ -130,12 +129,12 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   useEffect(()=>{if(!selected||partial)return;const current=products.find(p=>p.id===selected.id);if(!current){dialog.current?.close();select(null);}else if(current!==selected)select(current);},[products,selected,partial]);
   const names=useMemo(()=>new Map(categories.map(c=>[c.id,c])),[categories]);
   const favorites=useMemo(()=>new Set(f.ids),[f.ids]);
-  const matches=useMemo(()=>products.filter(p=>{
+  const matches=useMemo(()=>{const query=filters.q.toLocaleLowerCase('id').trim();return products.filter(p=>{
     const cat=names.get(p.category_id);
     return matchesAudience(p.audience,filters.segmen)&&(!filters.kategori||(filters.kategori==='tersimpan'?favorites.has(p.id):filters.kategori===cat?.slug))&&
-      (p.name+' '+(cat?.name??'')+' '+p.note).toLocaleLowerCase('id').includes(filters.q.toLocaleLowerCase('id').trim())&&
+      (!query||(p.name+' '+(cat?.name??'')+' '+p.note).toLocaleLowerCase('id').includes(query))&&
       (filters.cepat!=='hemat'||p.price<150000)&&(filters.cepat!=='minggu'||Date.now()-Date.parse(p.created_at)<7*86400000);
-  }).sort((a,b)=>filters.urut==='rendah'?a.price-b.price:filters.urut==='tinggi'?b.price-a.price:Date.parse(b.created_at)-Date.parse(a.created_at)),[products,filters,names,favorites]);
+  }).sort((a,b)=>filters.urut==='rendah'?a.price-b.price:filters.urut==='tinggi'?b.price-a.price:Date.parse(b.created_at)-Date.parse(a.created_at));},[products,filters,names,favorites]);
   const [openVideo,setOpenVideo]=useState(false);
   const availableAudiences=Object.keys(audienceLabels).filter(v=>v!=='unknown'&&products.some(p=>p.audience===v));
   const hero=useMemo(()=>home?products.filter(p=>p.status==='active'&&p.product_images.length>0).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||a.id.localeCompare(b.id))[0]:undefined,[home,products]);
