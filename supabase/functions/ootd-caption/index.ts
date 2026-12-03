@@ -7,6 +7,7 @@ import {audienceLabels,isAudience,fallbackAudience} from './audience.ts';
 import {affiliateMarketplace,safeTitle,retrievedMarketplace,type LinkStatus} from './product-seo.ts';
 import {marketData,emptyMarketData,marketPrompt,evidencedMarketData} from './market-data.ts';
 import {threadsPrompt,formatThreadsDraft,type Style} from './threads-strategy.ts';
+import {eligibleInsightEvidence} from './threads-insights-evidence.ts';
 import {routeAI,openaiModel} from './provider.ts';
 import {openaiMarketplace} from './market-web.ts';
 const env=(name:string)=>Deno.env.get(name)||'';
@@ -101,7 +102,9 @@ async function generateThreads(ticket:string){
  const q=claim.data;let reason='generation_failed';
  try{
   const selected=await model(),thinkingConfig=fastThinking(selected);
-  const prompt=threadsPrompt(q.style as Style,q.product,q.recent,q.slot);
+  const analytics=await admin.rpc('ootd_threads_insights_groups');
+  const evidence=analytics.error?[]:eligibleInsightEvidence(analytics.data);
+  const prompt=threadsPrompt(q.style as Style,q.product,q.recent,q.slot,evidence);
   const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.8,maxOutputTokens:500,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
   if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
   const result=await response.json(),raw=result.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
