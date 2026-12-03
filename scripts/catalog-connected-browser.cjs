@@ -50,11 +50,12 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  initialCatalog=false;releaseLooks();
  await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v3')); // proves the first catalog render cannot depend on the optional outfit response
  assert.equal(await page.locator('.fashion-hero').isVisible(),false,'mobile opens directly on catalog');
- await page.getByRole('heading',{name:'Pilihan fashion hari ini'}).waitFor();
+
  const seamlessHero=()=>page.locator('.fashion-hero').evaluate(el=>{const s=getComputedStyle(el);return {radius:s.borderRadius,background:s.backgroundColor,shadow:s.boxShadow,border:s.borderTopWidth,overflow:Math.max(0,el.scrollWidth-el.clientWidth)};});
  const expectedHero={radius:'0px',background:'rgba(0, 0, 0, 0)',shadow:'none',border:'0px',overflow:0};
  
  await page.setViewportSize({width:1440,height:900});
+ await page.getByRole('heading',{name:'Pilihan fashion hari ini'}).waitFor();
  assert.deepEqual(await seamlessHero(),expectedHero,'desktop hero blends with page background');
  assert.ok(await page.locator('.fashion-hero').evaluate(el=>el.getBoundingClientRect().height<=180),'compact desktop hero');
  assert.equal(await page.locator('.catalog-controls>.fashion-audiences').count(),0,'audience choices live within Filter');
