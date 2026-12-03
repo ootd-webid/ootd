@@ -26,6 +26,7 @@ create table public.outfit_set_items(id uuid primary key);
 create table public.settings(id uuid primary key);
 create table public.clicks(id uuid primary key);
 create table public.visits(id uuid primary key);
+create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
 create table storage.objects(id uuid primary key,bucket_id text,name text);
 do $$ declare t text; begin foreach t in array array['products','product_images','categories','outfit_sets','outfit_set_items','settings','clicks','visits'] loop execute format('alter table public.%I enable row level security',t);execute format('grant select,insert,update,delete on public.%I to authenticated',t);execute format('create policy admin_all on public.%I for all to authenticated using ((auth.jwt()->''app_metadata''->>''role'')=''admin'') with check ((auth.jwt()->''app_metadata''->>''role'')=''admin'')',t);end loop;end $$;
 alter table storage.objects enable row level security;

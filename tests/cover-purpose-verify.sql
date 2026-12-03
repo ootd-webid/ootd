@@ -9,7 +9,7 @@ begin
  select count(*) into before_count from public.product_images where product_id=target;
  declare square_job uuid:=gen_random_uuid();begin
   perform public.ootd_cover_enqueue_variant(target,square_job,'catalog_cover');
-  if not exists(select 1 from public.ootd_cover_jobs where id=square_job and pipeline_version='catalog-square-v5' and output_width=1080 and output_height=1080) then raise exception 'square cover metadata invalid';end if;
+  if not exists(select 1 from public.ootd_cover_jobs where id=square_job and pipeline_version='catalog-square-v6' and output_width=1080 and output_height=1080) then raise exception 'square cover metadata invalid';end if;
   update public.ootd_cover_jobs set state='ready',fidelity='pass',output_height=1350 where id=square_job;
   if public.ootd_cover_apply(square_job)<>'invalid_dimensions' then raise exception 'portrait cover accepted';end if;
   update public.ootd_cover_jobs set state='failed' where id=square_job;

@@ -55,7 +55,9 @@ async function generate(id:string){
  const v=await r.json(),b=v?.data?.[0]?.b64_json;if(typeof b!=='string'||b.length>2*1024*1024)throw Error('image_output_invalid');
  const bytes=Uint8Array.from(atob(b),c=>c.charCodeAt(0));if(!webp(bytes)||bytes.length>1024*1024)throw Error('image_output_invalid');
  const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';
- await store(j,1080,await normalize(bytes,purpose));
+ const normalized=await normalize(bytes,purpose);
+ if(purpose==='catalog_cover'){const master=await db.storage.from('ootd-media-masters').upload(j.product_id+'/'+j.id+'-photo-master',bytes,{contentType:'image/webp',cacheControl:'3600',upsert:false});if(master.error)throw Error('master_storage_failed');}
+ await store(j,1080,normalized);
  return update(id,'generating',{state:'generated',pipeline_version:versionFor(purpose),usage:v.usage??null,output_width:purposes[purpose].width,output_height:purposes[purpose].height});
  }catch(e){const code=errorCode(e);console.warn('ootd-cover: '+code);return update(id,'generating',{state:'failed',error_code:code});}
 }
@@ -63,7 +65,7 @@ async function process(id:string){
  const j=await update(id,'generated',{state:'processing'});if(!j)return job(id);
  try{
  if(!await permitted(j))throw Error('automation_disabled');const context=await productContext(j),a=await source(j),b=await download(path(j,1080));
- const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';const img=await Image.decode(b),expected=purposes[purpose];if(j.pipeline_version!==versionFor(purpose)||img.width!==expected.width||img.height!==expected.height)throw Error('image_dimensions');
+ const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';const img=await Image.decode(b),expected=purposes[purpose];if((j.pipeline_version!==versionFor(purpose)&&!(purpose==='catalog_cover'&&j.pipeline_version==='catalog-square-v5'))||img.width!==expected.width||img.height!==expected.height)throw Error('image_dimensions');
  const area=safeRect(purpose),usable=await img.clone().crop(area.x,area.y,area.width,area.height).encodeWebP({quality:85,effort:0,threads:1});
  const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+openai,'Content-Type':'application/json'},body:JSON.stringify(fidelityPayload(a,b,context,purpose,usable)),signal:AbortSignal.timeout(60000)});
  console.info('ootd-cover: fidelity_api_status='+r.status);
