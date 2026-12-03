@@ -200,3 +200,6 @@ dialog .details-grid .media-player {max-height:45vh;border-radius:10px}
 :root[data-theme=dark] .rating-star{color:#f1ba71}
 
 .fashion-audiences{display:flex;gap:6px;overflow:auto;margin:0 0 8px}.fashion-audiences .chip{flex:none;min-height:38px;font-size:12px}.fashion-audiences .chip[aria-pressed=true]{background:var(--surface);border-color:var(--accent);color:var(--ink)}
+
+/* Same complete portrait in all catalog viewports. */
+.catalog-editorial .product-grid article .product-photo,.catalog-editorial .product-grid article .missing-photo{aspect-ratio:4/5;object-fit:contain;object-position:center;background:var(--surface)}

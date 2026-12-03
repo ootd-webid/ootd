@@ -24,3 +24,27 @@ test('fidelity AND focus must explicitly pass; malformed, negative or incomplete
  assert.equal(fidelityPass({...response('{"pass":true,"focus_pass":true}'),status:'incomplete'}),false);
  assert.equal(fidelityPass({status:'completed',output:[{type:'message',content:[{type:'refusal'}]}]}),false);
 });
+
+// Purpose composition and output geometry must remain independent.
+test('purpose-specific prompts and exact frames preserve every source pixel',async()=>{
+ const {purposes,containSize,pipelineVersion,isPurpose}=await import('../supabase/functions/ootd-cover/model');
+ assert.equal(pipelineVersion,'purpose-v4');assert.equal(isPurpose('__proto__'),false);
+ for(const purpose of ['catalog_cover','social_thumbnail_feed','social_thumbnail_vertical'] as const){
+  const size=containSize(1024,1536,purpose),target=purposes[purpose];
+  assert.equal(size.width,1080);assert.equal(size.height,purpose==='social_thumbnail_vertical'?1920:1350);
+  assert.ok(size.x>=0&&size.y>=0&&size.innerWidth<=target.width&&size.innerHeight<=target.height);
+  if(purpose==='social_thumbnail_feed'){assert.ok(size.x>=Math.ceil(1080*.08)&&size.y>=Math.ceil(1350*.08));assert.ok(size.x+size.innerWidth<=1080*.92&&size.y+size.innerHeight<=1350*.92);}
+  if(purpose==='social_thumbnail_vertical'){assert.ok(size.x>=Math.ceil(1080*.12)&&size.y>=Math.ceil(1920*.18));assert.ok(size.x+size.innerWidth<=1080*.80&&size.y+size.innerHeight<=1920*.75);}
+  assert.equal(imageForm(new Blob([fake],{type:'image/webp'}),hijab,purpose).get('size'),'1024x1536');
+ }
+ assert.notEqual(promptFor(hijab,'catalog_cover'),promptFor(hijab,'social_thumbnail_feed'));
+ assert.match(promptFor(hijab,'social_thumbnail_vertical'),/x=12%..80%, y=18%..75%/);
+ assert.throws(()=>containSize(8000,8000,'catalog_cover'),/image_dimensions/);
+});
+
+test('vertical review receives both final frame and usable-area evidence without conflating identity and framing',()=>{
+ const payload=fidelityPayload(fake,fake,hijab,'social_thumbnail_vertical',fake);
+ assert.equal(payload.input[1].content.length,4);assert.equal(payload.store,false);
+ assert.match(String(payload.input[0].content),/Assess pass ONLY for product identity/);
+ assert.match(String(payload.input[0].content),/third image/);
+});
