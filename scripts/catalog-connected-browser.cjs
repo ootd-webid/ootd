@@ -49,13 +49,15 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.equal(await page.locator('.product-grid article').count(),12);
  initialCatalog=false;releaseLooks();
  await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v3')); // proves the first catalog render cannot depend on the optional outfit response
- assert.ok(await page.locator('.fashion-hero').evaluate(el=>el.getBoundingClientRect().height<=180));
+ assert.equal(await page.locator('.fashion-hero').isVisible(),false,'mobile opens directly on catalog');
  await page.getByRole('heading',{name:'Pilihan fashion hari ini'}).waitFor();
  const seamlessHero=()=>page.locator('.fashion-hero').evaluate(el=>{const s=getComputedStyle(el);return {radius:s.borderRadius,background:s.backgroundColor,shadow:s.boxShadow,border:s.borderTopWidth,overflow:Math.max(0,el.scrollWidth-el.clientWidth)};});
  const expectedHero={radius:'0px',background:'rgba(0, 0, 0, 0)',shadow:'none',border:'0px',overflow:0};
- assert.deepEqual(await seamlessHero(),expectedHero,'mobile hero has no card frame or horizontal overflow');
+ 
  await page.setViewportSize({width:1440,height:900});
  assert.deepEqual(await seamlessHero(),expectedHero,'desktop hero blends with page background');
+ assert.ok(await page.locator('.fashion-hero').evaluate(el=>el.getBoundingClientRect().height<=180),'compact desktop hero');
+ assert.equal(await page.locator('.catalog-controls>.fashion-audiences').count(),0,'audience choices live within Filter');
  assert.equal(await page.locator('.hero-photo').getAttribute('data-product-id'),id,'hero selects the newest active product with photography, not a sold-out product');
  assert.ok(await page.locator('.hero-photo').evaluate(el=>getComputedStyle(el).maskImage!=='none'),'actual product photo fades into the page');
  await page.waitForFunction(()=>{const img=document.querySelector('.hero-photo img');return img&&img.complete&&img.naturalWidth>0;});
@@ -65,7 +67,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  fs.mkdirSync('browser-evidence',{recursive:true});await page.screenshot({path:'browser-evidence/hero-seamless-desktop.png'});
  await page.getByRole('button',{name:'Ganti tema'}).click();assert.deepEqual(await seamlessHero(),expectedHero);assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await page.screenshot({path:'browser-evidence/hero-seamless-dark.png'});await page.getByRole('button',{name:'Ganti tema'}).click();
  await page.setViewportSize({width:360,height:900});
- assert.deepEqual(await seamlessHero(),expectedHero);await page.screenshot({path:'browser-evidence/hero-seamless-mobile.png'});
+ assert.equal(await page.locator('.fashion-hero').isVisible(),false);await page.screenshot({path:'browser-evidence/hero-seamless-mobile.png'});
  assert.ok(await page.locator('.site-header .nav-saved').isVisible());
  assert.equal(await page.locator('#looks').count(),0);
  assert.equal(await page.locator('.site-header a').filter({hasText:/Outfit set|Tentang/i}).count(),0);
@@ -86,9 +88,9 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
   await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v3'));
  }
  latency=0;
- await page.getByRole('button',{name:'Wanita',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),1);
+ await page.locator('.catalog-filter summary').click();await page.getByRole('button',{name:'Wanita',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),1);
  await page.getByRole('button',{name:'Pria',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),12);
- await page.getByRole('button',{name:'Semua gaya',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),12);
+ await page.getByRole('button',{name:'Semua gaya',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),12);await page.locator('.catalog-filter summary').click();
  await page.setViewportSize({width:1440,height:900});
  const search=page.getByRole('searchbox',{name:'Cari produk',exact:true});await search.fill('Baju Uji');
  await page.waitForFunction(()=>new URL(location.href).searchParams.get('q')==='Baju Uji');
