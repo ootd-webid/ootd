@@ -249,7 +249,7 @@ Deno.serve(async(req:Request)=>{
    if(saved.error||!saved.data?.is_visible)return json(503,{error:'Kategori otomatis belum tersedia.'});
    return json(200,{category_id:saved.data.id,name:saved.data.name,source,audience,optimized_name:optimizedName,link_status:linkStatus,market_data:market});
   }
-  if(!aiConfigured){console.warn('ootd-caption: ai_secret_missing');return json(503,{error:'API key OpenAI atau Gemini belum tersedia di Supabase Edge Function Secrets.'});}
+  if(input?.platform!=='comment'&&!aiConfigured){console.warn('ootd-caption: ai_secret_missing');return json(503,{error:'API key OpenAI atau Gemini belum tersedia di Supabase Edge Function Secrets.'});}
   if(!input||typeof input.product_id!=='string'||!/^[-a-f0-9]{36}$/i.test(input.product_id)||!isPlatform(input.platform))return json(400,{error:'Produk atau platform tidak valid.'});
   const platform=input.platform;
   const {data:product,error:productError}=await client.from('products').select('id,name,note,sizes,colors,status,marketplace,category_id,audience').eq('id',input.product_id).is('deleted_at',null).maybeSingle();
@@ -258,13 +258,21 @@ Deno.serve(async(req:Request)=>{
   const category=categoryResult.data;
   if(history.error)return json(503,{error:'Riwayat caption belum tersedia.'});
   const recent=(history.data??[]).map(row=>row.caption),tags=await requiredTags(product.id);
+   if(platform==='comment'){
+    const bank=await admin.rpc('ootd_comment_tags',{target:product.id});
+    if(bank.error||!Array.isArray(bank.data))return json(503,{error:'Bank hashtag belum tersedia.'});
+    const output=formatCaption('comment',{hashtags:bank.data},tags);
+    const saved=await admin.from('ootd_caption_history').insert({product_id:product.id,platform,fingerprint:await digest(output.fingerprint),caption:output.text});
+    if(saved.error&&saved.error.code!=='23505')return json(503,{error:'Hashtag tidak dapat dicatat.'});
+    return json(200,{text:output.text,platform:platformNames[platform],grounded:false,provider:'catalog'});
+   }
   const context={nama:product.name,deskripsi:String(product.note??'').slice(0,1600),ukuran:product.sizes,warna:product.colors,kategori:category?.name??'',segmen:isAudience(product.audience)?audienceLabels[product.audience]:'Belum terklasifikasi',status:product.status,marketplace:product.marketplace};
   for(let attempt=0;attempt<2;attempt++){
    let generated;try{generated=await generate(platform,context,recent);}catch(e){if(e instanceof SyntaxError)continue;return json(e instanceof AIQuotaError?429:503,{error:e instanceof Error?e.message:'Penyedia AI tidak tersedia.'});}
    let output;try{output=formatCaption(platform,generated.value,tags);}catch{continue;}
    const fingerprint=await digest(output.fingerprint);
    const saved=await admin.from('ootd_caption_history').insert({product_id:product.id,platform,fingerprint,caption:output.text});
-   if(saved.error?.code==='23505'&&platform!=='comment'){recent.unshift(output.text);continue;}
+   if(saved.error?.code==='23505'){recent.unshift(output.text);continue;}
    if(saved.error&&saved.error.code!=='23505')return json(503,{error:'Caption tidak dapat dicatat. Coba lagi.'});
    const activity=await admin.from('catalog_activity').insert({product_id:product.id,action:'caption_generated',actor_id:user.user.id,actor_email:user.user.email??null});if(activity.error)console.warn('ootd-caption: activity_not_recorded');
    return json(200,{text:output.text,platform:platformNames[platform],grounded:generated.grounded,provider:generated.provider});
