@@ -13,7 +13,7 @@ create table public.ootd_social_publications (
  state text not null default 'queued' check(state in ('queued','preparing','retry','sending','submitted','published','failed','uncertain')),
  attempts integer not null default 0 check(attempts between 0 and 3),
  next_attempt_at timestamptz not null default now(),
- ticket uuid not null default gen_random_uuid(),
+ ticket uuid not null unique default gen_random_uuid(),
  dispatched_at timestamptz,
  updated_at timestamptz not null default now(),
  remote_id text,
@@ -71,7 +71,7 @@ begin
  if not pg_try_advisory_xact_lock(704481122::bigint) then return null;end if;
  -- A lost response after the public request is never automatically replayed.
  update public.ootd_social_publications set state='uncertain',error_code='send_outcome_unknown',updated_at=now()
- where state='sending' and updated_at<now()-interval '5 minutes';
+ where (state='sending' and updated_at<now()-interval '5 minutes') or (state='submitted' and slot<now()-interval '24 hours');
  update public.ootd_social_publications set state=case when attempts<3 then 'retry' else 'failed' end,
  error_code='prepare_timeout',next_attempt_at=now(),updated_at=now(),ticket=gen_random_uuid(),dispatched_at=null
  where state='preparing' and updated_at<now()-interval '5 minutes';
@@ -174,5 +174,6 @@ begin
 end $$;
 revoke all on function public.ootd_social_publish_claim(uuid),public.ootd_social_publish_begin(uuid),public.ootd_social_publish_finish(uuid,text,text,text),public.ootd_social_publish_comment(uuid,text,text) from public,anon,authenticated;
 grant execute on function public.ootd_social_publish_claim(uuid),public.ootd_social_publish_begin(uuid),public.ootd_social_publish_finish(uuid,text,text,text),public.ootd_social_publish_comment(uuid,text,text) to service_role;
--- The new cron is deliberately NOT installed by this migration. Deploy and verify
--- the authenticated worker, then install cron and set enabled_since to activation time.
+-- The cron is inert for new publication jobs until enabled_since is set explicitly.
+-- Deploy this migration before the worker; activate only after smoke tests.
+select cron.schedule('ootd-social-publish','* * * * *','select public.ootd_social_publish_tick()');
