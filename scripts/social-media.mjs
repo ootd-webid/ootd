@@ -18,6 +18,27 @@ async function probe(path,format){
  try{return JSON.parse(await command('ffprobe',['-v','error','-protocol_whitelist','file,pipe',...(format?['-f',format]:[]),'-show_streams','-show_format','-of','json',path],15000));}
  catch{throw problem('source_invalid');}
 }
+// Browser MediaRecorder often writes live WebM without a container duration.
+// Measure actual video packet timestamps when duration metadata is missing.
+// Limit the scan to 91 seconds and keep the same accepted duration range.
+async function videoDuration(path,format,source,v){
+ const reported=Number(source.format?.duration??v.duration);
+ if(Number.isFinite(reported)&&reported>0)return reported;
+ const raw=await command('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-f',format,
+  '-select_streams','v:0','-read_intervals','%+91','-show_packets','-show_entries','packet=pts_time,dts_time,duration_time','-of','json',path],30000);
+ let data;try{data=JSON.parse(raw);}catch{throw problem('duration_invalid');}
+ let first=Infinity,last=-Infinity,end=-Infinity;
+ const rate=String(v.avg_frame_rate??v.r_frame_rate??'').split('/').map(Number);
+ const step=rate.length===2&&rate[0]>0&&rate[1]>0?rate[1]/rate[0]:1/30;
+ for(const p of data.packets??[]){
+  const pts=Number(p.pts_time??p.dts_time),d=Number(p.duration_time);
+  if(!Number.isFinite(pts))continue;
+  first=Math.min(first,pts);last=Math.max(last,pts);end=Math.max(end,pts+(Number.isFinite(d)&&d>0?d:step));
+ }
+ if(!Number.isFinite(first)||!Number.isFinite(last)||!Number.isFinite(end))throw problem('duration_invalid');
+ // Round away sub-millisecond container precision differences.
+ return Math.round((end-first)*1000)/1000;
+}
 const geometry=(w,h)=>"scale="+w+":"+h+":force_original_aspect_ratio=decrease:force_divisible_by=2,pad="+w+":"+h+":(ow-iw)/2:(oh-ih)/2:color=0xF2F0ED,setsar=1";
 async function convert(input,output,purpose){
  const b=await readFile(input);
@@ -27,12 +48,14 @@ async function convert(input,output,purpose){
  if(!format||(purpose==='feed'?!['webp_pipe','jpeg_pipe','png_pipe'].includes(format):!['matroska','mov'].includes(format)))throw problem('unsupported_source');
  const source=await probe(input,format),v=source.streams?.find(s=>s.codec_type==='video'&&s.disposition?.attached_pic!==1);
  if(!v||v.width<2||v.height<2||v.width>8192||v.height>8192)throw problem('source_invalid');
+ let inputDuration=0;
  const common=['-nostdin','-v','error','-y','-threads','2','-filter_threads','1','-protocol_whitelist','file,pipe','-f',format,'-i',input];
  if(purpose==='feed'){
   if(!['webp','mjpeg','png'].includes(v.codec_name))throw problem('unsupported_source');
   await command('ffmpeg',[...common,'-map','0:v:0','-frames:v','1','-vf',geometry(1080,1350),'-q:v','3','-pix_fmt','yuvj420p','-an','-map_metadata','-1',output]);
  }else if(purpose==='reels'){
-  const duration=Number(source.format?.duration??v.duration);
+  const duration=await videoDuration(input,format,source,v);
+  inputDuration=duration;
   if(!Number.isFinite(duration)||duration<3||duration>90)throw problem('duration_invalid');
   const audio=source.streams.some(s=>s.codec_type==='audio');
   const kbps=Math.min(1800,Math.max(350,Math.floor((9.5*1024*1024*8)/duration/1000)-128));
@@ -48,7 +71,7 @@ async function convert(input,output,purpose){
  if(purpose==='feed'){
   if(ov?.codec_name!=='mjpeg'||ov.width!==1080||ov.height!==1350)throw problem('output_invalid');
  }else{
-  const duration=Number(out.format?.duration),inputDuration=Number(source.format?.duration??v.duration);
+  const duration=Number(out.format?.duration);
   if(ov?.codec_name!=='h264'||ov.width!==720||ov.height!==1280||ov.pix_fmt!=='yuv420p'||ov.avg_frame_rate!=='30/1'||oa?.codec_name!=='aac'||!Number.isFinite(duration)||Math.abs(duration-inputDuration)>0.5)throw problem('output_invalid');
  }
  return size;
@@ -84,11 +107,15 @@ async function getSource(raw){
 async function selfTest(){
  const dir=await mkdtemp(join(tmpdir(),'ootd-media-test-'));
  try{
-  const webp=join(dir,'photo.webp'),jpg=join(dir,'out.jpg'),webm=join(dir,'video.webm'),mp4=join(dir,'out.mp4');
+  const webp=join(dir,'photo.webp'),jpg=join(dir,'out.jpg'),webm=join(dir,'video.webm'),mp4=join(dir,'out.mp4'),live=join(dir,'live.webm'),liveMp4=join(dir,'live.mp4');
   await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','color=c=blue:s=320x240','-frames:v','1','-c:v','libwebp',webp]);
   await convert(webp,jpg,'feed');
   await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x240:r=24','-t','4','-c:v','libvpx','-threads','2','-an',webm]);
   await convert(webm,mp4,'reels');
+  await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x240:r=24','-t','4','-c:v','libvpx','-threads','2','-an','-live','1',live]);
+  const liveProbe=await probe(live,'matroska');
+  if(Number.isFinite(Number(liveProbe.format?.duration)))throw problem('live_webm_fixture_has_duration');
+  await convert(live,liveMp4,'reels');
   console.log('FFmpeg rendition self-test passed.');
  }finally{await rm(dir,{recursive:true,force:true});}
 }
