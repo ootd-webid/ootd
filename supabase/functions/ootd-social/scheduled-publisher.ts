@@ -1,0 +1,136 @@
+import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
+import {prepareMeta,facebookReelState,PublishProblem,type MetaTransport,type MediaAsset,type PublishDraft} from './meta-publisher.ts';
+
+type Credentials={token:string;appSecret:string};
+type Work=PublishDraft&{mode:'publish'|'poll';queue_id:string;remote_id?:string;product_id?:string;media_paths?:string[]};
+const safeId=(v:unknown):v is string=>typeof v==='string'&&/^[0-9_]{1,100}$/.test(v);
+const safeCode=(e:unknown)=>e instanceof PublishProblem?e.code:'worker_error';
+function transport(graphRoot:string,token:string):MetaTransport{
+ async function call(method:string,path:string,params:Record<string,string>){
+  if(!/^[0-9_]+(?:\/[a-z_]+)?$/.test(path))throw new PublishProblem('invalid_graph_path');
+  const u=new URL(path,graphRoot);
+  if(method==='GET')for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
+  let r:Response;
+  try{r=await fetch(u,{method,headers:{Authorization:'Bearer '+token},body:method==='POST'?new URLSearchParams(params):undefined,signal:AbortSignal.timeout(12000),redirect:'error'});}
+  catch{throw new PublishProblem('meta_network_error',true);}
+  if(!r.ok)throw new PublishProblem('meta_http_'+r.status,r.status===429||r.status>=500);
+  try{return await r.json();}catch{throw new PublishProblem('meta_response_invalid',true);}
+ }
+ return {get:(p,v)=>call('GET',p,v),post:(p,v)=>call('POST',p,v),wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),upload:async(raw,fileUrl)=>{
+  const u=new URL(raw);
+  if(u.origin!=='https://rupload.facebook.com'||u.username||u.password)throw new PublishProblem('invalid_upload_host');
+  let r:Response;
+  try{r=await fetch(u,{method:'POST',headers:{Authorization:'OAuth '+token,file_url:fileUrl},signal:AbortSignal.timeout(20000),redirect:'error'});}catch{throw new PublishProblem('meta_upload_network',true);}
+  if(!r.ok)throw new PublishProblem('meta_upload_rejected',r.status===429||r.status>=500);
+  const data=await r.json();
+  if(data.success!==true)throw new PublishProblem('meta_upload_unconfirmed',true);
+ }};
+}
+
+async function assets(db:SupabaseClient,q:Work):Promise<MediaAsset[]>{
+ const productId=q.product_id,paths=q.media_paths;
+ if(!productId||!Array.isArray(paths)||paths.length>10||new Set(paths).size!==paths.length)throw new PublishProblem('invalid_media_paths');
+ if(q.content_kind==='text'&&paths.length===0)return [];
+ const [p,images,variants]=await Promise.all([
+  db.from('products').select('video_path,video_paths,affiliate_url').eq('id',productId).eq('status','active').is('deleted_at',null).maybeSingle(),
+  db.from('product_images').select('url,alt').eq('product_id',productId),
+  db.rpc('ootd_cover_social_media',{target:productId,kind:q.content_kind})
+ ]);
+ if(p.error||images.error||variants.error)throw new PublishProblem('catalog_lookup_failed',true);
+ if(!p.data||p.data.affiliate_url!==q.affiliate_url)throw new PublishProblem('product_changed');
+ const photos=new Map<string,string>((images.data??[]).map(i=>[String(i.url),String(i.alt??'')]));
+ const approvedVariants:string[]=Array.isArray(variants.data)?variants.data:[];
+ const videos:string[]=p.data.video_paths?.length?p.data.video_paths:p.data.video_path?[p.data.video_path]:[];
+ const result:MediaAsset[]=[];
+ for(const selected of paths){
+  if(typeof selected!=='string'||!selected.startsWith(productId+'/')||selected.includes('..'))throw new PublishProblem('invalid_media_path');
+  const video=q.content_kind==='reels';
+  let path=selected;
+  if(video){
+   if(!videos.includes(path))throw new PublishProblem('video_not_current');
+   if(!/\.(mp4|mov)$/i.test(path))throw new PublishProblem('video_conversion_required');
+  }else{
+   if(!photos.has(path)&&!approvedVariants.includes(path))throw new PublishProblem('photo_not_current');
+   if(photos.get(path)?.startsWith('Visual AI:')){
+    if(q.content_kind!=='photo'||approvedVariants.length!==1)throw new PublishProblem('social_cover_required');
+    path=approvedVariants[0];
+   }
+   if(!/\.(jpe?g|png)$/i.test(path)||q.platform.startsWith('instagram_')&&!/\.jpe?g$/i.test(path))throw new PublishProblem('photo_conversion_required');
+  }
+  const bucket=video?'product-videos':'fashion-images';
+  const signed=await db.storage.from(bucket).createSignedUrl(path,3600);
+  if(signed.error||!signed.data?.signedUrl)throw new PublishProblem('media_unavailable',true);
+  const r=await fetch(signed.data.signedUrl,{method:'HEAD',signal:AbortSignal.timeout(8000),redirect:'error'});
+  const mime=(r.headers.get('content-type')??'').split(';')[0].toLowerCase();
+  const size=Number(r.headers.get('content-length'));
+  if(!r.ok||!Number.isFinite(size)||size<=0)throw new PublishProblem('media_unavailable',true);
+  if(video?!['video/mp4','video/quicktime'].includes(mime):q.platform.startsWith('instagram_')?mime!=='image/jpeg':!['image/jpeg','image/png'].includes(mime))throw new PublishProblem('media_mime_mismatch');
+  result.push({url:signed.data.signedUrl,type:video?'video':'photo'});
+ }
+ return result;
+}
+
+export async function scheduledPublication(db:SupabaseClient,ticket:string,page:string,ig:string,graphRoot:string,verify:(c:Credentials)=>Promise<Credentials>,appId:string){
+ const claim=await db.rpc('ootd_social_publish_claim',{run_ticket:ticket});
+ if(claim.error)throw new PublishProblem('claim_failed',true);
+ if(!claim.data)return {processed:false};
+ const q=claim.data as Work;
+ const finish=async(outcome:string,metaId:string|null=null,reason:string|null=null)=>{
+  const r=await db.rpc('ootd_social_publish_finish',{run_ticket:ticket,outcome,meta_id:metaId,reason});
+  if(r.error||r.data!==true)throw new PublishProblem('finish_not_recorded',true);
+ };
+ let publicSendStarted=false;
+ let completed=false;
+ try{
+  const saved=await db.rpc('ootd_social_read_secret');
+  if(saved.error||!saved.data?.value)throw new PublishProblem('connection_unavailable');
+  const credentials=await verify(JSON.parse(saved.data.value));
+  const t=transport(graphRoot,credentials.token);
+  if(q.mode==='poll'){
+   if(!safeId(q.remote_id))throw new PublishProblem('invalid_meta_id');
+   const state=facebookReelState(await t.get(q.remote_id,{fields:'status'}));
+   await finish(state,q.remote_id,state==='failed'?'facebook_video_rejected':null);
+   return {processed:true,state};
+  }
+  const tags=(q.comment_hashtags??[]).filter(tag=>typeof tag==='string'&&/^#[\p{L}\p{N}_]+$/u.test(tag)).slice(0,30).join(' ');
+  if(q.platform.startsWith('instagram_')&&tags){
+   // Validate comment permission before publishing, so the disclosure/CTA and
+   // the separate hashtag comment can be fulfilled together.
+   const d=new URL('debug_token',graphRoot);d.searchParams.set('input_token',credentials.token);
+   const r=await fetch(d,{headers:{Authorization:'Bearer '+appId+'|'+credentials.appSecret},signal:AbortSignal.timeout(12000),redirect:'error'});
+   if(!r.ok)throw new PublishProblem('comment_permission_check_failed',r.status>=500||r.status===429);
+   const scopes=(await r.json()).data?.scopes;
+   if(!Array.isArray(scopes)||!scopes.includes('instagram_manage_comments'))throw new PublishProblem('instagram_comment_permission_required');
+  }
+  const prepared=await prepareMeta(t,page,ig,q,await assets(db,q));
+  const begin=await db.rpc('ootd_social_publish_begin',{run_ticket:ticket});
+  if(begin.error)throw new PublishProblem('begin_failed',true);
+  if(begin.data!==true)return {processed:false};
+  publicSendStarted=true;
+  const sent=await prepared.send();
+  await finish(sent.state,sent.id);
+  completed=true;
+  if(sent.state==='published'&&q.platform.startsWith('instagram_')&&tags){
+   const mark=await db.rpc('ootd_social_publish_comment',{run_ticket:ticket,outcome:'pending',meta_id:null});
+   if(mark.error||mark.data!==true)return {processed:true,state:sent.state,comment:'not_started'};
+   let commentOutcome='uncertain',commentId:string|null=null;
+   try{
+    const response=await t.post(sent.id+'/comments',{message:tags});
+    if(safeId(response.id)){commentOutcome='published';commentId=response.id;}
+   }catch{/* Never blindly repeat an ambiguous comment. */}
+   const recorded=await db.rpc('ootd_social_publish_comment',{run_ticket:ticket,outcome:commentOutcome,meta_id:commentId});
+   return {processed:true,state:sent.state,comment:recorded.error||recorded.data!==true?'not_recorded':commentOutcome};
+  }
+  return {processed:true,state:sent.state};
+ }catch(e){
+  if(completed)return {processed:true,state:'published',comment:'not_recorded'};
+  if(q.mode==='poll'){
+   // Read-only polling can safely be retried, unlike a public send.
+   await finish('submitted',q.remote_id??null,safeCode(e));
+   return {processed:true,state:'submitted'};
+  }
+  const state=publicSendStarted?'uncertain':e instanceof PublishProblem&&e.retryable?'retry':'failed';
+  await finish(state,null,safeCode(e));
+  return {processed:true,state};
+ }
+}
