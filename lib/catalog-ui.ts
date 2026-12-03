@@ -20,3 +20,8 @@ export function relatedProducts(id:string,products:Product[],looks:Look[]){
   ids.delete(id);
   return products.filter(p=>ids.has(p.id));
 }
+
+export type TabletColumns=2|3|4;
+export const tabletColumnsKey='ootd-tablet-columns-v1';
+export function readTabletColumns(value:unknown):TabletColumns{return value==='3'?3:value==='4'?4:2;}
+export function nextTabletColumns(value:TabletColumns):TabletColumns{return value===2?3:value===3?4:2;}

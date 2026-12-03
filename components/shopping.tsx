@@ -9,7 +9,7 @@ import {shareProduct} from '../lib/attribution';
 import {useState,useEffect,useRef,useMemo} from 'react';
 import type {Product,Look} from '../lib/catalog-types';
 import {audienceLabels,matchesAudience,isAudience} from '../supabase/functions/ootd-caption/audience';
-import {relatedProducts,readCatalogFilters} from '../lib/catalog-ui';
+import {relatedProducts,readCatalogFilters,readTabletColumns,nextTabletColumns,tabletColumnsKey,type TabletColumns} from '../lib/catalog-ui';
 const shops:Record<string,string>={shopee:'Shopee',tiktok_shop:'TikTok Shop',tokopedia:'Tokopedia'};
 export function currency(value:number){return 'Rp'+value.toLocaleString('id-ID');}
 function savedIds():string[]{
@@ -116,10 +116,17 @@ function Details({p,saved,toggle,related=[],full=false,startVideo=false}:{startV
     <p><a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(p.name+' '+shareProduct(p.slug))} target="_blank" rel="noopener noreferrer">Kirim ke WhatsApp</a></p>{related.length>0&&<section className="related-products"><h3>{full?'Produk terkait':'Cocok dipadukan dengan'}</h3><ul>{related.map(item=><li key={item.id}><a className="text-link" href={productHref(item.slug)}>{item.name} · {currency(item.price)}</a></li>)}</ul></section>}</div></div>;
 }
 export function ProductDetails({p,related=[]}:{p:Product;related?:Product[]}){const f=useFavorites();return <Details full p={p} related={related} saved={f.ids.includes(p.id)} toggle={()=>f.toggle(p.id)}/>;}
+function GridDensityIcon({columns}:{columns:TabletColumns}){
+ const size=20/columns,gap=2,cell=size-gap;
+ return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.35" aria-hidden="true">{Array.from({length:columns*2},(_,i)=><rect key={i} x={3+(i%columns)*size} y={2+(Math.floor(i/columns))*10} width={cell} height={8} rx=".8"/>)}</svg>;
+}
 export function Catalog({products,categories,failed,looks=[],home=false,partial=false,heroTitle='Temukan Gaya Terbaikmu',heroDescription='Kurasi fashion wanita, pria, dan aksesori pilihan untuk setiap gaya dan kesempatan.'}:{heroTitle?:string;heroDescription?:string;partial?:boolean;home?:boolean;products:Product[];categories:{id:string;name:string;slug:string}[];failed:boolean;looks?:Look[]}){
   const f=useFavorites();
   const [filters,setFilters]=useState({q:'',kategori:'',segmen:'',urut:'baru',cepat:''});
   const [query,setQuery]=useState('');const [limit,setLimit]=useState(12);
+  const [tabletColumns,setTabletColumns]=useState<TabletColumns>(()=>{try{return readTabletColumns(localStorage.getItem(tabletColumnsKey));}catch{return 2;}});
+  function cycleGrid(){const next=nextTabletColumns(tabletColumns);setTabletColumns(next);try{localStorage.setItem(tabletColumnsKey,String(next));}catch{}}
+
   useEffect(()=>{const sync=(event:Event)=>{const value=(event as CustomEvent).detail;if(typeof value==='string')setQuery(value.slice(0,200));};window.addEventListener('ootd-header-search',sync);return()=>window.removeEventListener('ootd-header-search',sync);},[]);
   const [selected,select]=useState<Product|null>(null);const dialog=useRef<HTMLDialogElement>(null);
   const categoryKey=JSON.stringify(categories.map(c=>c.slug));
@@ -140,7 +147,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   const availableAudiences=Object.keys(audienceLabels).filter(v=>v!=='unknown'&&products.some(p=>p.audience===v));
   const hero=useMemo(()=>home?products.filter(p=>p.status==='active'&&p.product_images.length>0).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||a.id.localeCompare(b.id))[0]:undefined,[home,products]);
   const visibleCategories=categories.filter(c=>partial||products.some(p=>p.category_id===c.id&&matchesAudience(p.audience,filters.segmen)));
-  return <section className="wrap catalog catalog-editorial" id="etalase" data-catalog-home={home?'true':undefined}>
+  return <section className="wrap catalog catalog-editorial" id="etalase" data-tablet-columns={tabletColumns} data-catalog-home={home?'true':undefined}>
   {home?<div className="fashion-hero"><div className="hero-copy"><span>Inspirasi fashion &amp; gaya hidup</span><h1>{heroTitle==='Temukan Gaya Terbaikmu'?<>Temukan Gaya <em>Terbaikmu</em></>:heroTitle}</h1><p>{heroDescription}</p></div>{hero&&<div className="hero-photo" aria-hidden="true" data-product-id={hero.id}><CatalogImage path={'/foto/'+hero.product_images[0].id+'?size=small'} alt="" lazy/></div>}</div>:<div className="catalog-heading"><h2>Etalase</h2></div>}
   {filters.kategori==='tersimpan'&&<div className="saved-filter-status"><span>Produk tersimpan</span><button type="button" className="text-link" onClick={()=>apply({kategori:''})}>Lihat semua</button></div>}
   <div className="catalog-controls"><div className="catalog-toolbar">
@@ -152,6 +159,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
         <div className="catalog-quick"><div className="chips">{[['hemat','Di bawah Rp150 ribu'],['minggu','Baru minggu ini']].map(([v,label])=><button className="chip" key={v} aria-pressed={filters.cepat===v} onClick={()=>{apply({cepat:filters.cepat===v?'':v});}}>{label}</button>)}</div></div>
       </div>
     </details>
+    <button type="button" className="catalog-grid-toggle" aria-label={'Tampilan grid: '+tabletColumns+' kolom. Ubah ke '+nextTabletColumns(tabletColumns)+' kolom'} title={'Ubah ke '+nextTabletColumns(tabletColumns)+' kolom'} onClick={cycleGrid}><GridDensityIcon columns={tabletColumns}/><span className="grid-column-count" aria-hidden="true">{tabletColumns}</span></button>
   </div>
 
   <div className="fashion-categories" aria-label="Filter kategori"><button type="button" className="chip" aria-pressed={!filters.kategori} onClick={()=>apply({kategori:''})}>Semua</button>{visibleCategories.map(c=><button type="button" className="chip" key={c.slug} aria-pressed={filters.kategori===c.slug} onClick={()=>apply({kategori:c.slug})}>{c.name}</button>)}</div>
