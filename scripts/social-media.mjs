@@ -1,0 +1,118 @@
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {mkdtemp,readFile,writeFile,stat,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const exec=promisify(execFile);
+const endpoint='https://iwpnvfoyjxhgaiegnaza.supabase.co/functions/v1/ootd-social-media';
+const sourceOrigin='https://iwpnvfoyjxhgaiegnaza.supabase.co';
+const audience='ootd-social-media-renditions-v1';
+const maxSource=16*1024*1024,maxOutput=12*1024*1024;
+const problem=code=>new Error(code);
+const safeCode=e=>['duration_invalid','source_invalid','media_limit','unsupported_source','output_invalid','source_unavailable','conversion_failed','upload_failed'].includes(e?.message)?e.message:'conversion_failed';
+async function command(program,args,timeout=120000){
+ try{return (await exec(program,args,{timeout,maxBuffer:1024*1024,windowsHide:true})).stdout;}
+ catch{throw problem('conversion_failed');}
+}
+async function probe(path,format){
+ try{return JSON.parse(await command('ffprobe',['-v','error','-protocol_whitelist','file,pipe',...(format?['-f',format]:[]),'-show_streams','-show_format','-of','json',path],15000));}
+ catch{throw problem('source_invalid');}
+}
+const geometry=(w,h)=>"scale="+w+":"+h+":force_original_aspect_ratio=decrease:force_divisible_by=2,pad="+w+":"+h+":(ow-iw)/2:(oh-ih)/2:color=0xF2F0ED,setsar=1";
+async function convert(input,output,purpose){
+ const b=await readFile(input);
+ const format=b.subarray(0,4).toString()==='RIFF'&&b.subarray(8,12).toString()==='WEBP'?'webp_pipe':
+  b[0]===255&&b[1]===216?'jpeg_pipe':b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'png_pipe':
+  b.subarray(0,4).equals(Buffer.from([26,69,223,163]))?'matroska':b.subarray(4,8).toString()==='ftyp'?'mov':null;
+ if(!format||(purpose==='feed'?!['webp_pipe','jpeg_pipe','png_pipe'].includes(format):!['matroska','mov'].includes(format)))throw problem('unsupported_source');
+ const source=await probe(input,format),v=source.streams?.find(s=>s.codec_type==='video'&&s.disposition?.attached_pic!==1);
+ if(!v||v.width<2||v.height<2||v.width>8192||v.height>8192)throw problem('source_invalid');
+ const common=['-nostdin','-v','error','-y','-threads','2','-filter_threads','1','-protocol_whitelist','file,pipe','-f',format,'-i',input];
+ if(purpose==='feed'){
+  if(!['webp','mjpeg','png'].includes(v.codec_name))throw problem('unsupported_source');
+  await command('ffmpeg',[...common,'-map','0:v:0','-frames:v','1','-vf',geometry(1080,1350),'-q:v','3','-pix_fmt','yuvj420p','-an','-map_metadata','-1',output]);
+ }else if(purpose==='reels'){
+  const duration=Number(source.format?.duration??v.duration);
+  if(!Number.isFinite(duration)||duration<3||duration>90)throw problem('duration_invalid');
+  const audio=source.streams.some(s=>s.codec_type==='audio');
+  const kbps=Math.min(1800,Math.max(350,Math.floor((9.5*1024*1024*8)/duration/1000)-128));
+  const args=[...common,...(!audio?['-f','lavfi','-i','anullsrc=channel_layout=stereo:sample_rate=48000']:[]),
+   '-map','0:v:0','-map',audio?'0:a:0':'1:a:0','-t',String(duration),'-vf',geometry(720,1280)+',fps=30',
+   '-c:v','libx264','-preset','fast','-profile:v','high','-pix_fmt','yuv420p','-b:v',kbps+'k','-maxrate',kbps+'k','-bufsize',2*kbps+'k','-threads','2',
+   '-c:a','aac','-b:a','96k','-ar','48000','-ac','2','-movflags','+faststart','-map_metadata','-1','-map_chapters','-1',output];
+  await command('ffmpeg',args,180000);
+ }else throw problem('unsupported_source');
+ const out=await probe(output),ov=out.streams?.find(s=>s.codec_type==='video'),oa=out.streams?.find(s=>s.codec_type==='audio');
+ const size=(await stat(output)).size;
+ if(size<12||size>maxOutput)throw problem('media_limit');
+ if(purpose==='feed'){
+  if(ov?.codec_name!=='mjpeg'||ov.width!==1080||ov.height!==1350)throw problem('output_invalid');
+ }else{
+  const duration=Number(out.format?.duration),inputDuration=Number(source.format?.duration??v.duration);
+  if(ov?.codec_name!=='h264'||ov.width!==720||ov.height!==1280||ov.pix_fmt!=='yuv420p'||ov.avg_frame_rate!=='30/1'||oa?.codec_name!=='aac'||!Number.isFinite(duration)||Math.abs(duration-inputDuration)>0.5)throw problem('output_invalid');
+ }
+ return size;
+}
+async function token(){
+ const raw=process.env.ACTIONS_ID_TOKEN_REQUEST_URL,requestToken=process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+ if(!raw||!requestToken)throw problem('oidc_unavailable');
+ const u=new URL(raw);u.searchParams.set('audience',audience);
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+requestToken},signal:AbortSignal.timeout(10000),redirect:'error'});
+ if(!r.ok)throw problem('oidc_failed');
+ const value=(await r.json()).value;
+ if(typeof value!=='string')throw problem('oidc_failed');
+ return value;
+}
+async function call(action,headers={},body){
+ const t=await token();
+ const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+t,'x-ootd-media-action':action,...headers},body,redirect:'error',signal:AbortSignal.timeout(60000)});
+ if(!r.ok)throw problem(action==='upload'?'upload_failed':'worker_http_'+r.status);
+ return await r.json();
+}
+async function getSource(raw){
+ const u=new URL(raw);
+ if(u.origin!==sourceOrigin||!u.pathname.startsWith('/storage/v1/object/sign/')||u.username||u.password)throw problem('source_invalid');
+ const r=await fetch(u,{redirect:'error',signal:AbortSignal.timeout(30000)});
+ if(!r.ok||!r.body)throw problem('source_unavailable');
+ const declared=Number(r.headers.get('content-length'));
+ if(declared>maxSource)throw problem('media_limit');
+ const reader=r.body.getReader(),parts=[];let total=0;
+ try{while(true){const p=await reader.read();if(p.done)break;total+=p.value.length;if(total>maxSource){await reader.cancel();throw problem('media_limit');}parts.push(Buffer.from(p.value));}}finally{reader.releaseLock();}
+ if(total<12)throw problem('source_invalid');
+ return Buffer.concat(parts,total);
+}
+async function selfTest(){
+ const dir=await mkdtemp(join(tmpdir(),'ootd-media-test-'));
+ try{
+  const webp=join(dir,'photo.webp'),jpg=join(dir,'out.jpg'),webm=join(dir,'video.webm'),mp4=join(dir,'out.mp4');
+  await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','color=c=blue:s=320x240','-frames:v','1','-c:v','libwebp',webp]);
+  await convert(webp,jpg,'feed');
+  await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x240:r=24','-t','4','-c:v','libvpx','-threads','2','-an',webm]);
+  await convert(webm,mp4,'reels');
+  console.log('FFmpeg rendition self-test passed.');
+ }finally{await rm(dir,{recursive:true,force:true});}
+}
+async function run(){
+ let ready=0,failed=0;
+ for(let i=0;i<8;i++){
+  const {job}=await call('claim');
+  if(!job)break;
+  const headers={'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease};
+  const dir=await mkdtemp(join(tmpdir(),'ootd-social-'));
+  try{
+   const input=join(dir,'source'),output=join(dir,job.purpose==='reels'?'output.mp4':'output.jpg');
+   await writeFile(input,await getSource(job.url));
+   await convert(input,output,job.purpose);
+   const data=await readFile(output);
+   await call('upload',{...headers,'Content-Type':job.purpose==='reels'?'video/mp4':'image/jpeg','Content-Length':String(data.length)},data);
+   ready++;
+  }catch(e){
+   failed++;
+   try{await call('fail',{...headers,'x-ootd-media-error':safeCode(e)});}catch{/* lease expiration is recoverable */}
+   console.log('Conversion deferred: '+safeCode(e));
+  }finally{await rm(dir,{recursive:true,force:true});}
+ }
+ console.log('Renditions ready: '+ready+'; deferred: '+failed);
+}
+try{if(process.argv.includes('--self-test'))await selfTest();else await run();}
+catch(e){console.error('Media worker stopped: '+(String(e?.message).match(/^(oidc_[a-z]+|worker_http_[0-9]+)$/)?.[0]??safeCode(e)));process.exitCode=1;}

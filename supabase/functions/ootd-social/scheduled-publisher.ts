@@ -48,17 +48,20 @@ async function assets(db:SupabaseClient,q:Work):Promise<MediaAsset[]>{
   let path=selected;
   if(video){
    if(!videos.includes(path))throw new PublishProblem('video_not_current');
-   if(!/\.(mp4|mov)$/i.test(path))throw new PublishProblem('video_conversion_required');
+
   }else{
    if(!photos.has(path)&&!approvedVariants.includes(path))throw new PublishProblem('photo_not_current');
    if(photos.get(path)?.startsWith('Visual AI:')){
     if(q.content_kind!=='photo'||approvedVariants.length!==1)throw new PublishProblem('social_cover_required');
     path=approvedVariants[0];
    }
-   if(!/\.(jpe?g|png)$/i.test(path)||q.platform.startsWith('instagram_')&&!/\.jpe?g$/i.test(path))throw new PublishProblem('photo_conversion_required');
+
   }
   const bucket=video?'product-videos':'fashion-images';
-  const signed=await db.storage.from(bucket).createSignedUrl(path,3600);
+  const rendered=await db.rpc('ootd_social_media_resolve',{bucket,path,kind:video?'reels':'feed'});
+  if(rendered.error)throw new PublishProblem('media_lookup_failed',true);
+  if(typeof rendered.data!=='string'||! /^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(mp4|jpg)$/.test(rendered.data))throw new PublishProblem('social_rendition_pending',true);
+  const signed=await db.storage.from('ootd-social-media').createSignedUrl(rendered.data,3600);
   if(signed.error||!signed.data?.signedUrl)throw new PublishProblem('media_unavailable',true);
   const r=await fetch(signed.data.signedUrl,{method:'HEAD',signal:AbortSignal.timeout(8000),redirect:'error'});
   const mime=(r.headers.get('content-type')??'').split(';')[0].toLowerCase();
