@@ -16,6 +16,9 @@ const tabStorage={
 };
 export function clearAdminStorage(){for(const suffix of ['', '-code-verifier','-user'])tabStorage.removeItem(adminStorageKey+suffix);}
 export const sb=typeof window!=='undefined'&&allowedAdminOrigin(location.origin)&&url&&key?createClient(url,key,{auth:{storage:tabStorage,storageKey:adminStorageKey,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}}):null;
+// Separate anonymous client: never inherits a Studio session or privileged token.
+export const publicStudio=typeof window!=='undefined'&&onlineMode&&allowedAdminOrigin(location.origin)&&url&&key?createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'ootd-studio-public-review'}}):null;
+export async function publicReviewAllowed(){if(!publicStudio)return false;try{const r=await publicStudio.rpc('ootd_studio_login_required');return !r.error&&r.data===false;}catch{return false;}}
 export function adminStage(user:{email?:string;app_metadata?:Record<string,unknown>}|null|undefined,aal:string|null|undefined){
  return !isAdmin(user)?'login':aal==='aal2'?'ready':'mfa';
 }
