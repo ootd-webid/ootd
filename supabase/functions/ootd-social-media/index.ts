@@ -1,0 +1,68 @@
+import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
+import {createRemoteJWKSet,jwtVerify} from 'npm:jose@6.1.3';
+import {trustedWorkflow} from './identity.ts';
+
+const env=(name:string)=>Deno.env.get(name)||'';
+const named=(name:string)=>{try{return JSON.parse(env(name)).default||'';}catch{return '';}};
+const db=createClient(env('SUPABASE_URL'),named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY'),{auth:{persistSession:false,autoRefreshToken:false}});
+const issuer='https://token.actions.githubusercontent.com';
+const audience='ootd-social-media-renditions-v1';
+const keys=createRemoteJWKSet(new URL(issuer+'/.well-known/jwks'),{timeoutDuration:5000});
+const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
+const reply=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
+const maxBytes=12*1024*1024;
+
+Deno.serve(async req=>{
+ if(req.method!=='POST'||req.headers.has('origin'))return reply(405,{error:'method'});
+ const token=req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_.-]+)$/)?.[1];
+ if(!token||token.length>8192)return reply(401,{error:'auth'});
+ try{
+  const {payload}=await jwtVerify(token,keys,{issuer,audience,algorithms:['RS256'],requiredClaims:['exp','iat','nbf'],maxTokenAge:'10m',clockTolerance:10});
+  if(!trustedWorkflow(payload))return reply(403,{error:'workflow'});
+ }catch{return reply(401,{error:'auth'});}
+ try{
+  const action=req.headers.get('x-ootd-media-action');
+  if(action==='claim'){
+   const r=await db.rpc('ootd_social_media_claim');
+   if(r.error)return reply(503,{error:'claim_failed'});
+   const j=r.data;
+   if(!j)return reply(200,{job:null});
+   const signed=await db.storage.from(j.bucket).createSignedUrl(j.path,900);
+   if(signed.error||!signed.data?.signedUrl){
+    await db.rpc('ootd_social_media_finish',{job:j.id,claim:j.lease,code:'source_unavailable'});
+    return reply(503,{error:'source_unavailable'});
+   }
+   return reply(200,{job:{id:j.id,lease:j.lease,purpose:j.purpose,url:signed.data.signedUrl}});
+  }
+  const id=req.headers.get('x-ootd-media-job'),lease=req.headers.get('x-ootd-media-lease');
+  if(!uuid(id)||!uuid(lease))return reply(400,{error:'job'});
+  if(action==='fail'){
+   const code=req.headers.get('x-ootd-media-error')||'conversion_failed';
+   if(!/^[a-z0-9_]{1,80}$/.test(code))return reply(400,{error:'code'});
+   const r=await db.rpc('ootd_social_media_finish',{job:id,claim:lease,code});
+   return reply(r.error||r.data!==true?409:200,{recorded:!r.error&&r.data===true});
+  }
+  if(action!=='upload')return reply(400,{error:'action'});
+  const j=await db.from('ootd_social_media_jobs').select('id,purpose').eq('id',id).eq('lease',lease).eq('state','working').gt('lease_until',new Date().toISOString()).maybeSingle();
+  if(j.error||!j.data)return reply(409,{error:'lease'});
+  const video=j.data.purpose==='reels',mime=video?'video/mp4':'image/jpeg';
+  const size=Number(req.headers.get('content-length'));
+  if(req.headers.get('content-type')!==mime||!Number.isInteger(size)||size<12||size>maxBytes||!req.body)return reply(400,{error:'media_limit'});
+  const reader=req.body.getReader(),parts:Uint8Array[]=[];let length=0;
+  try{while(true){const p=await reader.read();if(p.done)break;length+=p.value.length;if(length>size||length>maxBytes){await reader.cancel();return reply(400,{error:'media_limit'});}parts.push(p.value);}}finally{reader.releaseLock();}
+  if(length!==size)return reply(400,{error:'length'});
+  const bytes=new Uint8Array(length);let offset=0;for(const p of parts){bytes.set(p,offset);offset+=p.length;}
+  const valid=video?String.fromCharCode(...bytes.subarray(4,8))==='ftyp':bytes[0]===255&&bytes[1]===216&&bytes[length-2]===255&&bytes[length-1]===217;
+  if(!valid)return reply(400,{error:'media_signature'});
+  const path=id+'/'+lease+(video?'.mp4':'.jpg');
+  const saved=await db.storage.from('ootd-social-media').upload(path,bytes,{contentType:mime,upsert:false,cacheControl:'3600'});
+  if(saved.error)return reply(503,{error:'storage_failed'});
+  const done=await db.rpc('ootd_social_media_finish',{job:id,claim:lease,output_bytes:length});
+  if(done.error||done.data!==true){
+   // Do not remove the object on an ambiguous database response: a committed
+   // receipt might already reference it. Attempts use unique paths.
+   return reply(409,{error:'receipt_not_confirmed'});
+  }
+  return reply(200,{recorded:true});
+ }catch{return reply(503,{error:'worker_failed'});}
+});
