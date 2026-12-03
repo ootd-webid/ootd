@@ -81,3 +81,27 @@ test('Checkpoint persistence failure cannot start public send',async()=>{
  await assert.rejects(()=>prepareMeta(t,'1','2',q,video,{save:async()=>{throw Error('checkpoint failed');}}),/checkpoint failed/);
  assert.deepEqual(calls.map(c=>c.path),['2/media']);
 });
+
+test('Instagram photo uses the saved parent container on retry',async()=>{
+ const {t,calls}=fixture();const draft={...q,platform:'instagram_feed',content_kind:'photo'};
+ let saved='';t.get=async()=>({status_code:'IN_PROGRESS'});
+ await assert.rejects(()=>prepareMeta(t,'1','2',draft,image,{save:async id=>{saved=id;}}),/instagram_processing/);
+ assert.equal(saved,'100');t.get=async()=>({status_code:'FINISHED'});
+ const prepared=await prepareMeta(t,'1','2',draft,image,{container:saved,save:async()=>{throw Error('unexpected new parent');}});
+ assert.equal(calls.filter(c=>c.path==='2/media').length,1);await prepared.send();
+ assert.equal(calls.at(-1)?.params.creation_id,saved);
+});
+test('Instagram carousel resumes saved children and persists the parent',async()=>{
+ const {t,calls}=fixture();const draft={...q,platform:'instagram_feed',content_kind:'multi'},photos=[...image,{url:'https://storage.example/second.jpg',type:'photo' as const}];
+ let children:string[]=[];let parent:string|undefined;
+ const checkpoint={save:async(id:string)=>{parent=id;},saveChildren:async(ids:string[])=>{children=ids;}};
+ t.get=async()=>({status_code:'IN_PROGRESS'});
+ await assert.rejects(()=>prepareMeta(t,'1','2',draft,photos,checkpoint),/instagram_processing/);
+ assert.deepEqual(children,['100','101']);assert.equal(parent,undefined);
+ t.get=async()=>({status_code:'FINISHED'});
+ const prepared=await prepareMeta(t,'1','2',draft,photos,{...checkpoint,children});
+ assert.equal(calls.filter(c=>c.params.is_carousel_item==='true').length,2);
+ assert.equal(calls.filter(c=>c.params.media_type==='CAROUSEL').length,1);
+ assert.equal(parent,'102');await prepared.send();
+ assert.equal(calls.at(-1)?.params.creation_id,parent);
+});
