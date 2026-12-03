@@ -40,6 +40,26 @@ async function videoDuration(path,format,source,v){
  return Math.round((end-first)*1000)/1000;
 }
 const geometry=(w,h)=>"scale="+w+":"+h+":force_original_aspect_ratio=decrease:force_divisible_by=2,pad="+w+":"+h+":(ow-iw)/2:(oh-ih)/2:color=0xF2F0ED,setsar=1";
+// Walk MP4 box boundaries rather than searching arbitrary encoded bytes.
+function verifyMp4Layout(bytes){
+ let moov=-1,mdat=-1,edits=false;
+ function scan(start,end,depth){
+  for(let i=start;i+8<=end;){
+   const size=bytes.readUInt32BE(i),type=bytes.toString('ascii',i+4,i+8);
+   let n=size,h=8;
+   if(size===1){if(i+16>end)throw problem('output_invalid');n=Number(bytes.readBigUInt64BE(i+8));h=16;}
+   if(size===0)n=end-i;
+   if(!Number.isSafeInteger(n)||n<h||i+n>end)throw problem('output_invalid');
+   if(depth===0&&type==='moov')moov=i;
+   if(depth===0&&type==='mdat'&&mdat<0)mdat=i;
+   if(type==='edts'||type==='elst')edits=true;
+   if(type==='moov'||type==='trak')scan(i+h,i+n,depth+1);
+   i+=n;
+  }
+ }
+ scan(0,bytes.length,0);
+ if(moov<0||mdat<0||moov>mdat||edits)throw problem('output_invalid');
+}
 async function convert(input,output,purpose){
  const b=await readFile(input);
  const format=b.subarray(0,4).toString()==='RIFF'&&b.subarray(8,12).toString()==='WEBP'?'webp_pipe':
@@ -61,8 +81,8 @@ async function convert(input,output,purpose){
   const kbps=Math.min(1800,Math.max(350,Math.floor((9.5*1024*1024*8)/duration/1000)-128));
   const args=[...common,...(!audio?['-f','lavfi','-i','anullsrc=channel_layout=stereo:sample_rate=48000']:[]),
    '-map','0:v:0','-map',audio?'0:a:0':'1:a:0','-t',String(duration),'-vf',geometry(720,1280)+',fps=30',
-   '-c:v','libx264','-preset','fast','-profile:v','high','-pix_fmt','yuv420p','-b:v',kbps+'k','-maxrate',kbps+'k','-bufsize',2*kbps+'k','-threads','2',
-   '-c:a','aac','-b:a','96k','-ar','48000','-ac','2','-movflags','+faststart','-map_metadata','-1','-map_chapters','-1',output];
+   '-c:v','libx264','-preset','fast','-profile:v','high','-pix_fmt','yuv420p','-bf','0','-g','60','-flags','+cgop','-b:v',kbps+'k','-maxrate',kbps+'k','-bufsize',2*kbps+'k','-threads','2',
+   '-c:a','aac','-b:a','96k','-ar','48000','-ac','2','-movflags','+faststart','-use_editlist','0','-avoid_negative_ts','make_zero','-map_metadata','-1','-map_chapters','-1',output];
   await command('ffmpeg',args,180000);
  }else throw problem('unsupported_source');
  const out=await probe(output),ov=out.streams?.find(s=>s.codec_type==='video'),oa=out.streams?.find(s=>s.codec_type==='audio');
@@ -71,6 +91,7 @@ async function convert(input,output,purpose){
  if(purpose==='feed'){
   if(ov?.codec_name!=='mjpeg'||ov.width!==1080||ov.height!==1350)throw problem('output_invalid');
  }else{
+  verifyMp4Layout(await readFile(output));
   const duration=Number(out.format?.duration);
   if(ov?.codec_name!=='h264'||ov.width!==720||ov.height!==1280||ov.pix_fmt!=='yuv420p'||ov.avg_frame_rate!=='30/1'||oa?.codec_name!=='aac'||!Number.isFinite(duration)||Math.abs(duration-inputDuration)>0.5)throw problem('output_invalid');
  }
