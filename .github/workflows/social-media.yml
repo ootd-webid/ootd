@@ -8,6 +8,7 @@ on:
     paths:
       - '.github/workflows/social-media.yml'
       - 'scripts/social-media.mjs'
+      - 'supabase/migrations/*_ootd_social_media_renditions.sql'
       - 'supabase/functions/ootd-social-media/**'
 permissions:
   contents: read
