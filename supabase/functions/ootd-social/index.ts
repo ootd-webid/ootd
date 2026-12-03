@@ -1,5 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {calendarError,legacyCalendar} from './calendar.ts';
+import {scheduledPublication} from './scheduled-publisher.ts';
 const env=(n:string)=>Deno.env.get(n)||'';
 const named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),key=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
@@ -58,6 +59,16 @@ Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return respond(405,{error:'Metode tidak diizinkan.'});
  try{
+  const ticket=req.headers.get('x-ootd-publish-ticket');
+  if(ticket!==null){
+   if(origin||!uuid(ticket))return respond(403,{error:'Tiket tidak valid.'});
+   const raw=await req.text();if(raw.length>200)return respond(400,{error:'Permintaan tidak valid.'});
+   let payload;try{payload=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
+   if(payload?.action!=='publish_scheduled')return respond(400,{error:'Permintaan tidak valid.'});
+   const result=await scheduledPublication(db,ticket,PAGE,IG,GRAPH,async c=>(await validate(c)).credentials,APP);
+   // Do not reveal work IDs, credentials, signed URLs, or the ticket itself.
+   return respond(result.processed?200:403,{accepted:result.processed});
+  }
   const token=req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];if(!token)return respond(401,{error:'Sesi tidak sah.'});
   const client=createClient(url,key,{...opts,global:{headers:{Authorization:'Bearer '+token}}});
   const user=await client.auth.getUser(token);if(user.error||!user.data.user)return respond(401,{error:'Sesi tidak sah.'});
