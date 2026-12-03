@@ -1,4 +1,5 @@
 import {prepareVideo} from './video';
+import {masterBucket,videoMasterPath,mediaExtension} from '../lib/media-master';
 import {MediaProgress,type MediaProgressState} from './media-progress';
 import {changeVideoPaths,validOwnedVideo} from '../lib/media-edit';
 import {productVideos,maxProductVideos} from '../lib/media-library';
@@ -167,25 +168,28 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy}:{
   setUploading(true);setMessage('');
   try{
    setVideoProgress({label:'Mengompres video…',done:0,total:1,working:true});
-   const media=await prepareVideo(file);await ensureStorageSpace(media.size);
+   const media=await prepareVideo(file);await ensureStorageSpace(media.size+file.size);
    setVideoProgress({label:'Mengunggah video…',done:0,total:1,working:true});
    const sb=await requireAdmin();const path=p.id+'/'+crypto.randomUUID()+(media.type==='video/mp4'?'.mp4':'.webm');
-   const bucket=sb.storage.from('product-videos');
-   const stored=await bucket.upload(path,media,{contentType:media.type});if(stored.error)throw Error('Video gagal diunggah.');
+   const bucket=sb.storage.from('product-videos'),master=sb.storage.from(masterBucket),masterPath=videoMasterPath(p.id,path);
+   setVideoProgress({label:'Menyimpan master video…',done:0,total:1,working:true});
+   const original=await master.upload(masterPath,file,{contentType:file.type,upsert:false});if(original.error)throw Error('Master video gagal disimpan.');
+   setVideoProgress({label:'Mengunggah video ringan…',done:0,total:1,working:true});
+   const stored=await bucket.upload(path,media,{contentType:media.type});if(stored.error){await master.remove([masterPath]);throw Error('Video gagal diunggah.');}
    setVideoProgress({label:'Menyimpan video…',done:0,total:1,working:true});
    const paths=replace?changeVideoPaths(existing,replace,path):[...existing,path];
    const result=await sb.from('products').update({video_paths:paths}).eq('id',p.id).eq('updated_at',requireVersion(p.updated_at)).is('deleted_at',null).select('id,updated_at').single();
-   if(result.error){if(/^[0-9A-Z]{5}$/.test(result.error.code))await bucket.remove([path]);throw Error('Video gagal ditautkan ke produk.');}
-   onVideoVersion(result.data.updated_at,paths);let cleanupFailed=false;if(replace){try{cleanupFailed=!!(await bucket.remove([replace])).error;}catch{cleanupFailed=true;}}
+   if(result.error){if(/^[0-9A-Z]{5}$/.test(result.error.code)){await bucket.remove([path]);await master.remove([masterPath]);}throw Error('Video gagal ditautkan ke produk.');}
+   onVideoVersion(result.data.updated_at,paths);let cleanupFailed=false;if(replace){try{const web=await bucket.remove([replace]);const original=await master.remove([videoMasterPath(p.id,replace)]);cleanupFailed=!!(web.error||original.error);}catch{cleanupFailed=true;}}
    setMessage((replace?'Video diganti.':'Video disimpan.')+(cleanupFailed?' File lama belum berhasil dibersihkan.':''));refresh(n=>n+1);
   }catch(e){setMessage(e instanceof Error?e.message:'Video gagal disimpan.');}finally{setVideoProgress(null);setUploading(false);}
  }
  async function deleteVideo(path:string){
   if(!p||uploading||galleryBusy||pending||!validOwnedVideo(p.id,path))return;
   setUploading(true);setRemoveVideo(null);setMessage('');
-  try{const paths=changeVideoPaths(productVideos(p),path);const sb=await requireAdmin();const r=await sb.from('products').update({video_paths:paths}).eq('id',p.id).eq('updated_at',requireVersion(p.updated_at)).is('deleted_at',null).select('updated_at').single();if(r.error||!r.data)throw Error('Video berubah atau gagal dihapus. Muat ulang.');onVideoVersion(r.data.updated_at,paths);let cleanupFailed=false;try{cleanupFailed=!!(await sb.storage.from('product-videos').remove([path])).error;}catch{cleanupFailed=true;}setMessage('Video dihapus.'+(cleanupFailed?' File storage belum berhasil dibersihkan.':''));refresh(n=>n+1);}catch(e){setMessage(e instanceof Error?e.message:'Video gagal dihapus.');}finally{setUploading(false);}
+  try{const paths=changeVideoPaths(productVideos(p),path);const sb=await requireAdmin();const r=await sb.from('products').update({video_paths:paths}).eq('id',p.id).eq('updated_at',requireVersion(p.updated_at)).is('deleted_at',null).select('updated_at').single();if(r.error||!r.data)throw Error('Video berubah atau gagal dihapus. Muat ulang.');onVideoVersion(r.data.updated_at,paths);let cleanupFailed=false;try{const web=await sb.storage.from('product-videos').remove([path]);const original=await sb.storage.from(masterBucket).remove([videoMasterPath(p.id,path)]);cleanupFailed=!!(web.error||original.error);}catch{cleanupFailed=true;}setMessage('Video dihapus.'+(cleanupFailed?' File storage belum berhasil dibersihkan.':''));refresh(n=>n+1);}catch(e){setMessage(e instanceof Error?e.message:'Video gagal dihapus.');}finally{setUploading(false);}
  }
- async function downloadVideos(paths:string[]){if(uploading||!paths.length)return;setUploading(true);setMessage('Menyiapkan video…');try{const sb=await requireAdmin();const files=[];for(const path of paths){const r=await sb.storage.from('product-videos').download(path);if(r.error||!r.data)throw Error('Video tidak dapat diunduh.');files.push({name:path.split('/').pop()!,data:new Uint8Array(await r.data.arrayBuffer()),blob:r.data});}if(files.length===1)saveFile(files[0].blob,files[0].name);else saveFile(zipFiles(files),'ootd-video.zip');setMessage('Video siap diunduh.');}catch(e){setMessage(e instanceof Error?e.message:'Unduhan gagal.');}finally{setUploading(false);}}
+ async function downloadVideos(paths:string[]){if(!p||uploading||!paths.length)return;setUploading(true);setMessage('Menyiapkan video kualitas tinggi…');try{const sb=await requireAdmin();const files=[];let legacy=0;for(const path of paths){const original=await sb.storage.from(masterBucket).download(videoMasterPath(p.id,path));let blob=original.data;if(original.error||!blob||!mediaExtension(blob.type)){const r=await sb.storage.from('product-videos').download(path);if(r.error||!r.data)throw Error('Video tidak dapat diunduh.');blob=r.data;legacy++;}const name=path.split('/').pop()!.replace(/\.(mp4|webm)$/,'')+'.'+(mediaExtension(blob.type)??path.split('.').pop());files.push({name,data:new Uint8Array(await blob.arrayBuffer()),blob});}if(files.length===1)saveFile(files[0].blob,files[0].name);else saveFile(zipFiles(files),'ootd-video.zip');setMessage('Video siap diunduh.'+(legacy?' '+legacy+' video memakai versi terbaik yang tersedia karena master tidak tersedia.':' Master asli diunduh.'));}catch(e){setMessage(e instanceof Error?e.message:'Unduhan gagal.');}finally{setUploading(false);}}
  async function reorderVideos(from:number,to:number){if(!p||uploading||galleryBusy||pending)return;const paths=productVideos(p);if(to<0||to>=paths.length)return;[paths[from],paths[to]]=[paths[to],paths[from]];setUploading(true);try{const sb=await requireAdmin();const r=await sb.from('products').update({video_paths:paths}).eq('id',p.id).eq('updated_at',requireVersion(p.updated_at)).is('deleted_at',null).select('updated_at').single();if(r.error)throw Error('Urutan berubah. Muat ulang.');onVideoVersion(r.data.updated_at,paths);refresh(n=>n+1);}catch(e){setMessage(e instanceof Error?e.message:'Urutan gagal.');}finally{setUploading(false);}}
  const rating=reviews.length?reviews.reduce((n,r)=>n+r.stars,0)/reviews.length:0;
  return <div className="studio">

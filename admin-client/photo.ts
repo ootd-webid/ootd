@@ -32,8 +32,8 @@ async function encodeVariants(file:File,widths:number[],ratio:number,limit:numbe
    ctx.drawImage(bitmap,0,0,size.width,size.height);
    let blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',0.86));
    const target=width<=360?45*1024:220*1024;
-   for(const q of [0.80,0.74,0.68]){if(!blob||blob.size<=target)break;blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',q));}
-   if(!blob||blob.type!=='image/webp'||blob.size>maxBytes)throw Error('Konversi WebP gagal.');
+   for(const q of [0.80,0.74,0.68,0.60,0.52,0.44]){if(!blob||blob.size<=target)break;blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',q));}
+   if(!blob||blob.type!=='image/webp'||blob.size>(width===360?80*1024:width===1080?350*1024:maxBytes))throw Error('Konversi WebP gagal.');
    return blob;
   }));
  }finally{bitmap.close();}

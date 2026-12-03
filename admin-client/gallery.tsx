@@ -7,7 +7,8 @@ import {requireAdmin} from './auth';
 import {encodePhoto,gallerySlot} from './photo';
 import {ensureStorageSpace} from './storage-budget';
 import {moveItem} from '../lib/admin-ui';
-import {saveFile,socialJpeg,zipFiles} from './download-photos';
+import {saveFile,zipFiles} from './download-photos';
+import {masterBucket,photoMasterPath,mediaExtension} from '../lib/media-master';
 type Photo={id:string;position:number;url:string;alt:string;src:string};
 export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange,onBusy}:{id:string;disabled?:boolean;downloadOnly?:boolean;onPhotos?:(photos:Photo[])=>void;onChange?:()=>void;onBusy?:(busy:boolean)=>void}){
  const [photos,setPhotos]=useState<Photo[]>([]),[busy,setBusy]=useState(true),[msg,setMsg]=useState(''),[revision,reload]=useState(0),[ready,setReady]=useState(false),[drag,setDrag]=useState(''),[selected,setSelected]=useState<string[]>([]),[downloading,setDownloading]=useState(false);
@@ -51,16 +52,19 @@ export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange,
     const slot=gallerySlot(slots.data.map(p=>p.position));if(slot===undefined)throw Error('Maksimal sepuluh foto.');
     phase('Mengompres foto '+(saved+1)+' dari '+files.length+'…');
     const blobs=await encodePhoto(file),imageId=crypto.randomUUID(),prefix=id+'/'+imageId;
-    await ensureStorageSpace(blobs.reduce((sum,b)=>sum+b.size,0));
+    await ensureStorageSpace(file.size+blobs.reduce((sum,b)=>sum+b.size,0));
     const bucket=sb.storage.from('fashion-images'),uploaded:string[]=[];
+    const master=sb.storage.from(masterBucket),masterPath=photoMasterPath(id,{id:imageId,url:prefix+'-1080.webp'});
+    phase('Menyimpan master foto '+(saved+1)+'…');
+    const original=await master.upload(masterPath,file,{contentType:file.type,upsert:false});if(original.error)throw Error('Master foto gagal disimpan.');
     for(const [index,width] of [360,1080].entries()){
      phase('Mengunggah foto '+(saved+1)+' · '+width+' px…');
      const path=prefix+'-'+width+'.webp',r=await bucket.upload(path,blobs[index],{contentType:'image/webp',upsert:false});
-     if(r.error){if(uploaded.length)await bucket.remove(uploaded);throw Error('Foto gagal diunggah.');}uploaded.push(path);
+     if(r.error){if(uploaded.length)await bucket.remove(uploaded);await master.remove([masterPath]);throw Error('Foto gagal diunggah.');}uploaded.push(path);
     }
     phase('Menyimpan foto '+(saved+1)+'…');
     const r=await sb.from('product_images').insert({id:imageId,product_id:id,url:uploaded[1],position:slot,alt:product.data.name});
-    if(r.error){if(r.error.code&&/^\d{5}$/.test(r.error.code))await bucket.remove(uploaded);throw Error('Foto gagal dikonfirmasi. Muat ulang sebelum mengunggah kembali.');}
+    if(r.error){if(r.error.code&&/^[0-9A-Z]{5}$/.test(r.error.code)){await bucket.remove(uploaded);await master.remove([masterPath]);}throw Error('Foto gagal dikonfirmasi. Muat ulang sebelum mengunggah kembali.');}
     saved++;phase('Foto tersimpan',false);
    }
    setMsg(saved+' foto disimpan.');onChange?.();
@@ -70,7 +74,7 @@ export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange,
  async function remove(chosen:Photo[]){
   if(busy||disabled||downloadOnly||!ready||!chosen.length)return;
   setBusy(true);setConfirm(null);setMsg('');let removed=0,cleanupFailed=false;
-  try{const sb=await requireAdmin();for(const p of chosen){const paths=photoPaths(id,p);const r=await sb.from('product_images').delete().eq('product_id',id).eq('id',p.id).eq('url',p.url).select('id').single();if(r.error||r.data?.id!==p.id)throw Error('Foto berubah atau tidak dapat dihapus. Muat ulang.');removed++;try{const result=await sb.storage.from('fashion-images').remove(paths);if(result.error)cleanupFailed=true;}catch{cleanupFailed=true;}}setMsg(removed+' foto dihapus.'+(cleanupFailed?' Sebagian file storage belum berhasil dibersihkan.':''));}
+  try{const sb=await requireAdmin();for(const p of chosen){const paths=photoPaths(id,p);const r=await sb.from('product_images').delete().eq('product_id',id).eq('id',p.id).eq('url',p.url).select('id').single();if(r.error||r.data?.id!==p.id)throw Error('Foto berubah atau tidak dapat dihapus. Muat ulang.');removed++;try{const result=await sb.storage.from('fashion-images').remove(paths);if(result.error)cleanupFailed=true;const original=await sb.storage.from(masterBucket).remove([photoMasterPath(id,p)]);if(original.error)cleanupFailed=true;}catch{cleanupFailed=true;}}setMsg(removed+' foto dihapus.'+(cleanupFailed?' Sebagian file storage belum berhasil dibersihkan.':''));}
   catch(e){setMsg(removed+' foto dihapus. '+(e instanceof Error?e.message:'Penghapusan gagal.'));}finally{if(removed)onChange?.();reload(n=>n+1);setBusy(false);}
  }
  async function saveAlt(){
@@ -81,9 +85,14 @@ export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange,
   if(downloading||busy||!ready||!selected.length)return;setDownloading(true);setMsg('Menyiapkan foto kualitas tinggi…');
   try{
    const sb=await requireAdmin();const files=[];const chosen=photos.filter(p=>selected.includes(p.id));
-   for(const p of chosen){if(!z.uuid().safeParse(p.id).success||p.url!==id+'/'+p.id+'-1080.webp')throw Error('Foto tidak valid.');const r=await sb.storage.from('fashion-images').download(p.url);if(r.error||!r.data)throw Error('Foto gagal diunduh.');const jpeg=await socialJpeg(r.data);files.push({name:'ootd-'+(photos.indexOf(p)+1)+'-'+p.id.slice(0,8)+'.jpg',data:new Uint8Array(await jpeg.arrayBuffer())});}
-   if(files.length===1)saveFile(new Blob([new Uint8Array(files[0].data)],{type:'image/jpeg'}),files[0].name);else saveFile(zipFiles(files),'ootd-'+id.slice(0,8)+'-foto.zip');
-   setMsg(files.length+' foto siap disimpan.');
+   let legacy=0;
+   for(const p of chosen){const masterPath=photoMasterPath(id,p);const original=await sb.storage.from(masterBucket).download(masterPath);let blob=original.data;
+    if(original.error||!blob||!mediaExtension(blob.type)){const r=await sb.storage.from('fashion-images').download(p.url);if(r.error||!r.data)throw Error('Foto gagal diunduh.');blob=r.data;legacy++;}
+    const extension=mediaExtension(blob.type)??'webp';files.push({name:'ootd-'+(photos.indexOf(p)+1)+'-'+p.id.slice(0,8)+'.'+extension,data:new Uint8Array(await blob.arrayBuffer()),blob});
+   }
+   if(files.length===1)saveFile(files[0].blob,files[0].name);else saveFile(zipFiles(files),'ootd-'+id.slice(0,8)+'-foto.zip');
+   setMsg(files.length+' foto siap disimpan.'+(legacy?' '+legacy+' foto memakai versi terbaik yang tersedia karena master tidak tersedia.':' Master asli diunduh.'));
+
   }catch(e){setMsg(e instanceof Error?e.message:'Foto gagal diunduh.');}finally{setDownloading(false);}
  }
  return <section className="panel"><div className="section-head"><h2>Foto produk</h2><span>{photos.length}/10 foto</span></div>
