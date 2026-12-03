@@ -13,7 +13,7 @@ const fixture=buildSync({stdin:{contents:`
 (async()=>{
  const browser=await chromium.launch();
  try{
-  for(const width of [320,360,390,540,768,1280,1920]){
+  for(const width of [320,360,390,540,768,1024,1180,1280,1920]){
    const page=await browser.newPage({viewport:{width,height:900}});
    await page.route(/http:\/\/localhost:3100\/test-catalog(?:\?.*)?$/,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="id"><title>Uji etalase</title><main id="root"></main></html>'}));
    await page.goto('http://localhost:3100/test-catalog?src=ig');
@@ -28,12 +28,19 @@ const fixture=buildSync({stdin:{contents:`
    assert.ok(await page.locator('.product-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'dialog must fit viewport');
    assert.ok(await page.locator('.media-sequence').evaluate(el=>el.getBoundingClientRect().right<=innerWidth),'gallery must stay within screen');
    if(width>620){assert.ok(await page.locator('.catalog.wrap').evaluate(el=>el.getBoundingClientRect().width>=innerWidth-2),'desktop catalog must span viewport');}
-   const columns=await page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);assert.equal(columns,width>=1440?6:width>=950?5:width>620?3:2,'responsive editorial grid');
+   const columns=await page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);assert.equal(columns,width>=1440?6:width>=1200?5:2,'responsive editorial grid');
    if(width<=620){
     assert.equal(await page.locator('.card-video').first().isVisible(),false);
     assert.ok(await page.locator('.media-sequence').evaluate(el=>el.scrollWidth>el.clientWidth),'thumbnail row scrolls independently');
    }
    await page.keyboard.press('Escape');
+   const toggle=page.locator('.catalog-grid-toggle');
+   const countColumns=()=>page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+   if(width>620&&width<1200){
+    assert.ok(await toggle.isVisible());
+    for(const n of [3,4,2,3]){await toggle.click();assert.equal(await countColumns(),n);assert.equal(await page.locator('article').count(),26);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
+    assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-tablet-columns-v1')),'3');
+   }else{assert.equal(await toggle.isVisible(),false);}
    assert.equal(await page.locator('article').count(),26);
    await page.getByRole('button',{name:'Simpan Item 0',exact:true}).click();
    await page.getByRole('button',{name:'Tersimpan (1)'}).click();
@@ -52,6 +59,8 @@ const fixture=buildSync({stdin:{contents:`
    for(const name of ['tokens','base','storefront'])await page.addStyleTag({path:'app/styles/'+name+'.css'});
    await page.addStyleTag({path:'static/preview.css'});
    await page.addScriptTag({content:fixture});
+   await page.locator('.product-grid article').nth(11).waitFor();
+   if(width>620&&width<1200)assert.equal(await countColumns(),3,'grid preference survives navigation');
    await page.getByText('Filter',{exact:false}).filter({hasText:/^Filter/}).first().click();
    assert.equal(await page.getByRole('button',{name:'Semua',exact:true}).getAttribute('aria-pressed'),'true');
    assert.equal(await page.getByLabel('Kategori',{exact:true}).count(),0,'category chips are the single category selector');

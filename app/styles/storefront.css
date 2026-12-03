@@ -233,3 +233,18 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
  .filter-selection{display:none}
  .catalog-editorial .product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Tablet grid density, scoped to the public catalogue. Large touch tablets keep the switch in landscape. */
+.catalog-grid-toggle{display:none}
+@media (min-width:621px) and (max-width:1199px), (min-width:1200px) and (max-width:1366px) and (pointer:coarse){
+ .catalog-editorial .product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .catalog-editorial[data-tablet-columns="3"] .product-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .catalog-editorial[data-tablet-columns="4"] .product-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .catalog-controls>.catalog-toolbar{display:flex;align-items:center;gap:8px;min-width:0}
+ .catalog-grid-toggle{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);cursor:pointer}
+ .grid-column-count{font:600 12px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+ .catalog-grid-toggle:active{background:var(--bg)}
+ .catalog-editorial[data-tablet-columns="4"] .product-grid{gap:14px 10px}
+ .catalog-editorial[data-tablet-columns="4"] .fashion-card-copy h3{font-size:12px}
+ .catalog-editorial[data-tablet-columns="4"] .fashion-card-copy>b{font-size:14px}
+}
