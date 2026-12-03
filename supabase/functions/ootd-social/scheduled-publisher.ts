@@ -34,7 +34,7 @@ function transport(graphRoot:string,token:string):MetaTransport{
  }};
 }
 
-async function assets(db:SupabaseClient,q:Work):Promise<MediaAsset[]>{
+export async function assets(db:SupabaseClient,q:Work):Promise<MediaAsset[]>{
  const productId=q.product_id,paths=q.media_paths;
  if(!productId||!Array.isArray(paths)||paths.length>10||new Set(paths).size!==paths.length)throw new PublishProblem('invalid_media_paths');
  if(q.content_kind==='text'&&paths.length===0)return [];

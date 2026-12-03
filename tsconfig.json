@@ -27,6 +27,7 @@
     "node_modules",
     "out",
     "supabase/functions/**/index.ts",
-    "supabase/functions/ootd-social/scheduled-publisher.ts"
+    "supabase/functions/ootd-social/scheduled-publisher.ts",
+    "supabase/functions/ootd-social/threads.ts"
   ]
 }

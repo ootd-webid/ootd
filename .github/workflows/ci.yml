@@ -35,7 +35,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Scheduled publisher Edge typecheck
-        run: deno check --no-lock supabase/functions/ootd-social/scheduled-publisher.ts
+        run: deno check --no-lock supabase/functions/ootd-social/scheduled-publisher.ts supabase/functions/ootd-social/threads.ts
       - name: Isolated PostgreSQL Studio authorization tests
         run: |
           set -euo pipefail
@@ -90,8 +90,10 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/social-media-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261203135348_ootd_automation_reliability.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/automation-reliability-verify.sql
-          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261203140000_ootd_separate_comment_hashtags.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261203140708_ootd_separate_comment_hashtags.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/separate-comment-hashtags-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261203142000_ootd_threads_automation.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/threads-automation-verify.sql
       - name: Public edge live smoke test
         run: node scripts/edge-live.cjs
       - name: SEO live catalog smoke test

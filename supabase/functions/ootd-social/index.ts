@@ -1,5 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {calendarError,legacyCalendar,isoDate,datePlus} from './calendar.ts';
+import {threadsAction,threadsWorker} from './threads.ts';
 import {scheduledPublication} from './scheduled-publisher.ts';
 const env=(n:string)=>Deno.env.get(n)||'';
 const named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
@@ -75,6 +76,8 @@ Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return respond(405,{error:'Metode tidak diizinkan.'});
  try{
+  const threadTicket=req.headers.get('x-ootd-threads-ticket');
+  if(threadTicket!==null){if(origin||!uuid(threadTicket))return respond(403,{error:'Tiket tidak valid.'});const raw=await req.text();if(raw.length>200)return respond(400,{error:'Permintaan tidak valid.'});let payload;try{payload=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}try{const accepted=await threadsWorker(db,threadTicket,payload?.action);return respond(accepted?200:403,{accepted});}catch{return respond(503,{error:'Threads tidak tersedia.'});}}
   const ticket=req.headers.get('x-ootd-publish-ticket');
   if(ticket!==null){
    if(env('OOTD_SOCIAL_PUBLISH_READY')!=='true')return respond(503,{error:'Publisher belum aktif.'});
@@ -93,6 +96,7 @@ Deno.serve(async req=>{
   const raw=await req.text();if(raw.length>240000)return respond(400,{error:'Permintaan terlalu besar.'});
   let b;try{b=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
   if(!b||typeof b!=='object')return respond(400,{error:'Permintaan tidak valid.'});
+  if(typeof b.action==='string'&&b.action.startsWith('threads_')){try{return respond(200,await threadsAction(db,b));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed'});}}
   if(b.action==='save_market'){
    const v=b.settings,allowedFields=['price','title','description','variants','reviews'];
    if(!v||typeof v.enabled!=='boolean'||!Number.isInteger(v.min_age_days)||v.min_age_days<1||v.min_age_days>365||!Number.isInteger(v.interval_days)||v.interval_days<1||v.interval_days>365||typeof v.run_time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(v.run_time)||!['automatic','review'].includes(v.mode)||!Array.isArray(v.fields)||!v.fields.length||v.fields.length>5||new Set(v.fields).size!==v.fields.length||v.fields.some((x:unknown)=>typeof x!=='string'||!allowedFields.includes(x))||!Number.isSafeInteger(v.revision)||v.revision<0)return respond(400,{error:'Periksa pengaturan sinkronisasi.'});
