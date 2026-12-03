@@ -45,3 +45,14 @@
 .admin-workspace details.studio-panel summary {font-weight:600;cursor:pointer;min-height:32px}
 :root[data-theme=dark] .admin-workspace {--bg:#15171c;--surface:#1e2128;--ink:#f1f2f5;--mute:#a7aebb;--line:#323641;--accent:#e8a9bc}
 @media(max-width:700px){.admin-workspace main{padding:18px 14px 100px}.admin-workspace :is(.panel,.overview-card,.studio-panel){padding:16px}.studio-subnav{gap:0}.admin-workspace h1{font-size:24px}}
+
+.admin-workspace main,.admin-workspace main * {box-sizing:border-box}
+.admin-workspace .automation,.admin-workspace .automation [role=tabpanel],.admin-workspace .automation-grid,.admin-workspace .automation-grid>.panel {min-width:0;max-width:100%}
+.admin-workspace .automation-tabs {display:flex;overflow-x:auto;max-width:100%;gap:16px}
+.admin-workspace .automation-tabs button {flex:none;white-space:nowrap}
+.admin-workspace .publication-queue-summary {display:flex;flex-wrap:wrap;min-width:0}
+.admin-workspace .publication-queue-summary>* {min-width:0;max-width:100%}
+.admin-workspace .automation-draft>span {min-width:0;overflow-wrap:anywhere}
+.admin-workspace .automation-draft {max-width:100%;flex-wrap:wrap}
+.admin-workspace .automation-content-status {flex-wrap:wrap;max-width:100%}
+.studio-advanced summary {padding:10px 0;font-weight:600;cursor:pointer}
