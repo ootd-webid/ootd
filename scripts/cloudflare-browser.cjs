@@ -210,7 +210,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
 
 
  await page.getByRole('heading',{name:'Antrean konten',exact:true}).waitFor();
- assert.ok(await page.getByText(/Publikasi manual/).isVisible());
+ assert.ok(await page.locator('.studio-status-line').filter({hasText:'Publikasi manual'}).isVisible());
  assert.ok(await page.locator('.studio-page-heading h1').evaluate(el=>getComputedStyle(el).fontFamily).then(font=>!font.includes('Georgia')),'Studio uses sans-serif headings');
  assert.ok(await page.locator('.studio-page-heading h1').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)<=28),'compact page heading');
  await page.getByRole('button',{name:'Pengaturan',exact:true}).click();await page.getByRole('button',{name:'Otomatisasi & koneksi',exact:true}).click();await page.getByRole('button',{name:'Koneksi akun',exact:true}).click();
