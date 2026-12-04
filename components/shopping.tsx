@@ -148,9 +148,10 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   const [openVideo,setOpenVideo]=useState(false);
   const availableAudiences=Object.keys(audienceLabels).filter(v=>v!=='unknown'&&products.some(p=>p.audience===v));
   const hero=useMemo(()=>home?products.filter(p=>p.status==='active'&&p.product_images.length>0).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||a.id.localeCompare(b.id))[0]:undefined,[home,products]);
+  const categoryHeading=categories.find(c=>c.slug===filters.kategori)?.name;
   const visibleCategories=categories.filter(c=>partial||products.some(p=>p.category_id===c.id&&matchesAudience(p.audience,filters.segmen)));
   return <section className="wrap catalog catalog-editorial" id="etalase" data-tablet-columns={tabletColumns} data-catalog-home={home?'true':undefined}>
-  {home?<div className="fashion-hero"><div className="hero-copy"><span>Inspirasi fashion &amp; gaya hidup</span><h1>{heroTitle==='Temukan Gaya Terbaikmu'?<>Temukan Gaya <em>Terbaikmu</em></>:heroTitle}</h1><p>{heroDescription}</p></div>{hero&&<div className="hero-photo" aria-hidden="true" data-product-id={hero.id}><CatalogImage path={'/foto/'+hero.product_images[0].id+'?size=small'} alt="" lazy/></div>}</div>:<div className="catalog-heading"><h2>Etalase</h2></div>}
+  {home&&categoryHeading?<div className="category-heading"><h1>Rekomendasi {categoryHeading}</h1></div>:home?<div className="fashion-hero"><div className="hero-copy"><span>Inspirasi fashion &amp; gaya hidup</span><h1>{heroTitle==='Temukan Gaya Terbaikmu'?<>Temukan Gaya <em>Terbaikmu</em></>:heroTitle}</h1><p>{heroDescription}</p></div>{hero&&<div className="hero-photo" aria-hidden="true" data-product-id={hero.id}><CatalogImage path={'/foto/'+hero.product_images[0].id+'?size=small'} alt="" lazy/></div>}</div>:<div className="catalog-heading"><h2>Etalase</h2></div>}
   {filters.kategori==='tersimpan'&&<div className="saved-filter-status"><span>Produk tersimpan</span><button type="button" className="text-link" onClick={()=>apply({kategori:''})}>Lihat semua</button></div>}
   <div className="catalog-controls"><div className="catalog-toolbar">
     <input type="search" aria-label="Cari produk atau kategori" placeholder="Cari produk…" value={query} onChange={e=>setQuery(e.target.value)}/>

@@ -17,7 +17,7 @@ import './preview.css';
 function App(){
  const q=new URLSearchParams(location.search),slug=q.get('produk'),outfit=q.get('outfit'),info=q.get('halaman');
  const [initial]=useState(()=>!outfit&&!info?(readInitialCatalog(slug)??(!slug?readCatalogCache():null)):null);
- const [data,setData]=useState(initial??emptyCatalog),[loading,setLoading]=useState(!initial),[partial,setPartial]=useState(false);
+ const [data,setData]=useState(initial??emptyCatalog),[loading,setLoading]=useState(!initial),[partial,setPartial]=useState(Boolean(initial&&!slug&&!outfit&&q.get('kategori')&&q.get('kategori')!=='tersimpan'));
  useEffect(()=>{
   let active=true,busy=false,hasData=!!initial,lastRefresh=0;
   const refreshInterval=5*60*1000;

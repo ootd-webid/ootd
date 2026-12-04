@@ -51,7 +51,7 @@ test('metadata replacement treats product dollar sequences as literal text',asyn
 test('canonical category pages render actual scoped products; empty categories and filters stay noindex',async()=>{
  const load=async(slug:string|null,category?:string)=>{assert.equal(slug,null);assert.ok(category);return data;};
  const r=await publicMetadata(shell(),url('?kategori=busana-muslim&src=ig'),'GET',undefined,load);
- assert.equal(r.status,200);assert.equal(r.headers.get('x-robots-tag'),null);const h=await r.text();assert.match(h,/<title>Rekomendasi Busana Muslim \| OOTD<\/title>/);assert.ok(h.includes('rel="canonical" href="https://ootd.web.id/?kategori=busana-muslim"'));assert.ok(h.includes('CollectionPage'));assert.ok(h.includes('?produk=baju-koko'));
+ assert.equal(r.status,200);assert.equal(r.headers.get('x-robots-tag'),null);const h=await r.text();assert.match(h,/<title>Rekomendasi Busana Muslim \| OOTD<\/title>/);assert.ok(h.includes('rel="canonical" href="https://ootd.web.id/?kategori=busana-muslim"'));assert.ok(h.includes('CollectionPage'));assert.match(h,/<div class="category-heading"><h1>Rekomendasi Busana Muslim<\/h1>/);assert.ok(h.includes('?produk=baju-koko'));
  const empty=await publicMetadata(shell(),url('?kategori=busana-muslim'),'GET',undefined,async()=>({...data,products:[]}));assert.equal(empty.headers.get('x-robots-tag'),'noindex, follow');
  const invalid=await publicMetadata(shell(),url('?kategori=missing'),'GET',undefined,load);assert.equal(invalid.status,404);
  for(const q of ['?kategori=tersimpan','?kategori=busana-muslim&q=koko','?kategori=busana-muslim&urut=rendah']){const x=await publicMetadata(shell(),url(q),'GET',undefined,async()=>{throw Error('unexpected');});assert.equal(x.headers.get('x-robots-tag'),'noindex, follow');}
