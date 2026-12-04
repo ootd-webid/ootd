@@ -66,7 +66,7 @@ async function process(id:string){
  try{
  if(!await permitted(j))throw Error('automation_disabled');const context=await productContext(j),a=await source(j),b=await download(path(j,1080));
  const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';const img=await Image.decode(b),expected=purposes[purpose];if((j.pipeline_version!==versionFor(purpose)&&!(purpose==='catalog_cover'&&j.pipeline_version==='catalog-square-v5'))||img.width!==expected.width||img.height!==expected.height)throw Error('image_dimensions');
- const area=safeRect(purpose),usable=await img.clone().crop(area.x,area.y,area.width,area.height).encodeWebP({quality:85,effort:0,threads:1});
+ const area=safeRect(purpose),usable=purpose==='catalog_cover'?undefined:await img.clone().crop(area.x,area.y,area.width,area.height).encodeWebP({quality:85,effort:0,threads:1});
  const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+openai,'Content-Type':'application/json'},body:JSON.stringify(fidelityPayload(a,b,context,purpose,usable)),signal:AbortSignal.timeout(60000)});
  console.info('ootd-cover: fidelity_api_status='+r.status);
  const reviewed=await r.json().catch(()=>null),decision=fidelityDecision(reviewed);if(!r.ok||!fidelityPass(reviewed))return update(id,'processing',{state:'failed',fidelity:'review',error_code:r.ok?(decision?.pass&&decision.focus_pass&&!decision.aesthetic_pass?'premium_quality_not_confirmed':'fidelity_or_focus_not_confirmed'):'verification_http_'+r.status,verification_usage:reviewed?.usage??null,verification_result:fidelityDecision(reviewed)??{error:r.ok?'invalid_review':'verification_http_'+r.status}});
