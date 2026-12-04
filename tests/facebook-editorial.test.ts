@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {formatFacebookEditorial,facebookEditorialPrompt} from '../supabase/functions/ootd-caption/facebook-editorial';
+import {formatFacebookEditorial,facebookEditorialPrompt,parseFacebookEditorial,editorialFallback} from '../supabase/functions/ootd-caption/facebook-editorial';
 import {makeCaption,prepareMeta,type MetaTransport} from '../supabase/functions/ootd-social/meta-publisher';
 const body='Padu padan sederhana bisa terlihat lebih menarik dengan satu warna dasar dan detail tekstur yang berbeda.';
 test('Facebook branding is plain narrative and does not append an affiliate link',async()=>{
@@ -15,4 +15,21 @@ test('Facebook branding is plain narrative and does not append an affiliate link
  assert.equal(calls.length,0);
  assert.deepEqual(await prepared.send(),{state:'published',id:'123_456'});
  assert.deepEqual(calls,[{path:'123/feed',params:{message:body}}]);
+});
+
+test('editorial accepts safe JSON envelopes and plain prose, never malformed JSON',()=>{
+ assert.equal(parseFacebookEditorial(JSON.stringify({caption:body})),body);
+ assert.equal(parseFacebookEditorial(JSON.stringify({text:body})),body);
+ assert.equal(parseFacebookEditorial(body),body);
+ assert.throws(()=>parseFacebookEditorial('{"caption":'+body));
+ assert.throws(()=>parseFacebookEditorial(JSON.stringify({caption:body+' #viral'})));
+ assert.throws(()=>parseFacebookEditorial(JSON.stringify({other:body})));
+});
+test('offline templates are validated, distinct and skip recently used copy',()=>{
+ for(const style of ['education','conversation','interaction','inspiration']){
+  const seen:string[]=[];
+  for(let i=0;i<6;i++){const next=editorialFallback(style,'2026-12-05T05:00:00Z',seen);assert.ok(next);assert.equal(formatFacebookEditorial({caption:next}),next);assert.ok(!seen.includes(next));seen.push(next);}
+  assert.equal(editorialFallback(style,'2026-12-05T05:00:00Z',seen),null);
+ }
+ assert.equal(editorialFallback('invalid','2026-12-05T05:00:00Z',[]),null);
 });
