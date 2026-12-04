@@ -36,6 +36,8 @@ const fixture=buildSync({stdin:{contents:`
    await page.keyboard.press('Escape');
    const toggle=page.locator('.catalog-grid-toggle');
    const assertSquare=async()=>{const geometry=await page.locator('.product-grid .card-media .catalog-image-frame').first().evaluate(el=>{const box=el.getBoundingClientRect(),photo=el.firstElementChild,r=photo.getBoundingClientRect();return {square:Math.abs(box.width-box.height)<=1,fills:Math.abs(r.width-box.width)<=1&&Math.abs(r.height-box.height)<=1,fit:getComputedStyle(photo).objectFit};});assert.deepEqual(geometry,{square:true,fills:true,fit:'cover'});};await assertSquare();
+   const titleSize=()=>page.locator('.product-grid .catalog-product-name').first().evaluate(el=>getComputedStyle(el).fontSize);
+   assert.equal(await titleSize(),width<=620?'11px':'14px','smaller product names only on smartphone');
    const countColumns=()=>page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
    if(width>620&&width<1200){
     assert.ok(await toggle.isVisible());

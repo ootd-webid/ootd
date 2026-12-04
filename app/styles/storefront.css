@@ -231,7 +231,7 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
  .filter-selection{display:none}
  .catalog-editorial .product-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 7px}
  .catalog-editorial .fashion-card-copy{min-width:0;padding:6px 0 5px}
- .catalog-editorial .fashion-card-copy h3{font-size:12px;line-height:1.35}
+ .catalog-editorial .fashion-card-copy h3{font-size:11px;line-height:1.35}
  .catalog-editorial .fashion-card-copy>b{font-size:clamp(12px,3.4vw,14px);overflow-wrap:anywhere}
  .catalog-editorial .product-grid article .product-photo,.catalog-editorial .product-grid article .missing-photo{border-radius:9px}
 }
