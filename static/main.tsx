@@ -1,10 +1,11 @@
 import {createRoot} from 'react-dom/client';
 import {useEffect,useState} from 'react';
+import {recordTraffic} from '../lib/public-edge';
 import {StoreHeader,StoreFooter} from '../components/storefront';
 import {AboutContent} from '../components/about';
 import {Catalog,ProductDetails} from '../components/shopping';
 import {LookDetail} from '../components/looks';
-import {TermsContent,ContactContent} from '../components/site-information';
+import {TermsContent,ContactContent,PrivacyContent} from '../components/site-information';
 import {lookProducts} from '../lib/catalog-integrity';
 import {relatedProducts} from '../lib/catalog-ui';
 import type {Product} from '../lib/catalog-types';
@@ -49,10 +50,11 @@ function App(){
  const [related,setRelated]=useState<Product[]>([]);
  const productId=p?.id,categoryId=p?.category_id;
  useEffect(()=>{let active=true;if(p)void loadRelated(p).then(items=>{if(active)setRelated(items);}).catch(()=>{});return()=>{active=false;};},[productId,categoryId]);
+ useEffect(()=>{if(!loading&&!data.failed&&!info&&!outfit&&(!slug||p))recordTraffic('view',slug);},[loading,data.failed,info,outfit,slug,productId]);
  const inner=!!(slug||outfit||info);
  return <><StoreHeader home={!inner}/><main id="main-content" className={inner?'wrap inner-page':undefined}>
  {inner&&<a className="back" href="/#etalase">← Etalase</a>}
- {info==='tentang'?<AboutContent description={data.description} disclosure={data.disclosure}/>:info==='syarat-penggunaan'?<TermsContent/>:info==='kontak'?<ContactContent/>:info==='kebijakan-privasi'?<><h1>Kebijakan privasi</h1><p>OOTD menampilkan katalog publik dan menyimpan pilihan tema serta favorit pada browser. Katalog publik dan thumbnail disimpan sementara di perangkat untuk mempercepat pemuatan. Foto berasal dari Supabase. Tautan produk mengarah ke marketplace. Tidak ada pencatatan klik atau kunjungan oleh aplikasi saat ini.</p></>:inner?(loading?<p role="status">Memuat katalog…</p>:data.failed?<p role="alert">Katalog gagal dimuat.</p>:p?<ProductDetails p={p} related={related.length?related:relatedProducts(p.id,data.products,data.looks)}/>:l?<LookDetail look={l} products={lookProducts(l,data.products)}/>:<h1>Halaman tidak ditemukan</h1>):<>
+ {info==='tentang'?<AboutContent description={data.description} disclosure={data.disclosure}/>:info==='syarat-penggunaan'?<TermsContent/>:info==='kontak'?<ContactContent/>:info==='kebijakan-privasi'?<PrivacyContent/>:inner?(loading?<p role="status">Memuat katalog…</p>:data.failed?<p role="alert">Katalog gagal dimuat.</p>:p?<ProductDetails p={p} related={related.length?related:relatedProducts(p.id,data.products,data.looks)}/>:l?<LookDetail look={l} products={lookProducts(l,data.products)}/>:<h1>Halaman tidak ditemukan</h1>):<>
  {loading?<section className="wrap catalog catalog-editorial" aria-busy="true"><div className="catalog-heading"><h1>Etalase</h1></div><p role="status">Memuat etalase…</p><div className="product-grid" aria-hidden="true">{[0,1,2,3].map(item=><div key={item} className="catalog-skeleton"/>)}</div></section>:<Catalog home heroTitle={data.title} heroDescription={data.description} products={data.products} categories={data.categories} looks={data.looks} failed={data.failed} partial={partial}/>}
  </>}
  </main><StoreFooter/></>;

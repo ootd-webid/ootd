@@ -139,3 +139,19 @@
  .admin-workspace .studio-product-card .card-info h3 {font-size:12px}
  .admin-workspace :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {font-size:16px}
 }
+
+/* Owner Intelligence: compact, theme-aware; no charts without measurements. */
+.intelligence{margin-bottom:20px;min-width:0}
+.intelligence-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}
+.intelligence-grid>div{padding:12px;border:1px solid var(--line);border-radius:9px;min-width:0;display:flex;flex-direction:column;gap:5px}
+.intelligence-grid strong{font-size:23px;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.intelligence-grid small,.intelligence-grid span,.intelligence-lines small{color:var(--mute);font-size:12px}
+.intelligence-detail{border-top:1px solid var(--line);padding:12px 0}
+.intelligence-detail summary{cursor:pointer;font-weight:600}
+.intelligence-lines{display:grid;gap:8px;margin:12px 0}
+.intelligence-lines>div{display:flex;align-items:start;justify-content:space-between;gap:14px;padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.intelligence-lines>div small{text-align:right;flex-shrink:0;max-width:48%;overflow-wrap:anywhere}
+.intelligence-link{font:inherit;font-weight:600;border:0;background:transparent;color:inherit;text-align:left;padding:0;text-decoration:underline;cursor:pointer}
+.intelligence-traffic{grid-template-columns:repeat(3,minmax(0,1fr))}
+.intelligence-advice{line-height:1.55;padding:12px;border:1px solid var(--line);border-radius:8px}
+@media(max-width:700px){.intelligence-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.intelligence-grid strong{font-size:20px}.intelligence-lines>div{flex-wrap:wrap;gap:4px}.intelligence-lines>div small{max-width:100%;text-align:left}}

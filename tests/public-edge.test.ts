@@ -20,3 +20,20 @@ test('SEO endpoint exposes only public metadata with bounded pagination and vali
  assert.equal((await read('seo/product?slug=../private')).status,400);
  assert.deepEqual(await (await read('seo/product?slug=public-item')).json(),[{slug:'public-item',name:'Produk',note:'Deskripsi',product_images:[]}]);
 });
+
+test('traffic endpoint accepts only bounded anonymous aggregate events from the storefront',async()=>{
+ const recorded:unknown[]=[];
+ const f=handler('public',{...backend,async traffic(kind,slug,source){recorded.push({kind,slug,source});return true;}});
+ const post=(body:unknown,extra:Record<string,string>={})=>f(new Request(base+'metrics/event',{method:'POST',headers:{apikey:'public',origin:'https://ootd.web.id','content-type':'application/json','user-agent':'Mozilla/5.0',...extra},body:JSON.stringify(body)}));
+ assert.equal((await post({kind:'view',slug:null,source:'direct'})).status,204);
+ assert.equal((await post({kind:'click',slug:'gamis',source:'instagram'})).status,204);
+ assert.equal((await post({kind:'click',slug:null,source:'direct'})).status,400);
+ assert.equal((await post({kind:'view',slug:'../secret',source:'direct'})).status,400);
+ assert.equal((await post({kind:'view',slug:null,source:'x'.repeat(600)})).status,400);
+ assert.equal((await post({kind:'view',slug:null,source:'direct',visitor:'forbidden'})).status,400);
+ assert.equal((await post({kind:'view',slug:null,source:'direct'},{origin:'https://evil.invalid'})).status,403);
+ assert.equal((await post({kind:'view',slug:null,source:'direct'},{dnt:'1'})).status,204);
+ assert.equal((await post({kind:'view',slug:null,source:'direct'},{'sec-gpc':'1'})).status,204);
+ assert.equal((await post({kind:'view',slug:null,source:'direct'},{'user-agent':'Googlebot'})).status,204);
+ assert.deepEqual(recorded,[{kind:'view',slug:null,source:'direct'},{kind:'click',slug:'gamis',source:'instagram'}]);
+});
