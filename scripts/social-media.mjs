@@ -78,7 +78,7 @@ async function convert(input,output,purpose){
   inputDuration=duration;
   if(!Number.isFinite(duration)||duration<3||duration>90)throw problem('duration_invalid');
   const audio=source.streams.some(s=>s.codec_type==='audio');
-  const kbps=Math.min(1800,Math.max(350,Math.floor((9.5*1024*1024*8)/duration/1000)-128));
+  const kbps=Math.min(1400,Math.max(350,Math.floor((3*1024*1024*8)/duration/1000)-128));
   const args=[...common,...(!audio?['-f','lavfi','-i','anullsrc=channel_layout=stereo:sample_rate=48000']:[]),
    '-map','0:v:0','-map',audio?'0:a:0':'1:a:0','-t',String(duration),'-vf',geometry(720,1280)+',fps=30',
    '-c:v','libx264','-preset','fast','-profile:v','high','-pix_fmt','yuv420p','-bf','0','-g','60','-flags','+cgop','-b:v',kbps+'k','-maxrate',kbps+'k','-bufsize',2*kbps+'k','-threads','2',
@@ -143,7 +143,8 @@ async function selfTest(){
  }finally{await rm(dir,{recursive:true,force:true});}
 }
 async function run(){
- let ready=0,failed=0;
+ let ready=0,failed=0,cleanupFailed=false;
+ try{const {removed}=await call('cleanup');console.log('Expired social cache files removed: '+removed);}catch{cleanupFailed=true;console.log('Cache cleanup deferred.');}
  for(let i=0;i<8;i++){
   const {job}=await call('claim');
   if(!job)break;
@@ -163,6 +164,7 @@ async function run(){
   }finally{await rm(dir,{recursive:true,force:true});}
  }
  console.log('Renditions ready: '+ready+'; deferred: '+failed);
+ if(cleanupFailed)throw problem('cleanup_failed');
 }
 try{if(process.argv.includes('--self-test'))await selfTest();else await run();}
 catch(e){console.error('Media worker stopped: '+(String(e?.message).match(/^(oidc_[a-z]+|worker_http_[0-9]+)$/)?.[0]??safeCode(e)));process.exitCode=1;}

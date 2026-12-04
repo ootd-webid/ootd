@@ -7,6 +7,8 @@ on:
       - 'supabase/functions/ootd-social-media/**'
       - 'supabase/functions/ootd-social/scheduled-publisher.ts'
       - 'supabase/migrations/*_ootd_social_media_renditions.sql'
+      - 'supabase/migrations/*_ootd_social_three_day_media_buffer.sql'
+      - 'tests/social-three-day-media-verify.sql'
       - 'tests/social-media-verify.sql'
   workflow_dispatch:
 permissions:
