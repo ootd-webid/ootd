@@ -1,0 +1,22 @@
+begin;
+do $$ declare target uuid;before_rev bigint;t uuid:=gen_random_uuid();claim jsonb;begin
+ if has_table_privilege('anon','public.ootd_drive_queue','SELECT') or has_table_privilege('authenticated','public.ootd_drive_objects','SELECT') or has_function_privilege('authenticated','public.ootd_drive_claim(uuid)','EXECUTE') then raise exception 'Archive exposed';end if;
+ if (select purge_verified_masters from public.ootd_drive_dispatch where id) then raise exception 'Unsafe initial purge';end if;
+ select id into target from public.products limit 1;
+ select revision into before_rev from public.ootd_drive_queue where product_id=target;
+ update public.products set name=name where id=target;
+ if (select revision from public.ootd_drive_queue where product_id=target)<>before_rev+1 then raise exception 'Update not queued';end if;
+ update public.ootd_drive_queue set next_at=now()+interval '1 hour' where product_id<>target;
+ update public.ootd_drive_dispatch set ticket=t,expires_at=now()+interval '2 minutes',started=false where id;
+ claim:=public.ootd_drive_claim(t);
+ if claim->>'product_id'<>target::text or public.ootd_drive_claim(t) is not null then raise exception 'Lease replay';end if;
+ if public.ootd_drive_snapshot(target)->'product'->>'id'<>target::text then raise exception 'Snapshot missing';end if;
+ update public.products set name=name where id=target;
+ perform public.ootd_drive_finish(t,target,(claim->>'revision')::bigint,true,null);
+ if not exists(select 1 from public.ootd_drive_queue where product_id=target and revision>synced_revision and next_at<=now()) then raise exception 'Concurrent change lost';end if;
+ update public.ootd_drive_dispatch set ticket=t,expires_at=now()+interval '2 minutes',started=false where id;
+ claim:=public.ootd_drive_claim(t);
+ perform public.ootd_drive_finish(t,target,(claim->>'revision')::bigint,false,'test_error');
+ if not exists(select 1 from public.ootd_drive_queue where product_id=target and attempts=1 and next_at>now()) then raise exception 'Retry backoff missing';end if;
+end $$;
+rollback;

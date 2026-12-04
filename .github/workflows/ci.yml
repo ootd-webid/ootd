@@ -35,7 +35,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Scheduled publisher Edge typecheck
-        run: deno check --no-lock supabase/functions/ootd-social/scheduled-publisher.ts supabase/functions/ootd-social/threads.ts
+        run: deno check --no-lock supabase/functions/ootd-social/scheduled-publisher.ts supabase/functions/ootd-social/threads.ts supabase/functions/ootd-drive-archive/index.ts
       - name: Isolated PostgreSQL Studio authorization tests
         run: |
           set -euo pipefail
@@ -86,6 +86,10 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261203195608_ootd_media_masters_catalog_framing.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/media-master-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/cover-purpose-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/drive-archive-fixture.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261204144120_ootd_drive_product_archive.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261204144151_ootd_drive_retry_interval.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/drive-archive-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261203111057_ootd_scheduled_meta_publications.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/social-publication-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261203130838_ootd_instagram_container_checkpoint.sql
