@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {Intelligence} from './intelligence';
 import {request} from './automation';
 import {type SocialDraft,publicationLabels} from './social-draft-editor';
 import {todayWib} from '../supabase/functions/ootd-social/calendar';
@@ -47,6 +48,7 @@ export function Overview({open,content}:{content:(id?:string)=>void;open:(shortc
   return()=>{alive=false;urls.forEach(url=>URL.revokeObjectURL(url));};
  },[attempt]);
  return <div className="overview">
+  <Intelligence open={id=>open({id})} content={()=>content()}/>
   {failed?<p role="alert">Ringkasan gagal dimuat. <button className="btn alt" onClick={()=>{setFailed(false);retry(n=>n+1);}}>Coba lagi</button></p>:!summary?<p role="status">Memuat ringkasan…</p>:<>
    <div className="overview-grid studio-home">
     <section className={'overview-card overview-review'+(summary.missing===0&&summary.stale===0?' is-clear':'')}><h2>Perlu tindakan</h2>

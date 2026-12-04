@@ -1,3 +1,5 @@
+import {useState} from 'react';
+import {trafficOptOut,setTrafficOptOut} from '../lib/public-edge';
 import {infoHref} from '../lib/site-paths';
 export function TermsContent(){
   return <article className="prose"><h1>Syarat Penggunaan</h1>
@@ -16,4 +18,15 @@ export function ContactContent(){
     <p><a className="btn" href="mailto:ootd.web.id@gmail.com">Kirim email</a></p>
     <h2>Bantuan pesanan</h2><p>Untuk pertanyaan stok, pengiriman, pembayaran, retur, atau refund, hubungi penjual atau pusat bantuan marketplace tempat Anda membeli produk.</p>
   </article>;
+}
+
+export function PrivacyContent(){
+ const [disabled,setDisabled]=useState(trafficOptOut);
+ return <article className="prose"><h1>Kebijakan privasi</h1>
+ <p>OOTD menyimpan pilihan tema dan favorit pada browser. Katalog publik serta thumbnail disimpan sementara untuk mempercepat pemuatan.</p>
+ <h2>Statistik penggunaan</h2><p>OOTD menghitung tampilan etalase, tampilan halaman produk dan klik keluar menuju marketplace dalam bentuk agregat harian menurut produk dan kanal rujukan umum. Statistik aplikasi tidak menyimpan alamat IP, identitas pengunjung, URL rujukan lengkap, atau pengenal pelacakan lintas situs. Kanal rujukan dapat disimpan sementara pada tab browser selama 30 menit. Data agregat disimpan hingga satu tahun. Angka klik bukan bukti pembelian.</p>
+ <label><input type="checkbox" checked={disabled} onChange={e=>{setDisabled(e.target.checked);setTrafficOptOut(e.target.checked);}}/> Nonaktifkan statistik penggunaan di browser ini</label>
+ <p>OOTD juga menghormati sinyal Do Not Track dan Global Privacy Control yang didukung browser. Pilihan ini tidak membatasi akses katalog.</p>
+ <h2>Layanan pihak ketiga</h2><p>Media dan layanan data menggunakan Supabase serta Cloudflare. Tautan pembelian mengarah ke marketplace; kebijakan privasi layanan tersebut berlaku di situs mereka.</p>
+ <p>Pertanyaan privasi dapat dikirim melalui halaman <a href={infoHref('kontak')}>Kontak</a>.</p></article>;
 }

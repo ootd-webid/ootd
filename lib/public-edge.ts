@@ -37,3 +37,25 @@ export async function resolvePurchase(slug:string){
  if(typeof r.url!=='string'||!affiliateMarketplace(r.url))throw Error('Tautan produk tidak tersedia.');
  return r.url;
 }
+
+import {normalizeTrafficSource,trafficDisabled,trafficSources,type TrafficKind,type TrafficSource} from './traffic';
+const sourceKey='ootd-traffic-source-v1',optOutKey='ootd-traffic-optout-v1';
+let optedOut=false;
+const recordedViews=new Set<string>();
+export function trafficOptOut(){try{return optedOut||localStorage.getItem(optOutKey)==='1';}catch{return optedOut;}}
+export function setTrafficOptOut(value:boolean){optedOut=value;try{if(value){localStorage.setItem(optOutKey,'1');sessionStorage.removeItem(sourceKey);}else localStorage.removeItem(optOutKey);}catch{}}
+function sourceForPage():TrafficSource{
+ const p=new URLSearchParams(location.search),tag=p.get('src')??p.get('utm_source');
+ let sameSite=false;try{sameSite=!!document.referrer&&new URL(document.referrer).origin===location.origin;}catch{}
+ if(!tag&&sameSite)try{const old=JSON.parse(sessionStorage.getItem(sourceKey)||'null');if(old&&Number.isFinite(old.at)&&Date.now()>=old.at&&Date.now()-old.at<30*60*1000&&trafficSources.includes(old.source))return old.source;}catch{}
+ const source=normalizeTrafficSource(tag,sameSite?'':document.referrer);
+ try{sessionStorage.setItem(sourceKey,JSON.stringify({source,at:Date.now()}));}catch{}
+ return source;
+}
+export function recordTraffic(kind:TrafficKind,slug:string|null){
+ if(!edgeConfigured||typeof window==='undefined'||location.origin!=='https://ootd.web.id'||trafficDisabled(navigator.doNotTrack,(navigator as Navigator&{globalPrivacyControl?:boolean}).globalPrivacyControl,trafficOptOut()?'1':null))return;
+ if(slug!==null&&!/^[a-z0-9][a-z0-9-]{0,240}$/.test(slug))return;
+ if(kind==='click'&&slug===null)return;
+ if(kind==='view'){const id=slug??'/';if(recordedViews.has(id))return;recordedViews.add(id);}
+ void fetch(base+'/metrics/event',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},credentials:'omit',cache:'no-store',keepalive:true,body:JSON.stringify({kind,slug,source:sourceForPage()})}).catch(()=>{});
+}
