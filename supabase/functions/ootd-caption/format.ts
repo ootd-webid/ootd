@@ -19,6 +19,7 @@ export function formatCaption(platform:Platform,value:unknown,required:string[])
  }
  if(typeof v.caption!=='string'||!v.caption.trim()||/https?:\/\/|www\./i.test(v.caption))throw Error('Isi caption tidak valid.');
  let body=v.caption.replace(/#[\p{L}\p{N}_]+/gu,'').trim();
+ if(/\b(?:auto checkout|dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d)\b/i.test(body))throw Error('Klaim promosi belum terverifikasi.');
  if(platform==='instagram')body=instagramBody(body);
  const suffix='\n\n'+(platform==='instagram'?[base[2],'#afiliasi'].join(' '):[...base,'#afiliasi'].join(' '));
  const limit=platform==='shopee'?150:platform==='tiktok'?500:platform==='instagram'?1500:2000;

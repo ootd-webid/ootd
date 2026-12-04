@@ -11,6 +11,8 @@ import {threadsPrompt,formatThreadsDraft,type Style} from './threads-strategy.ts
 import {eligibleInsightEvidence} from './threads-insights-evidence.ts';
 import {routeAI,openaiModel} from './provider.ts';
 import {openaiMarketplace} from './market-web.ts';
+import {researchTrend} from './trend-web.ts';
+import {wibDay,seasonalHint,seasonalTag,type Context} from './seasonal-context.ts';
 const env=(name:string)=>Deno.env.get(name)||'';
 function named(name:string){try{return JSON.parse(env(name)).default||'';}catch{return '';}}
 const url=env('SUPABASE_URL'),key=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
@@ -48,10 +50,19 @@ function fastThinking(selected:string){
  return undefined;
 }
 function parseOutput(text:string){const cleaned=text.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,'');return JSON.parse(cleaned);}
-async function generate(platform:Platform,product:unknown,recent:string[]){
+async function contentContext(slot:unknown=Date.now()):Promise<Context|null>{try{const r=await admin.rpc('ootd_content_context',{for_day:wibDay(slot)});return r.error?null:r.data as Context;}catch{return null;}}
+async function dailyTrend(ticket:string){
+ const claimed=await admin.rpc('ootd_trend_claim',{run_ticket:ticket});if(claimed.error||typeof claimed.data!=='string')return false;
+ const evidence=await researchTrend(claimed.data,openai);
+ const finish=await admin.rpc('ootd_trend_finish',{run_ticket:ticket,theme:evidence?.category??null,source:evidence?.source_url??null,published:evidence?.source_date??null});
+ console.info('ootd-caption: daily_trend '+(evidence&&finish.data===true?'ready':'unavailable'));
+ if(evidence&&finish.data!==true){await admin.rpc('ootd_trend_finish',{run_ticket:ticket,theme:null,source:null,published:null});}
+ return !finish.error&&finish.data===true;
+}
+async function generate(platform:Platform,product:unknown,recent:string[],hint=''){
  const selected=await model(),thinkingConfig=fastThinking(selected);
  const prompt=editorialPolicy+' '+platformGuidance[platform]+
- '\nGunakan kata kunci evergreen sesuai data. Jangan klaim tren terkini. Harga dapat berubah: jangan tulis harga. Server menambahkan hashtag niche, produk dan #afiliasi. Untuk selain komentar, hashtags harus [].'+
+ '\nGunakan istilah jenis produk yang spesifik dan lazim dicari calon pembeli, letakkan secara natural pada kalimat pertama. Jangan klaim tren terkini tanpa bukti. Harga dapat berubah: jangan tulis harga. Server menambahkan hashtag niche, produk dan #afiliasi. Untuk selain komentar, hashtags harus [].'+hint+
  '\nSudut pembahasan: '+contentAngles[crypto.getRandomValues(new Uint32Array(1))[0]%contentAngles.length]+
  '\nJangan mengulang pembuka atau susunan contoh berikut. Keluarkan hanya JSON {"caption":"teks atau kosong untuk komentar","hashtags":[]}.\nData produk: '+JSON.stringify(product)+'\nContoh terdahulu: '+JSON.stringify(recent.slice(0,3).map(x=>x.slice(0,180)));
  const res=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.8,maxOutputTokens:platform==='comment'?750:platform==='shopee'?350:850,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
@@ -105,7 +116,8 @@ async function generateThreads(ticket:string){
   const selected=await model(),thinkingConfig=fastThinking(selected);
   const analytics=await admin.rpc('ootd_threads_insights_groups');
   const evidence=analytics.error?[]:eligibleInsightEvidence(analytics.data);
-  const prompt=threadsPrompt(q.style as Style,q.product,q.recent,q.slot,evidence);
+  const seasonal=await contentContext(q.slot);
+  const prompt=threadsPrompt(q.style as Style,q.product,q.recent,q.slot,evidence,seasonalHint(seasonal));
   const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.8,maxOutputTokens:500,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
   if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
   const result=await response.json(),raw=result.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
@@ -121,9 +133,10 @@ async function generateFacebookEditorial(ticket:string){
  const claim=await admin.rpc('ootd_facebook_editorial_claim',{run_ticket:ticket});if(claim.error||!claim.data)return false;
  const q=claim.data;
  let reason='generation_failed',body:string|null=null,provider:string|null=null,allowFallback=true;
+ const seasonal=await contentContext(q.slot);
  try{
   const selected=await model(),thinkingConfig=fastThinking(selected);
-  const prompt=facebookEditorialPrompt(q.style,q.recent,q.slot);
+  const prompt=facebookEditorialPrompt(q.style,q.recent,q.slot,seasonalHint(seasonal));
   const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.6,maxOutputTokens:700,responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{caption:{type:'STRING'}},required:['caption']},...(thinkingConfig?{thinkingConfig}:{})}})});
   if(!response.ok){reason='ai_http_'+response.status;allowFallback=response.status!==422;throw Error(reason);}
   const data=await response.json(),candidate=data.candidates?.[0];
@@ -133,7 +146,7 @@ async function generateFacebookEditorial(ticket:string){
   body=parseFacebookEditorial(raw);provider=response.headers.get('x-ootd-ai-provider');
   if(provider!=='openai'&&provider!=='gemini'){body=null;reason='provider_missing';throw Error(reason);}
  }catch{console.warn('ootd-caption: facebook_editorial '+reason);}
- if(!body&&allowFallback){body=editorialFallback(q.style,q.slot,q.recent);if(body){provider='template';console.info('ootd-caption: facebook_editorial template_fallback');}}
+ if(!body&&allowFallback){body=editorialFallback(q.style,q.slot,q.recent,seasonal?.occasion?.id);if(body){provider='template';console.info('ootd-caption: facebook_editorial template_fallback');}}
  if(body&&provider){
   const result=await admin.rpc('ootd_facebook_editorial_finish',{run_ticket:ticket,body,ai_provider:provider,reason:null});
   if(!result.error&&result.data===true)return true;
@@ -151,6 +164,11 @@ Deno.serve(async(req:Request)=>{
  if(origin&&!allowed.has(origin))return json(403,{error:'Origin tidak diizinkan.'});
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return json(405,{error:'Metode tidak diizinkan.'});
+ const trendTicket=req.headers.get('x-ootd-trend-ticket');
+ if(trendTicket!==null){
+  if(origin||!/^[a-f0-9-]{36}$/i.test(trendTicket))return json(403,{error:'Job tidak sah.'});
+  try{return json(200,{accepted:await dailyTrend(trendTicket)});}catch{return json(503,{error:'Job gagal.'});}
+ }
  const editorialTicket=req.headers.get('x-ootd-facebook-editorial-ticket');
  if(editorialTicket!==null){
   if(origin||!/^[a-f0-9-]{36}$/i.test(editorialTicket))return json(403,{error:'Job tidak sah.'});
@@ -252,7 +270,7 @@ Deno.serve(async(req:Request)=>{
    let description=original,source='local';
    if(aiConfigured)try{
     const selected=await model();
-    const prompt=editorialPolicy+' Rapikan deskripsi katalog dari data admin saja. Jangan web. Susun jenis produk lalu detail faktual yang tersedia, maksimal 2 paragraf dan 1600 karakter. Pertahankan makna; gunakan kosakata fakta dari sumber, boleh ubah urutan dan kata penghubung. Jangan harga, hashtag, CTA checkout, ulasan atau klaim SEO. Jangan menambahkan ukuran/warna yang tidak diberikan. Keluarkan JSON {"description":"teks"}. Data: '+JSON.stringify({name:input.name,note:original});
+    const prompt=editorialPolicy+' Rapikan deskripsi katalog untuk pencarian pembeli dari data admin saja. Jangan web. Paragraf pertama sebutkan jenis produk dan pembeda utama sesuai fakta, lalu paragraf kedua rincian bahan, potongan, motif, warna atau ukuran hanya bila tersedia. Maksimal 2 paragraf dan 1600 karakter. Gunakan bahasa natural, bukan daftar kata kunci, hilangkan pengulangan, pertahankan makna dan semua identitas penting; gunakan kosakata fakta dari sumber, boleh ubah urutan dan kata penghubung. Jangan harga, hashtag, CTA checkout, ulasan atau klaim SEO. Jangan menambahkan ukuran/warna yang tidak diberikan. Keluarkan JSON {"description":"teks"}. Data: '+JSON.stringify({name:input.name,note:original});
     const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:700,responseMimeType:'application/json',thinkingConfig:fastThinking(selected)}})});
     if(response.ok){const value=await response.json();const raw=value.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';const candidate=supportedDescription(cleanDescription(parseOutput(raw).description??''),facts);if(candidate){description=candidate;source=response.headers.get('x-ootd-ai-provider')??'ai';}}
    }catch{console.warn('ootd-caption: description_local_fallback');}
@@ -312,10 +330,12 @@ Deno.serve(async(req:Request)=>{
   const platform=input.platform;
   const {data:product,error:productError}=await client.from('products').select('id,name,note,sizes,colors,status,marketplace,category_id,audience').eq('id',input.product_id).is('deleted_at',null).maybeSingle();
   if(productError||!product)return json(404,{error:'Produk tidak tersedia.'});
-  const [categoryResult,history]=await Promise.all([client.from('categories').select('name').eq('id',product.category_id).maybeSingle(),admin.from('ootd_caption_history').select('caption').eq('product_id',product.id).eq('platform',platform).order('created_at',{ascending:false}).limit(6)]);
+  const [categoryResult,history]=await Promise.all([client.from('categories').select('name,slug').eq('id',product.category_id).maybeSingle(),admin.from('ootd_caption_history').select('caption').eq('product_id',product.id).eq('platform',platform).order('created_at',{ascending:false}).limit(6)]);
   const category=categoryResult.data;
   if(history.error)return json(503,{error:'Riwayat caption belum tersedia.'});
   const recent=(history.data??[]).map(row=>row.caption),tags=await requiredTags(product.id);
+  const seasonal=await contentContext(),categorySlug=category?.slug??'';const tag=seasonalTag(seasonal,categorySlug);
+  if(tag&&platform!=='comment')tags[1]=tag;
    if(platform==='comment'){
     const bank=await admin.rpc('ootd_comment_tags',{target:product.id});
     if(bank.error||!Array.isArray(bank.data))return json(503,{error:'Bank hashtag belum tersedia.'});
@@ -326,7 +346,7 @@ Deno.serve(async(req:Request)=>{
    }
   const context={nama:product.name,deskripsi:String(product.note??'').slice(0,1600),ukuran:product.sizes,warna:product.colors,kategori:category?.name??'',segmen:isAudience(product.audience)?audienceLabels[product.audience]:'Belum terklasifikasi',status:product.status,marketplace:product.marketplace};
   for(let attempt=0;attempt<2;attempt++){
-   let generated;try{generated=await generate(platform,context,recent);}catch(e){if(e instanceof SyntaxError)continue;return json(e instanceof AIQuotaError?429:503,{error:e instanceof Error?e.message:'Penyedia AI tidak tersedia.'});}
+   let generated;try{generated=await generate(platform,context,recent,seasonalHint(seasonal,categorySlug||'unclassified'));}catch(e){if(e instanceof SyntaxError)continue;return json(e instanceof AIQuotaError?429:503,{error:e instanceof Error?e.message:'Penyedia AI tidak tersedia.'});}
    let output;try{output=formatCaption(platform,generated.value,tags);}catch{continue;}
    const fingerprint=await digest(output.fingerprint);
    const saved=await admin.from('ootd_caption_history').insert({product_id:product.id,platform,fingerprint,caption:output.text});
