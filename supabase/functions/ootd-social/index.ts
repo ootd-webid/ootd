@@ -109,7 +109,7 @@ Deno.serve(async req=>{
    return respond(200,report.data);
   }
   if(b.action==='save_market'){
-   const v=b.settings,allowedFields=['price','title','description','variants','reviews'];
+   const v=b.settings,allowedFields=['price','title','description','variants'];
    if(!v||typeof v.enabled!=='boolean'||!Number.isInteger(v.min_age_days)||v.min_age_days<1||v.min_age_days>365||!Number.isInteger(v.interval_days)||v.interval_days<1||v.interval_days>365||typeof v.run_time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(v.run_time)||!['automatic','review'].includes(v.mode)||!Array.isArray(v.fields)||!v.fields.length||v.fields.length>5||new Set(v.fields).size!==v.fields.length||v.fields.some((x:unknown)=>typeof x!=='string'||!allowedFields.includes(x))||!Number.isSafeInteger(v.revision)||v.revision<0)return respond(400,{error:'Periksa pengaturan sinkronisasi.'});
    const saved=await db.from('ootd_market_settings').update({enabled:v.enabled,min_age_days:v.min_age_days,interval_days:v.interval_days,run_time:v.run_time,mode:v.mode,fields:v.fields}).eq('id',true).eq('revision',v.revision).select('id').maybeSingle();
    if(saved.error)throw Error('Pengaturan sinkronisasi gagal disimpan.');if(!saved.data)return respond(409,{error:'Pengaturan berubah. Muat ulang sebelum menyimpan.'});
