@@ -1,6 +1,5 @@
 import {useEffect,useState} from 'react';
 import {requireAdmin} from './auth';
-import {trafficAdvice} from '../lib/traffic';
 type Counter={views:number;clicks:number};
 type Connection={state:string;checked_at:string|null;expires_at:string|null;data_expires_at?:string|null;enabled?:boolean};
 type SeasonReport={day:string;occasion:{label:string;event_date:string;angle:string;categories:string[];source_url:string|null}|null;next:{label:string;starts_on:string;event_date:string;source_url:string|null}|null;trend:{category:string;source_url:string;source_date:string;checked_on:string}|null;last_research:{day:string;state:string}|null};
@@ -10,11 +9,10 @@ const time=(value:string|null)=>value&&Number.isFinite(Date.parse(value))?new Da
 const channels:Record<string,string>={direct:'Langsung',facebook:'Facebook',instagram:'Instagram',threads:'Threads',pinterest:'Pinterest',whatsapp:'WhatsApp',google:'Google',other:'Lainnya'};
 const buckets:Record<string,string>={'fashion-images':'Foto katalog','product-videos':'Video katalog','ootd-social-media':'Cache publikasi','ootd-media-masters':'Master sementara'};
 function connection(c:Connection|null){if(!c)return 'Belum tersedia';if(c.state!=='valid')return c.state==='disconnected'?'Belum terhubung':'Perlu pemeriksaan';if([c.expires_at,c.data_expires_at].some(v=>v&&Date.parse(v)<=Date.now()))return 'Kedaluwarsa';return 'Valid saat diperiksa';}
-export function Intelligence({open,content}:{open:(id:string)=>void;content:()=>void}){
+export function Intelligence({open,content,analytics}:{analytics:()=>void;open:(id:string)=>void;content:()=>void}){
  const [report,setReport]=useState<Report|null>(null),[error,setError]=useState(''),[revision,reload]=useState(0),[busy,setBusy]=useState(true);
  useEffect(()=>{let alive=true,inFlight=false;const load=async()=>{if(inFlight||document.visibilityState==='hidden')return;inFlight=true;setBusy(true);try{const client=await requireAdmin();const r=await client.rpc('ootd_intelligence_report');if(r.error||!r.data)throw Error('Laporan belum dapat dimuat.');if(alive){setReport(r.data as Report);setError('');}}catch{if(alive)setError('Laporan belum dapat dimuat. Coba lagi.');}finally{inFlight=false;if(alive)setBusy(false);}};void load();const timer=window.setInterval(()=>void load(),60000);return()=>{alive=false;window.clearInterval(timer);};},[revision]);
  const r=report,posted=r?.publication_7d.filter(p=>p.state==='published').reduce((n,p)=>n+p.total,0)??0,failed=r?.publication_7d.filter(p=>p.state==='failed'||p.state==='uncertain').reduce((n,p)=>n+p.total,0)??0;
- const advice=r?trafficAdvice(r.traffic.products):null;
  return <section className="overview-card intelligence" aria-label="OOTD Intelligence">
  <div className="section-head"><div><h2>OOTD Intelligence</h2><small className="muted">{r?'Diperbarui '+time(r.as_of)+' WIB':'Ringkasan operasional'}</small></div><button className="btn alt" type="button" disabled={busy} onClick={()=>reload(v=>v+1)}>Muat ulang</button></div>
  {error&&<p role="status">{error}{r?' Menampilkan data terakhir.':''}</p>}{!r&&busy&&<p role="status">Memuat Intelligence…</p>}
@@ -44,18 +42,7 @@ export function Intelligence({open,content}:{open:(id:string)=>void;content:()=>
  {r.errors.map((e,i)=><div key={e.channel+e.slot+i}><strong>{e.channel}</strong><small>{time(e.slot)} · {e.code}</small></div>)}
  {!r.meta.unfilled&&!r.market.unavailable_checks&&!r.drive.errors&&!r.cover.failed_7d&&!r.errors.length&&<p>Tidak ada masalah yang terdeteksi pada laporan ini.</p>}
  </div></details>
- <details className="intelligence-detail" open><summary>Analitik afiliasi · 30 hari</summary>
- <div className="intelligence-grid intelligence-traffic">
- <div><small>Tampilan website</small><strong>{num(r.traffic.views)}</strong><span>Hitungan agregat</span></div>
- <div><small>Tampilan produk</small><strong>{num(r.traffic.product_views)}</strong><span>Bukan pengunjung unik</span></div>
- <div><small>Klik marketplace</small><strong>{num(r.traffic.clicks)}</strong><span>Bukan transaksi atau komisi</span></div>
- </div>
- {r.traffic.first_day?<small className="muted">Data tersedia sejak {r.traffic.first_day}. Statistik perkiraan; klik langsung dari media sosial ke marketplace tidak tercatat.</small>:<p className="muted">Belum ada data trafik terukur. Rekomendasi berbasis performa belum dapat dihitung.</p>}
- {r.traffic.products.length>0&&<div className="intelligence-lines"><h3>Produk berdasarkan klik</h3>{r.traffic.products.map(p=><div key={p.id}><button type="button" className="intelligence-link" onClick={()=>open(p.id)}>{p.name}</button><small>{num(p.views)} tampilan · {num(p.clicks)} klik</small></div>)}</div>}
- {r.traffic.sources.length>0&&<div className="intelligence-lines"><h3>Sumber trafik</h3>{r.traffic.sources.map(s=><div key={s.source}><strong>{channels[s.source]??s.source}</strong><small>{num(s.views)} tampilan · {num(s.clicks)} klik</small></div>)}</div>}
- <p className="intelligence-advice"><strong>Strategi konten</strong><br/>{advice?'Pertimbangkan produk '+advice.name+' untuk eksperimen konten berikutnya ('+num(advice.views)+' tampilan, '+num(advice.clicks)+' klik). Ini sinyal observasional, bukan prediksi penjualan.':'Kumpulkan sedikitnya 50 tampilan dan 5 klik per produk sebelum memberi rekomendasi awal.'} Jadwal tidak diubah otomatis.</p>
- <small className="muted">Threads: {r.threads.measured_24h} konten memiliki pengukuran 24 jam. Bukti per kelompok minimal 5 sampel diperlukan untuk strategi adaptif.</small>
- </details>
+ <div className="intelligence-detail"><div className="section-head"><h3>Analytics situs</h3><button className="btn alt" type="button" onClick={analytics}>Lihat Analytics</button></div><small className="muted">30 hari · {num(r.traffic.views)} tampilan website · {num(r.traffic.clicks)} klik marketplace. Grafik dan rincian tersedia di menu Analytics.</small></div>
  <details className="intelligence-detail"><summary>Kesehatan sistem</summary>
  <div className="intelligence-lines">
  <div><strong>Meta</strong><small>{connection(r.meta.connection)} · {r.meta.enabled&&r.meta.publisher_enabled?'Publikasi aktif':'Publikasi dijeda'}</small></div>
