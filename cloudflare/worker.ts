@@ -47,7 +47,7 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
  let path=u.pathname;
  if(studioHost){
   if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /\n');
-  if(path==='/'||/^\/admin(?:login)?\/?$/.test(path)||/^\/admin\/(ringkasan|produk|kategori|pengaturan)\/?$/.test(path))path='/admin/index.html';
+  if(path==='/'||/^\/admin(?:login)?\/?$/.test(path)||/^\/admin\/(ringkasan|produk|kategori|pengaturan|analytics)\/?$/.test(path))path='/admin/index.html';
   else if(!/^\/admin\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path)&&path!=='/admin/theme-init.js')return plain(404,'Halaman tidak ditemukan');
  }else if(path==='/')path='/index.html';
  else if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\nSitemap: https://ootd.web.id/sitemap.xml\n');

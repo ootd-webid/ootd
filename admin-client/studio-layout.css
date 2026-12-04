@@ -17,7 +17,7 @@
  .admin-workspace .admin-nav,.admin-workspace .admin-nav[data-expanded=false] {position:static;display:flex;flex-direction:row;width:auto;border:0;flex-wrap:wrap}
 }
 @media(max-width:700px) {
- .admin-workspace .admin-nav[data-owner=true] {grid-template-columns:repeat(4,minmax(0,1fr))}
+ .admin-workspace .admin-nav[data-owner=true] {grid-template-columns:repeat(5,minmax(0,1fr))}
  .studio-page-heading:has(.admin-primary) {display:grid}
  .studio-page-heading .admin-primary {width:100%}
 }

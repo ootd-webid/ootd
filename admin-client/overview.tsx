@@ -13,7 +13,7 @@ const status:Record<string,string>={active:'Tayang',draft:'Draf',hidden:'Tersemb
 const actions:Record<string,string>={create:'membuat produk',photo:'mengunggah foto',video:'mengunggah video',caption_generated:'membuat caption',copy_caption:'menyalin caption',update:'memperbarui produk',delete:'menghapus produk',restore:'memulihkan produk'};
 export const stalePriceDate=()=>new Date(Date.now()-30*86400000).toISOString();
 
-export function Overview({open,content}:{content:(id?:string)=>void;open:(shortcut:ProductShortcut)=>void}){
+export function Overview({open,content,analytics}:{analytics:()=>void;content:(id?:string)=>void;open:(shortcut:ProductShortcut)=>void}){
  type ThreadItem={id:string;slot:string;product_name:string;topic:string;state:string};
  const [threads,setThreads]=useState<ThreadItem[]|null>();
  useEffect(()=>{let active=true;void request<{queue:ThreadItem[]}>('threads_status').then(({queue})=>{if(active)setThreads(queue.filter(item=>new Date(Date.parse(item.slot)+7*3600000).toISOString().slice(0,10)===todayWib()&&item.state!=='cancelled'));}).catch(()=>{if(active)setThreads(null);});return()=>{active=false;};},[]);
@@ -48,7 +48,7 @@ export function Overview({open,content}:{content:(id?:string)=>void;open:(shortc
   return()=>{alive=false;urls.forEach(url=>URL.revokeObjectURL(url));};
  },[attempt]);
  return <div className="overview">
-  <Intelligence open={id=>open({id})} content={()=>content()}/>
+  <Intelligence analytics={analytics} open={id=>open({id})} content={()=>content()}/>
   {failed?<p role="alert">Ringkasan gagal dimuat. <button className="btn alt" onClick={()=>{setFailed(false);retry(n=>n+1);}}>Coba lagi</button></p>:!summary?<p role="status">Memuat ringkasan…</p>:<>
    <div className="overview-grid studio-home">
     <section className={'overview-card overview-review'+(summary.missing===0&&summary.stale===0?' is-clear':'')}><h2>Perlu tindakan</h2>
