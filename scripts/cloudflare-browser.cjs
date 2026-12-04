@@ -46,7 +46,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('heading',{name:'Masuk admin'}).waitFor();await page.waitForURL(studio+'/');
  assert.equal(await page.locator('link[rel=icon][type="image/svg+xml"]').getAttribute('href'),'/favicon.svg');
  assert.equal(await page.getByRole('alert').count(),0);
- assert.equal(await page.getByRole('link',{name:' Etalase'}).getAttribute('href'),origin+'/');
+ assert.equal(await page.getByRole('link',{name:'← Etalase'}).getAttribute('href'),origin+'/');
  assert.deepEqual(errors,[]);
  // Mock Auth only inside this isolated browser; no production credentials or writes.
  const authOrigin='https://iwpnvfoyjxhgaiegnaza.supabase.co';
@@ -175,7 +175,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('button',{name:'Terapkan deskripsi',exact:true}).click();
  assert.equal(await page.getByLabel('Deskripsi produk',{exact:true}).inputValue(),'Deskripsi rapi dari fakta admin');
  await page.getByLabel('Nama produk',{exact:true}).fill('Gamis wanita fixture');await page.getByRole('button',{name:'Simpan perubahan',exact:true}).click();
- await page.getByText('Produk disimpan dengan kategori kata kunci lokal � AI belum tersedia.',{exact:true}).waitFor();assert.equal(productWrites,1);assert.equal(item.name,'Gamis wanita fixture');
+ await page.getByText('Produk disimpan dengan kategori kata kunci lokal · AI belum tersedia.',{exact:true}).waitFor();assert.equal(productWrites,1);assert.equal(item.name,'Gamis wanita fixture');
  // Simulate another administrator updating the database after this editor read the row.
  item.updated_at='2026-12-01T08:01:00Z';await page.getByLabel('Harga (Rp)',{exact:true}).fill('95000');await page.getByRole('button',{name:'Simpan perubahan',exact:true}).click();await page.getByText('Produk berubah atau gagal disimpan. Muat ulang sebelum mencoba lagi.',{exact:true}).waitFor();assert.equal(productWrites,1);assert.equal(item.price,90000);
  await page.getByRole('button',{name:'Kembali',exact:true}).click();
