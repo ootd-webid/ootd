@@ -58,3 +58,13 @@ test('name-led framing differentiates hats, hijabs, dresses and sets, with match
 test('premium review is separate from identity; modest support and tonal contrast are explicit',()=>{const p={name:'Celana Kulot',category:'Bawahan'};assert.match(promptFor(p),/tucked neatly into the waistband/);assert.match(promptFor(p),/tonal contrast/);assert.match(String(fidelityPayload(fake,fake,p).input[0].content),/aesthetic_pass/);assert.equal(fidelityPass(response('{"pass":true,"focus_pass":true,"aesthetic_pass":false}')),false);});
 
 test('bottom cover does not require irrelevant head or torso while preserving waistband and feet',()=>{const p={name:'Celana Kulot',category:'Bawahan'};assert.match(promptFor(p),/head and upper torso may be outside the frame/);const review=String(fidelityPayload(fake,fake,p).input[0].content);assert.match(review,/do NOT reject a crop of supporting upper-body clothing/);assert.match(review,/required feet are clipped/);assert.match(String(fidelityPayload(fake,fake,hijab).input[0].content),/full head visible/);});
+
+test('gallery reference preflight accepts only a complete bounded index and rejects malformed responses',async()=>{
+ const {referencePayload,selectedReference}=await import('../supabase/functions/ootd-cover/model');
+ const p={name:'Gamis Dhelisa',category:'Busana Muslim'},candidates=[{id:'a',bytes:fake,rejected:true},{id:'b',bytes:fake,rejected:false}];
+ const payload=referencePayload(p,candidates);assert.match(String(payload.input[0].content),/head-to-toe original/);assert.match(JSON.stringify(payload),/previous cover rejected/);
+ assert.equal(selectedReference(response('{"index":2,"complete":true}'),2),1);
+ assert.equal(selectedReference(response('{"index":0,"complete":false}'),2),-1);
+ for(const value of ['{"index":3,"complete":true}','{"index":1,"complete":false}','{"index":"1","complete":true}','{}'])assert.equal(selectedReference(response(value),2),null);
+ assert.throws(()=>referencePayload(p,[]));assert.match(promptFor(p),/central 76–84%/);
+});

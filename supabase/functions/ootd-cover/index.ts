@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {Image} from 'npm:imagescript@3.20.3';
-import {imageForm,webp,fidelityPayload,fidelityPass,fidelityDecision,containSize,safeRect,purposes,isPurpose,versionFor,type Purpose,type ProductContext} from './model.ts';
+import {imageForm,webp,fidelityPayload,fidelityPass,fidelityDecision,containSize,safeRect,purposes,isPurpose,versionFor,referencePayload,selectedReference,type ReferenceCandidate,type Purpose,type ProductContext} from './model.ts';
 const env=(n:string)=>{try{return Deno.env.get(n)||'';}catch{return '';}},named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),pub=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY'),openai=['OOTD APIGPT','OOTD_APIGPT','OPENAI_API_KEY'].map(n=>env(n).trim()).find(Boolean)||'';
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
@@ -18,6 +18,31 @@ async function productContext(j:any):Promise<ProductContext>{
  return {name:p.data.name,category:c.data.name};
 }
 async function source(j:any){const r=await db.from('product_images').select('url,alt').eq('id',j.source_id).eq('product_id',j.product_id).maybeSingle();if(r.error||r.data?.url!==j.product_id+'/'+j.source_id+'-1080.webp'||String(r.data.alt??'').startsWith('Visual AI: '))throw Error('source_invalid');return download(r.data.url);}
+async function chooseReference(j:any,context:ProductContext){
+ const [gallery,history]=await Promise.all([
+  db.from('product_images').select('id,url,alt').eq('product_id',j.product_id).order('position').order('id'),
+  db.from('ootd_cover_jobs').select('source_id').eq('product_id',j.product_id).eq('product_version',j.product_version).eq('purpose','catalog_cover').eq('state','failed').in('error_code',['fidelity_or_focus_not_confirmed','premium_quality_not_confirmed'])
+ ]);
+ if(gallery.error||history.error)throw Error('source_review_unavailable');
+ const originalIds=new Set<string>(j.original_ids??[]),failed=new Set(history.data.map(row=>row.source_id));
+ const eligible=gallery.data.filter(row=>originalIds.has(row.id)&&row.url===j.product_id+'/'+row.id+'-1080.webp'&&!String(row.alt??'').startsWith('Visual AI:')).slice(0,9);
+ const candidates=(await Promise.all(eligible.map(async row=>{
+  try{const bytes=await download(j.product_id+'/'+row.id+'-360.webp');if(bytes.length>150*1024)return null;return {id:row.id,bytes,rejected:failed.has(row.id)};}catch{return null;}
+ }))).filter((v):v is ReferenceCandidate=>v!==null);
+ if(!candidates.length)throw Error('source_review_unavailable');
+ const response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+openai,'Content-Type':'application/json'},body:JSON.stringify(referencePayload(context,candidates)),signal:AbortSignal.timeout(15000)});
+ console.info('ootd-cover: reference_review_http='+response.status);
+ if(!response.ok){await response.body?.cancel().catch(()=>{});throw Error('source_review_unavailable');}
+ const selected=selectedReference(await response.json(),candidates.length);
+ if(selected===-1)throw Error('source_incomplete');
+ if(selected===null)throw Error('source_review_unavailable');
+ const chosen=candidates[selected];
+ // Persist the exact source used; final fidelity and gallery snapshot use the same original.
+ const saved=await update(j.id,'generating',{source_id:chosen.id,recovery_policy:2});
+ if(!saved)throw Error('source_selection_stale');
+ console.info('ootd-cover: reference_selected '+(selected+1)+'/'+candidates.length);
+ return saved;
+}
 async function store(j:any,w:number,b:Uint8Array){const r=await bucket.upload(path(j,w),b,{contentType:'image/webp',cacheControl:'31536000',upsert:false});if(r.error)throw Error('storage_failed');}
 function errorCode(e:unknown){if(e instanceof Error&&['AbortError','TimeoutError'].includes(e.name))return 'provider_timeout';return e instanceof Error&&/^[a-z0-9_]{1,100}$/i.test(e.message)?e.message:'request_uncertain';}
 async function permitted(j:any){
@@ -28,8 +53,8 @@ async function permitted(j:any){
 }
 async function coverSnapshot(){
  const [cfg,h,images]=await Promise.all([
- db.from('ootd_cover_settings').select('enabled,style,updated_at').eq('id',true).single(),
- db.from('ootd_cover_jobs').select('id,product_id,state,model,purpose,pipeline_version,output_width,output_height,fidelity,error_code,usage,verification_usage,verification_result,automatic,created_at,updated_at,products(name)').order('created_at',{ascending:false}).limit(50),
+ db.from('ootd_cover_settings').select('enabled,style,updated_at,recovery_enabled').eq('id',true).single(),
+ db.from('ootd_cover_jobs').select('id,product_id,source_id,recovery_policy,state,model,purpose,pipeline_version,output_width,output_height,fidelity,error_code,usage,verification_usage,verification_result,automatic,created_at,updated_at,products(name)').order('created_at',{ascending:false}).limit(50),
  db.from('product_images').select('id,product_id').like('alt','Visual AI:%').limit(1000)
  ]);
  if(cfg.error||h.error||images.error)throw Error('cover_snapshot');
@@ -46,10 +71,13 @@ async function normalize(bytes:Uint8Array,purpose:Purpose){
  return encoded;
 }
 async function generate(id:string){
- const j=await update(id,'queued',{state:'generating'});if(!j)return job(id);
+ let j=await update(id,'queued',{state:'generating'});if(!j)return job(id);
  try{
- if(!await permitted(j))throw Error('automation_disabled');if(!openai)throw Error('openai_key_missing');const context=await productContext(j),original=await source(j);
- const r=await fetch('https://api.openai.com/v1/images/edits',{method:'POST',headers:{Authorization:'Bearer '+openai},body:imageForm(new Blob([original],{type:'image/webp'}),context,isPurpose(j.purpose)?j.purpose:'catalog_cover'),signal:AbortSignal.timeout(100000)});
+ if(!await permitted(j))throw Error('automation_disabled');if(!openai)throw Error('openai_key_missing');const context=await productContext(j);
+ if(j.purpose==='catalog_cover')j=await chooseReference(j,context);
+ if(!await permitted(j))throw Error('automation_disabled');await productContext(j);
+ const original=await source(j);
+ const r=await fetch('https://api.openai.com/v1/images/edits',{method:'POST',headers:{Authorization:'Bearer '+openai},body:imageForm(new Blob([original],{type:'image/webp'}),context,isPurpose(j.purpose)?j.purpose:'catalog_cover'),signal:AbortSignal.timeout(85000)});
  console.info('ootd-cover: image_api_status='+r.status);
  if(!r.ok){const e=await r.json().catch(()=>null);throw Error('image_http_'+r.status+'_'+String(e?.error?.code??'unknown').replace(/[^a-zA-Z0-9_]/g,'').slice(0,60));}
  const v=await r.json(),b=v?.data?.[0]?.b64_json;if(typeof b!=='string'||b.length>2*1024*1024)throw Error('image_output_invalid');
