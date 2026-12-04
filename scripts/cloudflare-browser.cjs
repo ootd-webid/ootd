@@ -46,7 +46,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('heading',{name:'Masuk admin'}).waitFor();await page.waitForURL(studio+'/');
  assert.equal(await page.locator('link[rel=icon][type="image/svg+xml"]').getAttribute('href'),'/favicon.svg');
  assert.equal(await page.getByRole('alert').count(),0);
- assert.equal(await page.getByRole('link',{name:'← Etalase'}).getAttribute('href'),origin+'/');
+ assert.equal(await page.getByRole('link',{name:' Etalase'}).getAttribute('href'),origin+'/');
  assert.deepEqual(errors,[]);
  // Mock Auth only inside this isolated browser; no production credentials or writes.
  const authOrigin='https://iwpnvfoyjxhgaiegnaza.supabase.co';
@@ -175,7 +175,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('button',{name:'Terapkan deskripsi',exact:true}).click();
  assert.equal(await page.getByLabel('Deskripsi produk',{exact:true}).inputValue(),'Deskripsi rapi dari fakta admin');
  await page.getByLabel('Nama produk',{exact:true}).fill('Gamis wanita fixture');await page.getByRole('button',{name:'Simpan perubahan',exact:true}).click();
- await page.getByText('Produk disimpan dengan kategori kata kunci lokal · AI belum tersedia.',{exact:true}).waitFor();assert.equal(productWrites,1);assert.equal(item.name,'Gamis wanita fixture');
+ await page.getByText('Produk disimpan dengan kategori kata kunci lokal � AI belum tersedia.',{exact:true}).waitFor();assert.equal(productWrites,1);assert.equal(item.name,'Gamis wanita fixture');
  // Simulate another administrator updating the database after this editor read the row.
  item.updated_at='2026-12-01T08:01:00Z';await page.getByLabel('Harga (Rp)',{exact:true}).fill('95000');await page.getByRole('button',{name:'Simpan perubahan',exact:true}).click();await page.getByText('Produk berubah atau gagal disimpan. Muat ulang sebelum mencoba lagi.',{exact:true}).waitFor();assert.equal(productWrites,1);assert.equal(item.price,90000);
  await page.getByRole('button',{name:'Kembali',exact:true}).click();
@@ -204,7 +204,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  analyticsFail=true;await page.getByRole('button',{name:'Muat ulang',exact:true}).click();await page.getByRole('alert').filter({hasText:'Statistik belum dapat dimuat'}).waitFor();analyticsFail=false;await page.getByRole('button',{name:'Coba lagi',exact:true}).click();await page.getByRole('heading',{name:'Tren harian',exact:true}).waitFor();
  await page.getByLabel('Kanal',{exact:true}).selectOption('pinterest');await page.getByText('Belum ada aktivitas tercatat pada pilihan ini.',{exact:true}).waitFor();assert.equal(await page.locator('.analytics-stat strong').first().textContent(),'0');
  await page.getByLabel('Kanal',{exact:true}).selectOption('');await page.waitForFunction(()=>document.querySelector('.analytics-stat strong')?.textContent==='88');
- for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});for(const theme of ['light','dark']){const toggle=page.getByRole('button',{name:'Ganti tema',exact:true});if(await page.locator('html').getAttribute('data-theme')!==theme)await toggle.click();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'analytics overflow '+width);await page.screenshot({path:'browser-evidence/analytics-'+width+'-'+theme+'.png',fullPage:true});}}
+ for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});for(const theme of ['light','dark']){const toggle=page.getByRole('button',{name:'Ganti tema',exact:true}),menu=page.getByRole('button',{name:'Menu Studio',exact:true});if(await page.locator('html').getAttribute('data-theme')!==theme){if(!await toggle.isVisible())await menu.click();await toggle.click();if(await menu.isVisible()&&await menu.getAttribute('aria-expanded')==='true')await menu.click();}assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'analytics overflow '+width);await page.screenshot({path:'browser-evidence/analytics-'+width+'-'+theme+'.png',fullPage:true});}}
  await page.setViewportSize({width:360,height:800});
  await page.goto(studio+'/?halaman=automasi');
  await page.getByRole('heading',{name:'Antrean konten',exact:true}).waitFor();
