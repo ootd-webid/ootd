@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {Image} from 'npm:imagescript@3.20.3';
-import {imageForm,webp,fidelityPayload,fidelityPass,fidelityDecision,containSize,safeRect,purposes,isPurpose,versionFor,referencePayload,selectedReference,type ReferenceCandidate,type Purpose,type ProductContext} from './model.ts';
+import {imageForm,webp,fidelityPayload,fidelityPass,fidelityDecision,containSize,safeRect,purposes,isPurpose,versionFor,referencePayload,selectedReference,productFocus,wideGuideSize,type ReferenceCandidate,type Purpose,type ProductContext} from './model.ts';
 const env=(n:string)=>{try{return Deno.env.get(n)||'';}catch{return '';}},named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),pub=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY'),openai=['OOTD APIGPT','OOTD_APIGPT','OPENAI_API_KEY'].map(n=>env(n).trim()).find(Boolean)||'';
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
@@ -70,6 +70,15 @@ async function normalize(bytes:Uint8Array,purpose:Purpose){
  if(!webp(encoded)||encoded.length>1024*1024)throw Error('normalized_media_invalid');
  return encoded;
 }
+async function dressGuide(original:Uint8Array){
+ const decoded=await Image.decode(original),fit=wideGuideSize(decoded.width,decoded.height);
+ decoded.resize(fit.width,fit.height);
+ const canvas=new Image(1024,1024).fill(0xece7e1ff);
+ canvas.composite(decoded,fit.x,fit.y);
+ const bytes=await canvas.encodeWebP({quality:90,effort:0,threads:1});
+ if(!webp(bytes)||bytes.length>1024*1024)throw Error('source_guide_invalid');
+ return bytes;
+}
 async function generate(id:string){
  let j=await update(id,'queued',{state:'generating'});if(!j)return job(id);
  try{
@@ -77,7 +86,9 @@ async function generate(id:string){
  if(j.purpose==='catalog_cover')j=await chooseReference(j,context);
  if(!await permitted(j))throw Error('automation_disabled');await productContext(j);
  const original=await source(j);
- const r=await fetch('https://api.openai.com/v1/images/edits',{method:'POST',headers:{Authorization:'Bearer '+openai},body:imageForm(new Blob([original],{type:'image/webp'}),context,isPurpose(j.purpose)?j.purpose:'catalog_cover'),signal:AbortSignal.timeout(80000)});
+ const wide=j.purpose==='catalog_cover'&&productFocus(context)==='dress';
+ const reference=wide?await dressGuide(original):original;
+ const r=await fetch('https://api.openai.com/v1/images/edits',{method:'POST',headers:{Authorization:'Bearer '+openai},body:imageForm(new Blob([reference],{type:'image/webp'}),context,isPurpose(j.purpose)?j.purpose:'catalog_cover',wide),signal:AbortSignal.timeout(80000)});
  console.info('ootd-cover: image_api_status='+r.status);
  if(!r.ok){const e=await r.json().catch(()=>null);throw Error('image_http_'+r.status+'_'+String(e?.error?.code??'unknown').replace(/[^a-zA-Z0-9_]/g,'').slice(0,60));}
  const v=await r.json(),b=v?.data?.[0]?.b64_json;if(typeof b!=='string'||b.length>2*1024*1024)throw Error('image_output_invalid');
