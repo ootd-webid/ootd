@@ -6,7 +6,7 @@ import {categoryTaxonomy,isCategorySlug,fallbackCategory,type CategorySlug} from
 import {audienceLabels,isAudience,fallbackAudience} from './audience.ts';
 import {affiliateMarketplace,safeTitle,retrievedMarketplace,type LinkStatus} from './product-seo.ts';
 import {marketData,emptyMarketData,marketPrompt,evidencedMarketData} from './market-data.ts';
-import {facebookEditorialPrompt,formatFacebookEditorial} from './facebook-editorial.ts';
+import {facebookEditorialPrompt,parseFacebookEditorial,editorialFallback} from './facebook-editorial.ts';
 import {threadsPrompt,formatThreadsDraft,type Style} from './threads-strategy.ts';
 import {eligibleInsightEvidence} from './threads-insights-evidence.ts';
 import {routeAI,openaiModel} from './provider.ts';
@@ -119,18 +119,30 @@ async function generateThreads(ticket:string){
 }
 async function generateFacebookEditorial(ticket:string){
  const claim=await admin.rpc('ootd_facebook_editorial_claim',{run_ticket:ticket});if(claim.error||!claim.data)return false;
- let reason='generation_failed';
+ const q=claim.data;
+ let reason='generation_failed',body:string|null=null,provider:string|null=null,allowFallback=true;
  try{
-  const q=claim.data,selected=await model(),thinkingConfig=fastThinking(selected);
+  const selected=await model(),thinkingConfig=fastThinking(selected);
   const prompt=facebookEditorialPrompt(q.style,q.recent,q.slot);
-  const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.8,maxOutputTokens:500,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
-  if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
-  const data=await response.json(),raw=data.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
-  reason='editorial_caption_invalid';const body=formatFacebookEditorial(parseOutput(raw)),provider=response.headers.get('x-ootd-ai-provider');
-  if(provider!=='openai'&&provider!=='gemini')throw Error('provider_missing');
-  const result=await admin.rpc('ootd_facebook_editorial_finish',{run_ticket:ticket,body,ai_provider:provider,reason:null});if(result.error)throw Error('generation_store_failed');return result.data===true;
- }catch{await admin.rpc('ootd_facebook_editorial_finish',{run_ticket:ticket,body:null,ai_provider:null,reason});return false;}
+  const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.6,maxOutputTokens:700,responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{caption:{type:'STRING'}},required:['caption']},...(thinkingConfig?{thinkingConfig}:{})}})});
+  if(!response.ok){reason='ai_http_'+response.status;allowFallback=response.status!==422;throw Error(reason);}
+  const data=await response.json(),candidate=data.candidates?.[0];
+  if(data.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','RECITATION'].includes(candidate?.finishReason)){allowFallback=false;reason='editorial_provider_blocked';throw Error(reason);}
+  const raw=candidate?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
+  reason='editorial_caption_invalid';
+  body=parseFacebookEditorial(raw);provider=response.headers.get('x-ootd-ai-provider');
+  if(provider!=='openai'&&provider!=='gemini'){body=null;reason='provider_missing';throw Error(reason);}
+ }catch{console.warn('ootd-caption: facebook_editorial '+reason);}
+ if(!body&&allowFallback){body=editorialFallback(q.style,q.slot,q.recent);if(body){provider='template';console.info('ootd-caption: facebook_editorial template_fallback');}}
+ if(body&&provider){
+  const result=await admin.rpc('ootd_facebook_editorial_finish',{run_ticket:ticket,body,ai_provider:provider,reason:null});
+  if(!result.error&&result.data===true)return true;
+  reason=result.error?'generation_store_failed':'editorial_store_rejected';
+ }
+ await admin.rpc('ootd_facebook_editorial_finish',{run_ticket:ticket,body:null,ai_provider:null,reason});
+ return false;
 }
+
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get('origin')??'';
  const headers:Record<string,string>={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Vary':'Origin'};
