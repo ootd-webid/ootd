@@ -37,11 +37,12 @@ const fixture=buildSync({stdin:{contents:`
    const toggle=page.locator('.catalog-grid-toggle');
    const assertSquare=async()=>{const geometry=await page.locator('.product-grid .card-media .catalog-image-frame').first().evaluate(el=>{const box=el.getBoundingClientRect(),photo=el.firstElementChild,r=photo.getBoundingClientRect();return {square:Math.abs(box.width-box.height)<=1,fills:Math.abs(r.width-box.width)<=1&&Math.abs(r.height-box.height)<=1,fit:getComputedStyle(photo).objectFit};});assert.deepEqual(geometry,{square:true,fills:true,fit:'cover'});};await assertSquare();
    const titleSize=()=>page.locator('.product-grid .catalog-product-name').first().evaluate(el=>getComputedStyle(el).fontSize);
-   assert.equal(await titleSize(),width<=620?'11px':'14px','smaller product names only on smartphone');
+   assert.equal(await titleSize(),'14px','phone title is reduced from the former effective 16px; normal tablet and desktop remain 14px');
+   assert.equal(await page.locator('.product-grid .catalog-product-name a').first().evaluate(el=>getComputedStyle(el).fontSize),'14px','visible product link inherits title size');
    const countColumns=()=>page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
    if(width>620&&width<1200){
     assert.ok(await toggle.isVisible());
-    for(const n of [3,4,2,3]){await toggle.click();assert.equal(await countColumns(),n);await assertSquare();assert.equal(await page.locator('article').count(),26);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
+    for(const n of [3,4,2,3]){await toggle.click();assert.equal(await countColumns(),n);assert.equal(await titleSize(),n===4?'12px':'14px','tablet density typography unchanged');await assertSquare();assert.equal(await page.locator('article').count(),26);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
     assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-tablet-columns-v1')),'3');
    }else{assert.equal(await toggle.isVisible(),false);if(width<=620){assert.equal(await countColumns(),3);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.ok(await page.locator('.product-grid article').first().evaluate(el=>el.scrollWidth<=el.clientWidth+1),'compact phone card must not overflow');}}
    assert.equal(await page.locator('article').count(),26);
