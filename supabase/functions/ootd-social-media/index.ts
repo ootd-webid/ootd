@@ -22,6 +22,14 @@ Deno.serve(async req=>{
  }catch{return reply(401,{error:'auth'});}
  try{
   const action=req.headers.get('x-ootd-media-action');
+  if(action==='cleanup'){
+   const r=await db.rpc('ootd_social_media_cleanup_claim');
+   if(r.error||!Array.isArray(r.data)||r.data.length>100||r.data.some((p:unknown)=>typeof p!=='string'||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(mp4|jpg)$/.test(p)))return reply(503,{error:'cleanup_claim_failed'});
+   if(!r.data.length)return reply(200,{removed:0});
+   const deleted=await db.storage.from('ootd-social-media').remove(r.data);
+   if(deleted.error)return reply(503,{error:'cleanup_storage_failed'});
+   return reply(200,{removed:deleted.data?.length??0});
+  }
   if(action==='claim'){
    const r=await db.rpc('ootd_social_media_claim');
    if(r.error)return reply(503,{error:'claim_failed'});
