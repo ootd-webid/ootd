@@ -8,3 +8,7 @@ export async function downloadArchivedOriginal(sb:Awaited<ReturnType<typeof requ
  const blob=await r.blob();if(!blob.size||blob.size>25*1024*1024||!blob.type.startsWith(kind==='photo'?'image/':'video/'))throw Error('File arsip tidak valid.');
  return blob;
 }
+
+import {preferDriveMaster} from '../lib/drive-master-download';
+import {masterBucket} from '../lib/media-master';
+export function downloadProductMaster(sb:Awaited<ReturnType<typeof requireAdmin>>,product:string,asset:string,kind:'photo'|'video',path:string){return preferDriveMaster(kind,()=>downloadArchivedOriginal(sb,product,asset,kind),async()=>{const r=await sb.storage.from(masterBucket).download(path);return r.error?null:r.data;});}

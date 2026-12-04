@@ -9,7 +9,8 @@ import {ensureStorageSpace} from './storage-budget';
 import {moveItem} from '../lib/admin-ui';
 import {saveFile,zipFiles} from './download-photos';
 import {masterBucket,photoMasterPath,mediaExtension} from '../lib/media-master';
-import {downloadArchivedOriginal} from './drive-archive';
+import {downloadProductMaster} from './drive-archive';
+import {masterDownloadSummary} from '../lib/drive-master-download';
 type Photo={id:string;position:number;url:string;alt:string;src:string};
 export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange,onBusy}:{id:string;disabled?:boolean;downloadOnly?:boolean;onPhotos?:(photos:Photo[])=>void;onChange?:()=>void;onBusy?:(busy:boolean)=>void}){
  const [photos,setPhotos]=useState<Photo[]>([]),[busy,setBusy]=useState(true),[msg,setMsg]=useState(''),[revision,reload]=useState(0),[ready,setReady]=useState(false),[drag,setDrag]=useState(''),[selected,setSelected]=useState<string[]>([]),[downloading,setDownloading]=useState(false);
@@ -86,14 +87,13 @@ export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange,
   if(downloading||busy||!ready||!selected.length)return;setDownloading(true);setMsg('Menyiapkan foto kualitas tinggi…');
   try{
    const sb=await requireAdmin();const files=[];const chosen=photos.filter(p=>selected.includes(p.id));
-   let legacy=0;
-   for(const p of chosen){const masterPath=photoMasterPath(id,p);const original=await sb.storage.from(masterBucket).download(masterPath);let blob=original.data;
-    if(original.error||!blob||!mediaExtension(blob.type))blob=await downloadArchivedOriginal(sb,id,p.id,'photo');
+   let legacy=0,drive=0,staging=0;
+   for(const p of chosen){const original=await downloadProductMaster(sb,id,p.id,'photo',photoMasterPath(id,p));let blob=original.blob;if(original.source==='drive')drive++;else if(original.source==='staging')staging++;
     if(!blob||!mediaExtension(blob.type)){const r=await sb.storage.from('fashion-images').download(p.url);if(r.error||!r.data)throw Error('Foto gagal diunduh.');blob=r.data;legacy++;}
     const extension=mediaExtension(blob.type)??'webp';files.push({name:'ootd-'+(photos.indexOf(p)+1)+'-'+p.id.slice(0,8)+'.'+extension,data:new Uint8Array(await blob.arrayBuffer()),blob});
    }
    if(files.length===1)saveFile(files[0].blob,files[0].name);else saveFile(zipFiles(files),'ootd-'+id.slice(0,8)+'-foto.zip');
-   setMsg(files.length+' foto siap disimpan.'+(legacy?' '+legacy+' foto memakai versi terbaik yang tersedia karena master tidak tersedia.':' Master asli diunduh.'));
+   setMsg(files.length+' foto siap disimpan. '+masterDownloadSummary(drive,staging,legacy));
 
   }catch(e){setMsg(e instanceof Error?e.message:'Foto gagal diunduh.');}finally{setDownloading(false);}
  }
