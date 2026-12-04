@@ -27,14 +27,14 @@ async function chooseReference(j:any,context:ProductContext){
  const originalIds=new Set<string>(j.original_ids??[]),failed=new Set(history.data.map(row=>row.source_id));
  const eligible=gallery.data.filter(row=>originalIds.has(row.id)&&row.url===j.product_id+'/'+row.id+'-1080.webp'&&!String(row.alt??'').startsWith('Visual AI:')).slice(0,9);
  const candidates=(await Promise.all(eligible.map(async row=>{
-  try{const bytes=await download(j.product_id+'/'+row.id+'-360.webp');if(bytes.length>150*1024)return null;return {id:row.id,bytes,rejected:failed.has(row.id)};}catch{return null;}
+  try{const bytes=await download(row.url);if(bytes.length>400*1024)return null;return {id:row.id,bytes,rejected:failed.has(row.id)};}catch{return null;}
  }))).filter((v):v is ReferenceCandidate=>v!==null);
  if(!candidates.length)throw Error('source_review_unavailable');
- const response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+openai,'Content-Type':'application/json'},body:JSON.stringify(referencePayload(context,candidates)),signal:AbortSignal.timeout(15000)});
+ const response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+openai,'Content-Type':'application/json'},body:JSON.stringify(referencePayload(context,candidates)),signal:AbortSignal.timeout(22000)});
  console.info('ootd-cover: reference_review_http='+response.status);
  if(!response.ok){await response.body?.cancel().catch(()=>{});throw Error('source_review_unavailable');}
- const selected=selectedReference(await response.json(),candidates.length);
- if(selected===-1)throw Error('source_incomplete');
+ const review=await response.json(),selected=selectedReference(review,candidates.length);
+ if(selected===-1){await update(j.id,'generating',{verification_result:{stage:'source_selection',complete:false,reason:'Tidak ada foto sumber yang dinilai cukup memperlihatkan konstruksi produk.'}});throw Error('source_incomplete');}
  if(selected===null)throw Error('source_review_unavailable');
  const chosen=candidates[selected];
  // Persist the exact source used; final fidelity and gallery snapshot use the same original.
@@ -77,7 +77,7 @@ async function generate(id:string){
  if(j.purpose==='catalog_cover')j=await chooseReference(j,context);
  if(!await permitted(j))throw Error('automation_disabled');await productContext(j);
  const original=await source(j);
- const r=await fetch('https://api.openai.com/v1/images/edits',{method:'POST',headers:{Authorization:'Bearer '+openai},body:imageForm(new Blob([original],{type:'image/webp'}),context,isPurpose(j.purpose)?j.purpose:'catalog_cover'),signal:AbortSignal.timeout(85000)});
+ const r=await fetch('https://api.openai.com/v1/images/edits',{method:'POST',headers:{Authorization:'Bearer '+openai},body:imageForm(new Blob([original],{type:'image/webp'}),context,isPurpose(j.purpose)?j.purpose:'catalog_cover'),signal:AbortSignal.timeout(80000)});
  console.info('ootd-cover: image_api_status='+r.status);
  if(!r.ok){const e=await r.json().catch(()=>null);throw Error('image_http_'+r.status+'_'+String(e?.error?.code??'unknown').replace(/[^a-zA-Z0-9_]/g,'').slice(0,60));}
  const v=await r.json(),b=v?.data?.[0]?.b64_json;if(typeof b!=='string'||b.length>2*1024*1024)throw Error('image_output_invalid');
