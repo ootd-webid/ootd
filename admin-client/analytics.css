@@ -1,4 +1,5 @@
 .analytics-page{display:grid;gap:18px;min-width:0;--chart-view:#4264aa;--chart-click:#a45439}
+.analytics-page>*,.analytics-page .panel{min-width:0;max-width:100%}
 .analytics-intro,.analytics-heading,.analytics-period,.analytics-table-footer{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
 .analytics-intro p{margin:0 0 6px}.analytics-page small,.analytics-heading p,.analytics-period>small,.analytics-stat>small{color:var(--mute);font-size:12px;line-height:1.5}
 .analytics-actions{display:flex;gap:8px}.analytics-page .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px}.analytics-page .btn svg{width:16px;height:16px}
