@@ -6,6 +6,7 @@ import {CatalogImage} from './catalog-image';
 import {photoAlt} from '../lib/seo-content';
 import {AffiliateLink} from './attribution';
 import {shareProduct} from '../lib/attribution';
+import {recordTraffic} from '../lib/public-edge';
 import {useState,useEffect,useRef,useMemo} from 'react';
 import type {Product,Look} from '../lib/catalog-types';
 import {audienceLabels,matchesAudience,isAudience} from '../supabase/functions/ootd-caption/audience';
@@ -80,6 +81,7 @@ function ProductVideo({path}:{path:string}){
  </div>;
 }
 function Details({p,saved,toggle,related=[],full=false,startVideo=false}:{startVideo?:boolean;p:Product;saved:boolean;toggle:()=>void;related?:Product[];full?:boolean}){
+  useEffect(()=>{recordTraffic('view',p.slug);},[p.slug]);
   const videoIndex=p.product_images.length;
   const videos=productVideos(p);
   const total=videoIndex+videos.length;
@@ -113,7 +115,7 @@ function Details({p,saved,toggle,related=[],full=false,startVideo=false}:{startV
     <div className="detail-purchase"><div className="chips"><Buy p={p} detail/><button className="btn alt detail-bookmark" aria-label={saved?'Tersimpan':'Simpan'} aria-pressed={saved} onClick={toggle}><Bookmark active={saved}/></button></div><small>Tautan afiliasi</small></div>{p.price_checked_at&&<p>Harga dicek {new Date(p.price_checked_at).toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta'})}.</p>}<p>Harga bisa berubah di marketplace.</p><p>{p.note}</p>
     {!!p.reviews?.length&&<section className="market-reviews"><h3>Ulasan marketplace</h3><p>{(p.reviews.reduce((sum,r)=>sum+r.stars,0)/p.reviews.length).toLocaleString('id-ID',{maximumFractionDigits:1})} dari 5 · {p.reviews.length} ulasan pilihan yang dicantumkan (bukan rating keseluruhan marketplace)</p>{p.reviews.map((r,i)=><blockquote key={i}><p>{r.text}</p><footer>{shops[r.source]} · {r.stars} dari 5 <span aria-hidden="true">{'★'.repeat(Math.max(0,Math.min(5,Number(r.stars)||0)))}</span></footer></blockquote>)}<p><AffiliateLink className="text-link" slug={p.slug}>Lihat ulasan asli di {shops[p.marketplace]}</AffiliateLink></p></section>}
     {p.sizes.length>0&&<p>Ukuran · {p.sizes.join(', ')}</p>}{p.colors.length>0&&<p>Warna · {p.colors.join(', ')}</p>}
-    <p><a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(p.name+' '+shareProduct(p.slug))} target="_blank" rel="noopener noreferrer">Kirim ke WhatsApp</a></p>{related.length>0&&<section className="related-products"><h3>{full?'Produk terkait':'Cocok dipadukan dengan'}</h3><ul>{related.map(item=><li key={item.id}><a className="text-link" href={productHref(item.slug)}>{item.name} · {currency(item.price)}</a></li>)}</ul></section>}</div></div>;
+    <p><a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(p.name+' '+shareProduct(p.slug))} target="_blank" rel="noopener noreferrer">Kirim ke WhatsApp</a></p>{related.length>0&&<section className="related-products"><h3>Produk terkait</h3><ul className="related-grid">{related.map(item=><li key={item.id}><a href={productHref(item.slug)} aria-label={item.name+' · '+currency(item.price)}><CatalogImage path={item.product_images[0]?'/foto/'+item.product_images[0].id+'?size=small':''} alt="" lazy/><span className="related-name">{item.name}</span><span className="related-price">{currency(item.price)}</span></a></li>)}</ul></section>}</div></div>;
 }
 export function ProductDetails({p,related=[]}:{p:Product;related?:Product[]}){const f=useFavorites();return <Details full p={p} related={related} saved={f.ids.includes(p.id)} toggle={()=>f.toggle(p.id)}/>;}
 function GridDensityIcon({columns}:{columns:TabletColumns}){
@@ -122,8 +124,8 @@ function GridDensityIcon({columns}:{columns:TabletColumns}){
 }
 export function Catalog({products,categories,failed,looks=[],home=false,partial=false,heroTitle='Temukan Gaya Terbaikmu',heroDescription='Kurasi fashion wanita, pria, dan aksesori pilihan untuk setiap gaya dan kesempatan.'}:{heroTitle?:string;heroDescription?:string;partial?:boolean;home?:boolean;products:Product[];categories:{id:string;name:string;slug:string}[];failed:boolean;looks?:Look[]}){
   const f=useFavorites();
-  const [filters,setFilters]=useState({q:'',kategori:'',segmen:'',urut:'baru',cepat:''});
-  const [query,setQuery]=useState('');const [limit,setLimit]=useState(12);
+  const [filters,setFilters]=useState(()=>readCatalogFilters(new URLSearchParams(typeof location==='undefined'?'':location.search),categories.map(c=>c.slug)));
+  const [query,setQuery]=useState(filters.q);const [limit,setLimit]=useState(12);
   const [tabletColumns,setTabletColumns]=useState<TabletColumns>(()=>{try{return readTabletColumns(localStorage.getItem(tabletColumnsKey));}catch{return 2;}});
   function cycleGrid(){const next=nextTabletColumns(tabletColumns);setTabletColumns(next);try{localStorage.setItem(tabletColumnsKey,String(next));}catch{}}
 

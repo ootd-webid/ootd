@@ -51,10 +51,10 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
  else if(!/^\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path)&&path!=='/theme-init.js')return plain(404,'Halaman tidak ditemukan');
  const assetUrl=new URL(path,u.origin);
  const response=await env.ASSETS.fetch(new Request(assetUrl,{method:request.method}));
- if(path==='/index.html'&&u.hostname===apex)return secure(await publicMetadata(response,u,request.method,undefined,async slug=>{
+ if(path==='/index.html'&&u.hostname===apex)return secure(await publicMetadata(response,u,request.method,undefined,async (slug,category)=>{
   // Reuse the same public 30s cache as the browser API; no additional private access.
   // A non-HTML test fixture is not a storefront document.
-  const endpoint=new URL('/api/catalog',u.origin);if(slug)endpoint.searchParams.set('slug',slug);
+  const endpoint=new URL('/api/catalog',u.origin);if(slug)endpoint.searchParams.set('slug',slug);if(category)endpoint.searchParams.set('category',category);
   const r=await catalog(new Request(endpoint),ctx);if(!r.ok)throw Error('Public catalog unavailable');return await r.json() as SeoCatalog;
  }),false,false);
  if(u.hostname===preview){const headers=new Headers(response.headers);headers.set('X-Robots-Tag','noindex, nofollow');return secure(new Response(response.body,{status:response.status,headers}),false,assetPattern.test(path));}

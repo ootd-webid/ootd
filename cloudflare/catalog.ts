@@ -13,9 +13,9 @@ function clientResponse(r:Response,head:boolean){
  return new Response(head?null:r.body,{status:200,headers});
 }
 export async function catalog(request:Request,ctx?:Context,cache:EdgeCache|undefined=(globalThis.caches as (CacheStorage&{default?:Cache})|undefined)?.default,fetcher:typeof fetch=upstreamFetch){
- const u=new URL(request.url),slug=u.searchParams.get('slug');
- if(!['GET','HEAD'].includes(request.method)||u.pathname!=='/api/catalog'||[...u.searchParams.keys()].some(k=>k!=='slug')||u.searchParams.getAll('slug').length>1||(slug!==null&&!validSlug(slug)))return unavailable(400);
- const canonical=new URL('/api/catalog',u.origin);if(slug)canonical.searchParams.set('slug',slug);
+ const u=new URL(request.url),slug=u.searchParams.get('slug'),category=u.searchParams.get('category');
+ if(!['GET','HEAD'].includes(request.method)||u.pathname!=='/api/catalog'||[...u.searchParams.keys()].some(k=>k!=='slug'&&k!=='category')||u.searchParams.getAll('slug').length>1||u.searchParams.getAll('category').length>1||(slug!==null&&!validSlug(slug))||(category!==null&&!validSlug(category))||(slug!==null&&category!==null))return unavailable(400);
+ const canonical=new URL('/api/catalog',u.origin);if(slug)canonical.searchParams.set('slug',slug);if(category)canonical.searchParams.set('category',category);
  const key=new Request(canonical,{method:'GET'});
  try{
   const hit=await cache?.match(key);
@@ -30,8 +30,12 @@ export async function catalog(request:Request,ctx?:Context,cache:EdgeCache|undef
   const value:unknown=JSON.parse(new TextDecoder().decode(bytes));if(!Array.isArray(value))throw Error('Invalid upstream response');return value;
  }
  try{
-  const [categories,products,settings]=await Promise.all([rows('categories',categoryParams),rows('products',productParams(0,slug?1:undefined,slug??undefined)),slug?Promise.resolve([]):rows('settings',settingParams)]);
-  const ids=new Set(categories.map(c=>c.id));
+  const categoriesPromise=rows('categories',categoryParams);
+  const [categories,products,settings]=await Promise.all([categoriesPromise,category?categoriesPromise.then(cs=>{
+   const id=cs.find(c=>c.slug===category)?.id;
+   return typeof id==='string'&&/^[0-9a-f-]{36}$/i.test(id)?rows('products',{...productParams(0,24),category_id:'eq.'+id}):[];
+  }):rows('products',productParams(0,slug?1:undefined,slug??undefined)),slug?Promise.resolve([]):rows('settings',settingParams)]);
+  const ids=new Set(categories.filter(c=>!category||c.slug===category).map(c=>c.id));
   const visible=products.filter(p=>ids.has(p.category_id)&&['active','soldout'].includes(p.status));
   const json=JSON.stringify({categories,products:visible,settings,received:products.length});
   if(new TextEncoder().encode(json).byteLength>maxBytes)return unavailable();
