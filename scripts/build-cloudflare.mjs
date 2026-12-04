@@ -10,7 +10,10 @@ for(const name of ['assets','index.html','theme-init.js']){
  await cp('out/admin-online/'+name,out+'/admin/'+name,{recursive:true});
 }
 for(const name of ['favicon.svg','favicon.ico','favicon-48.png','apple-touch-icon.png'])await cp('out/catalog-cloudflare/'+name,out+'/'+name);
+const publicHtml=await readFile(out+'/index.html','utf8');
+if(!publicHtml.split('</head>')[0].includes('<meta name="p:domain_verify" content="025099fd02a9b3f7c6c60e808d3f4e41"/>')||(publicHtml.match(/name="p:domain_verify"/g)||[]).length!==1)throw Error('Pinterest domain verification tag missing or duplicated');
 const html=await readFile(out+'/admin/index.html','utf8');
+if(html.includes('p:domain_verify'))throw Error('Pinterest domain verification must remain on the public storefront');
 if(!html.includes('/admin/assets/')||!html.includes('/admin/theme-init.js'))throw Error('Admin asset paths invalid');
 await writeFile(out+'/robots.txt','User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\nSitemap: https://ootd.web.id/sitemap.xml\n');
 // A live fetch failure must not prevent the storefront from building.
