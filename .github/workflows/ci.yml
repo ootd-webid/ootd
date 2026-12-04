@@ -119,6 +119,8 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261204173406_ootd_intelligence_scheduler_health.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261204173908_ootd_traffic_slug_parameter_fix.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/intelligence-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261204182024_ootd_seasonal_content_intelligence.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/seasonal-content-verify.sql
       - name: Public edge live smoke test
         run: node scripts/edge-live.cjs
       - name: SEO live catalog smoke test

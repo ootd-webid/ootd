@@ -19,8 +19,8 @@ test('hijab dominates rather than the model clothing; context drives both prompt
  const payload=fidelityPayload(fake,fake,hijab);assert.equal(payload.store,false);assert.equal(payload.input[1].content.length,3);assert.match(String(payload.input[0].content),/reject any shirt-/);
 });
 test('fidelity AND focus must explicitly pass; malformed, negative or incomplete results fail closed',()=>{
- assert.ok(fidelityPass(response('{"pass":true,"focus_pass":true}')));
- for(const value of ['{"pass":false,"focus_pass":true}','{"pass":true,"focus_pass":false}','{"pass":true}','{"pass":"true","focus_pass":true}','not json','{}'])assert.equal(fidelityPass(response(value)),false);
+ assert.ok(fidelityPass(response('{"pass":true,"focus_pass":true,"aesthetic_pass":true}')));
+ for(const value of ['{"pass":false,"focus_pass":true,"aesthetic_pass":true}','{"pass":true,"focus_pass":false,"aesthetic_pass":true}','{"pass":true,"focus_pass":true,"aesthetic_pass":false}','{"pass":true,"focus_pass":true}','{"pass":true}','{"pass":"true","focus_pass":true}','not json','{}'])assert.equal(fidelityPass(response(value)),false);
  assert.equal(fidelityPass({...response('{"pass":true,"focus_pass":true}'),status:'incomplete'}),false);
  assert.equal(fidelityPass({status:'completed',output:[{type:'message',content:[{type:'refusal'}]}]}),false);
 });
@@ -54,3 +54,5 @@ test('catalog covers are native square with no padding or crop; social variants 
 test('square hijab composition prohibits outfit-dominant images',()=>{assert.match(promptFor(hijab),/MANDATORY HIJAB FRAMING/);assert.match(promptFor(hijab),/no full-body person, dress, legs, arms/);assert.doesNotMatch(promptFor(top),/MANDATORY HIJAB FRAMING/);assert.doesNotMatch(promptFor(hijab,'social_thumbnail_feed'),/MANDATORY HIJAB FRAMING/);});
 
 test('name-led framing differentiates hats, hijabs, dresses and sets, with matching review',()=>{for(const [name,category,focus,required] of [['Topi bucket hat','Aksesoris','headwear','MANDATORY HEADWEAR FRAMING'],['Peci bordir','Busana Muslim','headwear','full head visible'],['Jilbab bergo','Hijab','hijab','full head visible'],['Salima Dress Set Rok Tunik dengan Kerudung Pasmina','Busana Muslim','dress','from head to toe'],['Gamis Zeyna','Busana Muslim','dress','from head to toe'],['Kemeja Koko dengan Peci','Busana Muslim','top','MANDATORY TOP FRAMING']] as const){const p={name,category};assert.equal(productFocus(p),focus);assert.ok(promptFor(p).includes(required));assert.ok(String(fidelityPayload(fake,fake,p).input[0].content).includes(required));}});
+
+test('premium review is separate from identity; modest support and tonal contrast are explicit',()=>{const p={name:'Celana Kulot',category:'Bawahan'};assert.match(promptFor(p),/tucked neatly into the waistband/);assert.match(promptFor(p),/tonal contrast/);assert.match(String(fidelityPayload(fake,fake,p).input[0].content),/aesthetic_pass/);assert.equal(fidelityPass(response('{"pass":true,"focus_pass":true,"aesthetic_pass":false}')),false);});
