@@ -9,13 +9,16 @@ const iconTypes:Record<string,string>={'/favicon.svg':'image/svg+xml','/favicon.
 const assetPattern=/^\/(?:admin\/)?assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/;
 function secure(response:Response,admin:boolean,asset:boolean,demo=false,media=false){
  const headers=new Headers(response.headers);
+ const google=!admin&&!demo;
+ const googleScripts=google?' https://www.googletagmanager.com https://www.google-analytics.com':'';
+ const googleRequests=google?' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com':'';
  headers.set('X-Content-Type-Options','nosniff');
  headers.set('X-Frame-Options','DENY');
  headers.set('Referrer-Policy','strict-origin-when-cross-origin');
  headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=()');
  headers.set('Cross-Origin-Opener-Policy','same-origin');
  headers.set('Strict-Transport-Security','max-age=15552000');
- headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'"+(admin?"":" 'unsafe-inline'")+"; img-src 'self' data: blob: "+(demo?"":project)+"; connect-src "+(demo?"'none'":(admin?project:"'self' "+project))+"; media-src "+(demo?"blob:":project+" blob:")+"; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+ headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'"+googleScripts+"; style-src 'self'"+(admin?"":" 'unsafe-inline'")+"; img-src 'self' data: blob: "+(demo?"":project)+googleRequests+"; connect-src "+(demo?"'none'":(admin?project:"'self' "+project))+googleRequests+"; media-src "+(demo?"blob:":project+" blob:")+"; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
  headers.set('Cache-Control',media&&response.ok?(response.headers.get('Cache-Control')||'no-store'):asset&&response.ok?'public, max-age=31536000, immutable':'no-store');
  if(admin)headers.set('X-Robots-Tag','noindex, nofollow');
  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
