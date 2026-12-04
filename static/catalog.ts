@@ -1,5 +1,6 @@
 import type {Product,Look} from '../lib/catalog-types';
 import {visibleLooks} from '../lib/catalog-integrity';
+import {rankRelated} from '../lib/recommendations';
 import {parseStorefrontSettings,storefrontDefaults} from '../lib/storefront-config';
 import {categoryParams,settingParams,productParams,firstCatalogSize} from '../lib/public-catalog-fields';
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -59,8 +60,8 @@ export function readInitialCatalog(slug:string|null):PublicCatalog|null{
  }catch{return null;}
 }
 export async function loadRelated(p:Product):Promise<Product[]>{
- const list=await rows<ProductRow>('products',{...productParams(0,7),category_id:'eq.'+p.category_id,id:'neq.'+p.id});
- return list.filter(x=>x.id!==p.id&&x.category_id===p.category_id&&['active','soldout'].includes(x.status)).slice(0,6).map(asProduct);
+ const list=await rows<ProductRow>('products',{...productParams(0,24),status:'eq.active',category_id:'eq.'+p.category_id,id:'neq.'+p.id});
+ return rankRelated(p,list.map(asProduct));
 }
 export async function loadProduct(slug:string):Promise<PublicCatalog>{
  if(!url||!key)return {...emptyCatalog,failed:true};

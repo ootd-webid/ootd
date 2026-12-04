@@ -36,21 +36,24 @@ export async function sitemap(fetcher:typeof fetch=upstreamFetch,cache?:SitemapC
  return result;
  }catch{return new Response('Sitemap sementara tidak tersedia',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8','Retry-After':'300'}});}
 }
-export async function publicMetadata(response:Response,u:URL,method:string,fetcher:typeof fetch=upstreamFetch,loadCatalog?:(slug:string|null)=>Promise<SeoCatalog>){
+export async function publicMetadata(response:Response,u:URL,method:string,fetcher:typeof fetch=upstreamFetch,loadCatalog?:(slug:string|null,category?:string)=>Promise<SeoCatalog>){
  if(!response.ok)return response;
  let t=title,d=description,canonical=site+'/',image=site+'/favicon-48.png',index=true,status=200;
- const slug=u.searchParams.get('produk'),page=u.searchParams.get('halaman');
+ const slug=u.searchParams.get('produk'),page=u.searchParams.get('halaman'),category=u.searchParams.get('kategori');
  let rendered:ReturnType<typeof renderSeoCatalog>|undefined;
- const plainHome=slug===null&&page===null&&[...u.searchParams.keys()].every(k=>['src','utm_source','utm_medium','utm_campaign','utm_content','utm_term'].includes(k));
+ const attribution=['src','utm_source','utm_medium','utm_campaign','utm_content','utm_term'];
+ const plainHome=slug===null&&page===null&&[...u.searchParams.keys()].every(k=>attribution.includes(k));
+ const plainCategory=slug===null&&page===null&&category!==null&&category!=='tersimpan'&&validSlug(category)&&u.searchParams.getAll('kategori').length===1&&[...u.searchParams.keys()].every(k=>k==='kategori'||attribution.includes(k));
  // The same prerender is served to every visitor; no user-agent specific content.
  // Keep the legacy metadata path for callers without the production catalog loader.
- if(loadCatalog&&((slug!==null&&validSlug(slug)&&page===null)||plainHome)){
+ if(loadCatalog&&((slug!==null&&validSlug(slug)&&page===null)||plainHome||plainCategory)){
   try{
-   rendered=renderSeoCatalog(await loadCatalog(slug),slug);
-   t=rendered.title;d=rendered.description;image=rendered.image;status=rendered.status;index=status===200;canonical=slug?productUrl(slug):site+'/';
+   const data=await loadCatalog(slug,plainCategory?category!:undefined);
+   rendered=renderSeoCatalog(data,slug,plainCategory?category:null);
+   t=rendered.title;d=rendered.description;image=rendered.image;status=rendered.status;index=status===200&&(!('index' in rendered)||rendered.index!==false);canonical=slug?productUrl(slug):plainCategory?site+'/?kategori='+encodeURIComponent(category!):site+'/';
   }catch{
    // A transient data outage is not a deleted product. Return retryable 503 without a noindex directive.
-   status=503;canonical=slug?productUrl(slug):site+'/';
+   status=503;canonical=slug?productUrl(slug):plainCategory?site+'/?kategori='+encodeURIComponent(category!):site+'/';
   }
  }else if(slug!==null){if(!validSlug(slug)){index=false;status=404;}else try{const rows=await products({select:'slug,name,note,product_images(id,position)',slug:'eq.'+slug,limit:'1'},fetcher);const p=rows[0];if(!p){index=false;status=404;}else{t=String(p.name??'Produk')+' | OOTD';d=cleanDescription(String(p.note??'')).replace(/\s+/g,' ').trim().slice(0,160)||description;canonical=productUrl(slug);const photo=[...(p.product_images??[])].sort((a,b)=>a.position-b.position)[0];if(photo&&/^[a-f0-9-]{36}$/i.test(photo.id))image=site+'/thumb/'+photo.id;}}catch{status=503;canonical=productUrl(slug);}
  }else if(page!==null){if(Object.hasOwn(info,page)){t=info[page]+' | OOTD';canonical=site+'/?halaman='+page;}else{index=false;status=404;}}

@@ -32,3 +32,11 @@ test('detail lookup is scoped to one slug',async()=>{
  assert.equal(u.pathname.endsWith('/products'),true);assert.equal(u.searchParams.get('slug'),'eq.produk-uji');assert.equal(u.searchParams.get('limit'),'1');return Response.json([{id:'ok',category_id:'visible',status:'active'}]);};
  const r=await catalog(new Request(site+'?slug=produk-uji'),undefined,undefined,fetcher);assert.equal(r.status,200);assert.equal((await r.json()).products.length,1);
 });
+
+test('category cache uses visible category ID, bounded projection and separate key',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';let productCalls=0;
+ const fetcher:typeof fetch=async input=>{const u=new URL(String(input));if(u.pathname.endsWith('/categories'))return Response.json([{id,slug:'hijab'}]);if(u.pathname.endsWith('/settings'))return Response.json([]);productCalls++;assert.equal(u.searchParams.get('category_id'),'eq.'+id);assert.equal(u.searchParams.get('limit'),'24');return Response.json([{id:'ok',category_id:id,status:'active'},{id:'wrong',category_id:'other',status:'active'}]);};
+ const r=await catalog(new Request(site+'?category=hijab'),undefined,undefined,fetcher);assert.equal(r.status,200);assert.deepEqual((await r.json()).products.map((p:{id:string})=>p.id),['ok']);
+ const missing=await catalog(new Request(site+'?category=missing'),undefined,undefined,fetcher);assert.deepEqual((await missing.json()).products,[]);assert.equal(productCalls,1);
+ assert.equal((await catalog(new Request(site+'?category=hijab&slug=x'),undefined,undefined,fetcher)).status,400);
+});

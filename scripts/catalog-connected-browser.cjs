@@ -4,7 +4,7 @@ const config=require('../config/public-project.json');
 const project=config.url,origin='https://ootd.web.id';
 const id='11111111-1111-4111-8111-111111111111',second='22222222-2222-4222-8222-222222222222',photo='33333333-3333-4333-8333-333333333333',category='44444444-4444-4444-8444-444444444444';
 const products=[{id,slug:'baju',name:'Baju Uji',audience:'women',price:99000,category_id:category,marketplace:'shopee',note:'Catatan',sizes:['M'],colors:['Biru'],status:'active',price_checked_at:null,created_at:'2026-11-20T00:00:00Z',product_images:[{id:photo,alt:'Foto baju uji',position:0}]},{id:second,slug:'celana',name:'Celana Uji',audience:'men',price:120000,category_id:category,marketplace:'shopee',note:'',sizes:[],colors:[],status:'soldout',price_checked_at:null,created_at:'2026-11-21T00:00:00Z',product_images:[]}];
-products.push(...Array.from({length:11},(_,i)=>({...products[1],id:'extra-'+i,slug:'extra-'+i,name:'Tambahan '+i,created_at:'2026-11-19T00:00:00Z'})));
+products.push(...Array.from({length:11},(_,i)=>({...products[1],id:'extra-'+i,slug:'extra-'+i,name:'Tambahan '+i,...(i<6?{audience:'women',status:'active'}:{}),created_at:'2026-11-19T00:00:00Z'})));
 const looks=[{id:'55555555-5555-4555-8555-555555555555',slug:'set-uji',title:'Set Uji',description:'Set uji',cover_url:'/foto/'+photo,outfit_set_items:[{product_id:id,position:0,hotspot_x:50,hotspot_y:30},{product_id:second,position:1,hotspot_x:null,hotspot_y:null}]}];
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect width="60" height="80" fill="#ddd"/></svg>';
 (async()=>{
@@ -32,7 +32,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
    edgeRequests++;return route.fulfill({status:200,headers,json:{url:project+'/storage/v1/object/sign/fashion-images/'+photo+'.webp?token=test',expires_in:300}});
   }
   const table=p.split('/').pop();
-  if(table==='products'&&u.searchParams.has('id')){assert.equal(u.searchParams.get('id'),'neq.'+id);assert.equal(u.searchParams.get('category_id'),'eq.'+category);assert.equal(u.searchParams.get('limit'),'7');relatedRequests++;}
+  if(table==='products'&&u.searchParams.has('id')){assert.equal(u.searchParams.get('id'),'neq.'+id);assert.equal(u.searchParams.get('category_id'),'eq.'+category);assert.equal(u.searchParams.get('limit'),'24');assert.equal(u.searchParams.get('status'),'eq.active');relatedRequests++;}
   if(warmGate&&['categories','products'].includes(table))await warmGate;
   if(latency&&['categories','products'].includes(table))await new Promise(resolve=>setTimeout(resolve,latency));
   if(initialCatalog&&table==='categories')await productsRequested;
@@ -40,7 +40,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
   if(initialCatalog&&table==='outfit_sets')await catalogRendered;
   const all={settings:[{key:'hero_title',value:'Pilihan fashion hari ini'},{key:'hero_description',value:'Kurasi produk pilihan fixture'}],categories:[{id:category,name:'Atasan',slug:'atasan'}],products,outfit_sets:looks}[table];
   if(table==='products'&&Number(u.searchParams.get('offset'))>0&&initialCatalog)await catalogRendered;
-  const data=table==='products'?all.filter(p=>(!u.searchParams.has('slug')||'eq.'+p.slug===u.searchParams.get('slug'))&&(!u.searchParams.has('category_id')||'eq.'+p.category_id===u.searchParams.get('category_id'))&&(!u.searchParams.has('id')||'neq.'+p.id!==u.searchParams.get('id'))).slice(Number(u.searchParams.get('offset')||0),Number(u.searchParams.get('offset')||0)+Number(u.searchParams.get('limit')||100)):all;
+  const data=table==='products'?all.filter(p=>(!u.searchParams.has('slug')||'eq.'+p.slug===u.searchParams.get('slug'))&&(!u.searchParams.has('category_id')||'eq.'+p.category_id===u.searchParams.get('category_id'))&&(!u.searchParams.has('id')||'neq.'+p.id!==u.searchParams.get('id'))&&(!u.searchParams.has('status')||u.searchParams.get('status')!=='eq.active'||p.status==='active')).slice(Number(u.searchParams.get('offset')||0),Number(u.searchParams.get('offset')||0)+Number(u.searchParams.get('limit')||100)):all;
   if(!data)return route.fulfill({status:404,headers});
   return route.fulfill({status:200,headers,json:data});
  });
@@ -91,8 +91,8 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
   await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v3'));
  }
  latency=0;
- await page.locator('.catalog-filter summary').click();await page.getByRole('button',{name:'Wanita',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),1);
- await page.getByRole('button',{name:'Pria',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),12);
+ await page.locator('.catalog-filter summary').click();await page.getByRole('button',{name:'Wanita',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),7);
+ await page.getByRole('button',{name:'Pria',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),6);
  await page.getByRole('button',{name:'Semua gaya',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),12);await page.locator('.catalog-filter summary').click();
  await page.setViewportSize({width:1440,height:900});
  const search=page.getByRole('searchbox',{name:'Cari produk',exact:true});await search.fill('Baju Uji');
@@ -104,9 +104,9 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  const gridSwitch=page.locator('.catalog-grid-toggle'),gridColumns=()=>page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
  assert.equal(await gridColumns(),2);await gridSwitch.click();assert.equal(await gridColumns(),3);await gridSwitch.click();assert.equal(await gridColumns(),4);
  await page.reload();await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();assert.equal(await gridColumns(),4);
- await page.setViewportSize({width:360,height:900});assert.equal(await gridSwitch.isVisible(),false);assert.equal(await gridColumns(),3);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await page.setViewportSize({width:360,height:900});assert.equal(await gridSwitch.isVisible(),false);assert.equal(await gridColumns(),2);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await page.setViewportSize({width:820,height:1180});assert.equal(await gridColumns(),4,'tablet preference survives phone viewport');
- await page.setViewportSize({width:360,height:900});assert.equal(await gridColumns(),3);
+ await page.setViewportSize({width:360,height:900});assert.equal(await gridColumns(),2);
  assert.equal(await page.getByRole('button',{name:'Terlaris',exact:true}).count(),0);
  await page.getByRole('button',{name:'Simpan Baju Uji'}).click();
  await page.getByRole('button',{name:'Tersimpan (1)'}).click();assert.equal(await page.locator('.product-grid article').count(),1);
@@ -124,7 +124,8 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
  const detailImage=page.locator('.product-details .detail-media .product-photo').first();await detailImage.waitFor();assert.equal(await detailImage.evaluate(el=>getComputedStyle(el).objectFit),'contain');
  const related=page.locator('.related-products');await related.getByRole('heading',{name:'Produk terkait',exact:true}).waitFor();
- assert.equal(await related.getByRole('link',{name:'Celana Uji · Rp120.000',exact:true}).getAttribute('href'),'/?produk=celana');
+ assert.equal(await related.getByRole('link',{name:'Tambahan 0 · Rp120.000',exact:true}).getAttribute('href'),'/?produk=extra-0');
+ assert.equal(await related.getByRole('link',{name:/Celana Uji/}).count(),0);
  assert.equal(await related.getByRole('link',{name:/Baju Uji/}).count(),0);
  assert.equal(await related.getByRole('link').count(),6);assert.equal(relatedRequests,1);
  await page.getByRole('button',{name:'Beli di Shopee'}).click();

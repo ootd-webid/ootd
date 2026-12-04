@@ -99,9 +99,7 @@ dialog .details-grid .media-player {max-height:45vh;border-radius:10px}
  .catalog-editorial .product-grid article .btn {font-size:12px;padding-inline:5px}
  .catalog-editorial .product-grid .product-photo,.catalog-editorial .product-grid .missing-photo {aspect-ratio:1}
 }
-@media(min-width:540px) and (max-width:620px){
- .catalog-editorial .product-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
-}
+
 
 .catalog-skeleton{aspect-ratio:4/5;border-radius:10px;background:var(--surface)}
 .catalog-editorial .catalog-product-name{font-family:var(--font-body),system-ui,sans-serif;font-weight:600;font-size:clamp(14px,1.4vw,18px);line-height:1.35}
@@ -228,7 +226,7 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
  .catalog-controls>.fashion-categories{width:100%;flex:auto}
  .catalog-controls .fashion-categories .chip{font-size:12px;min-height:40px;padding:8px 12px}
  .filter-selection{display:none}
- .catalog-editorial .product-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 7px}
+ .catalog-editorial .product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 10px}
  .catalog-editorial .fashion-card-copy{min-width:0;padding:6px 0 5px}
  .catalog-editorial .product-grid article .catalog-product-name{font-size:14px;line-height:1.3}
  .catalog-editorial .fashion-card-copy>b{font-size:clamp(12px,3.4vw,14px);overflow-wrap:anywhere}
@@ -254,3 +252,15 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
 .catalog-editorial .product-grid article .card-media .catalog-image-frame{aspect-ratio:1;overflow:hidden;border-radius:12px;background:var(--surface)}
 .catalog-editorial .product-grid article .card-media :is(.product-photo,.missing-photo){width:100%;height:100%;aspect-ratio:1;object-fit:cover;object-position:center;border-radius:inherit}
 @media(max-width:620px){.catalog-editorial .product-grid article .card-media .catalog-image-frame{border-radius:9px}}
+
+/* Related product cards: square preview, compact and independent of catalogue density. */
+.related-products .related-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;list-style:none;padding:0;margin:8px 0}
+.related-products .related-grid li{min-width:0;margin:0;padding:0}
+.related-products .related-grid a{display:grid;gap:5px;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
+.related-products .related-grid .catalog-image-frame{aspect-ratio:1;border-radius:9px;overflow:hidden;background:var(--surface)}
+.related-products .related-grid .product-photo,.related-products .related-grid .missing-photo{width:100%;height:100%;object-fit:cover;aspect-ratio:1}
+.related-products .related-name{font-size:13px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.related-products .related-price{font-size:13px;font-weight:650;color:var(--accent)}
+
+.category-heading{margin:4px 0 12px}.category-heading h1{font:650 clamp(18px,2.1vw,25px)/1.3 system-ui,sans-serif;margin:0;overflow-wrap:anywhere}
+@media(max-width:620px){.category-heading{margin:2px 0 9px}.category-heading h1{font-size:18px}}
