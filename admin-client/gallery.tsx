@@ -9,6 +9,7 @@ import {ensureStorageSpace} from './storage-budget';
 import {moveItem} from '../lib/admin-ui';
 import {saveFile,zipFiles} from './download-photos';
 import {masterBucket,photoMasterPath,mediaExtension} from '../lib/media-master';
+import {downloadArchivedOriginal} from './drive-archive';
 type Photo={id:string;position:number;url:string;alt:string;src:string};
 export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange,onBusy}:{id:string;disabled?:boolean;downloadOnly?:boolean;onPhotos?:(photos:Photo[])=>void;onChange?:()=>void;onBusy?:(busy:boolean)=>void}){
  const [photos,setPhotos]=useState<Photo[]>([]),[busy,setBusy]=useState(true),[msg,setMsg]=useState(''),[revision,reload]=useState(0),[ready,setReady]=useState(false),[drag,setDrag]=useState(''),[selected,setSelected]=useState<string[]>([]),[downloading,setDownloading]=useState(false);
@@ -74,7 +75,7 @@ export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange,
  async function remove(chosen:Photo[]){
   if(busy||disabled||downloadOnly||!ready||!chosen.length)return;
   setBusy(true);setConfirm(null);setMsg('');let removed=0,cleanupFailed=false;
-  try{const sb=await requireAdmin();for(const p of chosen){const paths=photoPaths(id,p);const r=await sb.from('product_images').delete().eq('product_id',id).eq('id',p.id).eq('url',p.url).select('id').single();if(r.error||r.data?.id!==p.id)throw Error('Foto berubah atau tidak dapat dihapus. Muat ulang.');removed++;try{const result=await sb.storage.from('fashion-images').remove(paths);if(result.error)cleanupFailed=true;const original=await sb.storage.from(masterBucket).remove([photoMasterPath(id,p)]);if(original.error)cleanupFailed=true;}catch{cleanupFailed=true;}}setMsg(removed+' foto dihapus.'+(cleanupFailed?' Sebagian file storage belum berhasil dibersihkan.':''));}
+  try{const sb=await requireAdmin();for(const p of chosen){const paths=photoPaths(id,p);const r=await sb.from('product_images').delete().eq('product_id',id).eq('id',p.id).eq('url',p.url).select('id').single();if(r.error||r.data?.id!==p.id)throw Error('Foto berubah atau tidak dapat dihapus. Muat ulang.');removed++;try{const result=await sb.storage.from('fashion-images').remove(paths);if(result.error)cleanupFailed=true;/* Keep original staging until archive worker verifies Google Drive. */}catch{cleanupFailed=true;}}setMsg(removed+' foto dihapus.'+(cleanupFailed?' Sebagian file storage belum berhasil dibersihkan.':''));}
   catch(e){setMsg(removed+' foto dihapus. '+(e instanceof Error?e.message:'Penghapusan gagal.'));}finally{if(removed)onChange?.();reload(n=>n+1);setBusy(false);}
  }
  async function saveAlt(){
@@ -87,7 +88,8 @@ export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange,
    const sb=await requireAdmin();const files=[];const chosen=photos.filter(p=>selected.includes(p.id));
    let legacy=0;
    for(const p of chosen){const masterPath=photoMasterPath(id,p);const original=await sb.storage.from(masterBucket).download(masterPath);let blob=original.data;
-    if(original.error||!blob||!mediaExtension(blob.type)){const r=await sb.storage.from('fashion-images').download(p.url);if(r.error||!r.data)throw Error('Foto gagal diunduh.');blob=r.data;legacy++;}
+    if(original.error||!blob||!mediaExtension(blob.type))blob=await downloadArchivedOriginal(sb,id,p.id,'photo');
+    if(!blob||!mediaExtension(blob.type)){const r=await sb.storage.from('fashion-images').download(p.url);if(r.error||!r.data)throw Error('Foto gagal diunduh.');blob=r.data;legacy++;}
     const extension=mediaExtension(blob.type)??'webp';files.push({name:'ootd-'+(photos.indexOf(p)+1)+'-'+p.id.slice(0,8)+'.'+extension,data:new Uint8Array(await blob.arrayBuffer()),blob});
    }
    if(files.length===1)saveFile(files[0].blob,files[0].name);else saveFile(zipFiles(files),'ootd-'+id.slice(0,8)+'-foto.zip');
