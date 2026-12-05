@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reliableVideoUpload,VideoTransferError,type TransferProgress} from '../lib/video-upload';
+import {reliableVideoUpload,storageVideoError,VideoTransferError,type TransferProgress} from '../lib/video-upload';
 const file=new Blob(['video'],{type:'video/mp4'});
 const base={project:'https://fixture.supabase.co',key:'public-key',bucket:'ootd-media-masters' as const,path:'00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000002-video-master',file,token:async()=> 'session',confirmed:async()=>false,progress:(_p:TransferProgress)=>{}};
 const delay=async()=>{};
@@ -28,4 +28,21 @@ test('all failed attempts remain failures, not 100% success',async()=>{
  const progress:TransferProgress[]=[];let calls=0;
  await assert.rejects(reliableVideoUpload({...base,progress:p=>progress.push(p)},{standard:async()=>{calls++;throw new VideoTransferError(0,'offline');},resumable:async()=>{calls++;throw Error('offline');},delay}),/offline/);
  assert.equal(calls,3);assert.equal(progress.at(-1)?.sent,0);
+});
+
+test('SDK fallback recovers transient network failure and reports indeterminate transfer honestly',async()=>{
+ const progress:TransferProgress[]=[];const calls:string[]=[];
+ await reliableVideoUpload({...base,sdkUpload:async()=>{calls.push('sdk');},progress:p=>progress.push(p)},{standard:async()=>{calls.push('xhr');throw new VideoTransferError(0,'offline');},resumable:async()=>{throw Error('must not use TUS');},delay});
+ assert.deepEqual(calls,['xhr','sdk']);assert.ok(progress.some(p=>p.indeterminate));assert.equal(progress.at(-1)?.sent,file.size);
+});
+test('legacy HTTP 400 errors classify storage permission, duplicates and MIME accurately',()=>{
+ assert.equal(storageVideoError(400,{statusCode:'403',message:'new row violates row-level security policy'}).status,403);
+ assert.equal(storageVideoError(400,{message:'Asset Already Exists'}).status,409);
+ assert.equal(storageVideoError(400,{message:'mime type video/quicktime is not supported'}).status,415);
+ assert.equal(storageVideoError(400,{message:'Invalid request'}).status,400);
+});
+test('legacy RLS denial cannot trigger an alternate transport',async()=>{
+ let alternate=0;
+ await assert.rejects(reliableVideoUpload({...base,sdkUpload:async()=>{alternate++;}},{standard:async()=>{throw storageVideoError(400,{message:'new row violates row-level security policy'});},resumable:async()=>{alternate++;},delay}),/Izin upload ditolak/);
+ assert.equal(alternate,0);
 });

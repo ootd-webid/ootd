@@ -160,6 +160,7 @@ jobs:
           key: ootd-chromium-${{ runner.os }}-${{ runner.arch }}-playwright-1.56.1
       - name: Install isolated browser test tools
         run: |
+          command -v ffmpeg && command -v ffprobe || (sudo apt-get update && sudo apt-get install -y ffmpeg)
           npm install --prefix /tmp/ootd-browser --no-save playwright@1.56.1 axe-core@4.10.3
           if [ "${{ steps.chromium.outputs.cache-hit }}" != "true" ]; then
             /tmp/ootd-browser/node_modules/.bin/playwright install chromium

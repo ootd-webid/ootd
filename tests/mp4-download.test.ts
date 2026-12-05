@@ -22,3 +22,11 @@ test('when encoder fails only a verified MP4 fallback is permitted',async()=>{
  assert.equal(r.fallback,true);assert.equal(r.blob,mp4);
  await assert.rejects(mp4Download(webm,unavailable,async()=>webm),/Encoder unavailable/);
 });
+
+test('valid MP4 with leading free box remains a byte-identical download',async()=>{
+ const free=new Uint8Array(8192);new DataView(free.buffer).setUint32(0,free.length);free.set([102,114,101,101],4);
+ const source=new Blob([free,mp4],{type:'video/mp4'});
+ assert.equal(await isMp4Download(source),true);
+ const result=await mp4Download(source,async()=>{throw Error('must preserve original');});
+ assert.equal(result.blob,source);
+});

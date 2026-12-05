@@ -1,9 +1,18 @@
+import {createClient} from '@supabase/supabase-js';
 import {uploadVideoResumable,UploadFailure,type VideoBucket} from './video-resumable';
-export type TransferProgress={sent:number;total:number;status:'uploading'|'retrying'|'verifying';detail?:string};
-type Options={project:string;key:string;bucket:VideoBucket;path:string;file:Blob;token:()=>Promise<string>;confirmed:()=>Promise<boolean>;progress:(p:TransferProgress)=>void};
+export type TransferProgress={sent:number;total:number;status:'uploading'|'retrying'|'verifying';detail?:string;indeterminate?:boolean};
+type Options={project:string;key:string;bucket:VideoBucket;path:string;file:Blob;token:()=>Promise<string>;confirmed:()=>Promise<boolean>;sdkUpload?:()=>Promise<void>;progress:(p:TransferProgress)=>void};
 export class VideoTransferError extends Error{constructor(public status:number,message:string){super(message);}}
 const retryable=(e:unknown)=>!(e instanceof VideoTransferError||e instanceof UploadFailure)||[0,408,409,425,429,500,502,503,504].includes(e.status);
 function statusMessage(status:number){return status===401||status===403?'Izin upload ditolak. Masuk ulang atau periksa akses Studio.':status===413?'Ukuran video melebihi batas storage.':status===415?'Format video ditolak storage.':status===409?'Nama file sudah digunakan.':status?'Storage menolak upload (HTTP '+status+').':'Koneksi upload terputus atau waktu tunggu habis.';}
+// Storage's legacy API may return HTTP 400 for duplicate objects or RLS.
+export function storageVideoError(http:number,body:unknown){
+ const data=body&&typeof body==='object'?body as {statusCode?:unknown;error?:unknown;message?:unknown}:null;
+ const raw=[data?.error,data?.message].filter(x=>typeof x==='string').join(' ').toLowerCase();
+ const code=Number(data?.statusCode);
+ const status=/row.level security|unauthori[sz]ed|forbidden|access denied|invalid jwt/.test(raw)?403:/already exists|duplicate|resourcealreadyexists/.test(raw)?409:/mime type|unsupported media|invalid content.type/.test(raw)?415:Number.isInteger(code)&&code>=400&&code<=599?code:http;
+ return new VideoTransferError(status,statusMessage(status));
+}
 export async function standardVideoUpload(o:Options){
  const project=new URL(o.project);
  if(project.protocol!=='https:'||! /^[a-z0-9]+\.supabase\.co$/.test(project.hostname)||project.username||project.password||project.port||project.pathname!=='/'||project.search||project.hash)throw Error('Alamat storage tidak valid.');
@@ -15,12 +24,24 @@ export async function standardVideoUpload(o:Options){
   const xhr=new XMLHttpRequest();
   xhr.upload.onprogress=e=>{if(e.lengthComputable&&e.total>0)o.progress({sent:Math.min(o.file.size,Math.floor(e.loaded/e.total*o.file.size)),total:o.file.size,status:'uploading'});};
   xhr.upload.onload=()=>o.progress({sent:o.file.size,total:o.file.size,status:'verifying',detail:'Menunggu konfirmasi storage'});
-  xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(new VideoTransferError(xhr.status,statusMessage(xhr.status)));
+  xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300){resolve();return;}let body:unknown=null;try{body=JSON.parse(xhr.responseText);}catch{}reject(storageVideoError(xhr.status,body));};
   xhr.onerror=xhr.ontimeout=xhr.onabort=()=>reject(new VideoTransferError(0,statusMessage(0)));
   xhr.open('POST',target);xhr.timeout=180000;
   xhr.setRequestHeader('Authorization','Bearer '+token);xhr.setRequestHeader('apikey',o.key);xhr.setRequestHeader('x-upsert','false');
   xhr.send(form);
  });
+}
+// Use the official SDK's original upload path if XHR encounters a transient
+// transport failure. Scope the token and deadline to this one storage client.
+export async function sdkVideoUpload(o:Pick<Options,'project'|'key'|'bucket'|'path'|'file'|'token'>){
+ const token=await o.token();if(!token)throw new VideoTransferError(401,statusMessage(401));
+ const client=createClient(o.project,o.key,{
+  accessToken:async()=>token,
+  auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+  global:{fetch:(input,init)=>fetch(input,{...init,signal:init?.signal?AbortSignal.any([init.signal,AbortSignal.timeout(180000)]):AbortSignal.timeout(180000)})}
+ });
+ const {error}=await client.storage.from(o.bucket).upload(o.path,o.file,{contentType:o.file.type,cacheControl:'3600',upsert:false});
+ if(error){const detail=error as Error&{statusCode?:string;status?:number;error?:string};throw storageVideoError(Number(detail.statusCode??detail.status)||0,detail);}
 }
 export async function reliableVideoUpload(o:Options,deps:{standard?:typeof standardVideoUpload;resumable?:typeof uploadVideoResumable;delay?:(ms:number)=>Promise<void>}={}){
  const standard=deps.standard??standardVideoUpload,resumable=deps.resumable??uploadVideoResumable,delay=deps.delay??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
@@ -28,13 +49,14 @@ export async function reliableVideoUpload(o:Options,deps:{standard?:typeof stand
  const check=async()=>{try{return await o.confirmed();}catch{return false;}};
  // Small files use the same standard multipart route that succeeded previously.
  // Larger files also try the proven standard route first, with resumable fallback.
- const methods=o.file.size>6*1024*1024?['standard','resumable','standard'] as const:['standard','standard','resumable'] as const;
+ const methods=o.sdkUpload?['standard','sdk','resumable'] as const:o.file.size>6*1024*1024?['standard','resumable','standard'] as const:['standard','standard','resumable'] as const;
  let last:unknown;
  for(const [i,method] of methods.entries()){
   if(i){o.progress({sent:0,total:o.file.size,status:'retrying',detail:'Percobaan '+(i+1)+' dari '+methods.length});await delay(800*i);}
   try{
    o.progress({sent:0,total:o.file.size,status:'uploading'});
    if(method==='standard')await standard(o);
+   else if(method==='sdk'&&o.sdkUpload){o.progress({sent:0,total:o.file.size,status:'uploading',indeterminate:true,detail:'Mengunggah melalui SDK Supabase (jalur alternatif)'});await o.sdkUpload();}
    else await resumable({...o,progress:(sent,total)=>o.progress({sent,total,status:'uploading'})});
    finish();return;
   }catch(e){
