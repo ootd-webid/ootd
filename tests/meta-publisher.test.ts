@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareMeta,facebookReelState,makeCaption,type MetaTransport,type PublishDraft} from '../supabase/functions/ootd-social/meta-publisher';
+import {prepareMeta,facebookReelState,makeCaption,metaCommentTags,facebookNarrativeHashtags,type MetaTransport,type PublishDraft} from '../supabase/functions/ootd-social/meta-publisher';
 
 function fixture(){
  const calls:{method:string;path:string;params:Record<string,string>}[]=[];
@@ -104,4 +104,13 @@ test('Instagram carousel resumes saved children and persists the parent',async()
  assert.equal(calls.filter(c=>c.params.media_type==='CAROUSEL').length,1);
  assert.equal(parent,'102');await prepared.send();
  assert.equal(calls.at(-1)?.params.creation_id,parent);
+});
+
+test('shared final caption and topical comment tags obey channel boundaries',async()=>{
+ const draft={...q,caption:'Padu padan kulot palazzo. #afiliasi #KulotPalazzo',comment_hashtags:['#OOTD','#ootd','#KulotPalazzo','#PaduPadan','#Fashion','#Extra']};
+ assert.deepEqual(metaCommentTags(draft.caption,draft.comment_hashtags).toLowerCase().split(' '),['#ootd','#padupadan','#fashion']);
+ assert.ok(facebookNarrativeHashtags(draft.caption).includes('#KulotPalazzo'));
+ assert.ok(!facebookNarrativeHashtags(draft.caption).includes('#OOTDLebaran'));
+ const {t,calls}=fixture();await prepareMeta(t,'1','2',draft,video);
+ assert.equal(calls[0].params.caption,makeCaption(draft));
 });
