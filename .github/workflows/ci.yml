@@ -130,6 +130,13 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/analytics-fixture.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261204211110_ootd_studio_analytics_report.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/analytics-verify.sql
+          docker exec ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 -c "alter table public.categories add column if not exists is_visible boolean not null default true;"
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261205085945_ootd_journal_articles.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261205091046_ootd_journal_daily_engine.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261205132500_ootd_journal_audio.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/journal-audio-verify.sql
+      - name: Journal Edge typecheck
+        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-public/index.ts supabase/functions/ootd-caption/journal-editorial.ts
       - name: Public edge live smoke test
         run: node scripts/edge-live.cjs
       - name: SEO live catalog smoke test

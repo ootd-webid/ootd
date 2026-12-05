@@ -21,7 +21,8 @@ export type Backend={
  product(slug:string):Promise<{affiliate_url:string;marketplace:string}|null>;
  sign(path:string,seconds:number):Promise<string|null>;
  seo?(offset:number,slug?:string):Promise<{slug:string;name?:string;note?:string;product_images?:{id:string;position:number}[]}[]>;
- journal?(mode:'list'|'article'|'sitemap',offset:number,slug?:string):Promise<{id?:string;slug:string;title?:string;excerpt?:string;topic?:string;product_ids?:string[];published_at?:string;updated_at?:string;body?:string}[]>;
+ journal?(mode:'list'|'article'|'sitemap',offset:number,slug?:string):Promise<{id?:string;slug:string;title?:string;excerpt?:string;topic?:string;product_ids?:string[];published_at?:string;updated_at?:string;body?:string;ootd_journal_audio_jobs?:{state:string;duration_seconds:number;article_revision:number}[]}[]>;
+ journalAudio?(slug:string,revision:number):Promise<string|null>;
  journalProducts?(ids:string[]):Promise<{id:string;slug:string;name:string;price:number;status:string;product_images:{id:string;position:number}[]}[]>;
 };
 export function handler(key:string,backend:Backend){
@@ -77,6 +78,10 @@ export function handler(key:string,backend:Backend){
     return json(404,{error:'Tidak ditemukan'});
    }
    if(action==='journal'){
+    if(id==='audio'&&backend.journalAudio){
+     const slug=u.searchParams.get('slug')??'',rev=u.searchParams.get('revision')??'';if([...u.searchParams.keys()].some(k=>k!=='slug'&&k!=='revision')||u.searchParams.getAll('slug').length!==1||u.searchParams.getAll('revision').length!==1||slug.length>160||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||! /^(0|[1-9][0-9]{0,14})$/.test(rev))return json(400,{error:'Slug atau revisi tidak valid'});
+     const url=await backend.journalAudio(slug,Number(rev));return url?json(200,{url}):json(404,{error:'Narasi tidak tersedia'});
+    }
     if(id==='products'&&backend.journalProducts){
      const ids=(u.searchParams.get('ids')??'').split(',');
      if([...u.searchParams.keys()].some(k=>k!=='ids')||u.searchParams.getAll('ids').length!==1||ids.length<1||ids.length>95||ids.some(x=>!uuid.test(x))||new Set(ids).size!==ids.length)return json(400,{error:'Produk tidak valid'});
@@ -86,13 +91,13 @@ export function handler(key:string,backend:Backend){
     if(id==='article'){
      const slug=u.searchParams.get('slug')??'';
      if([...u.searchParams.keys()].some(k=>k!=='slug')||u.searchParams.getAll('slug').length!==1||slug.length>160||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))return json(400,{error:'Slug tidak valid'});
-     const rows=await backend.journal('article',0,slug);return json(200,rows.map(a=>({id:a.id,slug:a.slug,title:a.title,excerpt:a.excerpt,topic:a.topic,product_ids:a.product_ids,published_at:a.published_at,updated_at:a.updated_at,body:a.body})));
+     const rows=await backend.journal('article',0,slug);return json(200,rows.map(a=>({id:a.id,slug:a.slug,title:a.title,excerpt:a.excerpt,topic:a.topic,product_ids:a.product_ids,published_at:a.published_at,updated_at:a.updated_at,body:a.body,ootd_journal_audio_jobs:a.ootd_journal_audio_jobs})));
     }
     if(id==='list'||id==='sitemap'){
      const raw=u.searchParams.get('offset')??'0',offset=Number(raw);
      if([...u.searchParams.keys()].some(k=>k!=='offset')||u.searchParams.getAll('offset').length>1||!/^\d{1,5}$/.test(raw)||offset>49000||offset%(id==='list'?18:500)!==0)return json(400,{error:'Offset tidak valid'});
      const rows=await backend.journal(id,offset);
-     return json(200,id==='sitemap'?rows.map(a=>({slug:a.slug})):rows.map(a=>({id:a.id,slug:a.slug,title:a.title,excerpt:a.excerpt,topic:a.topic,product_ids:a.product_ids,published_at:a.published_at,updated_at:a.updated_at})));
+     return json(200,id==='sitemap'?rows.map(a=>({slug:a.slug})):rows.map(a=>({id:a.id,slug:a.slug,title:a.title,excerpt:a.excerpt,topic:a.topic,product_ids:a.product_ids,published_at:a.published_at,updated_at:a.updated_at,ootd_journal_audio_jobs:a.ootd_journal_audio_jobs})));
     }
     return json(404,{error:'Tidak ditemukan'});
    }

@@ -19,10 +19,16 @@ const backend:Backend={
   const {data,error}=await anon.from('products').select('slug').in('status',['active','soldout']).order('slug').range(offset,offset+499);if(error)throw error;return data;
  },
  async journal(mode,offset,slug){
-  const columns='id,slug,title,excerpt,topic,product_ids,published_at,updated_at';
+  const columns='id,slug,title,excerpt,topic,product_ids,published_at,updated_at,ootd_journal_audio_jobs(state,duration_seconds,article_revision)';
   const q=anon.from('ootd_journal_articles').select(mode==='sitemap'?'slug':mode==='article'?columns+',body':columns).eq('status','published').lte('published_at',new Date().toISOString());
   const {data,error}=mode==='article'?await q.eq('slug',slug!).limit(1):mode==='sitemap'?await q.order('slug').range(offset,offset+499):await q.order('published_at',{ascending:false}).order('id').range(offset,offset+18);
   if(error)throw Error('journal_read');return data as unknown as Awaited<ReturnType<NonNullable<Backend['journal']>>>;
+ },
+ async journalAudio(slug,revision){
+  const j=await admin.rpc('ootd_journal_audio_public_path',{target_slug:slug,target_revision:revision});
+  if(j.error)throw Error('journal_audio_read');if(typeof j.data!=='string'||!/^[-a-f0-9]{36}\/[-a-f0-9]{36}\.mp3$/.test(j.data))return null;
+  const signed=await admin.storage.from('ootd-journal-audio').createSignedUrl(j.data,900);
+  if(signed.error)throw Error('journal_audio_sign');return signed.data.signedUrl;
  },
  async journalProducts(ids){const {data,error}=await anon.from('products').select('id,slug,name,price,status,product_images(id,position)').in('id',ids).in('status',['active','soldout']).limit(ids.length);if(error)throw Error('journal_products');return data;},
  async sign(path,seconds){const {data,error}=await admin.storage.from('fashion-images').createSignedUrl(path,seconds);if(error)return null;return data.signedUrl;}

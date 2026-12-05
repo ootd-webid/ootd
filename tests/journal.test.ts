@@ -14,3 +14,21 @@ test('Journal outage is retryable and does not incorrectly deindex published pag
 test('Journal shares storefront theme bootstrap and removes repeated commission copy',async()=>{const p={id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',slug:'hijab',name:'Hijab',price:10000,status:'active',product_images:[]};const fetcher:typeof fetch=async input=>Response.json(String(input).includes('/rest/v1/products')?[p]:[{...article,product_ids:[p.id]}]);const r=await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),fetcher);assert.equal(r.status,200);const html=await r.text();assert.match(html,/data-theme="light"/);assert.match(html,/src="\/theme-init.js"/);assert.match(html,/href="\/journal-theme.css"/);assert.match(html,/src="\/journal-theme.js"/);assert.match(html,/aria-label="Ganti tema"/);assert.match(html,/Pilihan produk OOTD/);assert.ok(!html.includes('Tautan pembelian pada halaman produk dapat memberikan komisi kepada OOTD.'));assert.ok(!html.includes('prefers-color-scheme:dark'));});
 
 test('article renders compact heading and cover together, with product grid',async()=>{const p={id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',slug:'hijab',name:'Hijab',price:10000,status:'active',product_images:[{id:'cccccccc-cccc-cccc-cccc-cccccccccccc',position:0}]};const fetcher:typeof fetch=async input=>Response.json(String(input).includes('/rest/v1/products')?[p]:[{...article,product_ids:[p.id]}]);const r=await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),fetcher);const html=await r.text();assert.equal(r.status,200);assert.match(html,/<header class="article-head has-cover">[\s\S]*?<h1>[\s\S]*?<img class="cover"[\s\S]*?<\/header><div class="prose">/);assert.match(html,/class="recommend-grid"/);});
+
+test('Journal lists ready narration and defers media until playback',async()=>{
+ const ready={...article,ootd_journal_audio_jobs:[{state:'ready',duration_seconds:125,article_revision:3}]};
+ const home=await journalResponse(new Request('https://ootd.web.id/journal'),mock([ready]));assert.match(await home.text(),/dengarkan=1#narasi/);
+ const detail=await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),mock([ready]));const html=await detail.text();
+ assert.match(html,/<audio[^>]+controls preload="none" src="\/journal\/panduan-hijab\/audio\?revision=3"/);assert.match(html,/2:05/);
+ const failed=await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),mock([{...ready,ootd_journal_audio_jobs:[{state:'failed',duration_seconds:125,article_revision:3}]}]));
+ assert.ok(!(await failed.text()).includes('<audio'));
+});
+test('audio route validates the revision and signed private storage location',async()=>{
+ const href='https://iwpnvfoyjxhgaiegnaza.supabase.co/storage/v1/object/sign/ootd-journal-audio/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.mp3?token=fixture';
+ const fetcher:typeof fetch=async(input,init)=>{const u=new URL(String(input));assert.equal(u.searchParams.get('slug'),'panduan-hijab');assert.equal(u.searchParams.get('revision'),'3');assert.equal(init?.redirect,'manual');return Response.json({url:href});};
+ const base='https://ootd.web.id/journal/panduan-hijab/audio';
+ const ready=await journalResponse(new Request(base+'?revision=3'),fetcher);assert.equal(ready.status,302);assert.equal(ready.headers.get('location'),href);
+ assert.equal((await journalResponse(new Request(base+'?revision=3&revision=4'),fetcher)).status,404);
+ assert.equal((await journalResponse(new Request(base+'?revision=3'),async()=>Response.json({url:'https://evil.invalid/audio.mp3'}))).status,503);
+ assert.equal((await journalResponse(new Request(base+'?revision=3'),async()=>new Response(null,{status:404}))).status,404);
+});

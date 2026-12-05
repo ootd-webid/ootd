@@ -19,9 +19,11 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  // Journal HTML is server-rendered. Simulate only public upstream data, never write production.
  const originalFetch=globalThis.fetch;
  try{
-  globalThis.fetch=async(input,init)=>{const u=new URL(String(input));if(u.hostname==='iwpnvfoyjxhgaiegnaza.supabase.co')return Response.json(u.pathname.includes('ootd_journal_articles')?[{id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',slug:'panduan-hijab',title:'Tampil Rapi Tanpa Banyak Ornamen: Cara Menyeimbangkan Siluet dan Detail',excerpt:'Padukan busana berpotongan atau bertekstur kuat dengan item sederhana, lalu cek kecocokan siluet dan kebutuhan sebelum memilih.',body:'Mulai dari kebutuhan nyata sebelum memilih busana.\n\n## Pilihan produk\n\nIsi artikel berikutnya.',topic:'Padu padan',product_ids:['bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'],published_at:'2026-12-05T00:00:00Z',updated_at:'2026-12-05T00:00:00Z'}]:u.pathname.endsWith('/products')?[{id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',slug:'hijab',name:'Produk fixture',price:10000,status:'active',product_images:[{id:'cccccccc-cccc-cccc-cccc-cccccccccccc',position:0}]}]:[]);return originalFetch(input,init);};
+  globalThis.fetch=async(input,init)=>{const u=new URL(String(input));if(u.hostname==='iwpnvfoyjxhgaiegnaza.supabase.co')return Response.json(u.pathname.includes('ootd_journal_articles')?[{id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',slug:'panduan-hijab',title:'Tampil Rapi Tanpa Banyak Ornamen: Cara Menyeimbangkan Siluet dan Detail',excerpt:'Padukan busana berpotongan atau bertekstur kuat dengan item sederhana, lalu cek kecocokan siluet dan kebutuhan sebelum memilih.',body:'Mulai dari kebutuhan nyata sebelum memilih busana.\n\n## Pilihan produk\n\nIsi artikel berikutnya.',topic:'Padu padan',product_ids:['bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'],published_at:'2026-12-05T00:00:00Z',updated_at:'2026-12-05T00:00:00Z',ootd_journal_audio_jobs:[{state:'ready',duration_seconds:120,article_revision:3}]}]:u.pathname.endsWith('/products')?[{id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',slug:'hijab',name:'Produk fixture',price:10000,status:'active',product_images:[{id:'cccccccc-cccc-cccc-cccc-cccccccccccc',position:0}]}]:[]);return originalFetch(input,init);};
   await page.emulateMedia({colorScheme:'dark'});
   const journal=await page.goto(origin+'/journal');assert.equal(journal.status(),200);
+  await page.getByRole('link',{name:/Dengarkan/}).waitFor();
+  assert.equal(await page.getByRole('link',{name:/Dengarkan/}).getAttribute('href'),'/journal/panduan-hijab?dengarkan=1#narasi');
   assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#fcf7f5');
   const toggle=page.getByRole('button',{name:'Ganti tema'});await toggle.click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
@@ -31,6 +33,11 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
    await page.setViewportSize({width,height:800});
    await page.goto(origin+'/journal/panduan-hijab');
    await page.locator('.article-head h1').waitFor();
+   assert.equal(await page.locator('.narration audio').getAttribute('preload'),'none');
+   assert.equal(await page.locator('.narration audio').getAttribute('src'),'/journal/panduan-hijab/audio?revision=3');
+   await page.getByLabel('Kecepatan narasi',{exact:true}).selectOption('1.5');
+   assert.equal(await page.locator('.narration audio').evaluate(el=>el.playbackRate),1.5);
+   assert.equal(await page.locator('.narration audio').evaluate(el=>el.paused),true);
    const metrics=await page.evaluate(()=>({font:parseFloat(getComputedStyle(document.querySelector('.article-head h1')).fontSize),header:document.querySelector('.article-head').getBoundingClientRect().height,proseTop:document.querySelector('.prose').getBoundingClientRect().top,cover:document.querySelector('.article-head .cover').getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>innerWidth+1}));
    assert.ok(metrics.font<=28,'Article title must stay compact: '+JSON.stringify(metrics));assert.ok(metrics.header<=260&&metrics.proseTop<=380,'Article body must begin near the top: '+JSON.stringify(metrics));assert.ok(metrics.cover<=132&&!metrics.overflow,'Article cover and width must stay compact: '+JSON.stringify(metrics));
    await page.screenshot({path:'browser-evidence/journal-article-compact-'+width+'.png',fullPage:true});
