@@ -23,6 +23,10 @@ function validCount(kind:string,media:MediaAsset[]){
 export function facebookNarrativeHashtags(body:string):string[]{
  const tags:string[]=[];
  const rules: [RegExp,string][]=[
+ [/\b(?:peci|songkok|kopiah)\b/i,'#PeciPria'],
+ [/\bmukena\b/i,'#Mukena'],
+ [/\b(?:hijab sport|jilbab olahraga|bergo sport)\b/i,'#HijabSport'],
+ [/\b(?:bludru|velvet)\b/i,'#BahanBludru'],
  [/\bkulot\s+palazzo\b|\bpalazzo\b/i,'#KulotPalazzo'],
  [/\bkulot\b/i,'#Kulot'],
  [/\b(?:pashmina)\b/i,'#PashminaStyle'],

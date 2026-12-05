@@ -114,3 +114,13 @@ test('shared final caption and topical comment tags obey channel boundaries',asy
  const {t,calls}=fixture();await prepareMeta(t,'1','2',draft,video);
  assert.equal(calls[0].params.caption,makeCaption(draft));
 });
+
+test('Facebook and Instagram editorial append hashtags matching the fashion topic',()=>{
+ for(const platform of ['facebook_text','instagram_feed']){
+  const caption=makeCaption({editorial:true,platform,content_kind:platform==='facebook_text'?'text':'photo',caption:'Peci bludru memberi sentuhan rapi untuk acara keluarga. Pilih tinggi yang terasa pas dan padukan dengan kemeja sederhana.',affiliate_url:'',comment_hashtags:[]});
+  assert.match(caption,/#PeciPria/);
+  assert.match(caption,/#BahanBludru/);
+  assert.doesNotMatch(caption,/#HijabStyle/);
+  assert.ok((caption.match(/#/g)||[]).length<=5);
+ }
+});

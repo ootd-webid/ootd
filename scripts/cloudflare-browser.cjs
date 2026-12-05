@@ -64,6 +64,15 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   globalThis.fetch=async(input,init)=>{const u=new URL(String(input));if(u.hostname==='iwpnvfoyjxhgaiegnaza.supabase.co')return Response.json(u.pathname.includes('ootd_journal_articles')?[{id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',slug:'panduan-hijab',title:'Tampil Rapi Tanpa Banyak Ornamen: Cara Menyeimbangkan Siluet dan Detail',excerpt:'Padukan busana berpotongan atau bertekstur kuat dengan item sederhana, lalu cek kecocokan siluet dan kebutuhan sebelum memilih.',body:'Mulai dari kebutuhan nyata sebelum memilih busana.\n\n## Pilihan produk\n\nIsi artikel berikutnya.',topic:'Padu padan',product_ids:['bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'],published_at:'2026-12-05T00:00:00Z',updated_at:'2026-12-05T00:00:00Z',ootd_journal_audio_jobs:[{state:'ready',duration_seconds:120,article_revision:3}]}]:u.pathname.endsWith('/products')?[{id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',slug:'hijab',name:'Produk fixture',price:10000,status:'active',product_images:[{id:'cccccccc-cccc-cccc-cccc-cccccccccccc',position:0}]}]:[]);return originalFetch(input,init);};
   await page.emulateMedia({colorScheme:'dark'});
   const journal=await page.goto(origin+'/journal');assert.equal(journal.status(),200);
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>document.querySelector('.journal-controls>.header-search'));
+  const mobileControls=await page.evaluate(()=>{
+   const search=document.querySelector('.journal-controls>.header-search').getBoundingClientRect(),filter=document.querySelector('.journal-filter').getBoundingClientRect(),header=document.querySelector('.site-header').getBoundingClientRect();
+   return {below:search.top>=header.bottom,separate:search.right<=filter.left,overflow:document.documentElement.scrollWidth>innerWidth+1};
+  });
+  assert.deepEqual(mobileControls,{below:true,separate:true,overflow:false});
+  await page.setViewportSize({width:1280,height:900});
+  await page.waitForFunction(()=>document.querySelector('.site-header .header-search'));
   const journalSearch=page.getByRole('searchbox',{name:'Cari journal'});
   await journalSearch.fill('zzzznomatch');await page.getByRole('search').evaluate(form=>form.requestSubmit());
   await page.getByRole('status').filter({hasText:'Tidak ada artikel yang cocok'}).waitFor();
