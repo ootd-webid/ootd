@@ -274,12 +274,11 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.equal(await page.locator('.studio-product-grid.is-list').count(),0);
  await page.getByRole('button',{name:'Opsi Produk fixture',exact:true}).click();await page.getByRole('button',{name:'Edit produk',exact:true}).click();
  uploadFixture=true;uploadDenied=true;
- const uploadVideoInput=page.getByLabel('Unggah video (MP4/WebM)',{exact:true});
- await uploadVideoInput.waitFor({state:'visible'});
- // setInputFiles can dispatch change even when the input is disabled. Wait for
- // Gallery's asynchronous initial load and the editor's media lock to clear.
- await page.waitForFunction(()=>{const input=document.querySelector('.studio-video input[type=file]');return input&&!input.disabled;});
- assert.equal(await uploadVideoInput.isEnabled(),true);
+ // The exact upload control, not a replacement input. Wait for initial gallery
+ // load and use the enabled locator for the actual selection (no readiness race).
+ const uploadVideoInput=page.locator('.studio-video input[type=file]:enabled');
+ await uploadVideoInput.waitFor({state:'visible',timeout:30000});
+ assert.equal(await page.getByRole('status').filter({hasText:'Memproses galeri…'}).count(),0);
  const deniedResponse=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().includes('/storage/v1/object/ootd-media-masters/'));
  await uploadVideoInput.setInputFiles({name:'uji-video.mp4',mimeType:'video/mp4',buffer:mp4Fixture});
  assert.equal((await deniedResponse).status(),403,'the actual master upload must reach the denied storage fixture');
