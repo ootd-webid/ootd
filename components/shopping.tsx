@@ -2,7 +2,7 @@
 import {productVideos} from '../lib/media-library';
 import {publicVideo} from '../static/catalog';
 import {productHref} from '../lib/site-paths';
-import {CatalogImage} from './catalog-image';
+import {CatalogImage,useCatalogImage} from './catalog-image';
 import {photoAlt,productDetailParagraphs} from '../lib/seo-content';
 import {AffiliateLink} from './attribution';
 import {shareProduct} from '../lib/attribution';
@@ -134,8 +134,10 @@ function ProductVideo({path,inline=false,onClose,closeLabel='Tutup video'}:{path
 }
 // A thumbnail shows a real, paused frame. Sign and load only when the tile is near the viewport.
 function VideoThumbnail({product}:{product:Product}){
+ const photo=product.product_images[0];
+ const {ref,src,fail}=useCatalogImage(photo?'/foto/'+photo.id+'?size=small':'');
  return <span className="video-thumbnail-frame" aria-hidden="true">
-  <Photo p={product} small/>
+  <span ref={ref}>{src&&<img src={src} alt="" width="44" height="44" onError={fail}/>}</span>
   <span className="video-thumbnail-play"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>
  </span>;
 }
