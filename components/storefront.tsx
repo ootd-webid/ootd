@@ -18,6 +18,6 @@ export function StoreHeader({home=false}:{home?:boolean}={}) {
 }
 export function StoreFooter() {
   return <footer id="tentang" className="site-footer"><div className="wrap footer-inner">
-    <div className="footer-brand"><b>OOTD</b><span>Inspirasi fashion untuk setiap momen.</span></div><nav className="chips" aria-label="Informasi"><a href="/journal">Journal</a><a href={infoHref("tentang")}>Tentang Kami</a><a href={infoHref("kebijakan-privasi")}>Kebijakan Privasi</a><a href={infoHref("syarat-penggunaan")}>Syarat Penggunaan</a><a href={infoHref("kontak")}>Kontak</a></nav><span className="footer-contact"><a href="mailto:ootd.web.id@gmail.com">ootd.web.id@gmail.com</a><small>© {new Date().getFullYear()} ootd.web.id</small></span>
+    <div className="footer-brand"><b>OOTD</b></div><nav className="chips" aria-label="Informasi"><a href="/journal">Journal</a><a href={infoHref("tentang")}>Tentang Kami</a><a href={infoHref("kebijakan-privasi")}>Kebijakan Privasi</a><a href={infoHref("syarat-penggunaan")}>Syarat Penggunaan</a><a href={infoHref("kontak")}>Kontak</a></nav><span className="footer-contact"><a href="mailto:ootd.web.id@gmail.com">ootd.web.id@gmail.com</a><small>© {new Date().getFullYear()} ootd.web.id</small></span>
   </div></footer>;
 }

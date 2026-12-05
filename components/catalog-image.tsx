@@ -15,7 +15,7 @@ export function useCatalogImage(path:string,priority=false){
  const src=cdn?(visible||priority?'/thumb/'+path.slice(6,42)+(path.endsWith('?size=small')?'':'?size=full'):''):(resolved.path===path&&!failed?resolved.url:'');
  return {ref,src,fail:()=>{if(cdn){setCdnFailed(path);setVisible(true);}else setFailed(true);}};
 }
-export function CatalogImage({path,alt,priority=false,lazy=true}:{path:string;alt:string;priority?:boolean;lazy?:boolean}){
+export function CatalogImage({path,alt,priority=false,lazy=true,sizes}:{path:string;alt:string;priority?:boolean;lazy?:boolean;sizes?:string}){
  const {ref,src,fail}=useCatalogImage(path,priority);
- return <div ref={ref} className="catalog-image-frame">{src?<img className="product-photo" loading={lazy&&!priority?'lazy':'eager'} fetchPriority={priority?'high':'auto'} decoding="async" src={src} alt={alt} onError={fail}/>:<div className="missing-photo" aria-label={alt?'Foto belum tersedia':undefined} aria-hidden={!alt||undefined}>OOTD</div>}</div>;
+ return <div ref={ref} className="catalog-image-frame">{src?<img className="product-photo" loading={lazy&&!priority?'lazy':'eager'} fetchPriority={priority?'high':'auto'} decoding="async" src={src} srcSet={sizes&&src.startsWith('/thumb/')?src+' 360w, '+src+'?size=full 1080w':undefined} sizes={sizes} alt={alt} onError={fail}/>:<div className="missing-photo" aria-label={alt?'Foto belum tersedia':undefined} aria-hidden={!alt||undefined}>OOTD</div>}</div>;
 }
