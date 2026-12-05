@@ -1,3 +1,4 @@
+import {createClient} from '@supabase/supabase-js';
 import {uploadVideoResumable,UploadFailure,type VideoBucket} from './video-resumable';
 export type TransferProgress={sent:number;total:number;status:'uploading'|'retrying'|'verifying';detail?:string;indeterminate?:boolean};
 type Options={project:string;key:string;bucket:VideoBucket;path:string;file:Blob;token:()=>Promise<string>;confirmed:()=>Promise<boolean>;sdkUpload?:()=>Promise<void>;progress:(p:TransferProgress)=>void};
@@ -29,6 +30,18 @@ export async function standardVideoUpload(o:Options){
   xhr.setRequestHeader('Authorization','Bearer '+token);xhr.setRequestHeader('apikey',o.key);xhr.setRequestHeader('x-upsert','false');
   xhr.send(form);
  });
+}
+// Use the official SDK's original upload path if XHR encounters a transient
+// transport failure. Scope the token and deadline to this one storage client.
+export async function sdkVideoUpload(o:Pick<Options,'project'|'key'|'bucket'|'path'|'file'|'token'>){
+ const token=await o.token();if(!token)throw new VideoTransferError(401,statusMessage(401));
+ const client=createClient(o.project,o.key,{
+  accessToken:async()=>token,
+  auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+  global:{fetch:(input,init)=>fetch(input,{...init,signal:init?.signal?AbortSignal.any([init.signal,AbortSignal.timeout(180000)]):AbortSignal.timeout(180000)})}
+ });
+ const {error}=await client.storage.from(o.bucket).upload(o.path,o.file,{contentType:o.file.type,cacheControl:'3600',upsert:false});
+ if(error){const detail=error as Error&{statusCode?:string;status?:number;error?:string};throw storageVideoError(Number(detail.statusCode??detail.status)||0,detail);}
 }
 export async function reliableVideoUpload(o:Options,deps:{standard?:typeof standardVideoUpload;resumable?:typeof uploadVideoResumable;delay?:(ms:number)=>Promise<void>}={}){
  const standard=deps.standard??standardVideoUpload,resumable=deps.resumable??uploadVideoResumable,delay=deps.delay??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
