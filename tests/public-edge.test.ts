@@ -48,3 +48,19 @@ test('Journal audio signing requires a valid exact published revision',async()=>
  assert.equal((await read('journal/audio?slug=private-draft&revision=3')).status,404);
  for(const query of ['slug=panduan-hijab','slug=../private&revision=3','slug=panduan-hijab&revision=-1','slug=panduan-hijab&revision=3&revision=4'])assert.equal((await read('journal/audio?'+query)).status,400);
 });
+
+test('Journal metrics accept bounded anonymous events and respect privacy',async()=>{
+ const recorded:unknown[]=[];
+ const f=handler('public',{...backend,async journalMetric(event){recorded.push(event);return true;}});
+ const post=(body:unknown,extra:Record<string,string>={})=>f(new Request(base+'metrics/journal',{method:'POST',headers:{apikey:'public',origin:'https://ootd.web.id','content-type':'application/json','user-agent':'Mozilla/5.0',...extra},body:JSON.stringify(body)}));
+ const e={kind:'audio_start',slug:'panduan-hijab',source:'direct'};
+ assert.equal((await post(e)).status,204);
+ assert.equal((await post({...e,kind:'product_click',product:'gamis'})).status,204);
+ assert.equal((await post({...e,kind:'lcp',value:2500})).status,204);
+ assert.equal((await post({...e,kind:'product_click'})).status,400);
+ assert.equal((await post({...e,kind:'lcp',value:-1})).status,400);
+ assert.equal((await post({...e,visitor:'private'})).status,400);
+ assert.equal((await post(e,{'sec-gpc':'1'})).status,204);
+ assert.equal((await post(e,{origin:'https://evil.invalid'})).status,403);
+ assert.equal(recorded.length,3);
+});

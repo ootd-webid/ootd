@@ -4,17 +4,34 @@ export function validDestination(value:string,market:string){
  try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&u.pathname.length>1&&Object.hasOwn(hosts,market)&&hosts[market].includes(u.hostname);}catch{return false;}
 }
 const trafficSources=new Set(['direct','facebook','instagram','threads','pinterest','whatsapp','google','other']);
-async function trafficBody(req:Request){
+async function boundedEvent(req:Request){
  if(!/^application\/json(?:;|$)/i.test(req.headers.get('content-type')??'')||!req.body)return null;
  const reader=req.body.getReader();let total=0;const chunks:Uint8Array[]=[];
  try{while(true){const r=await reader.read();if(r.done)break;total+=r.value.byteLength;if(total>512){await reader.cancel();return null;}chunks.push(r.value);}}finally{reader.releaseLock();}
  const bytes=new Uint8Array(total);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.byteLength;}
- try{const v=JSON.parse(new TextDecoder().decode(bytes));
- if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['kind','slug','source'].includes(k))||!['view','click'].includes(v.kind)||!trafficSources.has(v.source)||!(v.slug===null||typeof v.slug==='string'&&/^[a-z0-9][a-z0-9-]{0,240}$/.test(v.slug))||(v.kind==='click'&&v.slug===null))return null;
+ try{return JSON.parse(new TextDecoder().decode(bytes)) as unknown;}catch{return null;}
+}
+async function trafficBody(req:Request){
+ const v=await boundedEvent(req) as {kind?:string;slug?:string|null;source?:string}|null;
+ try{
+ if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['kind','slug','source'].includes(k))||!['view','click'].includes(v.kind??'')||!trafficSources.has(v.source??'')||!(v.slug===null||typeof v.slug==='string'&&/^[a-z0-9][a-z0-9-]{0,240}$/.test(v.slug))||(v.kind==='click'&&v.slug===null))return null;
  return v as {kind:'view'|'click';slug:string|null;source:string};
  }catch{return null;}
 }
+export type JournalEvent={kind:'view'|'audio_start'|'audio_complete'|'product_click'|'lcp'|'inp_proxy'|'cls'|'audio_start_ms'|'audio_bytes';slug:string;source:string;product?:string;value?:number};
+const journalKinds=new Set(['view','audio_start','audio_complete','product_click','lcp','inp_proxy','cls','audio_start_ms','audio_bytes']);
+async function journalMetricBody(req:Request):Promise<JournalEvent|null>{
+ const raw=await boundedEvent(req);
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+ const v=raw as Record<string,unknown>;
+ if(Object.keys(v).some(k=>!['kind','slug','source','product','value'].includes(k))||typeof v.kind!=='string'||!journalKinds.has(v.kind)||typeof v.slug!=='string'||v.slug.length>160||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v.slug)||typeof v.source!=='string'||!trafficSources.has(v.source))return null;
+ if(v.kind==='product_click'){if(typeof v.product!=='string'||! /^[a-z0-9][a-z0-9-]{0,249}$/.test(v.product))return null;}else if(v.product!==undefined)return null;
+ const max=v.kind==='cls'?10000:v.kind==='audio_bytes'?10000000:['lcp','inp_proxy','audio_start_ms'].includes(v.kind)?120000:null;
+ if(max===null?v.value!==undefined:typeof v.value!=='number'||!Number.isInteger(v.value)||v.value<0||v.value>max||(v.kind==='audio_bytes'&&v.value===0))return null;
+ return v as JournalEvent;
+}
 export type Backend={
+ journalMetric?(event:JournalEvent):Promise<boolean>;
  traffic?(kind:'view'|'click',slug:string|null,source:string):Promise<boolean>;
  photo(id:string):Promise<{product_id:string;url:string}|null>;
  cover(id:string):Promise<boolean>;
@@ -35,13 +52,13 @@ export function handler(key:string,backend:Backend){
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(req.method==='POST'){
    const path=new URL(req.url).pathname;
-   if(!path.endsWith('/ootd-public/metrics/event'))return json(405,{error:'Metode tidak diizinkan'});
+   const journal=path.endsWith('/ootd-public/metrics/journal');
+   if(!journal&&!path.endsWith('/ootd-public/metrics/event'))return json(405,{error:'Metode tidak diizinkan'});
    if(origin!=='https://ootd.web.id'||!key||req.headers.get('apikey')!==key)return json(403,{error:'Akses tidak diizinkan'});
-   if(!backend.traffic)return json(503,{error:'Statistik belum tersedia'});
+   if(journal?!backend.journalMetric:!backend.traffic)return json(503,{error:'Statistik belum tersedia'});
    const ua=req.headers.get('user-agent')??'';
    if(!ua||/bot|crawler|spider|preview|headless|slurp|facebookexternalhit|curl|wget/i.test(ua)||req.headers.get('dnt')==='1'||req.headers.get('sec-gpc')==='1')return new Response(null,{status:204,headers});
-   try{const event=await trafficBody(req);if(!event)return json(400,{error:'Data statistik tidak valid'});
-    await backend.traffic(event.kind,event.slug,event.source);
+   try{if(journal){const event=await journalMetricBody(req);if(!event)return json(400,{error:'Data statistik tidak valid'});await backend.journalMetric!(event);}else{const event=await trafficBody(req);if(!event)return json(400,{error:'Data statistik tidak valid'});await backend.traffic!(event.kind,event.slug,event.source);}
     return new Response(null,{status:204,headers});
    }catch{return json(503,{error:'Statistik sementara tidak tersedia'});}
   }
