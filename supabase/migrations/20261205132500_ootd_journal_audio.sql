@@ -25,6 +25,12 @@ create policy journal_audio_public on public.ootd_journal_audio_jobs for select 
 grant select(narration_revision) on public.ootd_journal_articles to anon;
 create policy journal_audio_owner on public.ootd_journal_audio_jobs for select to authenticated using((select public.ootd_team_owner()));
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('ootd-journal-audio','ootd-journal-audio',false,8000000,array['audio/mpeg']) on conflict(id) do nothing;
+-- Restrictive policies also protect against older broad Studio storage policies.
+create policy journal_audio_storage_read on storage.objects as restrictive for select to authenticated using(bucket_id<>'ootd-journal-audio' or (select public.ootd_team_owner()));
+create policy journal_audio_anon_read on storage.objects as restrictive for select to anon using(bucket_id<>'ootd-journal-audio');
+create policy journal_audio_storage_insert on storage.objects as restrictive for insert to anon,authenticated with check(bucket_id<>'ootd-journal-audio');
+create policy journal_audio_storage_update on storage.objects as restrictive for update to anon,authenticated using(bucket_id<>'ootd-journal-audio') with check(bucket_id<>'ootd-journal-audio');
+create policy journal_audio_storage_delete on storage.objects as restrictive for delete to anon,authenticated using(bucket_id<>'ootd-journal-audio');
 create policy journal_audio_owner_preview on storage.objects for select to authenticated using(bucket_id='ootd-journal-audio' and (select public.ootd_team_owner()));
 create function ootd_private.journal_audio_guard() returns trigger language plpgsql set search_path='' as $$
 declare changed boolean;
@@ -40,8 +46,9 @@ begin
  if new.status='published' and (changed or tg_op='INSERT' or old.status is distinct from 'published') then
   if not new.publish_without_audio and not exists(select 1 from public.ootd_journal_audio_jobs j where j.article_id=new.id and j.article_revision=new.narration_revision and j.state='ready') then raise exception 'journal_audio_required';end if;
  end if;
+ new.publish_without_audio:=false; -- explicit one-use publication override
  return new;
-end $$;
+end $;
 create trigger journal_audio_guard before insert or update on public.ootd_journal_articles for each row execute function ootd_private.journal_audio_guard();
 create function ootd_private.journal_audio_enqueue() returns trigger language plpgsql security definer set search_path='' as $$
 begin
@@ -106,3 +113,10 @@ begin
  t:=gen_random_uuid();update public.ootd_journal_jobs set ticket=t,claimed_at=null,dispatched_at=now(),attempts=attempts+1 where day=j.day;
  perform net.http_post(url:='https://iwpnvfoyjxhgaiegnaza.supabase.co/functions/v1/ootd-caption',headers:=jsonb_build_object('Content-Type','application/json','x-ootd-journal-ticket',t::text),body:='{}'::jsonb,timeout_milliseconds:=90000);
 end $$;
+
+create function public.ootd_journal_audio_public_path(target_slug text,target_revision bigint) returns text language sql stable security definer set search_path='' as $$
+ select j.storage_path from public.ootd_journal_articles a join public.ootd_journal_audio_jobs j on j.article_id=a.id and j.article_revision=a.narration_revision
+ where a.slug=target_slug and a.narration_revision=target_revision and a.status='published' and a.published_at<=now() and j.state='ready'
+$$;
+revoke all on function public.ootd_journal_audio_public_path(text,bigint) from public,anon,authenticated,service_role;
+grant execute on function public.ootd_journal_audio_public_path(text,bigint) to service_role;
