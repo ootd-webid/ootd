@@ -39,3 +39,12 @@ test('traffic endpoint accepts only bounded anonymous aggregate events from the 
 });
 
 test('Journal endpoint bounds pagination and returns only selected public fields',async()=>{const row={id,slug:'panduan-hijab',title:'Panduan',excerpt:'Ringkasan',topic:'Panduan',product_ids:[],published_at:'2026-12-05T00:00:00Z',updated_at:'2026-12-05T00:00:00Z',body:'Isi',private_note:'private'};const f=handler('public',{...backend,async journal(){return [row];},async journalProducts(){return [];}});const read=(path:string)=>f(new Request(base+path,{headers:{apikey:'public'}}));const list=await (await read('journal/list?offset=0')).json();assert.equal(list[0].body,undefined);assert.equal(list[0].private_note,undefined);assert.equal((await read('journal/list?offset=1')).status,400);assert.equal((await read('journal/article?slug=../private')).status,400);assert.equal((await read('journal/article?slug=panduan-hijab')).status,200);assert.deepEqual(await (await read('journal/sitemap?offset=0')).json(),[{slug:'panduan-hijab'}]);assert.equal((await read('journal/products?ids=bad')).status,400);});
+
+test('Journal audio signing requires a valid exact published revision',async()=>{
+ const f=handler('public',{...backend,async journalAudio(slug,revision){return slug==='panduan-hijab'&&revision===3?'https://example.invalid/signed-audio':null;}});
+ const read=(path:string)=>f(new Request(base+path,{headers:{apikey:'public'}}));
+ assert.equal((await read('journal/audio?slug=panduan-hijab&revision=3')).status,200);
+ assert.equal((await read('journal/audio?slug=panduan-hijab&revision=2')).status,404);
+ assert.equal((await read('journal/audio?slug=private-draft&revision=3')).status,404);
+ for(const query of ['slug=panduan-hijab','slug=../private&revision=3','slug=panduan-hijab&revision=-1','slug=panduan-hijab&revision=3&revision=4'])assert.equal((await read('journal/audio?'+query)).status,400);
+});
