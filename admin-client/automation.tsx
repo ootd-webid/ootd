@@ -3,7 +3,7 @@ import {ThreadsAutomation} from './threads-automation';
 import {CoverAutomation} from './cover-automation';
 import {MarketSync,SyncHistory,type MarketStatus} from './market-sync';
 import {useEffect,useState} from 'react';
-import {requireAdmin} from './auth';
+import {requestSocial} from './studio-data';
 import {Icon} from './studio-icons';
 import {PublicationCalendar} from './publication-calendar';
 import {SocialDraftEditor,publicationLabels,type SocialDraft} from './social-draft-editor';
@@ -16,11 +16,7 @@ const platforms=[['facebook_feed','Facebook Feed'],['facebook_reels','Facebook R
 const events:Record<string,string>={token_saved:'Token diperbarui',token_checked:'Status token diperiksa',disconnected:'Koneksi diputus',schedule_saved:'Jadwal disimpan',draft_created:'Draf disiapkan',draft_skipped:'Draf dilewati',draft_edited:'Draf diedit',draft_deleted:'Draf dihapus',draft_restored:'Draf dipulihkan'};
 const when=(v:string|null)=>v?new Date(v).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'}):'—';
 const statusText:Record<Connection['state'],string>={disconnected:'Belum terhubung',valid:'Valid saat diperiksa',invalid:'Token tidak valid',unknown:'Belum terverifikasi'};
-export async function request<T=Snapshot>(action:string,body:Record<string,unknown>={}):Promise<T>{
- const client=await requireAdmin();const s=await client.auth.getSession();if(!s.data.session)throw Error('Sesi berakhir.');
- const r=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-social',{method:'POST',cache:'no-store',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+s.data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action,...body})});
- const d=await r.json();if(!r.ok)throw Error(d.error||'Automasi gagal dimuat.');return d;
-}
+export function request<T=Snapshot>(action:string,body:Record<string,unknown>={}):Promise<T>{return requestSocial<T>(action,body);}
 const loadDraftMedia=(id:string)=>request<{media:{path:string;type:'photo'|'video';url:string|null}[];link_current?:boolean}>('draft_media',{id});
 export function Automation({initialDraft=null,area='content'}:{initialDraft?:string|null;area?:'content'|'sync'|'cover'|'settings'|'calendar'|'integration'}={}){
  type ThreadRow={id:string;slot:string;topic:string;product_name:string;state:string;caption:string};

@@ -5,7 +5,7 @@ import ThemeToggle from '../components/theme-toggle';
 import {StudioModal} from './studio-modal';
 type Product={id:string;name:string;price:number;slug:string;category_id:string;marketplace:string};
 type Category={id:string;name:string};
-const tabs:[string,string,IconName][]=[['Beranda','ringkasan','chart'],['Produk','produk','home'],['Kategori','kategori','category'],['Konten','automasi','refresh'],['Pengaturan','pengaturan','settings']];
+const tabs:[string,string,IconName][]=[['Ringkasan','ringkasan','chart'],['Produk','produk','home'],['Kategori','kategori','category'],['Konten','automasi','refresh'],['Analitik','analytics','chart'],['Pengaturan','pengaturan','settings']];
 export function LoginModeSetting(){
  const [required,setRequired]=useState<boolean>(),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState(false),[message,setMessage]=useState('');
  useEffect(()=>{void requireAdmin().then(c=>c.rpc('ootd_studio_login_required')).then(r=>{if(r.error||typeof r.data!=='boolean')throw Error();setRequired(r.data);}).catch(()=>setMessage('Pengaturan akses belum tersedia.'));},[]);
@@ -24,6 +24,7 @@ export function PublicStudioReview({login,closed}:{login:()=>void;closed:()=>voi
  {tab==='ringkasan'&&<div className="overview"><div className="overview-stats"><section><h2>Produk publik dimuat</h2><strong>{products.length}</strong></section><section><h2>Kategori publik</h2><strong>{categories.length}</strong></section></div><section className="overview-card"><h2>Produk terbaru</h2>{products.slice(0,3).map(p=><p key={p.id}>{p.name}</p>)}<button className="btn alt" onClick={login}>Lihat statistik admin</button></section></div>}
  {tab==='kategori'&&<section className="panel"><div className="section-head"></div>{categories.map(c=><div className="automation-event" key={c.id}>{c.name}</div>)}</section>}
  {tab==='automasi'&&<section className="panel"><h2>Agenda publikasi</h2><p>Masuk sebagai admin untuk melihat draf, jadwal, dan hasil publikasi.</p><button className="btn" onClick={login}>Masuk admin</button></section>}
+ {tab==='analytics'&&<section className="panel"><h2>Analitik</h2><p>Masuk sebagai pemilik untuk melihat data analitik.</p><button className="btn" onClick={login}>Masuk admin</button></section>}
  {tab==='pengaturan'&&<section className="panel"><h2>Akses Studio</h2><p>Wajib login admin: OFF (review publik).</p><button className="btn" onClick={login}>Masuk untuk mengubah pengaturan</button><h3>Keamanan akun</h3><p>Pengaturan authenticator tersedia untuk akun admin.</p></section>}
  </main></div>;
 }

@@ -11,7 +11,8 @@ import {saveFile,zipFiles} from './download-photos';
 import {useEffect,useState} from 'react';
 import {z} from 'zod';
 import {requireAdmin} from './auth';
-import {stalePriceDate,type ProductShortcut} from './overview';
+import type {ProductShortcut} from './overview';
+import {stalePriceDate} from './studio-data';
 import {Gallery} from './gallery';
 import {AffiliateContent} from './affiliate-content';
 import {recordCopy,activityLabels} from './activity';
@@ -38,7 +39,7 @@ async function localCategory(sb:Awaited<ReturnType<typeof requireAdmin>>,name:st
  }
  throw Error('Kategori terkait dan Lainnya disembunyikan. Aktifkan kategori melalui pengaturan.');
 }
-export function Products({shortcut={}}:{shortcut?:ProductShortcut}){
+export function Products({shortcut={},onUnsavedChange}:{shortcut?:ProductShortcut;onUnsavedChange?:(value:boolean)=>void}){
  const params=new URLSearchParams(location.search);
  const [share,setShare]=useState<{product:Product;mode:Platform|'photos'|'manage-photos'}|null>(null),[covers,setCovers]=useState<Record<string,string>>({}),[menu,setMenu]=useState<string|null>(null);
  const [contributors,setContributors]=useState<Record<string,string>>({});
@@ -48,6 +49,7 @@ export function Products({shortcut={}}:{shortcut?:ProductShortcut}){
  const [queued,setQueued]=useState<Record<string,{data:MarketData;checkedAt:string}>>({});
  const [listView,setListView]=useState(true);
  const [dirty,setDirty]=useState(false),[leaveEditor,setLeaveEditor]=useState(false);
+ useEffect(()=>{onUnsavedChange?.(dirty);return()=>onUnsavedChange?.(false);},[dirty,onUnsavedChange]);
  useEffect(()=>{if(!dirty)return;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
  const [editorRevision,resetEditor]=useState(0);
  const [mediaBusy,setMediaBusy]=useState(false);

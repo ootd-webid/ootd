@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {Intelligence} from './intelligence';
-import {request} from './automation';
+import {requestSocial as request,stalePriceDate} from './studio-data';
+export {stalePriceDate} from './studio-data';
 import {type SocialDraft,publicationLabels} from './social-draft-editor';
 import {todayWib} from '../supabase/functions/ootd-social/calendar';
 import {requireAdmin} from './auth';
@@ -11,7 +12,7 @@ type Event={action:string;actor_email:string|null;created_at:string;product_name
 type Summary={live:number;draft:number;missing:number;stale:number;recent:Recent[];events:Event[]};
 const status:Record<string,string>={active:'Tayang',draft:'Draf',hidden:'Tersembunyi',soldout:'Habis'};
 const actions:Record<string,string>={create:'membuat produk',photo:'mengunggah foto',video:'mengunggah video',caption_generated:'membuat caption',copy_caption:'menyalin caption',update:'memperbarui produk',delete:'menghapus produk',restore:'memulihkan produk'};
-export const stalePriceDate=()=>new Date(Date.now()-30*86400000).toISOString();
+
 
 export function Overview({open,content,analytics}:{analytics:()=>void;content:(id?:string)=>void;open:(shortcut:ProductShortcut)=>void}){
  type ThreadItem={id:string;slot:string;product_name:string;topic:string;state:string};
@@ -50,8 +51,8 @@ export function Overview({open,content,analytics}:{analytics:()=>void;content:(i
  return <div className="overview">
   {failed?<p role="alert">Ringkasan gagal dimuat. <button className="btn alt" onClick={()=>{setFailed(false);retry(n=>n+1);}}>Coba lagi</button></p>:!summary?<p role="status">Memuat ringkasan…</p>:<>
    <div className="overview-grid studio-home">
-    <section className={'overview-card overview-review'+(summary.missing===0&&summary.stale===0?' is-clear':'')}><h2>Perlu tindakan</h2>
-     {summary.missing===0&&summary.stale===0&&!agenda?.some(q=>q.publication?.state==='failed')&&<p>Semua produk siap.</p>}
+    <section className={'overview-card overview-review'+(summary.missing===0&&summary.stale===0&&agenda!==undefined&&agenda!==null&&!agenda.some(q=>!q.publication||q.publication.state==='failed')?' is-clear':'')}><h2>Perlu tindakan</h2>
+     {summary.missing===0&&summary.stale===0&&agenda!==undefined&&agenda!==null&&!agenda.some(q=>!q.publication||q.publication.state==='failed')&&<p>Semua produk siap.</p>}
      {summary.missing>0&&<button onClick={()=>open({mode:'photo'})}><span aria-hidden="true">▧</span>{summary.missing} produk belum punya foto <span aria-hidden="true">→</span></button>}
      {summary.stale>0&&<button onClick={()=>open({mode:'price'})}><span aria-hidden="true">◇</span>{summary.stale} harga perlu diperiksa <span aria-hidden="true">→</span></button>}
     {(agenda??[]).filter(q=>!q.publication||q.publication.state==='failed').length>0&&<button onClick={()=>content()}>{(agenda??[]).filter(q=>!q.publication||q.publication.state==='failed').length} draf perlu ditinjau →</button>}
