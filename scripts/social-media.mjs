@@ -127,6 +127,41 @@ async function getSource(raw){
  if(total<12)throw problem('source_invalid');
  return Buffer.concat(parts,total);
 }
+// The artwork uses local fonts and FFmpeg only. No generated-image provider or remote font fetch.
+export function editorialLines(body){
+ const normalized=String(body).replace(/\s+/g,' ').replace(/[^\p{L}\p{N}\p{P}\p{Zs}]/gu,'').trim();
+ const first=normalized.match(/^.{35,180}?[.!?](?:\s|$)/u)?.[0]?.trim()??normalized;
+ const words=first.split(' '),lines=[];let line='';
+ for(const word of words){if((line+' '+word).trim().length>25&&line){lines.push(line);line='';if(lines.length===7)break;}line+=(line?' ':'')+word.slice(0,25);}
+ if(line&&lines.length<7)lines.push(line);
+ if(lines.join(' ').length<first.length)lines[lines.length-1]=lines[lines.length-1].slice(0,24).replace(/[,.!?;:]$/,'')+'…';
+ return lines.join('\n');
+}
+async function renderEditorial(dir,output,body,style){
+ const text=editorialLines(body);if(!text.trim())throw problem('source_invalid');
+ const palette={education:['F0E6D9','403131','81554B','FASHION TIPS'],conversation:['E7E9DE','34433A','62745F','DAILY TALK'],interaction:['EAD7DB','51323F','955A71','STYLE TALK'],inspiration:['673B4B','FAEFE6','E4BDB6','STYLE NOTES']}[style]??['F0E6D9','403131','81554B','STYLE NOTES'];
+ const [bg,ink,accent,label]=palette;
+ const quote=join(dir,'quote.txt');await writeFile(quote,text);
+ const serif='/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf',sans='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
+ const filters=[
+  'drawbox=x=88:y=88:w=904:h=1174:color=0x'+accent+'@0.6:t=2',
+  'drawtext=fontfile='+sans+':text=OOTD  /  '+label+':fontsize=29:fontcolor=0x'+accent+':x=126:y=145:expansion=none',
+  'drawbox=x=126:y=222:w=112:h=4:color=0x'+accent+':t=fill',
+  'drawtext=fontfile='+serif+':textfile='+quote+':fontsize=48:line_spacing=24:fontcolor=0x'+ink+':x=126:y=(h-th)/2:expansion=none',
+  'drawtext=fontfile='+sans+':text=ootd.web.id:fontsize=28:fontcolor=0x'+accent+':x=126:y=1170:expansion=none'];
+ await command('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i','color=c=0x'+bg+':s=1080x1350','-vf',filters.join(','),'-frames:v','1','-q:v','3','-pix_fmt','yuvj420p',output]);
+ const p=await probe(output),v=p.streams?.[0];if(v?.codec_name!=='mjpeg'||v.width!==1080||v.height!==1350||(await stat(output)).size>2*1024*1024)throw problem('output_invalid');
+}
+async function editorialRun(){
+ for(let i=0;i<8;i++){
+  const {job}=await call('editorial-claim');if(!job)break;
+  const dir=await mkdtemp(join(tmpdir(),'ootd-editorial-'));
+  try{const out=join(dir,'editorial.jpg');await renderEditorial(dir,out,job.caption,job.style);const bytes=await readFile(out);
+   await call('editorial-upload',{'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease,'Content-Type':'image/jpeg','Content-Length':String(bytes.length)},bytes);
+   console.log('Editorial artwork ready.');
+  }finally{await rm(dir,{recursive:true,force:true});}
+ }
+}
 async function selfTest(){
  const dir=await mkdtemp(join(tmpdir(),'ootd-media-test-'));
  try{
@@ -139,11 +174,13 @@ async function selfTest(){
   const liveProbe=await probe(live,'matroska');
   if(Number.isFinite(Number(liveProbe.format?.duration)))throw problem('live_webm_fixture_has_duration');
   await convert(live,liveMp4,'reels');
+  await renderEditorial(dir,join(dir,'editorial.jpg'),'Tampilan elegan tidak harus berlebihan. Mulai dari satu warna dasar dan detail yang serasi.','inspiration');
   console.log('FFmpeg rendition self-test passed.');
  }finally{await rm(dir,{recursive:true,force:true});}
 }
 async function run(){
  let ready=0,failed=0,cleanupFailed=false;
+ try{await editorialRun();}catch{console.log('Editorial artwork deferred.');}
  try{const {removed}=await call('cleanup');console.log('Expired social cache files removed: '+removed);}catch{cleanupFailed=true;console.log('Cache cleanup deferred.');}
  for(let i=0;i<8;i++){
   const {job}=await call('claim');

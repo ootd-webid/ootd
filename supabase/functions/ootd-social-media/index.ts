@@ -22,6 +22,27 @@ Deno.serve(async req=>{
  }catch{return reply(401,{error:'auth'});}
  try{
   const action=req.headers.get('x-ootd-media-action');
+  if(action==='editorial-claim'){
+   const result=await db.rpc('ootd_instagram_editorial_render_claim');
+   if(result.error)return reply(503,{error:'editorial_claim_failed'});
+   return reply(200,{job:result.data??null});
+  }
+  if(action==='editorial-upload'){
+   const id=req.headers.get('x-ootd-media-job'),lease=req.headers.get('x-ootd-media-lease');
+   if(!uuid(id)||!uuid(lease))return reply(400,{error:'job'});
+   const valid=await db.rpc('ootd_instagram_editorial_render_allowed',{target:id,claim:lease});
+   if(valid.error||valid.data!==true)return reply(409,{error:'lease'});
+   const size=Number(req.headers.get('content-length'));
+   if(req.headers.get('content-type')!=='image/jpeg'||!Number.isInteger(size)||size<12||size>2*1024*1024||!req.body)return reply(400,{error:'media_limit'});
+   const reader=req.body.getReader(),parts:Uint8Array[]=[];let length=0;
+   try{while(true){const p=await reader.read();if(p.done)break;length+=p.value.length;if(length>size){await reader.cancel();return reply(400,{error:'media_limit'});}parts.push(p.value);}}finally{reader.releaseLock();}
+   if(length!==size)return reply(400,{error:'length'});
+   const bytes=new Uint8Array(length);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length;}
+   if(bytes[0]!==255||bytes[1]!==216||bytes[length-2]!==255||bytes[length-1]!==217)return reply(400,{error:'media_signature'});
+   const saved=await db.storage.from('ootd-instagram-editorial').upload(id+'.jpg',bytes,{contentType:'image/jpeg',upsert:false,cacheControl:'3600'});
+   if(saved.error)return reply(503,{error:'storage_failed'});
+   return reply(200,{recorded:true});
+  }
   if(action==='cleanup'){
    const r=await db.rpc('ootd_social_media_cleanup_claim');
    if(r.error||!Array.isArray(r.data)||r.data.length>100||r.data.some((p:unknown)=>typeof p!=='string'||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(mp4|jpg)$/.test(p)))return reply(503,{error:'cleanup_claim_failed'});

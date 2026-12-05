@@ -129,14 +129,15 @@ async function generateThreads(ticket:string){
   return finished.data===true;
  }catch{await admin.rpc('ootd_threads_generation_finish',{run_ticket:ticket,body:null,topic_value:null,ai_provider:null,reason});return false;}
 }
-async function generateFacebookEditorial(ticket:string){
- const claim=await admin.rpc('ootd_facebook_editorial_claim',{run_ticket:ticket});if(claim.error||!claim.data)return false;
+async function generateFacebookEditorial(ticket:string,instagram=false){
+ const prefix=instagram?'ootd_instagram_editorial':'ootd_facebook_editorial';
+ const claim=await admin.rpc(prefix+'_claim',{run_ticket:ticket});if(claim.error||!claim.data)return false;
  const q=claim.data;
  let reason='generation_failed',body:string|null=null,provider:string|null=null,allowFallback=true;
  const seasonal=await contentContext(q.slot);
  try{
   const selected=await model(),thinkingConfig=fastThinking(selected);
-  const prompt=facebookEditorialPrompt(q.style,q.recent,q.slot,seasonalHint(seasonal));
+  const prompt=facebookEditorialPrompt(q.style,q.recent,q.slot,seasonalHint(seasonal))+(instagram?' Tulis untuk Instagram, dengan kalimat pembuka singkat yang kuat untuk kartu tipografi, lalu narasi pendukung. Jangan mengulang narasi Facebook atau Threads.':'');
   const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.6,maxOutputTokens:700,responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{caption:{type:'STRING'}},required:['caption']},...(thinkingConfig?{thinkingConfig}:{})}})});
   if(!response.ok){reason='ai_http_'+response.status;allowFallback=response.status!==422;throw Error(reason);}
   const data=await response.json(),candidate=data.candidates?.[0];
@@ -148,11 +149,11 @@ async function generateFacebookEditorial(ticket:string){
  }catch{console.warn('ootd-caption: facebook_editorial '+reason);}
  if(!body&&allowFallback){body=editorialFallback(q.style,q.slot,q.recent,seasonal?.occasion?.id);if(body){provider='template';console.info('ootd-caption: facebook_editorial template_fallback');}}
  if(body&&provider){
-  const result=await admin.rpc('ootd_facebook_editorial_finish',{run_ticket:ticket,body,ai_provider:provider,reason:null});
+  const result=await admin.rpc(prefix+'_finish',{run_ticket:ticket,body,ai_provider:provider,reason:null});
   if(!result.error&&result.data===true)return true;
   reason=result.error?'generation_store_failed':'editorial_store_rejected';
  }
- await admin.rpc('ootd_facebook_editorial_finish',{run_ticket:ticket,body:null,ai_provider:null,reason});
+ await admin.rpc(prefix+'_finish',{run_ticket:ticket,body:null,ai_provider:null,reason});
  return false;
 }
 
@@ -169,10 +170,11 @@ Deno.serve(async(req:Request)=>{
   if(origin||!/^[a-f0-9-]{36}$/i.test(trendTicket))return json(403,{error:'Job tidak sah.'});
   try{return json(200,{accepted:await dailyTrend(trendTicket)});}catch{return json(503,{error:'Job gagal.'});}
  }
- const editorialTicket=req.headers.get('x-ootd-facebook-editorial-ticket');
+ const instagramTicket=req.headers.get('x-ootd-instagram-editorial-ticket');
+ const editorialTicket=instagramTicket??req.headers.get('x-ootd-facebook-editorial-ticket');
  if(editorialTicket!==null){
   if(origin||!/^[a-f0-9-]{36}$/i.test(editorialTicket))return json(403,{error:'Job tidak sah.'});
-  try{return json(200,{accepted:await generateFacebookEditorial(editorialTicket)});}catch{return json(503,{error:'Job gagal.'});}
+  try{return json(200,{accepted:await generateFacebookEditorial(editorialTicket,instagramTicket!==null)});}catch{return json(503,{error:'Job gagal.'});}
  }
  const threadsTicket=req.headers.get('x-ootd-threads-generation-ticket');
  if(threadsTicket!==null){

@@ -40,7 +40,7 @@ export function facebookNarrativeCaption(body:string){return body.trim()+'\n\n'+
 export function makeCaption(q:PublishDraft){
  const body=q.caption.trim();
  if(q.editorial===true){
-  if(q.platform!=='facebook_text'||q.content_kind!=='text'||q.affiliate_url!==''||q.comment_hashtags.length!==0||body.length<60||body.length>600||/https?:\/\/|www\.|#/i.test(body))throw new PublishProblem('invalid_editorial_caption');
+  if(!((q.platform==='facebook_text'&&q.content_kind==='text')||(q.platform==='instagram_feed'&&q.content_kind==='photo'))||q.affiliate_url!==''||q.comment_hashtags.length!==0||body.length<60||body.length>600||/https?:\/\/|www\.|#/i.test(body))throw new PublishProblem('invalid_editorial_caption');
   return facebookNarrativeCaption(body);
  }
  if(!body||body.length>2000||/https?:\/\//i.test(body)||!/^https:\/\//i.test(q.affiliate_url))throw new PublishProblem('invalid_caption');

@@ -97,15 +97,19 @@ Deno.serve(async req=>{
   let b;try{b=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
   if(!b||typeof b!=='object')return respond(400,{error:'Permintaan tidak valid.'});
   if(typeof b.action==='string'&&b.action.startsWith('threads_')){try{return respond(200,await threadsAction(db,b));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed'});}}
-  if(b.action==='facebook_editorial_status'||b.action==='facebook_editorial_save'){
+  if(['facebook_editorial_status','facebook_editorial_save','instagram_editorial_status','instagram_editorial_save'].includes(b.action)){
+   const instagram=b.action.startsWith('instagram_');const prefix=instagram?'ootd_instagram_editorial':'ootd_facebook_editorial';
    if(!isoDate(b.date))return respond(400,{error:'Tanggal tidak valid.'});
-   if(b.action==='facebook_editorial_save'){
+   if(b.action.endsWith('_save')){
     if(typeof b.enabled!=='boolean'||!Array.isArray(b.times)||!Number.isSafeInteger(b.revision))return respond(400,{error:'Periksa jadwal branding.'});
-    const saved=await db.rpc('ootd_facebook_editorial_save',{active:b.enabled,slots:b.times,expected:b.revision});
+    const saved=await db.rpc(prefix+'_save',{active:b.enabled,slots:b.times,expected:b.revision});
     if(saved.error||saved.data!==true)return respond(409,{error:'Jadwal tidak valid atau telah berubah.'});
    }
-   const report=await db.rpc('ootd_facebook_editorial_status',{day:b.date});
-   if(report.error)return respond(503,{error:'Branding Facebook belum tersedia.'});
+   const report=await db.rpc(prefix+'_status',{day:b.date});
+   if(report.error)return respond(503,{error:'Branding belum tersedia.'});
+   if(instagram&&Array.isArray(report.data?.queue)){
+    for(const row of report.data.queue){if(row.media_ready&&uuid(row.queue_id)){const signed=await db.storage.from('ootd-instagram-editorial').createSignedUrl(row.queue_id+'.jpg',300);row.preview_url=signed.data?.signedUrl??null;}}
+   }
    return respond(200,report.data);
   }
   if(b.action==='save_market'){
