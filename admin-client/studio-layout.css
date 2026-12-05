@@ -180,3 +180,5 @@
  .admin-workspace .admin-nav[data-owner=false]{grid-template-columns:repeat(3,minmax(0,1fr))}
  .admin-workspace .admin-nav .chip{font-size:10px;padding-inline:2px}
 }
+
+.journal-narration{margin-top:14px;padding:12px 0;border-top:1px solid var(--line);font-size:13px;min-width:0}.journal-narration h3{font-size:14px;margin:0}.journal-narration p{margin:6px 0}.journal-preview-audio{display:block;width:100%;max-width:420px;margin-top:8px;height:42px;color-scheme:light}html[data-theme="dark"] .journal-preview-audio{color-scheme:dark}
