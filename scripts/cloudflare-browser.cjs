@@ -19,7 +19,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  // Journal HTML is server-rendered. Simulate only public upstream data, never write production.
  const originalFetch=globalThis.fetch;
  try{
-  globalThis.fetch=async(input,init)=>{const u=new URL(String(input));if(u.hostname==='iwpnvfoyjxhgaiegnaza.supabase.co')return Response.json(u.pathname.includes('ootd_journal_articles')?[{id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',slug:'panduan-hijab',title:'Panduan hijab',excerpt:'Ringkasan artikel',body:'Isi artikel',topic:'Panduan',product_ids:[],published_at:'2026-12-05T00:00:00Z',updated_at:'2026-12-05T00:00:00Z'}]:[]);return originalFetch(input,init);};
+  globalThis.fetch=async(input,init)=>{const u=new URL(String(input));if(u.hostname==='iwpnvfoyjxhgaiegnaza.supabase.co')return Response.json(u.pathname.includes('ootd_journal_articles')?[{id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',slug:'panduan-hijab',title:'Tampil Rapi Tanpa Banyak Ornamen: Cara Menyeimbangkan Siluet dan Detail',excerpt:'Padukan busana berpotongan atau bertekstur kuat dengan item sederhana, lalu cek kecocokan siluet dan kebutuhan sebelum memilih.',body:'Mulai dari kebutuhan nyata sebelum memilih busana.\n\n## Pilihan produk\n\nIsi artikel berikutnya.',topic:'Padu padan',product_ids:['bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'],published_at:'2026-12-05T00:00:00Z',updated_at:'2026-12-05T00:00:00Z'}]:u.pathname.endsWith('/products')?[{id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',slug:'hijab',name:'Produk fixture',price:10000,status:'active',product_images:[{id:'cccccccc-cccc-cccc-cccc-cccccccccccc',position:0}]}]:[]);return originalFetch(input,init);};
   await page.emulateMedia({colorScheme:'dark'});
   const journal=await page.goto(origin+'/journal');assert.equal(journal.status(),200);
   assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
@@ -27,6 +27,15 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   const toggle=page.getByRole('button',{name:'Ganti tema'});await toggle.click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#1d181d');
   await page.goto(origin+'/journal/panduan-hijab');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await page.getByRole('button',{name:'Ganti tema'}).click();assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-theme')),'light');
+  for(const width of [360,768,1280]){
+   await page.setViewportSize({width,height:800});
+   await page.goto(origin+'/journal/panduan-hijab');
+   await page.locator('.article-head h1').waitFor();
+   const metrics=await page.evaluate(()=>({font:parseFloat(getComputedStyle(document.querySelector('.article-head h1')).fontSize),header:document.querySelector('.article-head').getBoundingClientRect().height,proseTop:document.querySelector('.prose').getBoundingClientRect().top,cover:document.querySelector('.article-head .cover').getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>innerWidth+1}));
+   assert.ok(metrics.font<=28,'Article title must stay compact: '+JSON.stringify(metrics));assert.ok(metrics.header<=260&&metrics.proseTop<=380,'Article body must begin near the top: '+JSON.stringify(metrics));assert.ok(metrics.cover<=132&&!metrics.overflow,'Article cover and width must stay compact: '+JSON.stringify(metrics));
+   await page.screenshot({path:'browser-evidence/journal-article-compact-'+width+'.png',fullPage:true});
+  }
+  await page.setViewportSize({width:360,height:800});
   await page.goto(origin+'/journal');assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
   await page.emulateMedia({colorScheme:'light'});
  }finally{globalThis.fetch=originalFetch;}
