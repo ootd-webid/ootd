@@ -317,3 +317,10 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
 .media-player:fullscreen{width:100%;height:100%;max-height:none;border-radius:0;background:#000}
 .media-player:fullscreen .video-controls{padding:12px max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 @media(max-width:620px){.catalog-editorial .card-inline-player .video-controls{padding:5px 2px 2px}.catalog-editorial .card-inline-player .video-control-row button{height:34px}.catalog-editorial .card-inline-player .video-control-row svg{width:17px;height:17px}}
+
+/* Playback chrome disappears together: controls, progress and return-to-photo action. */
+.media-player :is(.video-controls,.card-video-close){opacity:1;visibility:visible;transition:opacity .18s ease,visibility .18s}
+.media-player[data-controls-visible=false] :is(.video-controls,.card-video-close){opacity:0;visibility:hidden;pointer-events:none}
+.media-player .card-video-close{z-index:2}
+.media-player .product-video{cursor:pointer}
+@media(prefers-reduced-motion:reduce){.media-player :is(.video-controls,.card-video-close){transition:none}}

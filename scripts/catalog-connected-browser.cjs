@@ -101,6 +101,17 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.equal(await video.evaluate(v=>v.muted),false,'explicit play defaults to sound on');
  const repeat=page.getByRole('button',{name:'Ulangi video',exact:true});assert.equal(await repeat.getAttribute('aria-pressed'),'false');await repeat.click();assert.equal(await video.evaluate(v=>v.loop),true);assert.equal(await repeat.getAttribute('aria-pressed'),'true');await repeat.click();assert.equal(await video.evaluate(v=>v.loop),false);
  await page.getByRole('button',{name:'Matikan suara',exact:true}).click();assert.equal(await video.evaluate(v=>v.muted),true);await page.getByRole('button',{name:'Aktifkan suara',exact:true}).click();assert.equal(await video.evaluate(v=>v.muted),false);
+ // Loop the short real fixture while checking the inactivity timeout.
+ await repeat.click();await video.evaluate(v=>{v.currentTime=0;return v.play();});
+ await page.locator('.card-inline-player .media-player[data-controls-visible=false]').waitFor();
+ assert.equal(await page.locator('.card-inline-player .video-controls').isVisible(),false);
+ assert.equal(await page.locator('.card-inline-player .card-video-close').isVisible(),false);
+ // Touch input must reveal the overlay without interrupting playback.
+ await video.dispatchEvent('click',{pointerType:'touch'});await page.locator('.card-inline-player .video-controls').waitFor();
+ assert.equal(await video.evaluate(v=>v.paused),false);
+ await page.getByRole('button',{name:'Jeda video',exact:true}).click();
+ await page.waitForTimeout(2700);
+ assert.equal(await page.locator('.card-inline-player .video-controls').isVisible(),true,'paused video keeps controls accessible');
  assert.equal(await page.getByRole('dialog').count(),0);await page.getByRole('button',{name:'Tutup video Baju Uji',exact:true}).click();
  let releaseWarm;warmGate=new Promise(resolve=>{releaseWarm=resolve;});
  await page.reload();await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();

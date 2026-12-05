@@ -60,9 +60,30 @@ function CardPhoto({p,open,priority=false}:{p:Product;open:()=>void;priority?:bo
 function Buy({p,detail=false}:{p:Product;detail?:boolean}){
   return p.status==='soldout'?<button className="btn alt stock-disabled" disabled>Stok habis</button>:<AffiliateLink className="btn" slug={p.slug}>{detail?'Beli di':'Lihat di'} {shops[p.marketplace]}</AffiliateLink>;
 }
-function ProductVideo({path,inline=false}:{path:string;inline?:boolean}){
+function ProductVideo({path,inline=false,onClose,closeLabel='Tutup video'}:{path:string;inline?:boolean;onClose?:()=>void;closeLabel?:string}){
  const [url,setUrl]=useState(''),[failed,setFailed]=useState(false),[playing,setPlaying]=useState(false),[muted,setMuted]=useState(false),[repeat,setRepeat]=useState(false),[time,setTime]=useState(0),[duration,setDuration]=useState(0);
  const player=useRef<HTMLVideoElement>(null),frame=useRef<HTMLDivElement>(null);
+ const [controlsVisible,setControlsVisible]=useState(true);
+ const hideTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+ const pointerActive=useRef(false);
+ function clearHide(){if(hideTimer.current!==null){clearTimeout(hideTimer.current);hideTimer.current=null;}}
+ function scheduleHide(){
+  clearHide();
+  if(!player.current||player.current.paused||pointerActive.current)return;
+  hideTimer.current=setTimeout(()=>{
+   if(!player.current?.paused&&!pointerActive.current&&!frame.current?.querySelector(':focus-visible'))setControlsVisible(false);
+  },2500);
+ }
+ function revealControls(){setControlsVisible(true);scheduleHide();}
+ function toggleControls(){
+  if(!player.current||player.current.paused){revealControls();return;}
+  if(controlsVisible){clearHide();setControlsVisible(false);}else revealControls();
+ }
+ useEffect(()=>()=>{if(hideTimer.current!==null)clearTimeout(hideTimer.current);},[]);
+ useEffect(()=>{
+  if(playing){revealControls();}else{clearHide();setControlsVisible(true);}
+  return clearHide;
+ },[playing]);
  useEffect(()=>{
   let active=true;let objectUrl='';
   void import('../lib/video-cache').then(({openProductVideo})=>openProductVideo(path,()=>publicVideo(path))).then(value=>{
@@ -88,17 +109,26 @@ function ProductVideo({path,inline=false}:{path:string;inline?:boolean}){
  function toggleRepeat(){const v=player.current;if(v){v.loop=!v.loop;setRepeat(v.loop);}}
  function fullscreen(){const el=frame.current;if(!el)return;if(document.fullscreenElement){void document.exitFullscreen().catch(()=>{});return;}if(el.requestFullscreen){void el.requestFullscreen().catch(()=>{});return;}const v=player.current as (HTMLVideoElement&{webkitEnterFullscreen?:()=>void})|null;v?.webkitEnterFullscreen?.();}
  const controlIcon=(d:string)=><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d}/></svg>;
- return <div className="media-player" ref={frame}>
-  {url&&!failed?<><video ref={player} aria-label="Video produk" playsInline preload="metadata" src={url} className="product-video" onClick={togglePlay} onError={()=>setFailed(true)} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} onVolumeChange={e=>setMuted(e.currentTarget.muted||e.currentTarget.volume===0)} onTimeUpdate={e=>setTime(e.currentTarget.currentTime)} onDurationChange={e=>setDuration(Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:0)}/>
+ return <div className="media-player" ref={frame} data-controls-visible={controlsVisible} tabIndex={0} aria-label="Pemutar video"
+  onPointerMove={e=>{if(e.pointerType==='mouse'&&!pointerActive.current)revealControls();}}
+  onPointerDownCapture={()=>{pointerActive.current=true;clearHide();}}
+  onPointerUpCapture={()=>{pointerActive.current=false;scheduleHide();}}
+  onPointerCancelCapture={()=>{pointerActive.current=false;scheduleHide();}}
+  onLostPointerCapture={()=>{pointerActive.current=false;scheduleHide();}}
+  onFocus={e=>{if(e.target.matches(':focus-visible'))revealControls();}}
+  onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))scheduleHide();}}
+  onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key===' '||e.key==='Enter')){e.preventDefault();revealControls();}}}>
+  {url&&!failed?<><video ref={player} aria-label="Video produk" playsInline preload="metadata" src={url} className="product-video" onClick={toggleControls} onError={()=>setFailed(true)} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} onVolumeChange={e=>setMuted(e.currentTarget.muted||e.currentTarget.volume===0)} onTimeUpdate={e=>setTime(e.currentTarget.currentTime)} onDurationChange={e=>setDuration(Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:0)}/>
    <div className="video-controls" role="group" aria-label="Kontrol video">
-    <input type="range" className="video-progress" aria-label="Posisi video" min={0} max={duration||1} step={0.1} value={Math.min(time,duration||1)} disabled={!duration} onChange={e=>{const v=player.current;if(v){v.currentTime=Number(e.target.value);setTime(v.currentTime);}}}/>
+    <input type="range" className="video-progress" aria-label="Posisi video" min={0} max={duration||1} step={0.1} value={Math.min(time,duration||1)} disabled={!duration} onChange={e=>{const v=player.current;if(v){v.currentTime=Number(e.target.value);setTime(v.currentTime);revealControls();}}}/>
     <div className="video-control-row">
-     <button type="button" aria-label={playing?'Jeda video':'Putar video'} title={playing?'Jeda':'Putar'} onClick={togglePlay}>{controlIcon(playing?'M9 5v14M15 5v14':'m8 5 11 7-11 7Z')}</button>
-     <button type="button" aria-label={muted?'Aktifkan suara':'Matikan suara'} title={muted?'Aktifkan suara':'Matikan suara'} aria-pressed={muted} onClick={toggleMute}>{controlIcon(muted?'M3 9v6h4l5 4V5L7 9H3m13 1 5 5m0-5-5 5':'M3 9v6h4l5 4V5L7 9H3m13-1a6 6 0 0 1 0 8m2-10a9 9 0 0 1 0 12')}</button>
-     <button type="button" className="video-repeat" aria-label="Ulangi video" title={repeat?'Repeat aktif':'Repeat nonaktif'} aria-pressed={repeat} onClick={toggleRepeat}>{controlIcon('m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3')}</button>
-     <button type="button" aria-label="Video layar penuh" title="Layar penuh" onClick={fullscreen}>{controlIcon('M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5')}</button>
+     <button type="button" aria-label={playing?'Jeda video':'Putar video'} title={playing?'Jeda':'Putar'} onClick={()=>{togglePlay();revealControls();}}>{controlIcon(playing?'M9 5v14M15 5v14':'m8 5 11 7-11 7Z')}</button>
+     <button type="button" aria-label={muted?'Aktifkan suara':'Matikan suara'} title={muted?'Aktifkan suara':'Matikan suara'} aria-pressed={muted} onClick={()=>{toggleMute();revealControls();}}>{controlIcon(muted?'M3 9v6h4l5 4V5L7 9H3m13 1 5 5m0-5-5 5':'M3 9v6h4l5 4V5L7 9H3m13-1a6 6 0 0 1 0 8m2-10a9 9 0 0 1 0 12')}</button>
+     <button type="button" className="video-repeat" aria-label="Ulangi video" title={repeat?'Repeat aktif':'Repeat nonaktif'} aria-pressed={repeat} onClick={()=>{toggleRepeat();revealControls();}}>{controlIcon('m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3')}</button>
+     <button type="button" aria-label="Video layar penuh" title="Layar penuh" onClick={()=>{fullscreen();revealControls();}}>{controlIcon('M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5')}</button>
     </div>
    </div></>:<p role="status">{failed?'Video belum dapat diputar.':'Memuat video…'}</p>}
+  {onClose&&<button type="button" className="card-video-close" aria-label={closeLabel} title="Kembali ke foto" onClick={onClose}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>}
  </div>;
 }
 // A thumbnail shows a real, paused frame. Sign and load only when the tile is near the viewport.
@@ -219,7 +249,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   <div className="fashion-categories" aria-label="Filter kategori"><button type="button" className="chip" aria-pressed={!filters.kategori} onClick={()=>apply({kategori:''})}>Semua</button>{visibleCategories.map(c=><button type="button" className="chip" key={c.slug} aria-pressed={filters.kategori===c.slug} onClick={()=>apply({kategori:c.slug})}>{c.name}</button>)}</div>
   </div><p className="catalog-feedback" role="status">{failed?'Etalase belum dapat dimuat.':partial?'Memuat produk lainnya…':matches.length+' produk'}</p>
   {matches.length===0&&partial?<p role="status">Memuat produk lainnya…</p>:matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':(products.length?'Tidak ada hasil untuk filter ini.':'Belum ada produk.')}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setQuery('');apply({q:'',kategori:'',segmen:'',cepat:'',urut:'baru'});}}>Hapus filter</button>}</div>:
-  <div className="product-grid">{matches.slice(0,limit).map((p,i)=><article key={p.id} className={p.status==='soldout'?'soldout':undefined}><div className="card-media">{playingCard===p.id&&productVideos(p)[0]?<div className="card-inline-player"><ProductVideo key={productVideos(p)[0]} path={productVideos(p)[0]} inline/><button type="button" className="card-video-close" aria-label={'Tutup video '+p.name} title="Kembali ke foto" onClick={()=>setPlayingCard(null)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>:<><CardPhoto p={p} open={()=>select(p)} priority={i<2}/>{productVideos(p).length>0&&<button type="button" className="chip card-video" aria-label={'Putar video '+p.name} title="Putar video" onClick={()=>setPlayingCard(p.id)}><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>}</>}</div><div className="fashion-card-copy"><h3 className="catalog-product-name"><a href={productHref(p.slug)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();select(p);}}}>{p.name}</a></h3><MarketplaceLabel p={p}/><div className="fashion-card-price"><b>{currency(p.price)}</b><button type="button" className="save" aria-label={(f.ids.includes(p.id)?'Hapus dari tersimpan ':'Simpan ')+p.name} aria-pressed={f.ids.includes(p.id)} onClick={()=>f.toggle(p.id)}><Bookmark active={f.ids.includes(p.id)}/></button></div>{p.status==='soldout'&&<span className="stock">Stok habis</span>}</div></article>)}</div>}
+  <div className="product-grid">{matches.slice(0,limit).map((p,i)=><article key={p.id} className={p.status==='soldout'?'soldout':undefined}><div className="card-media">{playingCard===p.id&&productVideos(p)[0]?<div className="card-inline-player"><ProductVideo key={productVideos(p)[0]} path={productVideos(p)[0]} inline onClose={()=>setPlayingCard(null)} closeLabel={'Tutup video '+p.name}/></div>:<><CardPhoto p={p} open={()=>select(p)} priority={i<2}/>{productVideos(p).length>0&&<button type="button" className="chip card-video" aria-label={'Putar video '+p.name} title="Putar video" onClick={()=>setPlayingCard(p.id)}><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>}</>}</div><div className="fashion-card-copy"><h3 className="catalog-product-name"><a href={productHref(p.slug)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();select(p);}}}>{p.name}</a></h3><MarketplaceLabel p={p}/><div className="fashion-card-price"><b>{currency(p.price)}</b><button type="button" className="save" aria-label={(f.ids.includes(p.id)?'Hapus dari tersimpan ':'Simpan ')+p.name} aria-pressed={f.ids.includes(p.id)} onClick={()=>f.toggle(p.id)}><Bookmark active={f.ids.includes(p.id)}/></button></div>{p.status==='soldout'&&<span className="stock">Stok habis</span>}</div></article>)}</div>}
   {matches.length>limit&&<button className="btn alt" onClick={()=>setLimit(limit+24)}>Muat lagi</button>}
   {filters.kategori==='tersimpan'&&matches.length>0&&<a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(matches.map(p=>p.name+' '+shareProduct(p.slug)).join('\n'))}>Bagikan daftar ke WhatsApp</a>}
   <dialog className="product-dialog" ref={dialog} aria-label={selected?.name??'Detail produk'} onClose={e=>{if(e.target!==e.currentTarget)return;select(null);}}><button type="button" autoFocus className="chip close detail-close" aria-label="Tutup" title="Tutup" onClick={()=>dialog.current?.close()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>{selected&&<Details key={selected.id} p={selected} related={relatedProducts(selected.id,products,looks)} saved={f.ids.includes(selected.id)} toggle={()=>f.toggle(selected.id)}/>}</dialog></section>;
