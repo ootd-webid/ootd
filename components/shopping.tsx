@@ -60,7 +60,7 @@ function CardPhoto({p,open,priority=false}:{p:Product;open:()=>void;priority?:bo
 function Buy({p,detail=false}:{p:Product;detail?:boolean}){
   return p.status==='soldout'?<button className="btn alt stock-disabled" disabled>Stok habis</button>:<AffiliateLink className="btn" slug={p.slug}>{detail?'Beli di':'Lihat di'} {shops[p.marketplace]}</AffiliateLink>;
 }
-function ProductVideo({path}:{path:string}){
+function ProductVideo({path,inline=false}:{path:string;inline?:boolean}){
  const [url,setUrl]=useState('');
  const [failed,setFailed]=useState(false);
  const player=useRef<HTMLVideoElement>(null);
@@ -75,9 +75,19 @@ function ProductVideo({path}:{path:string}){
  },[path]);
  const autoplay=typeof window!=='undefined'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
   !(navigator as Navigator&{connection?:{saveData?:boolean}}).connection?.saveData;
- useEffect(()=>{const v=player.current;if(!v||!url||!autoplay)return;let active=true,visible=false,attempted=false;const play=async()=>{if(!active||!visible||document.visibilityState!=='visible'){v.pause();return;}if(attempted)return;attempted=true;v.muted=false;try{await v.play();}catch{if(!active||!visible)return;v.muted=true;await v.play().catch(()=>{});}if(!active||!visible)v.pause();};const observer=new IntersectionObserver(entries=>{visible=entries[0]?.intersectionRatio>=0.5;if(!visible){attempted=false;v.pause();}else void play();},{threshold:0.5});observer.observe(v);const visibility=()=>{if(document.visibilityState!=='visible'){attempted=false;v.pause();}else void play();};document.addEventListener('visibilitychange',visibility);return()=>{active=false;observer.disconnect();document.removeEventListener('visibilitychange',visibility);v.pause();};},[url,autoplay]);
+ useEffect(()=>{const v=player.current;if(!v||!url)return;
+ if(inline){
+  // Explicit user request: start muted for reliable mobile inline playback, with native sound controls.
+  v.muted=true;void v.play().catch(()=>{});
+  const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(entries=>{if(entries[0]&&entries[0].intersectionRatio<0.1)v.pause();},{threshold:0.1}):null;
+  observer?.observe(v);
+  const visibility=()=>{if(document.visibilityState!=='visible')v.pause();};
+  document.addEventListener('visibilitychange',visibility);
+  return()=>{observer?.disconnect();document.removeEventListener('visibilitychange',visibility);v.pause();};
+ }
+ if(!autoplay)return;let active=true,visible=false,attempted=false;const play=async()=>{if(!active||!visible||document.visibilityState!=='visible'){v.pause();return;}if(attempted)return;attempted=true;v.muted=false;try{await v.play();}catch{if(!active||!visible)return;v.muted=true;await v.play().catch(()=>{});}if(!active||!visible)v.pause();};const observer=new IntersectionObserver(entries=>{visible=entries[0]?.intersectionRatio>=0.5;if(!visible){attempted=false;v.pause();}else void play();},{threshold:0.5});observer.observe(v);const visibility=()=>{if(document.visibilityState!=='visible'){attempted=false;v.pause();}else void play();};document.addEventListener('visibilitychange',visibility);return()=>{active=false;observer.disconnect();document.removeEventListener('visibilitychange',visibility);v.pause();};},[url,autoplay,inline]);
  return <div className="media-player">
-  {url&&!failed?<video ref={player} aria-label="Video produk" controls playsInline preload="none" src={url} className="product-video" onError={()=>setFailed(true)}/>:<p role="status">{failed?'Video belum dapat diputar.':'Memuat video…'}</p>}
+  {url&&!failed?<video ref={player} aria-label="Video produk" controls playsInline muted={inline||undefined} preload={inline?'metadata':'none'} src={url} className="product-video" onError={()=>setFailed(true)}/>:<p role="status">{failed?'Video belum dapat diputar.':'Memuat video…'}</p>}
  </div>;
 }
 // A thumbnail shows a real, paused frame. Sign and load only when the tile is near the viewport.
@@ -103,12 +113,12 @@ function VideoThumbnail({path}:{path:string}){
   <span className="video-thumbnail-play"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>
  </span>;
 }
-function Details({p,saved,toggle,related=[],full=false,startVideo=false}:{startVideo?:boolean;p:Product;saved:boolean;toggle:()=>void;related?:Product[];full?:boolean}){
+function Details({p,saved,toggle,related=[],full=false}:{p:Product;saved:boolean;toggle:()=>void;related?:Product[];full?:boolean}){
   useEffect(()=>{recordTraffic('view',p.slug);},[p.slug]);
   const videoIndex=p.product_images.length;
   const videos=productVideos(p);
   const total=videoIndex+videos.length;
-  const [index,setIndex]=useState(startVideo&&videos.length?videoIndex:0);
+  const [index,setIndex]=useState(0);
   const [viewerOpen,setViewerOpen]=useState(false);
   const start=useRef(0),viewerStart=useRef<number|null>(null),photoViewer=useRef<HTMLDialogElement>(null),expandButton=useRef<HTMLButtonElement>(null);
   const showingVideo=videos[index-videoIndex];
@@ -174,7 +184,8 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
       (!query||(p.name+' '+(cat?.name??'')+' '+p.note).toLocaleLowerCase('id').includes(query))&&
       (filters.cepat!=='hemat'||p.price<150000)&&(filters.cepat!=='minggu'||Date.now()-Date.parse(p.created_at)<7*86400000);
   }).sort((a,b)=>filters.urut==='rendah'?a.price-b.price:filters.urut==='tinggi'?b.price-a.price:Date.parse(b.created_at)-Date.parse(a.created_at));},[products,filters,names,favorites]);
-  const [openVideo,setOpenVideo]=useState(false);
+  const [playingCard,setPlayingCard]=useState<string|null>(null);
+  useEffect(()=>{if(selected)setPlayingCard(null);},[selected]);
   const availableAudiences=Object.keys(audienceLabels).filter(v=>v!=='unknown'&&products.some(p=>p.audience===v));
   const hero=useMemo(()=>home?products.filter(p=>p.status==='active'&&p.product_images.length>0).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||a.id.localeCompare(b.id))[0]:undefined,[home,products]);
   const categoryHeading=categories.find(c=>c.slug===filters.kategori)?.name;
@@ -197,8 +208,8 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   <div className="fashion-categories" aria-label="Filter kategori"><button type="button" className="chip" aria-pressed={!filters.kategori} onClick={()=>apply({kategori:''})}>Semua</button>{visibleCategories.map(c=><button type="button" className="chip" key={c.slug} aria-pressed={filters.kategori===c.slug} onClick={()=>apply({kategori:c.slug})}>{c.name}</button>)}</div>
   </div><p className="catalog-feedback" role="status">{failed?'Etalase belum dapat dimuat.':partial?'Memuat produk lainnya…':matches.length+' produk'}</p>
   {matches.length===0&&partial?<p role="status">Memuat produk lainnya…</p>:matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':(products.length?'Tidak ada hasil untuk filter ini.':'Belum ada produk.')}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setQuery('');apply({q:'',kategori:'',segmen:'',cepat:'',urut:'baru'});}}>Hapus filter</button>}</div>:
-  <div className="product-grid">{matches.slice(0,limit).map((p,i)=><article key={p.id} className={p.status==='soldout'?'soldout':undefined}><div className="card-media"><CardPhoto p={p} open={()=>select(p)} priority={i<2}/>{p.video_path&&<button className="chip card-video" aria-label={'Lihat video '+p.name} onClick={()=>{setOpenVideo(true);select(p);}}><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><span>Video</span></button>}</div><div className="fashion-card-copy"><h3 className="catalog-product-name"><a href={productHref(p.slug)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();select(p);}}}>{p.name}</a></h3><MarketplaceLabel p={p}/><div className="fashion-card-price"><b>{currency(p.price)}</b><button type="button" className="save" aria-label={(f.ids.includes(p.id)?'Hapus dari tersimpan ':'Simpan ')+p.name} aria-pressed={f.ids.includes(p.id)} onClick={()=>f.toggle(p.id)}><Bookmark active={f.ids.includes(p.id)}/></button></div>{p.status==='soldout'&&<span className="stock">Stok habis</span>}</div></article>)}</div>}
+  <div className="product-grid">{matches.slice(0,limit).map((p,i)=><article key={p.id} className={p.status==='soldout'?'soldout':undefined}><div className="card-media">{playingCard===p.id&&productVideos(p)[0]?<div className="card-inline-player"><ProductVideo key={productVideos(p)[0]} path={productVideos(p)[0]} inline/><button type="button" className="card-video-close" aria-label={'Tutup video '+p.name} title="Kembali ke foto" onClick={()=>setPlayingCard(null)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>:<><CardPhoto p={p} open={()=>select(p)} priority={i<2}/>{productVideos(p).length>0&&<button type="button" className="chip card-video" aria-label={'Putar video '+p.name} title="Putar video" onClick={()=>setPlayingCard(p.id)}><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>}</>}</div><div className="fashion-card-copy"><h3 className="catalog-product-name"><a href={productHref(p.slug)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();select(p);}}}>{p.name}</a></h3><MarketplaceLabel p={p}/><div className="fashion-card-price"><b>{currency(p.price)}</b><button type="button" className="save" aria-label={(f.ids.includes(p.id)?'Hapus dari tersimpan ':'Simpan ')+p.name} aria-pressed={f.ids.includes(p.id)} onClick={()=>f.toggle(p.id)}><Bookmark active={f.ids.includes(p.id)}/></button></div>{p.status==='soldout'&&<span className="stock">Stok habis</span>}</div></article>)}</div>}
   {matches.length>limit&&<button className="btn alt" onClick={()=>setLimit(limit+24)}>Muat lagi</button>}
   {filters.kategori==='tersimpan'&&matches.length>0&&<a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(matches.map(p=>p.name+' '+shareProduct(p.slug)).join('\n'))}>Bagikan daftar ke WhatsApp</a>}
-  <dialog className="product-dialog" ref={dialog} aria-label={selected?.name??'Detail produk'} onClose={e=>{if(e.target!==e.currentTarget)return;select(null);setOpenVideo(false);}}><button type="button" autoFocus className="chip close detail-close" aria-label="Tutup" title="Tutup" onClick={()=>dialog.current?.close()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>{selected&&<Details key={selected.id} startVideo={openVideo} p={selected} related={relatedProducts(selected.id,products,looks)} saved={f.ids.includes(selected.id)} toggle={()=>f.toggle(selected.id)}/>}</dialog></section>;
+  <dialog className="product-dialog" ref={dialog} aria-label={selected?.name??'Detail produk'} onClose={e=>{if(e.target!==e.currentTarget)return;select(null);}}><button type="button" autoFocus className="chip close detail-close" aria-label="Tutup" title="Tutup" onClick={()=>dialog.current?.close()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>{selected&&<Details key={selected.id} p={selected} related={relatedProducts(selected.id,products,looks)} saved={f.ids.includes(selected.id)} toggle={()=>f.toggle(selected.id)}/>}</dialog></section>;
 }

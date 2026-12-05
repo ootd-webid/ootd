@@ -23,6 +23,18 @@ const fixture=buildSync({stdin:{contents:`
    await page.addScriptTag({content:fixture});
    await page.locator('.product-grid article').nth(11).waitFor();assert.deepEqual(errors,[]);
    await page.getByRole('button',{name:'Muat lagi'}).click();
+   const cardPlay=page.getByRole('button',{name:'Putar video Item 0',exact:true});
+   assert.ok(await cardPlay.isVisible(),'play icon is available on every viewport');
+   assert.equal(await cardPlay.innerText(),'','play is icon-only');
+   const beforePlay=page.url();
+   await cardPlay.click();
+   await page.locator('.card-inline-player').waitFor();
+   assert.equal(await page.getByRole('dialog').count(),0,'inline video never opens product details');
+   assert.equal(page.url(),beforePlay,'inline video never navigates');
+   assert.ok(await page.locator('.card-inline-player').evaluate(el=>{const r=el.getBoundingClientRect();return Math.abs(r.width-r.height)<=1;}),'inline player keeps card square');
+   await page.getByRole('button',{name:'Tutup video Item 0',exact:true}).click();
+   await cardPlay.waitFor();
+   assert.equal(await page.locator('.card-inline-player').count(),0);
    await page.locator('.card-media a').first().click();
    await page.getByRole('dialog').getByRole('button',{name:/^(Beli|Lihat) di Shopee$/}).waitFor();
    assert.ok(await page.locator('.product-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'dialog must fit viewport');
@@ -44,7 +56,7 @@ const fixture=buildSync({stdin:{contents:`
    if(width>620){assert.ok(await page.locator('.catalog.wrap').evaluate(el=>el.getBoundingClientRect().width>=innerWidth-2),'desktop catalog must span viewport');}
    const columns=await page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);assert.equal(columns,width>=1440?6:width>=1200?5:2,'responsive editorial grid');
    if(width<=620){
-    assert.equal(await page.locator('.card-video').first().isVisible(),false);
+    assert.equal(await page.locator('.card-video').first().count(),1);
     assert.ok(await page.locator('.media-sequence').evaluate(el=>el.scrollWidth>el.clientWidth),'thumbnail row scrolls independently');
    }
    await page.keyboard.press('Escape');
