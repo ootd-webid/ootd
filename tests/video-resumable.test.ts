@@ -26,10 +26,10 @@ test('rejects untrusted upload session host without leaking user authorization',
  await assert.rejects(uploadVideoResumable({...base,fetcher:async()=>{n++;return new Response(null,{status:201,headers:{Location:'https://evil.invalid/storage/v1/upload/resumable/fixture'}});}}),/Lokasi sesi upload tidak valid/);
  assert.equal(n,1);
 });
-test('no retry on RLS denial and no relaxed web-video cap',async()=>{
+test('no retry on RLS denial and enforce 25 MiB fallback limit',async()=>{
  let n=0;const fetcher:typeof fetch=async()=>{n++;return new Response(null,{status:403});};
  await assert.rejects(uploadVideoResumable({...base,fetcher}),/izin upload tidak valid/);assert.equal(n,1);
- await assert.rejects(uploadVideoResumable({...base,bucket:'product-videos',path:path.replace('-video-master','.mp4'),fetcher}),/tidak valid/);assert.equal(n,1);
+ await assert.rejects(uploadVideoResumable({...base,bucket:'product-videos',file:new Blob([new Uint8Array(25*1024*1024+1)],{type:'video/mp4'}),path:path.replace('-video-master','.mp4'),fetcher}),/tidak valid/);assert.equal(n,1);
 });
 test('final lost response resolves only when exact object is confirmed',async()=>{
  let confirmed=0;
