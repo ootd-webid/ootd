@@ -18,7 +18,7 @@ export function renderSeoCatalog(data:SeoCatalog,slug:string|null,categorySlug:s
  const graph:Record<string,unknown>[]=[organization,website];
  const shell=(body:string)=>'<main id="main-content" class="wrap" data-ootd-prerender="true">'+body+'</main>';
  const back='<a class="back" href="/">← Etalase OOTD</a>';
- const footer='<footer class="wrap"><a href="/?halaman=tentang">Tentang Kami</a> · <a href="/?halaman=kebijakan-privasi">Kebijakan Privasi</a> · <a href="/?halaman=syarat-penggunaan">Syarat Penggunaan</a> · <a href="/?halaman=kontak">Kontak</a></footer>';
+ const footer='<footer class="wrap"><a href="/journal">Journal</a> · <a href="/?halaman=tentang">Tentang Kami</a> · <a href="/?halaman=kebijakan-privasi">Kebijakan Privasi</a> · <a href="/?halaman=syarat-penggunaan">Syarat Penggunaan</a> · <a href="/?halaman=kontak">Kontak</a></footer>';
  if(categorySlug&&!selectedCategory)return {status:404,title:'Kategori tidak ditemukan | OOTD',description:'Kategori tidak tersedia di katalog OOTD.',image:logo,body:shell(back+'<h1>Kategori tidak ditemukan</h1>')+footer,schema:'',seed:null,index:false};
  if(slug&&!p)return {status:404,title:'Produk tidak ditemukan | OOTD',description:'Produk tidak tersedia di katalog OOTD.',image:logo,body:shell(back+'<h1>Produk tidak ditemukan</h1>')+footer,schema:'',seed:null};
  if(p){

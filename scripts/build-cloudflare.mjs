@@ -15,7 +15,7 @@ if(!publicHtml.split('</head>')[0].includes('<meta name="p:domain_verify" conten
 const html=await readFile(out+'/admin/index.html','utf8');
 if(html.includes('p:domain_verify'))throw Error('Pinterest domain verification must remain on the public storefront');
 if(!html.includes('/admin/assets/')||!html.includes('/admin/theme-init.js'))throw Error('Admin asset paths invalid');
-await writeFile(out+'/robots.txt','User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\nSitemap: https://ootd.web.id/sitemap.xml\n');
+await writeFile(out+'/robots.txt','User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\nSitemap: https://ootd.web.id/sitemap.xml\nSitemap: https://ootd.web.id/journal/sitemap.xml\n');
 // A live fetch failure must not prevent the storefront from building.
 try{execFileSync(process.execPath,['--import','tsx','scripts/build-seo-snapshot.ts',out],{stdio:'inherit'});}catch{console.warn('SEO snapshot unavailable; dynamic sitemap retained');}
 console.log('Cloudflare assets ready:',out);

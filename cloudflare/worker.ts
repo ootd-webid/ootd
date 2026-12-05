@@ -1,4 +1,5 @@
 import {thumbnail} from './thumbnail';
+import {journalResponse} from './journal';
 import {catalog} from './catalog';
 import type {SeoCatalog} from './seo-render';
 import {sitemap,publicMetadata,validSlug,sitemapSnapshot} from './seo';
@@ -35,6 +36,7 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
  if(demo||(!studioHost&&admin))return plain(404,'Halaman tidak ditemukan');
  if(u.hostname===preview&&u.pathname==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /\n');
  if(u.hostname===apex){const legacy=/^\/(produk|kategori|outfit)\/([^/]+)\/?$/.exec(u.pathname),info=/^\/(tentang|kebijakan-privasi|syarat-penggunaan|kontak)\/?$/.exec(u.pathname);if((legacy&&validSlug(legacy[2]))||info){u.pathname='/';for(const key of ['produk','outfit','halaman','kategori'])u.searchParams.delete(key);u.searchParams.set(legacy?legacy[1]:'halaman',legacy?legacy[2]:info![1]);return secure(new Response(null,{status:301,headers:{Location:u.href}}),false,false);}if(u.pathname==='/sitemap.xml'&&!u.search){const cache=(globalThis.caches as (CacheStorage&{default?:Cache})|undefined)?.default;let r=await sitemap(undefined,cache);if(!r.ok){try{const backup=await env.ASSETS.fetch(new Request(new URL('/seo-snapshot.json',u.origin)));r=await sitemapSnapshot(backup)??r;}catch{}}return secure(request.method==='HEAD'?new Response(null,{status:r.status,headers:r.headers}):r,false,false,false,true);}}
+ if(u.hostname===apex&&(u.pathname==='/journal'||u.pathname.startsWith('/journal/')))return secure(await journalResponse(request),false,false);
  if(Object.hasOwn(iconTypes,u.pathname)){
   const icon=await env.ASSETS.fetch(new Request(new URL(u.pathname,u.origin),{method:request.method}));
   if(!icon.ok)return secure(icon,admin,false);
@@ -47,10 +49,10 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
  let path=u.pathname;
  if(studioHost){
   if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /\n');
-  if(path==='/'||/^\/admin(?:login)?\/?$/.test(path)||/^\/admin\/(ringkasan|produk|kategori|pengaturan|analytics)\/?$/.test(path))path='/admin/index.html';
+  if(path==='/'||/^\/admin(?:login)?\/?$/.test(path)||/^\/admin\/(ringkasan|produk|kategori|pengaturan|analytics|journal)\/?$/.test(path))path='/admin/index.html';
   else if(!/^\/admin\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path)&&path!=='/admin/theme-init.js')return plain(404,'Halaman tidak ditemukan');
  }else if(path==='/')path='/index.html';
- else if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\nSitemap: https://ootd.web.id/sitemap.xml\n');
+ else if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\nSitemap: https://ootd.web.id/sitemap.xml\nSitemap: https://ootd.web.id/journal/sitemap.xml\n');
  else if(!/^\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path)&&path!=='/theme-init.js')return plain(404,'Halaman tidak ditemukan');
  const assetUrl=new URL(path,u.origin);
  const response=await env.ASSETS.fetch(new Request(assetUrl,{method:request.method}));

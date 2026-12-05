@@ -12,12 +12,12 @@ export function StoreHeader({home=false}:{home?:boolean}={}) {
     <Brand/>
     {home&&<form className="header-search" onSubmit={e=>{e.preventDefault();search(query);}}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg><input type="search" aria-label="Cari produk" placeholder="Cari produk…" value={query} onChange={e=>search(e.target.value)}/></form>}
     <nav aria-label="Navigasi utama">
-      <a className="nav-catalog-link" href="/#etalase">Etalase</a><SavedNav/><ThemeToggle iconOnly/>
+      <a className="nav-catalog-link" href="/#etalase">Etalase</a><a href="/journal">Journal</a><SavedNav/><ThemeToggle iconOnly/>
     </nav>
   </div></header>;
 }
 export function StoreFooter() {
   return <footer id="tentang" className="site-footer"><div className="wrap footer-inner">
-    <div className="footer-brand"><b>OOTD</b><span>Inspirasi fashion untuk setiap momen.</span></div><nav className="chips" aria-label="Informasi"><a href={infoHref("tentang")}>Tentang Kami</a><a href={infoHref("kebijakan-privasi")}>Kebijakan Privasi</a><a href={infoHref("syarat-penggunaan")}>Syarat Penggunaan</a><a href={infoHref("kontak")}>Kontak</a></nav><span className="footer-contact"><a href="mailto:ootd.web.id@gmail.com">ootd.web.id@gmail.com</a><small>© {new Date().getFullYear()} ootd.web.id</small></span>
+    <div className="footer-brand"><b>OOTD</b><span>Inspirasi fashion untuk setiap momen.</span></div><nav className="chips" aria-label="Informasi"><a href="/journal">Journal</a><a href={infoHref("tentang")}>Tentang Kami</a><a href={infoHref("kebijakan-privasi")}>Kebijakan Privasi</a><a href={infoHref("syarat-penggunaan")}>Syarat Penggunaan</a><a href={infoHref("kontak")}>Kontak</a></nav><span className="footer-contact"><a href="mailto:ootd.web.id@gmail.com">ootd.web.id@gmail.com</a><small>© {new Date().getFullYear()} ootd.web.id</small></span>
   </div></footer>;
 }
