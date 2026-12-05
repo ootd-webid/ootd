@@ -41,7 +41,7 @@ async function convert(input,output){
  // Keep duration, frame rate, aspect and all audio tracks; never crop or
  // insert artificial audio. Pad odd dimensions by at most one pixel.
  for(const crf of [19,23,27,30]){
-  await cmd('ffmpeg',['-nostdin','-v','error','-xerror','-y','-threads','2','-filter_threads','1','-protocol_whitelist','file,pipe','-f','matroska','-i',input,'-map','0:v:0','-map','0:a?','-vf','pad=ceil(iw/2)*2:ceil(ih/2)*2','-fps_mode','passthrough','-c:v','libx264','-preset','medium','-crf',String(crf),'-pix_fmt','yuv420p','-threads','2','-c:a','aac','-b:a','160k','-movflags','+faststart','-map_metadata','-1','-map_chapters','-1',output]);
+  await cmd('ffmpeg',['-nostdin','-v','error','-xerror','-y','-threads','2','-filter_threads','1','-protocol_whitelist','file,pipe','-f','matroska','-i',input,'-map','0:v:0','-map','0:a?','-vf','pad=ceil(iw/2)*2:ceil(ih/2)*2','-fps_mode','passthrough','-c:v','libx264','-preset','medium','-crf',String(crf),'-pix_fmt','yuv420p','-threads','2','-af','aresample=async=1:first_pts=0','-c:a','aac','-b:a','160k','-movflags','+faststart','-map_metadata','-1','-map_chapters','-1',output]);
   if((await stat(output)).size<=limit)return await verify(output,source);
  }
  throw Error('output_size');
