@@ -111,7 +111,7 @@ async function token(){
 }
 async function call(action,headers={},body){
  const t=await token();
- const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+t,'x-ootd-media-action':action,...headers},body,redirect:'error',signal:AbortSignal.timeout(60000)});
+ const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+t,'x-ootd-media-action':action,...headers},body,redirect:'error',signal:AbortSignal.timeout(action==='journal-claim'?145000:60000)});
  if(!r.ok)throw problem(action==='upload'?'upload_failed':'worker_http_'+r.status);
  return await r.json();
 }
@@ -162,6 +162,31 @@ async function editorialRun(){
   }finally{await rm(dir,{recursive:true,force:true});}
  }
 }
+async function convertJournal(input,output,mime){
+ const b=await readFile(input);
+ const wav=b.subarray(0,4).toString()==='RIFF'&&b.subarray(8,12).toString()==='WAVE';
+ if(!wav&&!/^audio\/(L16|pcm)(;|$)/i.test(mime))throw problem('source_invalid');
+ if(!wav&&(!/rate=24000/i.test(mime)||b.length%2))throw problem('source_invalid');
+ await command('ffmpeg',['-nostdin','-v','error','-y','-threads','2','-protocol_whitelist','file,pipe',...(wav?['-f','wav']:['-f','s16le','-ar','24000','-ac','1']),'-i',input,'-map','0:a:0','-vn','-ac','1','-ar','24000','-c:a','libmp3lame','-b:a','64k','-map_metadata','-1',output]);
+ const p=await probe(output),stream=p.streams?.[0],duration=Number(p.format?.duration),size=(await stat(output)).size;
+ if(stream?.codec_name!=='mp3'||stream.channels!==1||!Number.isFinite(duration)||duration<1||duration>900||size>8000000)throw problem('output_invalid');
+ return Math.round(duration);
+}
+async function journalRun(){
+ for(let i=0;i<4;i++){
+  const {job}=await call('journal-claim');if(!job)break;
+  const headers={'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease};
+  const dir=await mkdtemp(join(tmpdir(),'ootd-journal-'));
+  try{
+   const input=join(dir,'source'),output=join(dir,'narration.mp3');
+   await writeFile(input,Buffer.from(job.audio,'base64'));
+   const seconds=await convertJournal(input,output,job.mime),bytes=await readFile(output);
+   await call('journal-upload',{...headers,'x-ootd-audio-duration':String(seconds),'Content-Type':'audio/mpeg','Content-Length':String(bytes.length)},bytes);
+   console.log('Journal narration ready.');
+  }catch{try{await call('journal-fail',headers);}catch{}console.log('Journal narration deferred.');}
+  finally{await rm(dir,{recursive:true,force:true});}
+ }
+}
 async function selfTest(){
  const dir=await mkdtemp(join(tmpdir(),'ootd-media-test-'));
  try{
@@ -175,11 +200,15 @@ async function selfTest(){
   if(Number.isFinite(Number(liveProbe.format?.duration)))throw problem('live_webm_fixture_has_duration');
   await convert(live,liveMp4,'reels');
   await renderEditorial(dir,join(dir,'editorial.jpg'),'Tampilan elegan tidak harus berlebihan. Mulai dari satu warna dasar dan detail yang serasi.','inspiration');
+  const wave=join(dir,'narration.wav'),mp3=join(dir,'narration.mp3');
+  await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','sine=frequency=440:sample_rate=24000','-t','2','-ac','1',wave]);
+  if(await convertJournal(wave,mp3,'audio/wav')!==2)throw problem('output_invalid');
   console.log('FFmpeg rendition self-test passed.');
  }finally{await rm(dir,{recursive:true,force:true});}
 }
 async function run(){
  let ready=0,failed=0,cleanupFailed=false;
+ try{await journalRun();}catch{console.log('Journal narration worker deferred.');}
  try{await editorialRun();}catch{console.log('Editorial artwork deferred.');}
  try{const {removed}=await call('cleanup');console.log('Expired social cache files removed: '+removed);}catch{cleanupFailed=true;console.log('Cache cleanup deferred.');}
  for(let i=0;i<8;i++){
