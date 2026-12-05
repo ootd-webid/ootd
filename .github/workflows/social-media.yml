@@ -8,6 +8,8 @@ on:
     paths:
       - '.github/workflows/social-media.yml'
       - 'scripts/social-media.mjs'
+      - 'scripts/drive-video-mp4.mjs'
+      - 'supabase/functions/ootd-drive-archive/**'
       - 'supabase/migrations/*_ootd_social_media_renditions.sql'
       - 'supabase/migrations/*_ootd_social_three_day_media_buffer.sql'
       - 'supabase/functions/ootd-social-media/**'
@@ -37,5 +39,8 @@ jobs:
           fi
       - name: Ensure typography fonts
         run: sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+      - name: Normalize Google Drive video archives
+        run: node scripts/drive-video-mp4.mjs
       - name: Prepare compatible media
+        if: ${{ !cancelled() }}
         run: node scripts/social-media.mjs
