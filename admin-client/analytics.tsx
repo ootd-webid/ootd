@@ -2,7 +2,7 @@ import {useEffect,useId,useState} from 'react';
 import {requireAdmin} from './auth';
 import {Icon} from './studio-icons';
 import {type AnalyticsReport,sourceLabels,marketplaceLabels,number as nf,percentage,todayJakarta,shiftDay,dateLabel,rangeProblem,clickRatio,changeLabel,analyticsCsv} from '../lib/studio-analytics';
-import './analytics.css';
+
 const ga='https://analytics.google.com/analytics/web/#/a418639919p567401213/reports/realtime';
 function Metric({label,value,old,hint,available}:{label:string;value:number;old:number;hint:string;available:boolean}){return <article className="analytics-stat"><span>{label}</span><strong>{nf.format(value)}</strong><small>{hint}</small><span className="analytics-change">{changeLabel(value,old,available)} <small>vs periode sebelumnya</small></span></article>;}
 function Trend({r}:{r:AnalyticsReport}){
