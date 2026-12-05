@@ -1,7 +1,10 @@
 import {videoLimit} from '../lib/video-cache';
 
-export async function prepareVideo(file:File):Promise<Blob>{
- if(file.size<=2*1024*1024)return file;
+export async function prepareVideo(file:Blob,mp4Download=false):Promise<Blob>{
+ if(mp4Download&&file.type==='video/mp4')return file;
+ if(!mp4Download&&file.size<=2*1024*1024)return file;
+ const limit=mp4Download?25*1024*1024:videoLimit;
+ const noEncoder='Browser ini tidak mendukung konversi MP4. Buka Studio dengan Chrome desktop yang mendukung encoder MP4.';
  // Keep compatible smaller originals when the browser cannot safely transcode audio.
  const video=document.createElement('video') as HTMLVideoElement & {captureStream?:()=>MediaStream};
  const canvas=document.createElement('canvas');
@@ -9,12 +12,13 @@ export async function prepareVideo(file:File):Promise<Blob>{
  const mp4Mime=['video/mp4;codecs=avc1.42001E,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4'].find(type=>globalThis.MediaRecorder?.isTypeSupported(type));
  // Never replace an MP4 source with WebM just to save space. Existing WebM is
  // still supported for the catalog on browsers without an MP4 encoder.
+ if(mp4Download&&!mp4Mime)throw Error(noEncoder);
  if(!mp4Mime&&file.type==='video/mp4'){if(file.size<=videoLimit)return file;throw Error('Browser tidak mendukung kompresi MP4. Gunakan MP4 H.264/AAC maksimal 5 MB.');}
  if(!mp4Mime&&file.size<=2*1024*1024)return file;
  const mime=mp4Mime??['video/webm;codecs=vp8,opus','video/webm'].find(type=>globalThis.MediaRecorder?.isTypeSupported(type));
  const format=mime?.startsWith('video/mp4')?'video/mp4':'video/webm';
  const unsupported='Browser ini belum bisa mengompres video. Gunakan Chrome desktop atau pilih MP4/WebM maksimal 5 MB.';
- if(!mime||!context||!video.captureStream||!canvas.captureStream){if(file.size<=videoLimit)return file;throw Error(unsupported);}
+ if(!mime||!context||!video.captureStream||!canvas.captureStream){if(mp4Download)throw Error(noEncoder);if(file.size<=videoLimit)return file;throw Error(unsupported);}
  const url=URL.createObjectURL(file);
  let source:MediaStream|undefined;
  let output:MediaStream|undefined;
@@ -32,9 +36,9 @@ export async function prepareVideo(file:File):Promise<Blob>{
    video.src=url;
   });
   clearTimeout(deadline);
-  if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>60||!video.videoWidth||!video.videoHeight)
-   throw Error('Untuk kompresi otomatis, gunakan video berdurasi maksimal 60 detik.');
-  const scale=Math.min(1,720/Math.max(video.videoWidth,video.videoHeight));
+  if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>(mp4Download?180:60)||!video.videoWidth||!video.videoHeight)
+   throw Error(mp4Download?'Video terlalu panjang untuk konversi MP4 di browser.':'Untuk kompresi otomatis, gunakan video berdurasi maksimal 60 detik.');
+  const scale=Math.min(1,(mp4Download?1080:720)/Math.max(video.videoWidth,video.videoHeight));
   canvas.width=Math.max(2,Math.round(video.videoWidth*scale/2)*2);
   canvas.height=Math.max(2,Math.round(video.videoHeight*scale/2)*2);
   source=video.captureStream();
@@ -48,7 +52,7 @@ export async function prepareVideo(file:File):Promise<Blob>{
   // If an audio track appears late, fail instead of silently losing it.
   let lateAudio=false;
   source.addEventListener('addtrack',event=>{if(event.track.kind==='audio'&&!output?.getAudioTracks().includes(event.track)){lateAudio=true;if(recorder?.state==='recording')recorder.stop();}});
-  const encoder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:Math.min(700000,Math.max(250000,Math.floor((2.5*1024*1024*8)/video.duration)-96000)),audioBitsPerSecond:96000});
+  const encoder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:Math.min(mp4Download?5000000:700000,Math.max(250000,Math.floor(((mp4Download?23:2.5)*1024*1024*8)/video.duration)-96000)),audioBitsPerSecond:96000});
   recorder=encoder;
   const parts:Blob[]=[];
   const result=await new Promise<Blob>((resolve,reject)=>{
@@ -60,7 +64,7 @@ export async function prepareVideo(file:File):Promise<Blob>{
    };
    encoder.onerror=()=>reject(Error('Kompresi video gagal.'));
    video.onended=()=>{if(encoder.state!=='inactive')encoder.stop();};
-   deadline=window.setTimeout(()=>reject(Error('Kompresi terlalu lama. Biarkan tab aktif dan coba lagi.')),75000);
+   deadline=window.setTimeout(()=>reject(Error('Kompresi terlalu lama. Biarkan tab aktif dan coba lagi.')),mp4Download?205000:75000);
    const draw=()=>context.drawImage(video,0,0,canvas.width,canvas.height);
    draw();
    encoder.start(1000);
@@ -68,12 +72,12 @@ export async function prepareVideo(file:File):Promise<Blob>{
    if(video.ended)encoder.stop();
   });
   if(lateAudio||(!source.getAudioTracks().length&&(Number(audioProbe.webkitAudioDecodedByteCount)>0||Number(audioProbe.audioTracks?.length)>0)))throw Error('Audio sumber tidak dapat dipertahankan.');
-  if(file.type===format&&file.size<=videoLimit&&file.size<=result.size)return file;
-  if(!result.size||result.size>videoLimit)throw Error('Hasil kompresi melebihi 5 MB. Gunakan klip lebih pendek.');
+  if(!mp4Download&&file.type===format&&file.size<=videoLimit&&file.size<=result.size)return file;
+  if(!result.size||result.size>limit)throw Error(mp4Download?'Hasil konversi MP4 melebihi batas 25 MB.':'Hasil kompresi melebihi 5 MB. Gunakan klip lebih pendek.');
   return result;
  }catch(e){
   // A compatible original within the web limit is preferable to a failed compression.
-  if(file.size<=videoLimit)return file;
+  if(!mp4Download&&file.size<=videoLimit)return file;
   throw e;
  }finally{
   clearInterval(timer);clearTimeout(deadline);
