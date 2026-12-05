@@ -22,8 +22,9 @@ export function productDetailParagraphs(name:string,note:string,maxLength=3000):
  const base=String(note||'').trim();
  const paragraphs=base?base.split(/\r?\n+/).map(s=>s.trim()).filter(Boolean):[];
  const source=name+' '+base;
- const selected=new Set<string>();let length=base.length;
+ const selected=new Set<string>(entries.filter(entry=>base.includes(entry.text)).map(entry=>entry.group||entry.text));let length=base.length;
  for(const entry of entries){
+  if(selected.size>=3)break;
   if(!entry.pattern.test(source)||base.includes(entry.text)||selected.has(entry.group||entry.text))continue;
   // Do not introduce a material/model in the context of a stated exclusion or uncertain comparison.
   const match=source.match(entry.pattern);
