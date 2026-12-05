@@ -31,3 +31,6 @@ test('related products respect segment, catalogue availability and curated pairi
 });
 
 test('full-screen photo navigation wraps and excludes video positions',()=>{assert.equal(stepPhotoIndex(0,3,-1),2);assert.equal(stepPhotoIndex(2,3,1),0);assert.equal(stepPhotoIndex(1,3,1),2);assert.equal(stepPhotoIndex(1,3,-1),0);assert.equal(stepPhotoIndex(0,1,1),0);assert.equal(stepPhotoIndex(0,0,-1),0);});
+
+import {catalogImageSizes} from '../lib/catalog-image-sizes';
+test('catalog image sizes follow phone, tablet preference and desktop breakpoints',()=>{assert.match(catalogImageSizes(),/359px\) 50vw, \(max-width: 620px\) 33\.34vw/);assert.match(catalogImageSizes(4),/1199px\) 25vw/);assert.match(catalogImageSizes(3),/1366px\) and \(pointer: coarse\) 33\.34vw/);assert.match(catalogImageSizes(),/1440px\) 16\.67vw, 20vw$/);});

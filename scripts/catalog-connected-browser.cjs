@@ -132,9 +132,9 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  const gridSwitch=page.locator('.catalog-grid-toggle'),gridColumns=()=>page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
  assert.equal(await gridColumns(),2);await gridSwitch.click();assert.equal(await gridColumns(),3);await gridSwitch.click();assert.equal(await gridColumns(),4);
  await page.reload();await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();assert.equal(await gridColumns(),4);
- await page.setViewportSize({width:390,height:900});assert.equal(await gridSwitch.isVisible(),false);assert.equal(await gridColumns(),2);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await page.setViewportSize({width:390,height:900});assert.equal(await gridSwitch.isVisible(),false);assert.equal(await gridColumns(),3);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await page.setViewportSize({width:768,height:1180});assert.equal(await gridColumns(),4,'tablet preference survives phone viewport');
- await page.setViewportSize({width:390,height:900});assert.equal(await gridColumns(),2);
+ await page.setViewportSize({width:390,height:900});assert.equal(await gridColumns(),3);
  assert.equal(await page.getByRole('button',{name:'Terlaris',exact:true}).count(),0);
  await page.getByRole('button',{name:'Simpan Baju Uji'}).click();
  await page.getByRole('button',{name:'Tersimpan (1)'}).click();assert.equal(await page.locator('.product-grid article').count(),1);
