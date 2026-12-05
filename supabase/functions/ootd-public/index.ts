@@ -10,6 +10,7 @@ const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl
 const anon=createClient(url,key,opts);
 const admin=createClient(url,secret,opts);
 const backend:Backend={
+ async journalMetric(event){const {data,error}=await admin.rpc('ootd_record_journal_metric',{event_kind:event.kind,article_slug:event.slug,channel:event.source,product_slug:event.product??null,measurement:event.value??null});if(error)throw Error('journal_metric_write');return data===true;},
  async traffic(kind,slug,source){const {data,error}=await admin.rpc('ootd_record_traffic',{kind,slug,channel:source});if(error)throw Error('traffic_write');return data===true;},
  async photo(id){const {data,error}=await anon.from('product_images').select('product_id,url').eq('id',id).maybeSingle();if(error)throw error;return data;},
  async cover(id){const {data,error}=await anon.from('outfit_sets').select('id').eq('cover_url','/sampul/'+id).eq('status','active').limit(1);if(error)throw error;return data.length>0;},
