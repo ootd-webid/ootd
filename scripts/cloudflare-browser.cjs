@@ -8,6 +8,29 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  return new Response(fs.readFileSync(p),{headers:{'Content-Type':p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':'text/html; charset=utf-8'}});
 }}};
 (async()=>{const browser=await chromium.launch();try{
+
+ // Exercise a real MediaRecorder WebM export, which can report Infinity duration.
+ // Chromium builds without a native MP4 encoder still run the timing unit tests.
+ const conversionPage=await browser.newPage();
+ try{
+  const bundle=require('esbuild').buildSync({stdin:{contents:"import {prepareVideo} from './admin-client/video';import {isMp4Download} from './lib/mp4-download';window.ootdExportTest={prepareVideo,isMp4Download};",resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'browser',write:false}).outputFiles[0].text;
+  await conversionPage.addScriptTag({content:bundle});
+  const result=await conversionPage.evaluate(async()=>{
+   const supports=type=>MediaRecorder.isTypeSupported(type);
+   const webm=['video/webm;codecs=vp8','video/webm'].find(supports);
+   if(!webm||!['video/mp4;codecs=avc1.42001E,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4'].some(supports)||!HTMLVideoElement.prototype.captureStream)return {skipped:true};
+   const canvas=document.createElement('canvas');canvas.width=160;canvas.height=120;document.body.append(canvas);
+   const ctx=canvas.getContext('2d'),stream=canvas.captureStream(24),recorder=new MediaRecorder(stream,{mimeType:webm}),parts=[];
+   const recorded=new Promise((resolve,reject)=>{recorder.ondataavailable=e=>{if(e.data.size)parts.push(e.data);};recorder.onstop=()=>resolve(new Blob(parts,{type:'video/webm'}));recorder.onerror=()=>reject(Error('fixture WebM recording failed'));});
+   let frame=0;const draw=()=>{ctx.fillStyle=frame++%2?'#824b56':'#fcf7f5';ctx.fillRect(0,0,160,120);};
+   draw();recorder.start();const timer=setInterval(draw,42);
+   await new Promise(resolve=>setTimeout(resolve,1400));recorder.stop();const source=await recorded;clearInterval(timer);stream.getTracks().forEach(t=>t.stop());
+   const output=await window.ootdExportTest.prepareVideo(source,true);
+   return {skipped:false,valid:await window.ootdExportTest.isMp4Download(output),size:output.size,mime:output.type};
+  });
+  if(!result.skipped){assert.equal(result.valid,true);assert.equal(result.mime,'video/mp4');assert.ok(result.size>100);}
+  else console.log('SKIP real WebM export: native browser encoder unavailable; timing unit test covers unknown duration.');
+ }finally{await conversionPage.close();}
  const page=await browser.newPage({viewport:{width:360,height:800}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('https://iwpnvfoyjxhgaiegnaza.supabase.co/**',r=>r.abort());
