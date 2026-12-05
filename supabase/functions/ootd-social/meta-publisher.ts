@@ -21,9 +21,12 @@ function validCount(kind:string,media:MediaAsset[]){
 }
 // Keep the stored narrative plain for duplicate checks. Append topical tags only at preview/send.
 export function facebookNarrativeHashtags(body:string):string[]{
- const tags=['#OOTD','#FashionIndonesia'];
+ const tags:string[]=[];
  const rules: [RegExp,string][]=[
- [/\b(?:hijab|kerudung|jilbab|pashmina|bergo)\b/i,'#HijabStyle'],
+ [/\bkulot\s+palazzo\b|\bpalazzo\b/i,'#KulotPalazzo'],
+ [/\bkulot\b/i,'#Kulot'],
+ [/\b(?:pashmina)\b/i,'#PashminaStyle'],
+ [/\b(?:hijab|kerudung|jilbab|bergo)\b/i,'#HijabStyle'],
  [/\b(?:lebaran|idulfitri)\b/i,'#OOTDLebaran'],
  [/\b(?:ramadan|ramadhan|puasa)\b/i,'#FashionRamadan'],
  [/\b(?:busana muslim|busana santun|modest fashion|syar.i|gamis|abaya)\b/i,'#ModestFashion'],
@@ -33,8 +36,14 @@ export function facebookNarrativeHashtags(body:string):string[]{
  [/\b(?:aksesori|sepatu|tas)\b/i,'#FashionStyle']
  ];
  for(const [pattern,tag] of rules)if(pattern.test(body))tags.push(tag);
- for(const tag of ['#InspirasiOOTD','#GayaBerpakaian'])if(tags.length<4)tags.push(tag);
+ if(!tags.length)tags.push('#InspirasiFashion');
+ tags.push('#OOTD');
  return [...new Set(tags)].slice(0,5);
+}
+export function metaCommentTags(caption:string,commentHashtags:readonly string[]=[]){
+ const used=new Set((caption.match(/#[\p{L}\p{N}_]+/gu)??[]).map(tag=>tag.toLowerCase()));
+ const unique=new Map(commentHashtags.filter(tag=>typeof tag==='string'&&/^#[\p{L}\p{N}_]{1,50}$/u.test(tag)&&!used.has(tag.toLowerCase())).map(tag=>[tag.toLowerCase(),tag]));
+ return [...unique.values()].slice(0,Math.max(0,5-used.size)).join(' ');
 }
 export function facebookNarrativeCaption(body:string){return body.trim()+'\n\n'+facebookNarrativeHashtags(body).join(' ');}
 export function makeCaption(q:PublishDraft){
@@ -45,7 +54,9 @@ export function makeCaption(q:PublishDraft){
  }
  if(!body||body.length>2000||/https?:\/\//i.test(body)||!/^https:\/\//i.test(q.affiliate_url))throw new PublishProblem('invalid_caption');
  if(!/#afiliasi\b/i.test(body))throw new PublishProblem('missing_disclosure');
- return q.platform.startsWith('instagram_')?body:body+'\n\n'+q.affiliate_url;
+ const result=q.platform.startsWith('instagram_')?body:body+'\n\n'+q.affiliate_url;
+ if(result.length>(q.platform.startsWith('instagram_')?2200:5000))throw new PublishProblem('caption_too_long');
+ return result;
 }
 async function ready(t:MetaTransport,container:string){
  for(let i=0;i<4;i++){
