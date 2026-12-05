@@ -116,7 +116,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  let socialSettings={enabled:false,platforms:['facebook_feed','instagram_feed'],days:[1,2,3,4,5,6,7],times:['09:00','19:00'],caption_mode:'stored',updated_at:'2026-12-01T00:00:00Z'},socialQueue=[];
  const item={id:'00000000-0000-4000-8000-000000000002',name:'Produk fixture',slug:'produk-fixture',affiliate_url:'https://shopee.co.id/fixture',marketplace:'shopee',category_id:'00000000-0000-4000-8000-000000000003',audience:'women',price:80000,updated_at:'2026-11-01T00:00:00Z',first_published_at:'2026-10-01T00:00:00Z',note:'Contoh',sizes:[],colors:[],status:'active',deleted_at:null,product_images:[]};
  const photoId='00000000-0000-4000-8000-000000000021',videoId='00000000-0000-4000-8000-000000000022',photoPath=item.id+'/'+photoId+'-1080.webp',videoPath=item.id+'/'+videoId+'.mp4';
- let downloadFixture=false;const masterRequests=[];
+ let downloadFixture=false;const masterRequests=[];const mp4Fixture=Buffer.concat([Buffer.from('000000186674797069736f6d0000020069736f6d6d703431','hex'),Buffer.from('fixture-original-video')]);
  await page.route(authOrigin+'/**',async route=>{
   const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':studio,'access-control-allow-headers':'*','access-control-allow-methods':'GET, POST, PATCH, OPTIONS','content-type':'application/json'};
   const reply=(status,data)=>route.fulfill({status,headers,body:JSON.stringify(data)});
@@ -159,7 +159,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(downloadFixture&&url.pathname==='/rest/v1/product_images')return reply(200,[{id:photoId,url:photoPath,position:0}]);
   if(downloadFixture&&url.pathname==='/functions/v1/ootd-drive-archive'){
    const b=req.postDataJSON();assert.equal(b.product_id,item.id);assert.ok((b.asset_id===photoId&&b.kind==='photo')||(b.asset_id===videoId&&b.kind==='video'));masterRequests.push(b.kind);
-   return route.fulfill({status:200,headers:{...headers,'content-type':b.kind==='photo'?'image/jpeg':'video/mp4'},body:Buffer.from(b.kind==='photo'?'fixture-original-photo':'fixture-original-video')});
+   return route.fulfill({status:200,headers:{...headers,'content-type':b.kind==='photo'?'image/jpeg':'video/mp4'},body:b.kind==='photo'?Buffer.from('fixture-original-photo'):mp4Fixture});
   }
   if(downloadFixture&&url.pathname.includes('/storage/v1/object/')&&url.pathname.includes(photoId))return route.fulfill({status:200,headers:{...headers,'content-type':'image/webp'},body:Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA','base64')});
   if(url.pathname==='/rest/v1/categories'){const c={id:item.category_id,name:'Busana Muslim',slug:'busana-muslim',is_visible:true};return reply(200,url.searchParams.has('slug')?c:[c]);}
@@ -225,11 +225,11 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await photoChoice.waitFor();assert.equal(await photoChoice.isChecked(),true);assert.equal(await videoChoice.isChecked(),true);
  await photoChoice.uncheck();
  const videoDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Unduh 1 media',exact:true}).click();const videoFile=await videoDownload;
- assert.match(videoFile.suggestedFilename(),/\.mp4$/);assert.equal(fs.readFileSync(await videoFile.path(),'utf8'),'fixture-original-video');
+ assert.match(videoFile.suggestedFilename(),/\.mp4$/);assert.deepEqual(fs.readFileSync(await videoFile.path()),mp4Fixture);
  await page.getByText(/1 media siap diunduh/).waitFor();
  await photoChoice.check();
  const zipDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Unduh 2 media (ZIP)',exact:true}).click();const zipFile=await zipDownload;
- assert.match(zipFile.suggestedFilename(),/-media\.zip$/);const archive=fs.readFileSync(await zipFile.path());assert.equal(archive.readUInt32LE(0),0x04034b50);assert.ok(archive.includes(Buffer.from('fixture-original-photo')));assert.ok(archive.includes(Buffer.from('fixture-original-video')));
+ assert.match(zipFile.suggestedFilename(),/-media\.zip$/);const archive=fs.readFileSync(await zipFile.path());assert.equal(archive.readUInt32LE(0),0x04034b50);assert.ok(archive.includes(Buffer.from('fixture-original-photo')));assert.ok(archive.includes(mp4Fixture));
  assert.deepEqual(masterRequests,['video','photo','video']);
  await page.getByText(/2 media siap diunduh/).waitFor();
  await page.getByRole('button',{name:'Tutup',exact:true}).click();
