@@ -1,13 +1,6 @@
 name: Publish OOTD design preview
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'index.html'
-      - 'adminlogin/index.html'
-      - 'app/styles/**'
-      - '.github/workflows/pages.yml'
 permissions:
   contents: read
 concurrency:
