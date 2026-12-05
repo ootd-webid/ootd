@@ -14,8 +14,8 @@ test('master upload uses 6 MiB chunks, recovers confirmed offset after network l
   if(init?.method==='POST'){assert.equal(u,endpoint);assert.equal(headers.get('Upload-Length'),String(file.size));assert.match(headers.get('Upload-Metadata')??'',/bucketName /);return new Response(null,{status:201,headers:{Location:session}});}
   assert.equal(u,session);
   if(init?.method==='HEAD')return new Response(null,{headers:{'Upload-Offset':String(serverOffset)}});
-  assert.equal(headers.get('Upload-Offset'),String(serverOffset));const body=init?.body as Blob;assert.equal(body.size,serverOffset===0?videoChunkSize:123);
-  serverOffset+=body.size;
+  assert.equal(headers.get('Upload-Offset'),String(serverOffset));const body=init?.body as ArrayBuffer;assert.equal(body.byteLength,serverOffset===0?videoChunkSize:123);
+  serverOffset+=body.byteLength;
   if(serverOffset===videoChunkSize)throw new TypeError('network disconnected after server received chunk');
   return new Response(null,{status:204,headers:{'Upload-Offset':String(serverOffset)}});
  }});
