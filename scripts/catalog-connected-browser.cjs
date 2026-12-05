@@ -10,7 +10,7 @@ const looks=[{id:'55555555-5555-4555-8555-555555555555',slug:'set-uji',title:'Se
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect width="60" height="80" fill="#ddd"/></svg>';
 (async()=>{
  const browser=await chromium.launch();try{
- const page=await browser.newPage({viewport:{width:360,height:900}});
+ const page=await browser.newPage({viewport:{width:390,height:900}});
  let edgeRequests=0,fullPhotoRequests=0,buyRequests=0,unexpectedVisits=0,relatedRequests=0,videoFixture=null;
  let releaseCategories,releaseLooks;const productsRequested=new Promise(resolve=>{releaseCategories=resolve;});const catalogRendered=new Promise(resolve=>{releaseLooks=resolve;});
  let initialCatalog=true;let warmGate=null;let latency=0;
@@ -56,26 +56,24 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.equal(await page.locator('.product-grid article').count(),12);
  initialCatalog=false;releaseLooks();
  await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v3')); // proves the first catalog render cannot depend on the optional outfit response
- assert.equal(await page.locator('.fashion-hero').isVisible(),false,'mobile opens directly on catalog');
+ assert.equal(await page.locator('.shelf-heading').evaluate(el=>el.getBoundingClientRect().height<=1),true,'mobile opens directly on catalog');
 
- const seamlessHero=()=>page.locator('.fashion-hero').evaluate(el=>{const s=getComputedStyle(el);return {radius:s.borderRadius,background:s.backgroundColor,shadow:s.boxShadow,border:s.borderTopWidth,overflow:Math.max(0,el.scrollWidth-el.clientWidth)};});
+ const seamlessHero=()=>page.locator('.shelf-heading').evaluate(el=>{const s=getComputedStyle(el);return {radius:s.borderRadius,background:s.backgroundColor,shadow:s.boxShadow,border:s.borderTopWidth,overflow:Math.max(0,el.scrollWidth-el.clientWidth)};});
  const expectedHero={radius:'0px',background:'rgba(0, 0, 0, 0)',shadow:'none',border:'0px',overflow:0};
  
  await page.setViewportSize({width:1440,height:900});
  await page.getByRole('heading',{name:'Pilihan fashion hari ini'}).waitFor();
  assert.deepEqual(await seamlessHero(),expectedHero,'desktop hero blends with page background');
- assert.ok(await page.locator('.fashion-hero').evaluate(el=>el.getBoundingClientRect().height<=180),'compact desktop hero');
+ assert.ok(await page.locator('.shelf-heading').evaluate(el=>el.getBoundingClientRect().height<=180),'compact desktop hero');
  assert.equal(await page.locator('.catalog-controls>.fashion-audiences').count(),0,'audience choices live within Filter');
- assert.equal(await page.locator('.hero-photo').getAttribute('data-product-id'),id,'hero selects the newest active product with photography, not a sold-out product');
- assert.ok(await page.locator('.hero-photo').evaluate(el=>getComputedStyle(el).maskImage!=='none'),'actual product photo fades into the page');
- await page.waitForFunction(()=>{const img=document.querySelector('.hero-photo img');return img&&img.complete&&img.naturalWidth>0;});
+ assert.equal(await page.locator('.shelf-heading img').count(),0,'catalog title does not download a banner photo');
  assert.ok(await page.evaluate(()=>getComputedStyle(document.body).backgroundImage.includes('gradient')),'continuous page-level gradient is present');
  assert.ok(await page.locator('.product-grid article').first().evaluate(el=>{const s=getComputedStyle(el);return s.borderTopWidth==='0px'&&s.boxShadow==='none';}),'editorial cards are borderless');
- assert.ok(await page.locator('.fashion-hero').evaluate(el=>['::before','::after'].every(p=>{const s=getComputedStyle(el,p);return s.content==='none'||s.content==='normal';})),'no background panel or decorative overlay can create a horizontal seam');
+ assert.ok(await page.locator('.shelf-heading').evaluate(el=>['::before','::after'].every(p=>{const s=getComputedStyle(el,p);return s.content==='none'||s.content==='normal';})),'no background panel or decorative overlay can create a horizontal seam');
  fs.mkdirSync('browser-evidence',{recursive:true});await page.screenshot({path:'browser-evidence/hero-seamless-desktop.png'});
  await page.getByRole('button',{name:'Ganti tema'}).click();assert.deepEqual(await seamlessHero(),expectedHero);assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await page.screenshot({path:'browser-evidence/hero-seamless-dark.png'});await page.getByRole('button',{name:'Ganti tema'}).click();
  await page.setViewportSize({width:360,height:900});
- assert.equal(await page.locator('.fashion-hero').isVisible(),false);await page.screenshot({path:'browser-evidence/hero-seamless-mobile.png'});
+ assert.equal(await page.locator('.shelf-heading').evaluate(el=>el.getBoundingClientRect().height<=1),true);await page.screenshot({path:'browser-evidence/hero-seamless-mobile.png'});
  assert.ok(await page.locator('.site-header .nav-saved').isVisible());
  assert.equal(await page.locator('#looks').count(),0);
  assert.equal(await page.locator('.site-header a').filter({hasText:/Outfit set|Tentang/i}).count(),0);
