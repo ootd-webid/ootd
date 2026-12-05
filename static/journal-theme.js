@@ -9,3 +9,14 @@
  window.addEventListener('pageshow',function(){try{root.dataset.theme=localStorage.getItem('ootd-theme')==='dark'?'dark':'light';}catch{}sync();});
  sync();
 })();
+
+(function(){
+ const panel=document.querySelector('.narration');if(!panel)return;
+ const audio=panel.querySelector('audio'),speed=panel.querySelector('select'),auto=panel.querySelector('input'),message=panel.querySelector('.narration-message');
+ try{auto.checked=localStorage.getItem('ootd-journal-autoplay')==='1';}catch{}
+ auto.addEventListener('change',()=>{try{localStorage.setItem('ootd-journal-autoplay',auto.checked?'1':'0');}catch{}});
+ speed.addEventListener('change',()=>{audio.playbackRate=Number(speed.value);});
+ audio.addEventListener('playing',()=>{message.textContent='';});
+ audio.addEventListener('error',()=>{message.textContent='Narasi belum dapat diputar. Muat ulang halaman untuk mencoba lagi.';});
+ if(auto.checked||new URL(location.href).searchParams.get('dengarkan')==='1')audio.play().catch(()=>{message.textContent='Tekan tombol putar untuk mulai mendengarkan.';});
+})();
