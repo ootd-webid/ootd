@@ -21,8 +21,8 @@ export type Backend={
  product(slug:string):Promise<{affiliate_url:string;marketplace:string}|null>;
  sign(path:string,seconds:number):Promise<string|null>;
  seo?(offset:number,slug?:string):Promise<{slug:string;name?:string;note?:string;product_images?:{id:string;position:number}[]}[]>;
- journal?(mode:'list'|'article'|'sitemap',offset:number,slug?:string):Promise<{id?:string;slug:string;title?:string;excerpt?:string;topic?:string;product_ids?:string[];published_at?:string;updated_at?:string;body?:string;ootd_journal_audio_jobs?:{state:string;duration_seconds:number}[]}[]>;
- journalAudio?(slug:string):Promise<string|null>;
+ journal?(mode:'list'|'article'|'sitemap',offset:number,slug?:string):Promise<{id?:string;slug:string;title?:string;excerpt?:string;topic?:string;product_ids?:string[];published_at?:string;updated_at?:string;body?:string;ootd_journal_audio_jobs?:{state:string;duration_seconds:number;article_revision:number}[]}[]>;
+ journalAudio?(slug:string,revision:number):Promise<string|null>;
  journalProducts?(ids:string[]):Promise<{id:string;slug:string;name:string;price:number;status:string;product_images:{id:string;position:number}[]}[]>;
 };
 export function handler(key:string,backend:Backend){
@@ -79,8 +79,8 @@ export function handler(key:string,backend:Backend){
    }
    if(action==='journal'){
     if(id==='audio'&&backend.journalAudio){
-     const slug=u.searchParams.get('slug')??'';if([...u.searchParams.keys()].some(k=>k!=='slug')||u.searchParams.getAll('slug').length!==1||slug.length>160||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))return json(400,{error:'Slug tidak valid'});
-     const url=await backend.journalAudio(slug);return url?json(200,{url}):json(404,{error:'Narasi tidak tersedia'});
+     const slug=u.searchParams.get('slug')??'',rev=u.searchParams.get('revision')??'';if([...u.searchParams.keys()].some(k=>k!=='slug'&&k!=='revision')||u.searchParams.getAll('slug').length!==1||u.searchParams.getAll('revision').length!==1||slug.length>160||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||! /^(0|[1-9][0-9]{0,14})$/.test(rev))return json(400,{error:'Slug atau revisi tidak valid'});
+     const url=await backend.journalAudio(slug,Number(rev));return url?json(200,{url}):json(404,{error:'Narasi tidak tersedia'});
     }
     if(id==='products'&&backend.journalProducts){
      const ids=(u.searchParams.get('ids')??'').split(',');
