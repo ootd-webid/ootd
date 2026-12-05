@@ -135,8 +135,8 @@ begin
  specific:=case lower(base[3])
  when '#kulotpalazzo' then array['#KulotStyle','#PaduPadanKulot','#CelanaPalazzo','#InspirasiKulot']
  when '#kulot' then array['#KulotStyle','#PaduPadanKulot','#InspirasiKulot']
- when '#mukena' then array['#MukenaTravel','#PerlengkapanSalat','#InspirasiMukena']
- when '#peci' then array['#PeciPria','#Kopiah','#BusanaMuslimPria']
+ when '#mukena' then array['#MukenaSalat','#PerlengkapanSalat','#InspirasiMukena']
+ when '#peci' then array['#Peci','#Kopiah','#BusanaMuslimPria']
  when '#bergo' then array['#HijabStyle','#BergoInstan','#InspirasiHijab','#HijabIndonesia','#HijabHarian','#OOTDHijab','#HijabFashion']
  when '#pashmina' then array['#PashminaStyle','#OOTDHijab','#InspirasiHijab','#HijabIndonesia','#HijabHarian','#HijabFashion','#GayaHijab']
  when '#khimar' then array['#KhimarStyle','#InspirasiHijab','#HijabIndonesia','#OOTDHijab','#HijabHarian','#HijabFashion']
