@@ -203,6 +203,12 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  // Simulate another administrator updating the database after this editor read the row.
  item.updated_at='2026-12-01T08:01:00Z';await page.getByLabel('Harga (Rp)',{exact:true}).fill('95000');await page.getByRole('button',{name:'Simpan perubahan',exact:true}).click();await page.getByText('Produk berubah atau gagal disimpan. Muat ulang sebelum mencoba lagi.',{exact:true}).waitFor();assert.equal(productWrites,1);assert.equal(item.price,90000);
  await page.getByRole('button',{name:'Kembali',exact:true}).click();
+  await page.getByRole('dialog').waitFor();
+  await page.getByRole('dialog').getByRole('button',{name:'Batal',exact:true}).click();
+  assert.equal(await page.getByRole('dialog').count(),0);
+  await page.getByRole('button',{name:'Kembali',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Tinggalkan editor',exact:true}).click();
+  await page.getByRole('button',{name:'Akun saya',exact:true}).waitFor();
  await page.setViewportSize({width:360,height:800});
  await page.getByRole('button',{name:'Akun saya',exact:true}).click();
  assert.equal(await page.getByRole('button',{name:'Manajemen tim',exact:true}).count(),0,'regular admin cannot see team management');
@@ -214,8 +220,8 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  session.access_token=jwt.split('.')[0]+'.'+Buffer.from(JSON.stringify({sub:user.id,aud:'authenticated',role:'authenticated',aal:'aal1',amr:[{method:'password',timestamp:now}],exp:now+3600,iat:now})).toString('base64url')+'.'+jwt.split('.')[2];
  await page.getByLabel('Email',{exact:true}).fill(user.email);await page.getByLabel('Kata sandi',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'Masuk',exact:true}).click();
  await page.getByRole('heading',{name:'Produk',exact:true}).waitFor();
- await page.getByRole('button',{name:'Analytics',exact:true}).click();
- await page.getByRole('heading',{name:'Analytics',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Analitik',exact:true}).click();
+ await page.getByRole('heading',{name:'Analitik',exact:true}).waitFor();
  await page.getByRole('heading',{name:'Tren harian',exact:true}).waitFor();
  assert.ok(analyticsRequests>0);assert.equal(await page.locator('.analytics-stat').count(),4);
  assert.equal(await page.locator('.analytics-stat').first().locator('strong').textContent(),'88');
@@ -263,14 +269,15 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.ok(await page.locator('.studio-status-line').filter({hasText:'Publikasi manual'}).isVisible());
  assert.ok(await page.locator('.studio-page-heading h1').evaluate(el=>getComputedStyle(el).fontFamily).then(font=>!font.includes('Georgia')),'Studio uses sans-serif headings');
  assert.ok(await page.locator('.studio-page-heading h1').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)<=28),'compact page heading');
- await page.getByRole('button',{name:'Pengaturan',exact:true}).click();await page.getByRole('button',{name:'Otomatisasi & koneksi',exact:true}).click();await page.getByRole('button',{name:'Koneksi akun',exact:true}).click();
+ await page.getByRole('button',{name:'Pengaturan',exact:true}).click();await page.getByRole('button',{name:'Integrasi',exact:true}).click();await page.getByRole('button',{name:'Koneksi akun',exact:true}).click();
  await page.getByRole('heading',{name:'Koneksi Meta',exact:true}).waitFor();assert.equal(await page.getByLabel('Kode authenticator',{exact:true}).count(),0);
  await page.getByRole('heading',{name:'Koneksi Meta',exact:true}).waitFor();
 
  await page.getByRole('button',{name:'Hubungkan',exact:true}).click();await page.getByLabel('Access Token Meta',{exact:true}).waitFor();assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).getAttribute('type'),'password');await page.getByLabel('Access Token Meta',{exact:true}).fill('fixture-token-not-real');await page.getByLabel('Meta App Secret',{exact:true}).fill('00000000000000000000000000000000');await page.getByRole('button',{name:'Validasi & simpan',exact:true}).click();await page.getByRole('alert').filter({hasText:'Izin belum lengkap'}).waitFor();assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).inputValue(),'fixture-token-not-real');await page.getByRole('button',{name:'Batal',exact:true}).click();
- await page.getByRole('button',{name:'Jadwal otomatis',exact:true}).click();
+ await page.getByRole('button',{name:'Publikasi & suara',exact:true}).click();
+  await page.getByRole('button',{name:'Jadwal otomatis',exact:true}).click();
  await page.getByRole('switch',{name:'Jadwalkan draf'}).check();await page.getByRole('button',{name:'Tambah jadwal'}).click();await page.getByLabel('Jam jadwal 5',{exact:true}).fill('15:30');await page.getByLabel('Jenis jadwal 5',{exact:true}).selectOption('text');await page.getByRole('button',{name:'Simpan pengaturan',exact:true}).click();await page.getByText('Jadwal disimpan.',{exact:true}).waitFor();assert.ok(await page.locator('.publication-month-grid button[data-custom=true][data-ready=true]').count()===1);await page.getByRole('button',{name:'Konten',exact:true}).click();await page.getByRole('button',{name:/Draf terjadwal uji/}).click();await page.getByLabel('Caption draf',{exact:true}).waitFor();await page.getByRole('region',{name:'Preview Facebook'}).waitFor();await page.getByRole('button',{name:'Edit draf',exact:true}).click();await page.getByLabel('Edit caption',{exact:true}).fill('Caption natural uji');await page.getByRole('button',{name:'Simpan draf',exact:true}).click();await page.getByText('Draf disimpan.',{exact:true}).waitFor();assert.match(await page.getByLabel('Caption draf',{exact:true}).inputValue(),/Caption natural uji/);await page.getByRole('button',{name:'Hapus draf',exact:true}).click();await page.getByRole('button',{name:'Ya, hapus draf',exact:true}).click();await page.getByText('Draf dihapus.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:/Draf terjadwal uji/}).count(),0);
- for(const width of [320,360,390,768]){await page.setViewportSize({width,height:800});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'automation overflow '+width);assert.deepEqual(await page.locator('#admin-navigation button').allTextContents(),['Beranda','Produk','Analytics','Konten','Journal','Pengaturan']);}
+ for(const width of [320,360,390,768]){await page.setViewportSize({width,height:800});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'automation overflow '+width);assert.deepEqual(await page.locator('#admin-navigation button').allTextContents(),['Ringkasan','Produk','Konten','Analitik','Pengaturan']);}
  await page.setViewportSize({width:360,height:800});await page.screenshot({path:'browser-evidence/studio-automation-mobile.png',fullPage:true});await page.setViewportSize({width:1440,height:900});await page.screenshot({path:'browser-evidence/studio-automation-desktop.png',fullPage:true});
  assert.deepEqual(errors,[]);
  console.log('PASS Cloudflare worker fixture: protected routes, session restoration, route preservation and logout');
