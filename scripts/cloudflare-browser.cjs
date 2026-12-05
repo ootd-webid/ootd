@@ -16,6 +16,21 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   await route.fulfill({status:r.status,headers:Object.fromEntries(r.headers),body:Buffer.from(await r.arrayBuffer())});
  };
  await page.route(origin+'/**',serve);await page.route(studio+'/**',serve);
+ // Journal HTML is server-rendered. Simulate only public upstream data, never write production.
+ const originalFetch=globalThis.fetch;
+ try{
+  globalThis.fetch=async(input,init)=>{const u=new URL(String(input));if(u.hostname==='iwpnvfoyjxhgaiegnaza.supabase.co')return Response.json(u.pathname.includes('ootd_journal_articles')?[{id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',slug:'panduan-hijab',title:'Panduan hijab',excerpt:'Ringkasan artikel',body:'Isi artikel',topic:'Panduan',product_ids:[],published_at:'2026-12-05T00:00:00Z',updated_at:'2026-12-05T00:00:00Z'}]:[]);return originalFetch(input,init);};
+  await page.emulateMedia({colorScheme:'dark'});
+  const journal=await page.goto(origin+'/journal');assert.equal(journal.status(),200);
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#fcf7f5');
+  const toggle=page.getByRole('button',{name:'Ganti tema'});await toggle.click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#1d181d');
+  await page.goto(origin+'/journal/panduan-hijab');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await page.getByRole('button',{name:'Ganti tema'}).click();assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-theme')),'light');
+  await page.goto(origin+'/journal');assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+  await page.emulateMedia({colorScheme:'light'});
+ }finally{globalThis.fetch=originalFetch;}
+
  for(const path of ['/adminlogin','/admin','/admin/produk','/admin/theme-init.js','/admin/assets/main-ABC123.js']){
   const res=await page.goto(origin+path);assert.equal(res.status(),404);
   assert.equal(res.headers()['cache-control'],'no-store');
