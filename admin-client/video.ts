@@ -1,7 +1,7 @@
 import {videoLimit} from '../lib/video-cache';
 import {exportMaxSeconds,videoExportTiming} from '../lib/video-export-timing';
 
-export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seconds:number,duration:number|null)=>void):Promise<Blob>{
+export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seconds:number,duration:number|null)=>void,signal?:AbortSignal):Promise<Blob>{
  if(mp4Download&&file.type==='video/mp4')return file;
  if(!mp4Download&&file.size<=videoLimit){onProgress?.(1,1);return file;}
  const limit=mp4Download?25*1024*1024:videoLimit;
@@ -20,22 +20,28 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
  const format=mime?.startsWith('video/mp4')?'video/mp4':'video/webm';
  const unsupported='Browser ini belum bisa mengompres video. Gunakan Chrome desktop atau pilih MP4/WebM maksimal 5 MB.';
  if(!mime||!context||!video.captureStream||!canvas.captureStream){if(mp4Download)throw Error(noEncoder);if(file.size<=videoLimit)return file;throw Error(unsupported);}
+ if(signal?.aborted)throw Error('Kompresi dibatalkan.');
  const url=URL.createObjectURL(file);
  let source:MediaStream|undefined;
  let output:MediaStream|undefined;
  let timer:number|undefined;
  let deadline:number|undefined;
  let recorder:MediaRecorder|undefined;
+ let rejectAbort:(error:Error)=>void=()=>{};
+ const aborted=new Promise<never>((_,reject)=>{rejectAbort=reject;});
+ const cancel=()=>rejectAbort(Error('Kompresi dibatalkan.'));
+ signal?.addEventListener('abort',cancel,{once:true});
+ const wait=<T>(task:Promise<T>)=>Promise.race([task,aborted]);
  try{
   video.preload='auto';
   video.playsInline=true;
   video.muted=true;
-  await new Promise<void>((resolve,reject)=>{
+  await wait(new Promise<void>((resolve,reject)=>{
    deadline=window.setTimeout(()=>reject(Error('Video terlalu lama dibaca.')),10000);
    video.onloadedmetadata=()=>resolve();
    video.onerror=()=>reject(Error('Video tidak dapat dibaca.'));
    video.src=url;
-  });
+  }));
   clearTimeout(deadline);
   if(!video.videoWidth||!video.videoHeight)throw Error('Dimensi video tidak dapat dibaca.');
   if(!mp4Download&&Number.isFinite(video.duration)&&video.duration>60)throw Error('Video lebih dari 60 detik dan melebihi 5 MB. Kompresi otomatis membutuhkan klip yang lebih pendek.');
@@ -48,7 +54,11 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
   canvas.width=Math.max(2,Math.round(video.videoWidth*scale/2)*2);
   canvas.height=Math.max(2,Math.round(video.videoHeight*scale/2)*2);
   source=video.captureStream();
-  await video.play();
+  await wait(new Promise<void>((resolve,reject)=>{
+   deadline=window.setTimeout(()=>reject(Error('Pemutar video tidak dapat memulai kompresi.')),8000);
+   video.play().then(resolve,reject);
+  }));
+  clearTimeout(deadline);
   // Capture tracks after playback begins; silent clips legitimately have no audio.
   if(!source.getVideoTracks().length)throw Error('Browser belum dapat membaca track video.');
   output=canvas.captureStream(24);
@@ -61,7 +71,7 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
   const encoder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:timing?.bitrate??Math.min(700000,Math.max(250000,Math.floor((2.5*1024*1024*8)/(knownDuration??60))-96000)),audioBitsPerSecond:96000});
   recorder=encoder;
   const parts:Blob[]=[];let bytes=0,completed=false;
-  const result=await new Promise<Blob>((resolve,reject)=>{
+  const result=await wait(new Promise<Blob>((resolve,reject)=>{
    encoder.ondataavailable=e=>{if(!e.data.size)return;bytes+=e.data.size;if(bytes>limit){reject(Error(mp4Download?'Hasil konversi MP4 melebihi 25 MB.':'Hasil kompresi melebihi 5 MB.'));if(encoder.state!=='inactive')encoder.stop();return;}parts.push(e.data);};
    encoder.onstop=()=>{
     if(!completed){reject(Error('Konversi MP4 belum mencapai akhir video.'));return;}
@@ -79,7 +89,7 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
    encoder.start(1000);
    timer=window.setInterval(draw,1000/24);
    if(video.ended){completed=true;encoder.stop();}
-  });
+  }));
   if(lateAudio||(!source.getAudioTracks().length&&(Number(audioProbe.webkitAudioDecodedByteCount)>0||Number(audioProbe.audioTracks?.length)>0)))throw Error('Audio sumber tidak dapat dipertahankan.');
   if(!mp4Download&&file.type===format&&file.size<=videoLimit&&file.size<=result.size)return file;
   if(!result.size||result.size>limit)throw Error(mp4Download?'Hasil konversi MP4 melebihi batas 25 MB.':'Hasil kompresi melebihi 5 MB. Gunakan klip lebih pendek.');
@@ -89,7 +99,10 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
   if(!mp4Download&&file.size<=videoLimit)return file;
   throw e;
  }finally{
+  signal?.removeEventListener('abort',cancel);
   clearInterval(timer);clearTimeout(deadline);
+  video.onloadedmetadata=null;video.onended=null;video.onerror=null;video.ontimeupdate=null;
+  if(recorder){recorder.ondataavailable=null;recorder.onstop=null;recorder.onerror=null;}
   if(recorder&&recorder.state!=='inactive')recorder.stop();
   video.pause();source?.getTracks().forEach(track=>track.stop());output?.getTracks().forEach(track=>track.stop());
   video.removeAttribute('src');video.load();URL.revokeObjectURL(url);
