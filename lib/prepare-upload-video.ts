@@ -1,5 +1,6 @@
 import {videoLimit} from './video-cache';
-export const videoUploadLimit=25*1024*1024;
+import {videoUploadLimit} from './video-policy';
+export {videoUploadLimit} from './video-policy';
 export const compressionBudgetMs=20000;
 export function uploadVideoMime(name:string,mime:string){
  const declared=mime.trim().toLowerCase().split(';')[0].trim();

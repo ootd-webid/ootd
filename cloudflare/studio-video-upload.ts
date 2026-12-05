@@ -1,7 +1,8 @@
+import {videoUploadLimit} from '../lib/video-policy';
 import publicProject from '../config/public-project.json';
 import {readBoundedBody} from '../lib/bounded-body';
 import {upstreamFetch} from './upstream';
-const origin='https://studio.ootd.web.id',limit=25*1024*1024;
+const origin='https://studio.ootd.web.id',limit=videoUploadLimit;
 const pathPattern=/^\/api\/studio\/video-upload\/(ootd-media-masters|product-videos)\/([a-f0-9-]{36})\/([a-f0-9-]{36})(-video-master|\.(?:mp4|webm))$/;
 const reply=(status:number,message:string)=>Response.json({statusCode:status,message},{status});
 export async function studioVideoUpload(request:Request,fetcher:typeof fetch=upstreamFetch){
