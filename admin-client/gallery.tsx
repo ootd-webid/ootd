@@ -15,7 +15,8 @@ type Photo={id:string;position:number;url:string;alt:string;src:string};
 export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange,onBusy}:{id:string;disabled?:boolean;downloadOnly?:boolean;onPhotos?:(photos:Photo[])=>void;onChange?:()=>void;onBusy?:(busy:boolean)=>void}){
  const [photos,setPhotos]=useState<Photo[]>([]),[busy,setBusy]=useState(true),[msg,setMsg]=useState(''),[revision,reload]=useState(0),[ready,setReady]=useState(false),[drag,setDrag]=useState(''),[selected,setSelected]=useState<string[]>([]),[downloading,setDownloading]=useState(false);
  const [progress,setProgress]=useState<MediaProgressState|null>(null),[confirm,setConfirm]=useState<Photo[]|null>(null),[editing,setEditing]=useState<{photo:Photo;alt:string}|null>(null);
- useEffect(()=>{onBusy?.(busy||downloading);return()=>onBusy?.(false);},[busy,downloading]);
+ useEffect(()=>{onBusy?.(busy||downloading);},[busy,downloading,onBusy]);
+ useEffect(()=>()=>onBusy?.(false),[onBusy]);
  useEffect(()=>{let active=true;const urls:string[]=[];setBusy(true);setReady(false);setPhotos([]);
  (async()=>{if(!z.uuid().safeParse(id).success)throw Error('Produk tidak valid.');
  const sb=await requireAdmin();
