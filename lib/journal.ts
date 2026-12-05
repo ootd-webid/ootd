@@ -1,6 +1,6 @@
 export const journalTopics=['Inspirasi','Panduan','Padu padan','Perbandingan','Musiman'] as const;
 export type JournalStatus='draft'|'published'|'archived';
-export type JournalArticle={id:string;slug:string;title:string;excerpt:string;body:string;topic:string;product_ids:string[];status:JournalStatus;published_at:string|null;updated_at:string;revision:number};
+export type JournalArticle={id:string;slug:string;title:string;excerpt:string;body:string;topic:string;product_ids:string[];status:JournalStatus;published_at:string|null;updated_at:string;revision:number;narration_revision?:number};
 export const journalSlugValid=(s:string)=>s.length<=160&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s);
 export function journalSlug(title:string){return title.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,160).replace(/^-|-$/g,'');}
 export function journalBlocks(body:string){
