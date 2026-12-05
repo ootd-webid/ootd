@@ -104,8 +104,8 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  // Loop the short real fixture while checking the inactivity timeout.
  await repeat.click();await video.evaluate(v=>{v.currentTime=0;return v.play();});
  await page.locator('.card-inline-player .media-player[data-controls-visible=false]').waitFor();
- assert.equal(await page.locator('.card-inline-player .video-controls').isVisible(),false);
- assert.equal(await page.locator('.card-inline-player .card-video-close').isVisible(),false);
+ await page.locator('.card-inline-player .video-controls').waitFor({state:'hidden'});
+ await page.locator('.card-inline-player .card-video-close').waitFor({state:'hidden'});
  // Touch input must reveal the overlay without interrupting playback.
  await video.dispatchEvent('click',{pointerType:'touch'});await page.locator('.card-inline-player .video-controls').waitFor();
  assert.equal(await video.evaluate(v=>v.paused),false);
