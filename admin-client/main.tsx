@@ -1,9 +1,9 @@
 import {createRoot} from 'react-dom/client';
-import {useEffect,useState} from 'react';
+import {Component,lazy,Suspense,useEffect,useState,type ReactNode} from 'react';
 import {localOrigin,onlineMode,sb,signIn,checkAdmin,requireAdmin,clearAdminStorage,publicReviewAllowed} from './auth';
-import {Products} from './products';
-import {JournalStudio} from './journal';
-import {Automation} from './automation';
+
+
+
 import {PublicStudioReview,LoginModeSetting} from './public-studio-review';
 import {OwnerVerification} from './owner-verification';
 import {AccountMenu,ActivityHistory} from './account';
@@ -12,8 +12,8 @@ import {owner} from './auth';
 import {Icon,type IconName} from './studio-icons';
 import {Brand} from '../components/brand';
 import ThemeToggle from '../components/theme-toggle';
-import {Analytics} from './analytics';
-import {Overview,type ProductShortcut} from './overview';
+
+import type {ProductShortcut} from './overview';
 import {parseStorefrontSettings} from '../lib/storefront-config';
 import '../app/styles/tokens.css';
 import '../app/styles/base.css';
@@ -21,6 +21,17 @@ import '../app/styles/storefront.css';
 import '../app/styles/admin.css';
 import '../static/preview.css';
 import './studio-layout.css';
+const Products=lazy(()=>import('./products').then(m=>({default:m.Products})));
+const JournalStudio=lazy(()=>import('./journal').then(m=>({default:m.JournalStudio})));
+const Automation=lazy(()=>import('./automation').then(m=>({default:m.Automation})));
+const Analytics=lazy(()=>import('./analytics').then(m=>({default:m.Analytics})));
+const Overview=lazy(()=>import('./overview').then(m=>({default:m.Overview})));
+const JournalAutomation=lazy(()=>import('./journal-automation').then(m=>({default:m.JournalAutomation})));
+class WorkspaceBoundary extends Component<{children:ReactNode},{failed:boolean}>{
+ state={failed:false};
+ static getDerivedStateFromError(){return {failed:true};}
+ render(){return this.state.failed?<section className="panel"><p role="alert">Halaman Studio belum dapat dimuat.</p><button className="btn alt" onClick={()=>location.reload()}>Muat ulang</button></section>:this.props.children;}
+}
 const adminEntry=onlineMode?'/':localOrigin;
 type Stage='checking'|'retry'|'login'|'mfa'|'ready'|'review';
 type Row={id:string;name?:string;title?:string;status?:string;price?:number;position?:number;is_visible?:boolean};
@@ -87,7 +98,7 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
  const [page,setPage]=useState(readAdminPage),[menu,setMenu]=useState(false),[rows,setRows]=useState<Row[]>([]),[settings,setSettings]=useState<ReturnType<typeof parseStorefrontSettings>|null>(null),[msg,setMsg]=useState(''),[pending,setPending]=useState(false),[revision,refresh]=useState(0);
  const {tab,shortcut}=page;
  const [productArea,setProductArea]=useState<'catalog'|'sync'|'cover'>('catalog');
- const [settingsArea,setSettingsArea]=useState<'access'|'automation'|'storefront'>('access');
+ const [settingsArea,setSettingsArea]=useState<'access'|'publication'|'integration'|'storefront'>('access');
  const [identity,setIdentity]=useState<{id:string;isOwner:boolean}|null>(null);
  useEffect(()=>{let active=true;void requireAdmin().then(c=>c.auth.getUser()).then(r=>{if(active&&r.data.user)setIdentity({id:r.data.user.id,isOwner:r.data.user.email?.toLowerCase()===owner});}).catch(()=>{});return()=>{active=false;};},[]);
  useEffect(()=>{
@@ -118,6 +129,7 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
  async function saveSettings(f:FormData){if(pending)return;setPending(true);setMsg('');try{const client=await requireAdmin();const title=String(f.get('title')??'').trim(),description=String(f.get('description')??'').trim();if(!title||title.length>120||!description||description.length>500)throw Error('Periksa isian.');const r=await client.from('settings').upsert([{key:'hero_title',value:title},{key:'hero_description',value:description},{key:'affiliate_disclosure',value:f.has('disclosure')}],{onConflict:'key'});if(r.error)throw Error('Pengaturan gagal disimpan.');refresh(n=>n+1);}catch(e){setMsg(e instanceof Error?e.message:'Gagal menyimpan.');}finally{setPending(false);}}
  const categoryForm=(r?:Row)=><form className="category-form" onSubmit={e=>{e.preventDefault();void saveCategory(new FormData(e.currentTarget),r?.id);}}><label>Nama kategori<input name="name" defaultValue={r?.name} maxLength={100} required/></label><label>Urutan<input type="number" name="position" min={0} max={999999999} defaultValue={r?.position??0} required/></label><label><input type="checkbox" name="visible" defaultChecked={r?.is_visible??true}/> Tayang</label><button className="btn" disabled={pending}>{r?'Simpan':'Tambah kategori'}</button></form>;
  return <div className="admin admin-workspace"><aside className="admin-sidebar"><a className="studio-brand" href={adminEntry}><b>OOTD <i>STUDIO</i></b></a><button className="chip admin-menu-toggle" aria-expanded={menu} aria-controls="studio-utilities" aria-label="Menu Studio" onClick={()=>setMenu(!menu)}><Icon name="menu"/></button><nav id="admin-navigation" className="admin-nav" data-owner={identity?.isOwner===true} data-expanded={menu} aria-label="Navigasi admin">{adminTabs.filter(([t])=>!['Kategori','Journal'].includes(t)&&(!['Automasi','Analytics'].includes(t)||identity?.isOwner)).sort(([a],[b])=>['Ringkasan','Produk','Automasi','Analytics','Pengaturan'].indexOf(a)-['Ringkasan','Produk','Automasi','Analytics','Pengaturan'].indexOf(b)).map(([t,,icon])=><button key={t} type="button" className="chip" aria-current={(tab===t||(tab==='Kategori'&&t==='Produk')||(tab==='Journal'&&t==='Automasi'))?'page':undefined} onClick={()=>navigate(t)}><span className="admin-nav-icon"><Icon name={icon}/></span>{t==='Automasi'?'Konten':t==='Analytics'?'Analitik':t}</button>)}</nav><div className="admin-controls" id="studio-utilities" data-expanded={menu}><a href="https://ootd.web.id" target="_blank" rel="noopener" className="btn alt">Buka etalase</a><ThemeToggle/></div><div className="studio-account-slot"><AccountMenu logout={logout} security={()=>navigate('Pengaturan')}/></div></aside><main id="main-content"><div className="section-head studio-page-heading"><div><h1>{tab==='Automasi'||tab==='Journal'?'Konten':tab==='Analytics'?'Analitik':tab}</h1></div>{tab==='Produk'&&identity?.isOwner&&<button className="btn alt" onClick={()=>navigate('Kategori')}>Kelola kategori</button>}{tab==='Ringkasan'&&<button className="btn admin-primary" onClick={()=>navigate('Produk',{mode:'new'})}>＋ Tambah produk</button>}</div>{(error||msg)&&<p role="alert">{error||msg}</p>}{pending&&<p role="status">Memuat…</p>}
+ <WorkspaceBoundary key={tab}><Suspense fallback={<p role="status">Memuat halaman…</p>}>
  {tab==='Ringkasan'&&identity&&(identity.isOwner?<Overview analytics={()=>navigate('Analytics')} content={id=>navigate('Automasi',{},id)} open={target=>navigate('Produk',target)}/>:<ActivityHistory identity={identity}/>)}
  {(tab==='Journal'||tab==='Automasi')&&identity?.isOwner&&<div className="studio-subnav" role="group" aria-label="Bagian konten"><button type="button" aria-pressed={tab==='Journal'} onClick={()=>navigate('Journal')}>Artikel</button><button type="button" aria-pressed={tab==='Automasi'&&!page.calendar} onClick={()=>navigate('Automasi')}>Sosial</button><button type="button" aria-pressed={tab==='Automasi'&&page.calendar} onClick={()=>navigate('Automasi',{},null,true)}>Kalender</button></div>}
  {tab==='Journal'&&(identity?.isOwner?<JournalStudio/>:identity?<p role="alert">Halaman ini hanya tersedia untuk Owner.</p>:null)}
@@ -125,10 +137,11 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
  {tab==='Kategori'&&identity?.isOwner&&<><section className="panel"><h2>Tambah kategori</h2>{categoryForm()}</section>{rows.map(r=><details key={r.id}><summary>{r.name} · {r.is_visible?'Tayang':'Tersembunyi'}</summary>{categoryForm(r)}</details>)}</>}
  {tab==='Automasi'&&(identity?.isOwner?<OwnerVerification><Automation key={String(page.calendar)+page.draftId} initialDraft={page.draftId} area={page.calendar?'calendar':'content'}/></OwnerVerification>:identity?<p role="alert">Halaman ini hanya tersedia untuk Owner.</p>:null)}
  {tab==='Produk'&&<>{identity?.isOwner&&<div className="studio-subnav" aria-label="Bagian produk">{([['catalog','Katalog'],['sync','Pembaruan harga'],['cover','Gambar AI']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={productArea===key} onClick={()=>setProductArea(key)}>{label}</button>)}</div>}{productArea==='catalog'?<Products key={JSON.stringify(shortcut)} shortcut={shortcut}/>:<OwnerVerification><Automation key={productArea} area={productArea}/></OwnerVerification>}</>}
- {tab==='Pengaturan'&&<div className="studio-subnav" aria-label="Bagian pengaturan">{([['storefront','Etalase'],['automation','Publikasi & integrasi'],['access','Akses tim & akun']] as const).filter(([key])=>key==='access'||identity?.isOwner).map(([key,label])=><button type="button" key={key} aria-pressed={settingsArea===key} onClick={()=>setSettingsArea(key)}>{label}</button>)}</div>}
- {tab==='Pengaturan'&&settingsArea==='automation'&&identity?.isOwner&&<OwnerVerification><Automation area="settings"/></OwnerVerification>}
+ {tab==='Pengaturan'&&<div className="studio-subnav" aria-label="Bagian pengaturan">{([['storefront','Etalase'],['publication','Publikasi & suara'],['integration','Integrasi'],['access','Akses tim']] as const).filter(([key])=>key==='access'||identity?.isOwner).map(([key,label])=><button type="button" key={key} aria-pressed={settingsArea===key} onClick={()=>setSettingsArea(key)}>{label}</button>)}</div>}
+ {tab==='Pengaturan'&&settingsArea==='publication'&&identity?.isOwner&&<><JournalAutomation/><OwnerVerification><Automation area="settings"/></OwnerVerification><p className="muted">Narasi suara belum tersedia.</p></>}
+ {tab==='Pengaturan'&&settingsArea==='integration'&&identity?.isOwner&&<OwnerVerification><Automation area="integration"/></OwnerVerification>}
  {tab==='Pengaturan'&&settingsArea==='access'&&<>{identity?.isOwner&&<LoginModeSetting/>}<AuthenticatorSetting/></>}
  {tab==='Pengaturan'&&settingsArea==='storefront'&&identity?.isOwner&&settings&&<form className="product-form panel" onSubmit={e=>{e.preventDefault();void saveSettings(new FormData(e.currentTarget));}}><h2>Beranda etalase</h2><label>Judul utama<input name="title" defaultValue={settings.title} maxLength={120} required/></label><label>Paragraf pembuka<textarea name="description" defaultValue={settings.description} maxLength={500} required/></label><label className="check"><input type="checkbox" name="disclosure" defaultChecked={settings.disclosure}/> Catatan afiliasi</label><button className="btn" disabled={pending}>Simpan</button></form>}
- </main></div>;
+ </Suspense></WorkspaceBoundary></main></div>;
 }
 createRoot(document.getElementById('root')!).render(<Admin/>);
