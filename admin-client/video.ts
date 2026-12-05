@@ -1,9 +1,9 @@
 import {videoLimit} from '../lib/video-cache';
 import {exportMaxSeconds,videoExportTiming} from '../lib/video-export-timing';
 
-export async function prepareVideo(file:Blob,mp4Download=false):Promise<Blob>{
+export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seconds:number,duration:number|null)=>void):Promise<Blob>{
  if(mp4Download&&file.type==='video/mp4')return file;
- if(!mp4Download&&file.size<=2*1024*1024)return file;
+ if(!mp4Download&&file.size<=videoLimit){onProgress?.(1,1);return file;}
  const limit=mp4Download?25*1024*1024:videoLimit;
  const noEncoder='Browser ini tidak mendukung konversi MP4. Buka Studio dengan Chrome desktop yang mendukung encoder MP4.';
  // Keep compatible smaller originals when the browser cannot safely transcode audio.
@@ -38,10 +38,12 @@ export async function prepareVideo(file:Blob,mp4Download=false):Promise<Blob>{
   });
   clearTimeout(deadline);
   if(!video.videoWidth||!video.videoHeight)throw Error('Dimensi video tidak dapat dibaca.');
-  if(!mp4Download&&(!Number.isFinite(video.duration)||video.duration<=0||video.duration>60))throw Error('Untuk kompresi otomatis, gunakan video berdurasi maksimal 60 detik.');
+  if(!mp4Download&&Number.isFinite(video.duration)&&video.duration>60)throw Error('Video lebih dari 60 detik dan melebihi 5 MB. Kompresi otomatis membutuhkan klip yang lebih pendek.');
   // Live WebM may have no duration metadata. Export until the actual ended
   // event rather than assuming an infinite/unknown duration is too long.
   const timing=mp4Download?videoExportTiming(video.duration,file.size):null;
+  const knownDuration=Number.isFinite(video.duration)&&video.duration>0?video.duration:null;
+  onProgress?.(0,knownDuration);
   const scale=Math.min(1,(mp4Download?1080:720)/Math.max(video.videoWidth,video.videoHeight));
   canvas.width=Math.max(2,Math.round(video.videoWidth*scale/2)*2);
   canvas.height=Math.max(2,Math.round(video.videoHeight*scale/2)*2);
@@ -56,13 +58,13 @@ export async function prepareVideo(file:Blob,mp4Download=false):Promise<Blob>{
   // If an audio track appears late, fail instead of silently losing it.
   let lateAudio=false;
   source.addEventListener('addtrack',event=>{if(event.track.kind==='audio'&&!output?.getAudioTracks().includes(event.track)){lateAudio=true;if(recorder?.state==='recording')recorder.stop();}});
-  const encoder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:timing?.bitrate??Math.min(700000,Math.max(250000,Math.floor((2.5*1024*1024*8)/video.duration)-96000)),audioBitsPerSecond:96000});
+  const encoder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:timing?.bitrate??Math.min(700000,Math.max(250000,Math.floor((2.5*1024*1024*8)/(knownDuration??60))-96000)),audioBitsPerSecond:96000});
   recorder=encoder;
   const parts:Blob[]=[];let bytes=0,completed=false;
   const result=await new Promise<Blob>((resolve,reject)=>{
    encoder.ondataavailable=e=>{if(!e.data.size)return;bytes+=e.data.size;if(bytes>limit){reject(Error(mp4Download?'Hasil konversi MP4 melebihi 25 MB.':'Hasil kompresi melebihi 5 MB.'));if(encoder.state!=='inactive')encoder.stop();return;}parts.push(e.data);};
    encoder.onstop=()=>{
-    if(mp4Download&&!completed){reject(Error('Konversi MP4 belum mencapai akhir video.'));return;}
+    if(!completed){reject(Error('Konversi MP4 belum mencapai akhir video.'));return;}
     const actual=encoder.mimeType.split(';')[0].trim().toLowerCase();
     if(actual!==format){reject(Error('Format hasil kompresi tidak sesuai.'));return;}
     resolve(new Blob(parts,{type:format}));
@@ -70,7 +72,7 @@ export async function prepareVideo(file:Blob,mp4Download=false):Promise<Blob>{
    encoder.onerror=()=>reject(Error('Kompresi video gagal.'));
    video.onended=()=>{completed=true;if(encoder.state!=='inactive')encoder.stop();};
    video.onerror=()=>reject(Error('Video tidak dapat dibaca sampai selesai.'));
-   if(mp4Download)video.ontimeupdate=()=>{if(video.currentTime>exportMaxSeconds){reject(Error('Durasi video melebihi batas konversi 10 menit.'));if(encoder.state!=='inactive')encoder.stop();}};
+   video.ontimeupdate=()=>{onProgress?.(video.currentTime,Number.isFinite(video.duration)&&video.duration>0?video.duration:null);if(video.currentTime>(mp4Download?exportMaxSeconds:60)){reject(Error(mp4Download?'Durasi video melebihi batas konversi 10 menit.':'Kompresi video melewati batas 60 detik.'));if(encoder.state!=='inactive')encoder.stop();}};
    deadline=window.setTimeout(()=>reject(Error('Kompresi terlalu lama. Biarkan tab aktif dan coba lagi.')),timing?.timeout??75000);
    const draw=()=>context.drawImage(video,0,0,canvas.width,canvas.height);
    draw();

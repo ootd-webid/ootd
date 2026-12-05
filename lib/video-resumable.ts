@@ -2,7 +2,7 @@
 export const videoChunkSize=6*1024*1024;
 export type VideoBucket='ootd-media-masters'|'product-videos';
 type Options={project:string;key:string;bucket:VideoBucket;path:string;file:Blob;token:()=>Promise<string>;progress?:(sent:number,total:number)=>void;fetcher?:typeof fetch;delay?:(ms:number)=>Promise<void>;confirmed?:()=>Promise<boolean>};
-class UploadFailure extends Error{constructor(public status:number){super(status===413?'Ukuran video melebihi batas storage.':status===401||status===403?'Sesi atau izin upload tidak valid. Masuk ulang.':status===409?'File sudah ada atau upload bertabrakan. Muat ulang.':status===415?'Format video ditolak storage.':'Upload video gagal (HTTP '+status+').');}}
+export class UploadFailure extends Error{constructor(public status:number){super(status===413?'Ukuran video melebihi batas storage.':status===401||status===403?'Sesi atau izin upload tidak valid. Masuk ulang.':status===409?'File sudah ada atau upload bertabrakan. Muat ulang.':status===415?'Format video ditolak storage.':'Upload video gagal (HTTP '+status+').');}}
 const retryable=(e:unknown)=>!(e instanceof UploadFailure)||[408,409,425,429,500,502,503,504].includes(e.status);
 const offset=(r:Response)=>{const raw=r.headers.get('Upload-Offset');if(raw===null||!/^\d+$/.test(raw))throw Error('Offset upload tidak tersedia.');return Number(raw);};
 export async function uploadVideoResumable(o:Options){

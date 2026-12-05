@@ -1,0 +1,48 @@
+import {uploadVideoResumable,UploadFailure,type VideoBucket} from './video-resumable';
+export type TransferProgress={sent:number;total:number;status:'uploading'|'retrying'|'verifying';detail?:string};
+type Options={project:string;key:string;bucket:VideoBucket;path:string;file:Blob;token:()=>Promise<string>;confirmed:()=>Promise<boolean>;progress:(p:TransferProgress)=>void};
+export class VideoTransferError extends Error{constructor(public status:number,message:string){super(message);}}
+const retryable=(e:unknown)=>!(e instanceof VideoTransferError||e instanceof UploadFailure)||[0,408,409,425,429,500,502,503,504].includes(e.status);
+function statusMessage(status:number){return status===401||status===403?'Izin upload ditolak. Masuk ulang atau periksa akses Studio.':status===413?'Ukuran video melebihi batas storage.':status===415?'Format video ditolak storage.':status===409?'Nama file sudah digunakan.':status?'Storage menolak upload (HTTP '+status+').':'Koneksi upload terputus atau waktu tunggu habis.';}
+export async function standardVideoUpload(o:Options){
+ const project=new URL(o.project);
+ if(project.protocol!=='https:'||! /^[a-z0-9]+\.supabase\.co$/.test(project.hostname)||project.username||project.password||project.port||project.pathname!=='/'||project.search||project.hash)throw Error('Alamat storage tidak valid.');
+ if(!o.file.size||o.file.size>(o.bucket==='product-videos'?5:25)*1024*1024||!['video/mp4','video/webm'].includes(o.file.type)||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}(?:-video-master|\.(?:mp4|webm))$/.test(o.path))throw Error('File atau lokasi video tidak valid.');
+ const token=await o.token();if(!token)throw new VideoTransferError(401,statusMessage(401));
+ const target=project.origin+'/storage/v1/object/'+o.bucket+'/'+o.path.split('/').map(encodeURIComponent).join('/');
+ const form=new FormData();form.append('cacheControl','3600');form.append('',o.file,'video.'+(o.file.type==='video/mp4'?'mp4':'webm'));
+ return new Promise<void>((resolve,reject)=>{
+  const xhr=new XMLHttpRequest();
+  xhr.upload.onprogress=e=>{if(e.lengthComputable&&e.total>0)o.progress({sent:Math.min(o.file.size,Math.floor(e.loaded/e.total*o.file.size)),total:o.file.size,status:'uploading'});};
+  xhr.upload.onload=()=>o.progress({sent:o.file.size,total:o.file.size,status:'verifying',detail:'Menunggu konfirmasi storage'});
+  xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(new VideoTransferError(xhr.status,statusMessage(xhr.status)));
+  xhr.onerror=xhr.ontimeout=xhr.onabort=()=>reject(new VideoTransferError(0,statusMessage(0)));
+  xhr.open('POST',target);xhr.timeout=180000;
+  xhr.setRequestHeader('Authorization','Bearer '+token);xhr.setRequestHeader('apikey',o.key);xhr.setRequestHeader('x-upsert','false');
+  xhr.send(form);
+ });
+}
+export async function reliableVideoUpload(o:Options,deps:{standard?:typeof standardVideoUpload;resumable?:typeof uploadVideoResumable;delay?:(ms:number)=>Promise<void>}={}){
+ const standard=deps.standard??standardVideoUpload,resumable=deps.resumable??uploadVideoResumable,delay=deps.delay??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
+ const finish=()=>o.progress({sent:o.file.size,total:o.file.size,status:'verifying',detail:'Storage mengonfirmasi file'});
+ const check=async()=>{try{return await o.confirmed();}catch{return false;}};
+ // Small files use the same standard multipart route that succeeded previously.
+ // Large masters try resumable first, then standard only after checking storage.
+ const methods=o.file.size>6*1024*1024?['resumable','standard','standard'] as const:['standard','standard','resumable'] as const;
+ let last:unknown;
+ for(const [i,method] of methods.entries()){
+  if(i){o.progress({sent:0,total:o.file.size,status:'retrying',detail:'Percobaan '+(i+1)+' dari '+methods.length});await delay(800*i);}
+  try{
+   o.progress({sent:0,total:o.file.size,status:'uploading'});
+   if(method==='standard')await standard(o);
+   else await resumable({...o,progress:(sent,total)=>o.progress({sent,total,status:'uploading'})});
+   finish();return;
+  }catch(e){
+   last=e;
+   if(!retryable(e))throw e;
+   o.progress({sent:0,total:o.file.size,status:'verifying',detail:'Memeriksa apakah file sudah diterima'});
+   if(await check()){finish();return;}
+  }
+ }
+ throw last instanceof Error?last:Error('Upload video gagal setelah beberapa percobaan.');
+}
