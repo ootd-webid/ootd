@@ -60,6 +60,17 @@ const css=`*{box-sizing:border-box}html{--muted:var(--mute);--soft:var(--t1)}bod
 .journal-save[aria-pressed=true] svg{fill:var(--accent);color:var(--accent)}
 .story .listen-link{padding-right:48px}
 @media(max-width:620px){.journal-controls{flex-wrap:wrap}.journal-controls .fashion-categories{order:2;flex-basis:100%}.journal-filter{margin-left:auto}}
+
+.site-header .nav{height:auto;min-height:60px}
+.journal-controls>.header-search{display:none}
+@media(max-width:620px){
+ .site-header .nav{height:60px;min-height:60px;flex-wrap:nowrap}
+ .journal-controls>.header-search{display:flex;align-items:center;gap:9px;flex:1;min-width:0;width:0;margin:0;order:0;min-height:44px;border:1px solid var(--line);border-radius:999px;padding:0 12px;background:var(--surface)}
+ .journal-controls>.header-search input{flex:1;min-width:0;width:0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:16px;padding:8px 0}
+ .journal-controls>.header-search svg{flex:none}
+ .journal-controls .journal-filter{order:0;margin:0}
+ .journal-controls .fashion-categories{order:1}
+}
 `;
 const readyAudio=(a:Item)=>Array.isArray(a.ootd_journal_audio_jobs)?a.ootd_journal_audio_jobs.find(j=>j.state==='ready'&&Number.isInteger(j.duration_seconds)&&j.duration_seconds>0&&j.duration_seconds<=900&&Number.isSafeInteger(j.article_revision)&&j.article_revision>=0):undefined;
 const audioDuration=(a:Item)=>readyAudio(a)?.duration_seconds;

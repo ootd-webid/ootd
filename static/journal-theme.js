@@ -212,3 +212,15 @@
  form.addEventListener('submit',e=>{e.preventDefault();clearTimeout(timer);void search();});
  if(input.value||savedOnly)void search();
 })();
+
+(function(){
+ const form=document.querySelector('.header-search'),controls=document.querySelector('.journal-controls'),header=document.querySelector('.site-header .nav');
+ if(!form||!controls||!header)return;
+ const mobile=matchMedia('(max-width:620px)');
+ function positionSearch(){
+  if(mobile.matches)controls.prepend(form);
+  else header.insertBefore(form,header.querySelector('nav'));
+ }
+ mobile.addEventListener('change',positionSearch);
+ positionSearch();
+})();
