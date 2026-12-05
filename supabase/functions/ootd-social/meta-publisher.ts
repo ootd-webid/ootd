@@ -19,11 +19,29 @@ function validCount(kind:string,media:MediaAsset[]){
  return kind==='text'?media.length===0:kind==='multi'?media.length>=2&&media.length<=10&&media.every(m=>m.type==='photo'):
  kind==='photo'?media.length===1&&media[0].type==='photo':kind==='reels'?media.length===1&&media[0].type==='video':false;
 }
+// Keep the stored narrative plain for duplicate checks. Append topical tags only at preview/send.
+export function facebookNarrativeHashtags(body:string):string[]{
+ const tags=['#OOTD','#FashionIndonesia'];
+ const rules: [RegExp,string][]=[
+ [/\b(?:hijab|kerudung|jilbab|pashmina|bergo)\b/i,'#HijabStyle'],
+ [/\b(?:lebaran|idulfitri)\b/i,'#OOTDLebaran'],
+ [/\b(?:ramadan|ramadhan|puasa)\b/i,'#FashionRamadan'],
+ [/\b(?:busana muslim|busana santun|modest fashion|syar.i|gamis|abaya)\b/i,'#ModestFashion'],
+ [/\b(?:warna|senada|padu padan|memadukan|kombinasi)\b/i,'#PaduPadan'],
+ [/\b(?:bahan|kain|tekstur)\b/i,'#TipsFashion'],
+ [/\b(?:sehari.hari|kasual|santai)\b/i,'#OOTDHarian'],
+ [/\b(?:aksesori|sepatu|tas)\b/i,'#FashionStyle']
+ ];
+ for(const [pattern,tag] of rules)if(pattern.test(body))tags.push(tag);
+ for(const tag of ['#InspirasiOOTD','#GayaBerpakaian'])if(tags.length<4)tags.push(tag);
+ return [...new Set(tags)].slice(0,5);
+}
+export function facebookNarrativeCaption(body:string){return body.trim()+'\n\n'+facebookNarrativeHashtags(body).join(' ');}
 export function makeCaption(q:PublishDraft){
  const body=q.caption.trim();
  if(q.editorial===true){
   if(q.platform!=='facebook_text'||q.content_kind!=='text'||q.affiliate_url!==''||q.comment_hashtags.length!==0||body.length<60||body.length>600||/https?:\/\/|www\.|#/i.test(body))throw new PublishProblem('invalid_editorial_caption');
-  return body;
+  return facebookNarrativeCaption(body);
  }
  if(!body||body.length>2000||/https?:\/\//i.test(body)||!/^https:\/\//i.test(q.affiliate_url))throw new PublishProblem('invalid_caption');
  if(!/#afiliasi\b/i.test(body))throw new PublishProblem('missing_disclosure');

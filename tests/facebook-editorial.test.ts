@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {formatFacebookEditorial,facebookEditorialPrompt,parseFacebookEditorial,editorialFallback} from '../supabase/functions/ootd-caption/facebook-editorial';
-import {makeCaption,prepareMeta,type MetaTransport} from '../supabase/functions/ootd-social/meta-publisher';
+import {makeCaption,prepareMeta,facebookNarrativeHashtags,facebookNarrativeCaption,type MetaTransport} from '../supabase/functions/ootd-social/meta-publisher';
 const body='Padu padan sederhana bisa terlihat lebih menarik dengan satu warna dasar dan detail tekstur yang berbeda.';
 test('Facebook branding is plain narrative and does not append an affiliate link',async()=>{
  const draft={editorial:true,platform:'facebook_text',content_kind:'text',caption:body,affiliate_url:'',comment_hashtags:[]};
@@ -14,7 +14,7 @@ test('Facebook branding is plain narrative and does not append an affiliate link
  const prepared=await prepareMeta(transport,'123','456',draft,[]);
  assert.equal(calls.length,0);
  assert.deepEqual(await prepared.send(),{state:'published',id:'123_456'});
- assert.deepEqual(calls,[{path:'123/feed',params:{message:body}}]);
+ assert.deepEqual(calls,[{path:'123/feed',params:{message:facebookNarrativeCaption(body)}}]);
 });
 
 test('editorial accepts safe JSON envelopes and plain prose, never malformed JSON',()=>{
@@ -33,3 +33,5 @@ test('offline templates are validated, distinct and skip recently used copy',()=
  }
  assert.equal(editorialFallback('invalid','2026-12-05T05:00:00Z',[]),null);
 });
+
+test('narrative tags are relevant, bounded and not affiliate advertising',()=>{const caption='Inspirasi busana muslim dan hijab untuk Lebaran, dengan warna senada.';const tags=facebookNarrativeHashtags(caption);assert.equal(tags.length,5);assert.equal(new Set(tags).size,tags.length);assert.ok(tags.includes('#HijabStyle'));assert.ok(tags.includes('#OOTDLebaran'));assert.ok(!tags.includes('#afiliasi'));assert.ok(facebookNarrativeCaption(caption).endsWith(tags.join(' ')));});
