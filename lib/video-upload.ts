@@ -1,3 +1,4 @@
+import {videoUploadLimit,videoTransferTimeoutMs} from './video-policy';
 import {createClient} from '@supabase/supabase-js';
 import {uploadVideoResumable,UploadFailure,type VideoBucket} from './video-resumable';
 export type TransferProgress={sent:number;total:number;status:'uploading'|'retrying'|'verifying';detail?:string;indeterminate?:boolean};
@@ -16,7 +17,7 @@ export function storageVideoError(http:number,body:unknown){
 export async function standardVideoUpload(o:Options){
  const project=new URL(o.project);
  if(project.protocol!=='https:'||! /^[a-z0-9]+\.supabase\.co$/.test(project.hostname)||project.username||project.password||project.port||project.pathname!=='/'||project.search||project.hash)throw Error('Alamat storage tidak valid.');
- if(!o.file.size||o.file.size>25*1024*1024||!['video/mp4','video/webm'].includes(o.file.type)||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}(?:-video-master|\.(?:mp4|webm))$/.test(o.path))throw Error('File atau lokasi video tidak valid.');
+ if(!o.file.size||o.file.size>videoUploadLimit||!['video/mp4','video/webm'].includes(o.file.type)||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}(?:-video-master|\.(?:mp4|webm))$/.test(o.path))throw Error('File atau lokasi video tidak valid.');
  const token=await o.token();if(!token)throw new VideoTransferError(401,statusMessage(401));
  const target=project.origin+'/storage/v1/object/'+o.bucket+'/'+o.path.split('/').map(encodeURIComponent).join('/');
  const bytes=await o.file.arrayBuffer();
@@ -27,7 +28,7 @@ export async function standardVideoUpload(o:Options){
   xhr.upload.onload=()=>o.progress({sent:o.file.size,total:o.file.size,status:'verifying',detail:'Menunggu konfirmasi storage'});
   xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300){resolve();return;}let body:unknown=null;try{body=JSON.parse(xhr.responseText);}catch{}reject(storageVideoError(xhr.status,body));};
   xhr.onerror=xhr.ontimeout=xhr.onabort=()=>reject(new VideoTransferError(0,statusMessage(0)));
-  xhr.open('POST',target);xhr.timeout=180000;
+  xhr.open('POST',target);xhr.timeout=videoTransferTimeoutMs;
   xhr.setRequestHeader('Authorization','Bearer '+token);xhr.setRequestHeader('apikey',o.key);xhr.setRequestHeader('x-upsert','false');xhr.setRequestHeader('Content-Type',o.file.type);xhr.setRequestHeader('cache-control','max-age=3600');
   xhr.send(bytes);
  });
@@ -39,7 +40,7 @@ export async function sdkVideoUpload(o:Pick<Options,'project'|'key'|'bucket'|'pa
  const client=createClient(o.project,o.key,{
   accessToken:async()=>token,
   auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
-  global:{fetch:(input,init)=>fetch(input,{...init,signal:init?.signal?AbortSignal.any([init.signal,AbortSignal.timeout(180000)]):AbortSignal.timeout(180000)})}
+  global:{fetch:(input,init)=>fetch(input,{...init,signal:init?.signal?AbortSignal.any([init.signal,AbortSignal.timeout(videoTransferTimeoutMs)]):AbortSignal.timeout(videoTransferTimeoutMs)})}
  });
  const {error}=await client.storage.from(o.bucket).upload(o.path,await o.file.arrayBuffer(),{contentType:o.file.type,cacheControl:'3600',upsert:false});
  if(error){const detail=error as Error&{statusCode?:string;status?:number;error?:string};throw storageVideoError(Number(detail.statusCode??detail.status)||0,detail);}
@@ -56,7 +57,7 @@ export async function relayVideoUpload(o:Options){
   xhr.upload.onload=()=>o.progress({sent:o.file.size,total:o.file.size,status:'verifying',detail:'Menunggu konfirmasi storage melalui Studio'});
   xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300){resolve();return;}let body:unknown=null;try{body=JSON.parse(xhr.responseText);}catch{}reject(storageVideoError(xhr.status,body));};
   xhr.onerror=xhr.ontimeout=xhr.onabort=()=>reject(new VideoTransferError(0,'Transfer melalui Studio gagal. Koneksi terputus atau batas waktu habis.'));
-  xhr.open('POST',target);xhr.timeout=180000;
+  xhr.open('POST',target);xhr.timeout=videoTransferTimeoutMs;
   xhr.setRequestHeader('Authorization','Bearer '+token);xhr.setRequestHeader('Content-Type',o.file.type);
   xhr.send(bytes);
  });
@@ -65,7 +66,7 @@ export async function reliableVideoUpload(o:Options,deps:{standard?:typeof stand
  const standard=deps.standard??standardVideoUpload,resumable=deps.resumable??uploadVideoResumable,delay=deps.delay??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
  const finish=()=>o.progress({sent:o.file.size,total:o.file.size,status:'verifying',detail:'Storage mengonfirmasi file'});
  const check=async()=>{try{return await o.confirmed();}catch{return false;}};
- // Small files use the same standard multipart route that succeeded previously.
+ // Small files use the same standard byte upload route that succeeded previously.
  // Larger files also try the proven standard route first, with resumable fallback.
  const methods=o.relayUpload?['standard','relay','sdk','resumable'] as const:o.sdkUpload?['standard','sdk','resumable'] as const:o.file.size>6*1024*1024?['standard','resumable','standard'] as const:['standard','standard','resumable'] as const;
  let last:unknown;

@@ -8,7 +8,17 @@ const exec=promisify(execFile),limit=25*1024*1024;
 const endpoint='https://iwpnvfoyjxhgaiegnaza.supabase.co/functions/v1/ootd-drive-archive';
 const audience='ootd-social-media-renditions-v1';
 const sha=b=>createHash('sha256').update(b).digest('hex');
-const cmd=async(program,args,timeout=180000)=>(await exec(program,args,{timeout,maxBuffer:1024*1024,windowsHide:true})).stdout;
+async function cmd(program,args,timeout=180000){
+ try{return (await exec(program,args,{timeout,maxBuffer:1024*1024,windowsHide:true})).stdout;}
+ catch(error){
+  // FFmpeg only sees local paths. Redact those paths and URLs before logging.
+  const diagnostic=String(error.stderr||error.message||'unknown')
+   .replace(/https?:\/\/[^\s]+/g,'[url]')
+   .replace(/\/[^\s'"]+/g,'[path]').slice(-1800);
+  console.error(program+' failed ('+(error.killed?'timeout':error.code??'unknown')+'): '+diagnostic);
+  throw Error(program+'_failed');
+ }
+}
 const probe=async(path,format)=>JSON.parse(await cmd('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-f',format,'-count_frames','-show_streams','-show_format','-of','json',path],60000));
 const video=p=>p.streams?.find(s=>s.codec_type==='video'&&s.disposition?.attached_pic!==1);
 const audio=p=>p.streams?.filter(s=>s.codec_type==='audio')??[];
@@ -62,21 +72,23 @@ async function run(){
  let ready=0,failed=0;
  for(const job of jobs){
   const dir=await mkdtemp(join(tmpdir(),'ootd-drive-video-'));
+  let stage='validate';
   try{
    if(!/^asset:[a-f0-9-]{36}:video:[a-f0-9-]{36}$/.test(job.archive_key)||!/^[a-f0-9]{64}$/.test(job.sha256))throw Error('invalid_job');
    const headers={'x-ootd-archive-key':job.archive_key,'x-ootd-archive-sha':job.sha256};
+   stage='download';
    const r=await call('read',headers),source=await readSource(r),mime=r.headers.get('content-type');
    const input=join(dir,'source'),output=join(dir,'output.mp4');await writeFile(input,source);
    let bytes;
    if(mime==='video/webm'){
     if(sha(source)!==job.sha256||source.subarray(0,4).toString('hex')!=='1a45dfa3')throw Error('source_checksum');
-    bytes=await convert(input,output);
+    stage='convert';bytes=await convert(input,output);
    }else if(mime==='video/mp4'){
     // Recover an interrupted ledger commit without a second transcode.
     const p=await probe(input,'mov');bytes=await verify(input,p);
    }else throw Error('source_mime');
-   await call('write',{...headers,'Content-Type':'video/mp4','Content-Length':String(bytes.length)},bytes);ready++;
-  }catch(e){failed++;console.log('Archive conversion deferred: '+(String(e?.message).match(/^(archive_http_\d+|source_[a-z]+|output_[a-z]+|invalid_job)$/)?.[0]??'conversion_failed'));}
+   stage='save';await call('write',{...headers,'Content-Type':'video/mp4','Content-Length':String(bytes.length)},bytes);ready++;
+  }catch(e){failed++;console.log('Archive conversion deferred at '+stage+': '+(String(e?.message).match(/^(archive_http_\d+|source_[a-z]+|output_[a-z]+|invalid_job|ffmpeg_failed|ffprobe_failed)$/)?.[0]??'conversion_failed'));}
   finally{await rm(dir,{recursive:true,force:true});}
  }
  console.log('Drive MP4 archives converted: '+ready+'; deferred: '+failed);
