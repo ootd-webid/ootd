@@ -3,7 +3,7 @@ import {snapshotVideoFile} from '../lib/video-file-snapshot';
 import {prepareUploadVideo,uploadVideoMime,videoUploadLimit} from '../lib/prepare-upload-video';
 import {mp4Download} from '../lib/mp4-download';
 import type {VideoBucket} from '../lib/video-resumable';
-import {reliableVideoUpload,sdkVideoUpload} from '../lib/video-upload';
+import {reliableVideoUpload,sdkVideoUpload,relayVideoUpload} from '../lib/video-upload';
 import publicProject from '../config/public-project.json';
 import {masterBucket,videoMasterPath,mediaExtension} from '../lib/media-master';
 import {downloadProductMaster} from './drive-archive';
@@ -207,7 +207,9 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
    const transfer=async(bucketName:VideoBucket,objectPath:string,blob:Blob,s:VideoUploadState['stage'])=>{
     report(s,0,'Menyiapkan transfer '+(blob.size/1048576).toFixed(2)+' MB');
     const request={project:publicProject.url,key:publicProject.publishableKey,bucket:bucketName,path:objectPath,file:blob,token:async()=>{const session=await sb.auth.getSession();return session.data.session?.access_token??'';}};
-    await reliableVideoUpload({...request,sdkUpload:()=>sdkVideoUpload(request),progress:({sent,total,status,detail:note,indeterminate})=>report(s,indeterminate?null:Math.min(99,Math.floor(100*sent/total)),note??((sent/1048576).toFixed(2)+' / '+(total/1048576).toFixed(2)+' MB terkirim'),status==='retrying'?'retrying':'running'),confirmed:async()=>{const r=await sb.storage.from(bucketName).info(objectPath);return !r.error&&Number(r.data?.size)===blob.size;}});
+    const progress:Parameters<typeof reliableVideoUpload>[0]['progress']=({sent,total,status,detail:note,indeterminate})=>report(s,indeterminate?null:Math.min(99,Math.floor(100*sent/total)),note??((sent/1048576).toFixed(2)+' / '+(total/1048576).toFixed(2)+' MB terkirim'),status==='retrying'?'retrying':'running');
+    const confirmed=async()=>{const r=await sb.storage.from(bucketName).info(objectPath);return !r.error&&Number(r.data?.size)===blob.size;};
+    await reliableVideoUpload({...request,progress,confirmed,sdkUpload:()=>sdkVideoUpload(request),relayUpload:location.origin==='https://studio.ootd.web.id'?()=>relayVideoUpload({...request,progress,confirmed}):undefined});
     report(s,100,'File diterima storage');
    };
    // Do not link until both complete; retain existing video until replacement is confirmed.
