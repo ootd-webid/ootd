@@ -1,4 +1,5 @@
 import {videoLimit} from '../lib/video-cache';
+import {exportMaxSeconds,videoExportTiming} from '../lib/video-export-timing';
 
 export async function prepareVideo(file:Blob,mp4Download=false):Promise<Blob>{
  if(mp4Download&&file.type==='video/mp4')return file;
@@ -36,8 +37,11 @@ export async function prepareVideo(file:Blob,mp4Download=false):Promise<Blob>{
    video.src=url;
   });
   clearTimeout(deadline);
-  if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>(mp4Download?180:60)||!video.videoWidth||!video.videoHeight)
-   throw Error(mp4Download?'Video terlalu panjang untuk konversi MP4 di browser.':'Untuk kompresi otomatis, gunakan video berdurasi maksimal 60 detik.');
+  if(!video.videoWidth||!video.videoHeight)throw Error('Dimensi video tidak dapat dibaca.');
+  if(!mp4Download&&(!Number.isFinite(video.duration)||video.duration<=0||video.duration>60))throw Error('Untuk kompresi otomatis, gunakan video berdurasi maksimal 60 detik.');
+  // Live WebM may have no duration metadata. Export until the actual ended
+  // event rather than assuming an infinite/unknown duration is too long.
+  const timing=mp4Download?videoExportTiming(video.duration,file.size):null;
   const scale=Math.min(1,(mp4Download?1080:720)/Math.max(video.videoWidth,video.videoHeight));
   canvas.width=Math.max(2,Math.round(video.videoWidth*scale/2)*2);
   canvas.height=Math.max(2,Math.round(video.videoHeight*scale/2)*2);
@@ -52,24 +56,27 @@ export async function prepareVideo(file:Blob,mp4Download=false):Promise<Blob>{
   // If an audio track appears late, fail instead of silently losing it.
   let lateAudio=false;
   source.addEventListener('addtrack',event=>{if(event.track.kind==='audio'&&!output?.getAudioTracks().includes(event.track)){lateAudio=true;if(recorder?.state==='recording')recorder.stop();}});
-  const encoder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:Math.min(mp4Download?5000000:700000,Math.max(250000,Math.floor(((mp4Download?23:2.5)*1024*1024*8)/video.duration)-96000)),audioBitsPerSecond:96000});
+  const encoder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:timing?.bitrate??Math.min(700000,Math.max(250000,Math.floor((2.5*1024*1024*8)/video.duration)-96000)),audioBitsPerSecond:96000});
   recorder=encoder;
-  const parts:Blob[]=[];
+  const parts:Blob[]=[];let bytes=0,completed=false;
   const result=await new Promise<Blob>((resolve,reject)=>{
-   encoder.ondataavailable=e=>{if(e.data.size)parts.push(e.data);};
+   encoder.ondataavailable=e=>{if(!e.data.size)return;bytes+=e.data.size;if(bytes>limit){reject(Error(mp4Download?'Hasil konversi MP4 melebihi 25 MB.':'Hasil kompresi melebihi 5 MB.'));if(encoder.state!=='inactive')encoder.stop();return;}parts.push(e.data);};
    encoder.onstop=()=>{
+    if(mp4Download&&!completed){reject(Error('Konversi MP4 belum mencapai akhir video.'));return;}
     const actual=encoder.mimeType.split(';')[0].trim().toLowerCase();
     if(actual!==format){reject(Error('Format hasil kompresi tidak sesuai.'));return;}
     resolve(new Blob(parts,{type:format}));
    };
    encoder.onerror=()=>reject(Error('Kompresi video gagal.'));
-   video.onended=()=>{if(encoder.state!=='inactive')encoder.stop();};
-   deadline=window.setTimeout(()=>reject(Error('Kompresi terlalu lama. Biarkan tab aktif dan coba lagi.')),mp4Download?205000:75000);
+   video.onended=()=>{completed=true;if(encoder.state!=='inactive')encoder.stop();};
+   video.onerror=()=>reject(Error('Video tidak dapat dibaca sampai selesai.'));
+   if(mp4Download)video.ontimeupdate=()=>{if(video.currentTime>exportMaxSeconds){reject(Error('Durasi video melebihi batas konversi 10 menit.'));if(encoder.state!=='inactive')encoder.stop();}};
+   deadline=window.setTimeout(()=>reject(Error('Kompresi terlalu lama. Biarkan tab aktif dan coba lagi.')),timing?.timeout??75000);
    const draw=()=>context.drawImage(video,0,0,canvas.width,canvas.height);
    draw();
    encoder.start(1000);
    timer=window.setInterval(draw,1000/24);
-   if(video.ended)encoder.stop();
+   if(video.ended){completed=true;encoder.stop();}
   });
   if(lateAudio||(!source.getAudioTracks().length&&(Number(audioProbe.webkitAudioDecodedByteCount)>0||Number(audioProbe.audioTracks?.length)>0)))throw Error('Audio sumber tidak dapat dipertahankan.');
   if(!mp4Download&&file.type===format&&file.size<=videoLimit&&file.size<=result.size)return file;
