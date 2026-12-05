@@ -178,20 +178,21 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
   const originalType=input.type.toLowerCase().split(';')[0],type=originalType==='video/mp4'||originalType==='video/webm'?originalType:(!originalType||originalType==='application/octet-stream')?/\.mp4$/i.test(input.name)?'video/mp4':/\.webm$/i.test(input.name)?'video/webm':'': '';
   const file=type===input.type?input:new File([input],input.name,{type,lastModified:input.lastModified});
   const existing=productVideos(p);
-  let stage:VideoUploadState['stage']='prepare',percent:number|null=0,detail='';
-  const report=(s:VideoUploadState['stage'],n:number|null,d:string,status:VideoUploadState['status']='running')=>{stage=s;percent=n;detail=d;setVideoProgress({file:file.name,stage:s,percent:n,detail:d,status});};
+  let stage:VideoUploadState['stage']='prepare',percent:number|null=0;
+  const report=(s:VideoUploadState['stage'],n:number|null,d:string,status:VideoUploadState['status']='running')=>{stage=s;percent=n;setVideoProgress({file:file.name,stage:s,percent:n,detail:d,status});};
   setRetryVideo(null);setMessage('');
   if(replace&&(!existing.includes(replace)||!validOwnedVideo(p.id,replace))){report('prepare',0,'Video sudah berubah. Muat ulang produk.','failed');return;}
   if(!replace&&existing.length>=maxProductVideos){report('prepare',0,'Maksimal tiga video per produk.','failed');return;}
   if(!file.size||file.size>25*1024*1024||!['video/mp4','video/webm'].includes(file.type)){report('prepare',0,'Pilih MP4 atau WebM, maksimal 25 MB per file.','failed');return;}
   videoLock.current=true;setUploading(true);
-  let attemptedLink=false,canRetry=true;
+  let attemptedLink=false;
   try{
    report('prepare',null,'Memeriksa sesi dan kapasitas penyimpanan');
    const sb=await requireAdmin();const version=requireVersion(p.updated_at);
    await ensureStorageSpace(file.size+Math.min(file.size,5*1024*1024));
    report('prepare',0,file.size<=5*1024*1024?'Video sudah ringan; kompresi tidak diperlukan.':'Mengompres video');
-   const media=await prepareVideo(file,false,(seconds,duration)=>report('prepare',duration?Math.min(99,Math.floor(seconds/duration*100)):null,duration?'Mengompres video · '+Math.floor(seconds)+'/'+Math.ceil(duration)+' detik':'Mengompres video · '+Math.floor(seconds)+' detik'));
+   const media=file.size<=5*1024*1024?file:await prepareVideo(file,false,(seconds,duration)=>report('prepare',duration?Math.min(99,Math.floor(seconds/duration*100)):null,duration?'Mengompres video · '+Math.floor(seconds)+'/'+Math.ceil(duration)+' detik':'Mengompres video · '+Math.floor(seconds)+' detik'));
+   report('prepare',100,'Video siap diunggah');
    await ensureStorageSpace(media.size+file.size);
    const path=p.id+'/'+crypto.randomUUID()+(media.type==='video/mp4'?'.mp4':'.webm');
    const bucket=sb.storage.from('product-videos'),master=sb.storage.from(masterBucket),masterPath=videoMasterPath(p.id,path);
@@ -226,9 +227,8 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
    refresh(n=>n+1);
    if(replace){try{const web=await bucket.remove([replace]);if(web.error)setMessage('Video baru tersimpan. File lama belum berhasil dibersihkan.');}catch{setMessage('Video baru tersimpan. File lama belum berhasil dibersihkan.');}}
   }catch(e){
-   canRetry=!attemptedLink;
    report(stage,percent,(e instanceof Error?e.message:'Video gagal diunggah.'),'failed');
-   if(canRetry)setRetryVideo({file:input,replace});
+   if(!attemptedLink)setRetryVideo({file:input,replace});
   }finally{videoLock.current=false;setUploading(false);}
  }
  async function deleteVideo(path:string){
