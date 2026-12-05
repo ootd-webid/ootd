@@ -54,7 +54,7 @@ const fixture=buildSync({stdin:{contents:`
     assert.equal(await gallery.getByRole('button',{name:'Lihat foto 2',exact:true}).getAttribute('aria-pressed'),'true','manual navigation remains available');
    }
    if(width>620){assert.ok(await page.locator('.catalog.wrap').evaluate(el=>el.getBoundingClientRect().width>=innerWidth-2),'desktop catalog must span viewport');}
-   const columns=await page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);assert.equal(columns,width>=1440?6:width>=1200?5:2,'responsive editorial grid');
+   const columns=await page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);assert.equal(columns,width>=1440?6:width>=1200?5:width<=620?3:2,'responsive editorial grid');
    if(width<=620){
     assert.equal(await page.locator('.card-video').first().count(),1);
     assert.ok(await page.locator('.media-sequence').evaluate(el=>el.scrollWidth>el.clientWidth),'thumbnail row scrolls independently');
@@ -70,7 +70,7 @@ const fixture=buildSync({stdin:{contents:`
     assert.ok(await toggle.isVisible());
     for(const n of [3,4,2,3]){await toggle.click();assert.equal(await countColumns(),n);assert.equal(await titleSize(),n===4?'12px':'14px','tablet density typography unchanged');await assertSquare();assert.equal(await page.locator('article').count(),26);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
     assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-tablet-columns-v1')),'3');
-   }else{assert.equal(await toggle.isVisible(),false);if(width<=620){assert.equal(await countColumns(),2);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.ok(await page.locator('.product-grid article').first().evaluate(el=>el.scrollWidth<=el.clientWidth+1),'compact phone card must not overflow');}}
+   }else{assert.equal(await toggle.isVisible(),false);if(width<=620){assert.equal(await countColumns(),3);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.ok(await page.locator('.product-grid article').first().evaluate(el=>el.scrollWidth<=el.clientWidth+1),'compact phone card must not overflow');}}
    assert.equal(await page.locator('article').count(),26);
    await page.getByRole('button',{name:'Simpan Item 0',exact:true}).click();
    await page.getByRole('button',{name:'Tersimpan (1)'}).click();

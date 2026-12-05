@@ -16,7 +16,7 @@ export function ContactContent(){
     <h2>Hubungi kami</h2><p>Untuk pertanyaan, saran, koreksi informasi produk, laporan tautan rusak, atau kerja sama, hubungi email resmi OOTD.</p>
     <p><a href="mailto:ootd.web.id@gmail.com">ootd.web.id@gmail.com</a></p>
     <p><a className="btn" href="mailto:ootd.web.id@gmail.com">Kirim email</a></p>
-    <h2>Bantuan pesanan</h2><p>Untuk pertanyaan stok, pengiriman, pembayaran, retur, atau refund, hubungi penjual atau pusat bantuan marketplace tempat Anda membeli produk.</p>
+    <h2>Bantuan pesanan</h2><p>Untuk pertanyaan stok, pengiriman, pembayaran, retur, atau refund, hubungi penjual atau pusat bantuan marketplace tempat kamu membeli produk.</p>
   </article>;
 }
 

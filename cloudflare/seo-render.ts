@@ -1,3 +1,4 @@
+import {cardTitle,shelfTitle} from '../lib/storefront-labels';
 import type {Product} from '../lib/catalog-types';
 import {parseStorefrontSettings} from '../lib/storefront-config';
 import {site,validSlug,htmlEscape as esc,productUrl,photoUrl,photoAlt,productDescription,productDetailParagraphs,jsonScript} from '../lib/seo-content';
@@ -8,8 +9,11 @@ const price=(n:number)=>'Rp'+n.toLocaleString('id-ID');
 const organization={'@type':'Organization','@id':site+'/#organization',name:brand,url:site+'/',logo};
 const website={'@type':'WebSite','@id':site+'/#website',url:site+'/',name:brand,inLanguage:'id',publisher:{'@id':organization['@id']}};
 function images(p:SeoCatalog['products'][number]){return [...p.product_images].sort((a,b)=>a.position-b.position).map((item,index)=>({url:photoUrl(item.id),alt:photoAlt(p,item.alt,index)})).filter(x=>x.url);}
-function photo(p:SeoCatalog['products'][number],priority=false){const image=images(p)[0];return image?'<div class="catalog-image-frame"><img class="product-photo" src="'+esc(image.url)+'" alt="'+esc(image.alt)+'" width="360" height="480" decoding="async" loading="'+(priority?'eager':'lazy')+'"'+(priority?' fetchpriority="high"':'')+'></div>':'';}
-function link(p:SeoCatalog['products'][number]){return '<a href="'+esc(productUrl(p.slug))+'">'+esc(p.name)+'</a>';}
+function photo(p:SeoCatalog['products'][number],priority=false,card=false){const image=images(p)[0];if(!image)return '';
+ const url=esc(image.url);
+ const responsive=card?' srcset="'+url+' 360w, '+url+'?size=full 1080w" sizes="(max-width: 620px) 33vw, (max-width: 1024px) 50vw, 280px"':'';
+ return '<div class="catalog-image-frame"><img class="product-photo" src="'+url+'"'+responsive+' alt="'+esc(image.alt)+'" width="360" height="'+(card?360:480)+'" decoding="async" loading="'+(priority?'eager':'lazy')+'"'+(priority?' fetchpriority="high"':'')+'></div>';}
+function link(p:SeoCatalog['products'][number]){return '<a href="'+esc(productUrl(p.slug))+'">'+esc(cardTitle(p.name))+'</a>';}
 export function renderSeoCatalog(data:SeoCatalog,slug:string|null,categorySlug:string|null=null){
  const selectedCategory=categorySlug?data.categories.find(c=>c.slug===categorySlug):null;
  const products=data.products.filter(p=>(!categorySlug||p.category_id===selectedCategory?.id)&&validSlug(p.slug)&&['active','soldout'].includes(p.status)&&data.categories.some(c=>c.id===p.category_id));
@@ -35,11 +39,11 @@ export function renderSeoCatalog(data:SeoCatalog,slug:string|null,categorySlug:s
   return {status:200,title:p.name+' | OOTD',description:desc,image:photos[0]?.url||logo,body,schema:jsonScript({'@context':'https://schema.org','@graph':graph}),seed:{...data,products:[p]}};
  }
  const categories=data.categories.filter(c=>validSlug(c.slug));
- const cards=products.map((item,i)=>'<article><div class="card-media"><a class="card-photo-link" href="'+esc(productUrl(item.slug))+'">'+photo(item,i<2)+'</a></div><div class="fashion-card-copy"><h3 class="catalog-product-name">'+link(item)+'</h3><b>'+esc(price(item.price))+'</b>'+(item.status==='soldout'?'<span class="stock">Stok habis</span>':'')+'</div></article>').join('');
- const heading=selectedCategory?'Rekomendasi '+selectedCategory.name:settings.title;
+ const cards=products.map((item,i)=>'<article><div class="card-media"><a class="card-photo-link" href="'+esc(productUrl(item.slug))+'">'+photo(item,i<2,true)+'</a></div><div class="fashion-card-copy"><h3 class="catalog-product-name">'+link(item)+'</h3><b>'+esc(price(item.price))+'</b>'+(item.status==='soldout'?'<span class="stock">Stok habis</span>':'')+'</div></article>').join('');
+ const heading=selectedCategory?'Rekomendasi '+selectedCategory.name:shelfTitle(settings.title);
  const desc=selectedCategory?'Jelajahi rekomendasi '+selectedCategory.name+' di OOTD. Bandingkan foto, detail dan harga produk dari marketplace.':settings.description;
  if(selectedCategory&&products.length)graph.push({'@type':'CollectionPage',name:heading,url:site+'/?kategori='+encodeURIComponent(selectedCategory.slug),mainEntity:{'@type':'ItemList',itemListElement:products.map((item,i)=>({'@type':'ListItem',position:i+1,url:productUrl(item.slug)}))}});
- const headingHtml=selectedCategory?'<div class="category-heading"><h1>'+esc(heading)+'</h1></div>':'<div class="fashion-hero"><div class="hero-copy"><h1>'+esc(heading)+'</h1><p>'+esc(desc)+'</p></div></div>';
+ const headingHtml=selectedCategory?'<div class="category-heading"><h1>'+esc(heading)+'</h1></div>':'<div class="shelf-heading"><h1>'+esc(heading)+'</h1></div>';
  const body=shell('<section class="catalog catalog-editorial">'+headingHtml+'<nav aria-label="Kategori fashion">'+categories.map(c=>'<a class="chip" href="/?kategori='+encodeURIComponent(c.slug)+'">'+esc(c.name)+'</a>').join(' ')+'</nav><h2>Etalase fashion</h2><div class="product-grid">'+cards+'</div>'+(!products.length?'<p>Belum ada produk pada kategori ini.</p>':'')+'</section>')+footer;
  return {status:200,title:selectedCategory?heading+' | OOTD':'Rekomendasi Fashion Wanita, Pria & Busana Muslim | OOTD',description:desc.slice(0,160),image:products.length&&selectedCategory?images(products[0])[0]?.url||logo:logo,body,schema:jsonScript({'@context':'https://schema.org','@graph':graph}),seed:{...data,products},index:!selectedCategory||products.length>0};
 }
