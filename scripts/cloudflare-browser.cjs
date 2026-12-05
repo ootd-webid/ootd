@@ -115,6 +115,8 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  let marketStatus={settings:{enabled:true,min_age_days:30,interval_days:30,run_time:'02:00',mode:'automatic',fields:['price','title','description','variants'],revision:0},eligible:2,next_check:'2026-12-04T19:00:00Z',history:[]};
  let socialSettings={enabled:false,platforms:['facebook_feed','instagram_feed'],days:[1,2,3,4,5,6,7],times:['09:00','19:00'],caption_mode:'stored',updated_at:'2026-12-01T00:00:00Z'},socialQueue=[];
  const item={id:'00000000-0000-4000-8000-000000000002',name:'Produk fixture',slug:'produk-fixture',affiliate_url:'https://shopee.co.id/fixture',marketplace:'shopee',category_id:'00000000-0000-4000-8000-000000000003',audience:'women',price:80000,updated_at:'2026-11-01T00:00:00Z',first_published_at:'2026-10-01T00:00:00Z',note:'Contoh',sizes:[],colors:[],status:'active',deleted_at:null,product_images:[]};
+ const photoId='00000000-0000-4000-8000-000000000021',videoId='00000000-0000-4000-8000-000000000022',photoPath=item.id+'/'+photoId+'-1080.webp',videoPath=item.id+'/'+videoId+'.mp4';
+ let downloadFixture=false;const masterRequests=[];
  await page.route(authOrigin+'/**',async route=>{
   const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':studio,'access-control-allow-headers':'*','access-control-allow-methods':'GET, POST, PATCH, OPTIONS','content-type':'application/json'};
   const reply=(status,data)=>route.fulfill({status,headers,body:JSON.stringify(data)});
@@ -154,6 +156,12 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   }
   if(url.pathname==='/auth/v1/logout'){authenticated=false;return route.fulfill({status:204,headers});}
   if(url.pathname==='/rest/v1/products'){if(req.method()==='PATCH'){const patch=req.postDataJSON();if(url.searchParams.get('updated_at')!=='eq.'+item.updated_at)return reply(406,{code:'PGRST116',message:'Version conflict'});if('name' in patch){productWrites++;assert.equal(patch.category_id,item.category_id);Object.assign(item,patch,{updated_at:'2026-12-01T08:00:00Z'});return reply(200,{id:item.id,slug:item.slug,first_published_at:item.first_published_at,updated_at:item.updated_at});}marketWrites++;assert.equal(patch.price,90000);assert.deepEqual(patch.sizes,['M','L']);assert.deepEqual(patch.colors,['Hitam']);assert.equal('reviews' in patch,false);assert.ok(patch.price_checked_at);Object.assign(item,patch,{updated_at:'2026-11-30T00:00:00Z'});return reply(200,{updated_at:item.updated_at});}if((req.headers()['accept']||'').includes('vnd.pgrst.object'))return reply(200,item);return route.fulfill({status:200,headers:{...headers,'content-range':'0-0/1','access-control-expose-headers':'content-range'},body:JSON.stringify([item])});}
+  if(downloadFixture&&url.pathname==='/rest/v1/product_images')return reply(200,[{id:photoId,url:photoPath,position:0}]);
+  if(downloadFixture&&url.pathname==='/functions/v1/ootd-drive-archive'){
+   const b=req.postDataJSON();assert.equal(b.product_id,item.id);assert.ok((b.asset_id===photoId&&b.kind==='photo')||(b.asset_id===videoId&&b.kind==='video'));masterRequests.push(b.kind);
+   return route.fulfill({status:200,headers:{...headers,'content-type':b.kind==='photo'?'image/jpeg':'video/mp4'},body:Buffer.from(b.kind==='photo'?'fixture-original-photo':'fixture-original-video')});
+  }
+  if(downloadFixture&&url.pathname.includes('/storage/v1/object/')&&url.pathname.includes(photoId))return route.fulfill({status:200,headers:{...headers,'content-type':'image/webp'},body:Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA','base64')});
   if(url.pathname==='/rest/v1/categories'){const c={id:item.category_id,name:'Busana Muslim',slug:'busana-muslim',is_visible:true};return reply(200,url.searchParams.has('slug')?c:[c]);}
   if(url.pathname==='/functions/v1/ootd-caption'){if(req.postDataJSON()?.action==='describe')return reply(200,{description:'Deskripsi rapi dari fakta admin',source:'openai'});if(req.postDataJSON()?.action==='market_queue')return reply(200,{items:[]});if(req.postDataJSON()?.action==='inspect_market'){marketCount++;return reply(200,marketCount===1?{link_status:'unavailable',market_data:{price:null,sizes:[],colors:[],description:null}}:{link_status:'retrieved',market_data:{price:90000,sizes:['M','L'],colors:['Hitam'],description:'Deskripsi fixture'}});}if(req.postDataJSON()?.action==='classify')return reply(429,{error:'Kuota AI tercapai'});captionCount++;return reply(200,{text:'Caption fixture '+captionCount+' #afiliasi',grounded:false});}
   return reply(200,[]);
@@ -210,9 +218,22 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByText('Data marketplace diperbarui.',{exact:true}).waitFor();
  assert.equal(marketWrites,1);assert.equal(item.price,90000);
  await page.getByRole('button',{name:'Opsi Produk fixture',exact:true}).click();
- await page.getByRole('button',{name:'Unduh foto Produk fixture',exact:true}).click();
- await page.getByRole('heading',{name:'Unduh foto',exact:true}).waitFor();
+ downloadFixture=true;Object.assign(item,{video_path:videoPath,video_paths:[videoPath]});
+ await page.getByRole('button',{name:'Unduh Media Produk fixture',exact:true}).click();
+ await page.getByRole('heading',{name:'Unduh Media',exact:true}).waitFor();
+ const photoChoice=page.getByRole('checkbox',{name:'Pilih Foto 1 · Sampul',exact:true}),videoChoice=page.getByRole('checkbox',{name:'Pilih Video 1',exact:true});
+ await photoChoice.waitFor();assert.equal(await photoChoice.isChecked(),true);assert.equal(await videoChoice.isChecked(),true);
+ await photoChoice.uncheck();
+ const videoDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Unduh 1 media',exact:true}).click();const videoFile=await videoDownload;
+ assert.match(videoFile.suggestedFilename(),/\.mp4$/);assert.equal(fs.readFileSync(await videoFile.path(),'utf8'),'fixture-original-video');
+ await page.getByText(/1 media siap diunduh/).waitFor();
+ await photoChoice.check();
+ const zipDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Unduh 2 media (ZIP)',exact:true}).click();const zipFile=await zipDownload;
+ assert.match(zipFile.suggestedFilename(),/-media\.zip$/);const archive=fs.readFileSync(await zipFile.path());assert.equal(archive.readUInt32LE(0),0x04034b50);assert.ok(archive.includes(Buffer.from('fixture-original-photo')));assert.ok(archive.includes(Buffer.from('fixture-original-video')));
+ assert.deepEqual(masterRequests,['video','photo','video']);
+ await page.getByText(/2 media siap diunduh/).waitFor();
  await page.getByRole('button',{name:'Tutup',exact:true}).click();
+ downloadFixture=false;Object.assign(item,{video_path:null,video_paths:[]});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await page.screenshot({path:'browser-evidence/studio-affiliate-mobile.png',fullPage:true});
  await page.setViewportSize({width:1440,height:900});await page.screenshot({path:'browser-evidence/studio-affiliate-desktop.png',fullPage:true});
