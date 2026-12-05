@@ -141,7 +141,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  const photoId='00000000-0000-4000-8000-000000000021',videoId='00000000-0000-4000-8000-000000000022',photoPath=item.id+'/'+photoId+'-1080.webp',videoPath=item.id+'/'+videoId+'.mp4';
  let downloadFixture=false;const masterRequests=[];let uploadFixture=false,uploadDenied=false,uploadWrites=0;const uploadedObjects=new Map();const mp4Fixture=Buffer.concat([Buffer.from('000000186674797069736f6d0000020069736f6d6d703431','hex'),Buffer.from('fixture-original-video')]);
  await page.route(authOrigin+'/**',async route=>{
-  const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':studio,'access-control-allow-headers':'*, authorization','access-control-allow-methods':'GET, POST, PATCH, OPTIONS','content-type':'application/json'};
+  const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':studio,'access-control-allow-headers':req.headers()['access-control-request-headers']||'authorization, apikey, x-upsert, content-type, x-client-info','access-control-allow-methods':'GET, POST, PATCH, OPTIONS','content-type':'application/json'};
   const reply=(status,data)=>route.fulfill({status,headers,body:JSON.stringify(data)});
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
   if(url.pathname==='/auth/v1/token'){authenticated=true;return reply(200,session);}
@@ -274,8 +274,15 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.equal(await page.locator('.studio-product-grid.is-list').count(),0);
  await page.getByRole('button',{name:'Opsi Produk fixture',exact:true}).click();await page.getByRole('button',{name:'Edit produk',exact:true}).click();
  uploadFixture=true;uploadDenied=true;
- const uploadVideoInput=page.locator('input[type=file][accept="video/mp4,video/webm"]').last();
+ const uploadVideoInput=page.getByLabel('Unggah video (MP4/WebM)',{exact:true});
+ await uploadVideoInput.waitFor({state:'visible'});
+ // setInputFiles can dispatch change even when the input is disabled. Wait for
+ // Gallery's asynchronous initial load and the editor's media lock to clear.
+ await page.waitForFunction(()=>{const input=document.querySelector('.studio-video input[type=file]');return input&&!input.disabled;});
+ assert.equal(await uploadVideoInput.isEnabled(),true);
+ const deniedResponse=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().includes('/storage/v1/object/ootd-media-masters/'));
  await uploadVideoInput.setInputFiles({name:'uji-video.mp4',mimeType:'video/mp4',buffer:mp4Fixture});
+ assert.equal((await deniedResponse).status(),403,'the actual master upload must reach the denied storage fixture');
  await page.getByText('Upload gagal',{exact:true}).waitFor();
  assert.equal(uploadWrites,0);assert.equal(uploadedObjects.size,0);
  assert.equal(await page.locator('.video-upload-progress [role=alert]').textContent(),'Izin upload ditolak. Masuk ulang atau periksa akses Studio.');
