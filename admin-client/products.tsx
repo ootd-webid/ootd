@@ -1,8 +1,8 @@
 import {prepareVideo} from './video';
-import {prepareUploadVideo,videoUploadLimit} from '../lib/prepare-upload-video';
+import {prepareUploadVideo,uploadVideoMime,videoUploadLimit} from '../lib/prepare-upload-video';
 import {mp4Download} from '../lib/mp4-download';
 import type {VideoBucket} from '../lib/video-resumable';
-import {reliableVideoUpload} from '../lib/video-upload';
+import {reliableVideoUpload,sdkVideoUpload} from '../lib/video-upload';
 import publicProject from '../config/public-project.json';
 import {masterBucket,videoMasterPath,mediaExtension} from '../lib/media-master';
 import {downloadProductMaster} from './drive-archive';
@@ -178,11 +178,11 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
  async function upload(input:File,replace?:string){
   if(!p?.id||videoLock.current||uploading)return;
   if(galleryBusy||pending){setVideoProgress({file:input.name,stage:'prepare',percent:0,detail:'Media sedang diproses. Coba lagi setelah proses sebelumnya selesai.',status:'failed'});setRetryVideo({file:input,replace});return;}
-  const originalType=input.type.toLowerCase().split(';')[0],type=originalType==='video/mp4'||originalType==='video/webm'?originalType:(!originalType||originalType==='application/octet-stream')?/\.mp4$/i.test(input.name)?'video/mp4':/\.webm$/i.test(input.name)?'video/webm':'': '';
+  const type=uploadVideoMime(input.name,input.type);
   const file=type===input.type?input:new File([input],input.name,{type,lastModified:input.lastModified});
   const existing=productVideos(p);
   let stage:VideoUploadState['stage']='prepare',percent:number|null=0;
-  const report=(s:VideoUploadState['stage'],n:number|null,d:string,status:VideoUploadState['status']='running')=>{stage=s;percent=n;setVideoProgress({file:file.name,stage:s,percent:n,detail:d,status});};
+  const report=(s:VideoUploadState['stage'],n:number|null,d:string,status:VideoUploadState['status']='running')=>{stage=s;percent=n;setVideoProgress({file:file.name,fileInfo:(file.size/1048576).toFixed(2)+' MB · '+(file.type||'format tidak dikenal'),stage:s,percent:n,detail:d,status});};
   setRetryVideo(null);setMessage('');
   if(replace&&(!existing.includes(replace)||!validOwnedVideo(p.id,replace))){report('prepare',0,'Video sudah berubah. Muat ulang produk.','failed');return;}
   if(!replace&&existing.length>=maxProductVideos){report('prepare',0,'Maksimal tiga video per produk.','failed');return;}
@@ -198,11 +198,12 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
    const prepared=await prepareUploadVideo(file,signal=>prepareVideo(file,false,(seconds,duration)=>{if(!signal.aborted)report('prepare',duration?Math.min(99,Math.floor(seconds/duration*100)):null,duration?'Mengompres video · '+Math.floor(seconds)+'/'+Math.ceil(duration)+' detik':'Mengompres video · '+Math.floor(seconds)+' detik');},signal));
    const media=prepared.media;
    report('prepare',100,prepared.fallback?'Kompresi dilewati. Mengunggah file asli.':'Video siap diunggah');
-   await ensureStorageSpace(media.size+file.size);
    const path=p.id+'/'+crypto.randomUUID()+(media.type==='video/mp4'?'.mp4':'.webm');
    const bucket=sb.storage.from('product-videos'),master=sb.storage.from(masterBucket),masterPath=videoMasterPath(p.id,path);
    const transfer=async(bucketName:VideoBucket,objectPath:string,blob:Blob,s:VideoUploadState['stage'])=>{
-    await reliableVideoUpload({project:publicProject.url,key:publicProject.publishableKey,bucket:bucketName,path:objectPath,file:blob,token:async()=>{const session=await sb.auth.getSession();return session.data.session?.access_token??'';},progress:({sent,total,status,detail:note})=>report(s,Math.min(99,Math.floor(100*sent/total)),note??((sent/1048576).toFixed(2)+' / '+(total/1048576).toFixed(2)+' MB terkirim'),status==='retrying'?'retrying':'running'),confirmed:async()=>{const r=await sb.storage.from(bucketName).info(objectPath);return !r.error&&Number(r.data?.size)===blob.size;}});
+    report(s,0,'Menyiapkan transfer '+(blob.size/1048576).toFixed(2)+' MB');
+    const request={project:publicProject.url,key:publicProject.publishableKey,bucket:bucketName,path:objectPath,file:blob,token:async()=>{const session=await sb.auth.getSession();return session.data.session?.access_token??'';}};
+    await reliableVideoUpload({...request,sdkUpload:()=>sdkVideoUpload(request),progress:({sent,total,status,detail:note,indeterminate})=>report(s,indeterminate?null:Math.min(99,Math.floor(100*sent/total)),note??((sent/1048576).toFixed(2)+' / '+(total/1048576).toFixed(2)+' MB terkirim'),status==='retrying'?'retrying':'running'),confirmed:async()=>{const r=await sb.storage.from(bucketName).info(objectPath);return !r.error&&Number(r.data?.size)===blob.size;}});
     report(s,100,'File diterima storage');
    };
    // Do not link until both complete; retain existing video until replacement is confirmed.
