@@ -6,7 +6,7 @@ import {categoryParams,settingParams,productParams,firstCatalogSize} from '../li
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 type Category={id:string;name:string;slug:string};
 export const emptyCatalog={...storefrontDefaults,categories:[] as Category[],products:[] as Product[],looks:[] as Look[],failed:false};
-export type PublicCatalog=typeof emptyCatalog;
+export type PublicCatalog=typeof emptyCatalog&{initialReceived?:number};
 const cacheKey='ootd-public-catalog-v3',cacheLifetime=120_000;
 export function readCatalogCache():PublicCatalog|null{
  if(!url||!key)return null;
@@ -56,7 +56,7 @@ export function readInitialCatalog(slug:string|null):PublicCatalog|null{
   const ids=new Set(data.categories.map(c=>c.id));
   const products=data.products.filter(p=>ids.has(p.category_id)&&['active','soldout'].includes(p.status)&&(!slug||p.slug===slug)).map(asProduct);
   if(slug&&!products.length)return null;
-  return {...emptyCatalog,...parseStorefrontSettings(data.settings),categories:data.categories,products};
+  return {...emptyCatalog,...parseStorefrontSettings(data.settings),categories:data.categories,products,initialReceived:Number.isInteger(data.received)&&data.received>=products.length&&data.received<=firstCatalogSize?data.received:undefined};
  }catch{return null;}
 }
 export async function loadRelated(p:Product):Promise<Product[]>{
@@ -79,17 +79,19 @@ export async function loadLooks(products:Product[]){
  }
  return visibleLooks(looks,products);
 }
-export async function loadCatalog(onFirst?:(data:PublicCatalog)=>void){
+export async function loadCatalog(onFirst?:(data:PublicCatalog)=>void,seed?:PublicCatalog){
  if(!url||!key)return {...emptyCatalog,failed:true};
  const firstSize=firstCatalogSize,nextSize=100;
- const edge=await edgeCatalog();
- const settings=edge?Promise.resolve(parseStorefrontSettings(edge.settings)):loadSettings().catch(()=>null);
- const [categories,first]=edge?[edge.categories,edge.products]:await Promise.all([rows<Category>('categories',categoryParams),productPage(0,firstSize)]);
+ const initial=seed&&Number.isInteger(seed.initialReceived)&&seed.initialReceived!>=seed.products.length&&seed.initialReceived!<=firstSize?seed:undefined;
+ const edge=initial?null:await edgeCatalog();
+ const initialSettings=initial?{title:initial.title,description:initial.description,disclosure:initial.disclosure}:undefined;
+ const settings=initialSettings?Promise.resolve(initialSettings):edge?Promise.resolve(parseStorefrontSettings(edge.settings)):loadSettings().catch(()=>null);
+ const [categories,first]=initial?[initial.categories,initial.products]:edge?[edge.categories,edge.products]:await Promise.all([rows<Category>('categories',categoryParams),productPage(0,firstSize)]);
  const categoryIds=new Set(categories.map(c=>c.id)),products=new Map<string,Product>();
  const add=(page:ProductRow[])=>{for(const p of page)if(categoryIds.has(p.category_id)&&['active','soldout'].includes(p.status))products.set(p.id,asProduct(p));};
- const snapshot=()=>({...emptyCatalog,...(edge?parseStorefrontSettings(edge.settings):{}),categories,products:[...products.values()]});
+ const snapshot=()=>({...emptyCatalog,...(initialSettings??(edge?parseStorefrontSettings(edge.settings):{})),categories,products:[...products.values()]});
  add(first);
- const received=edge?.received??first.length;
+ const received=initial?.initialReceived??edge?.received??first.length;
  if(first.length)onFirst?.(snapshot());
  let offset=received;
  if(received===firstSize)for(;;){const data=await productPage(offset,nextSize);add(data);offset+=data.length;if(data.length<nextSize)break;}

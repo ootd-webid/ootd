@@ -8,6 +8,7 @@ import {LookDetail} from '../components/looks';
 import {TermsContent,ContactContent,PrivacyContent} from '../components/site-information';
 import {lookProducts} from '../lib/catalog-integrity';
 import {relatedProducts} from '../lib/catalog-ui';
+import {firstCatalogSize} from '../lib/public-catalog-fields';
 import type {Product} from '../lib/catalog-types';
 import {emptyCatalog,loadCatalog,loadProduct,loadSettings,loadLooks,readCatalogCache,readInitialCatalog,loadRelated} from './catalog';
 import '../app/styles/tokens.css';
@@ -17,27 +18,29 @@ import './preview.css';
 function App(){
  const q=new URLSearchParams(location.search),slug=q.get('produk'),outfit=q.get('outfit'),info=q.get('halaman');
  const [initial]=useState(()=>!outfit&&!info?(readInitialCatalog(slug)??(!slug?readCatalogCache():null)):null);
- const [data,setData]=useState(initial??emptyCatalog),[loading,setLoading]=useState(!initial),[partial,setPartial]=useState(Boolean(initial&&!slug&&!outfit&&q.get('kategori')&&q.get('kategori')!=='tersimpan'));
+ const [data,setData]=useState(initial??emptyCatalog),[loading,setLoading]=useState(!initial),[partial,setPartial]=useState(Boolean(initial&&!slug&&!outfit&&((q.get('kategori')&&q.get('kategori')!=='tersimpan')||initial.initialReceived===firstCatalogSize)));
  useEffect(()=>{
   let active=true,busy=false,hasData=!!initial,lastRefresh=0;
   const refreshInterval=5*60*1000;
+  let seed=!slug&&!outfit&&!q.get('kategori')&&initial?.initialReceived!==undefined?initial:undefined;
   if(info){
    if(info==='tentang')void loadSettings().then(settings=>{if(active)setData(d=>({...d,...settings}));}).catch(()=>{});
    setLoading(false);return()=>{active=false;};
   }
   const refresh=async()=>{
    if(busy||!active)return;busy=true;
+   const firstSeed=seed;seed=undefined;
    try{
     const catalog=slug?await loadProduct(slug):await loadCatalog(!slug&&!outfit&&!hasData?first=>{
      if(active&&first.products.length){setData(first);setPartial(true);setLoading(false);hasData=true;}
-    }:undefined);
+    }:undefined,firstSeed);
     if(!active)return;
     if(outfit&&!slug&&!catalog.failed)catalog.looks=await loadLooks(catalog.products);
     if(!active)return;
     setData(catalog);setPartial(false);setLoading(false);hasData=!catalog.failed;if(hasData)lastRefresh=Date.now();
 
    }catch{
-    if(active){const cached=!slug&&!outfit?readCatalogCache():null;setData(cached??{...emptyCatalog,failed:true});hasData=!!cached;setPartial(false);setLoading(false);}
+    if(active){const cached=!slug&&!outfit?readCatalogCache():null;setData(current=>cached??(firstSeed?{...current,failed:true}:{...emptyCatalog,failed:true}));hasData=!!cached||!!firstSeed;setPartial(false);setLoading(false);}
    }finally{busy=false;}
   };
   void refresh();
