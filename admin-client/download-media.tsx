@@ -7,6 +7,8 @@ import {mediaExtension,photoMasterPath,videoMasterPath} from '../lib/media-maste
 import {photoPaths,validOwnedVideo} from '../lib/media-edit';
 import {productVideos} from '../lib/media-library';
 import {saveFile,zipFiles} from './download-photos';
+import {prepareVideo} from './video';
+import {mp4Download} from '../lib/mp4-download';
 
 type Asset={kind:'photo'|'video';id:string;path:string;label:string;preview?:string};
 const key=(a:Asset)=>a.kind+':'+a.id;
@@ -52,7 +54,7 @@ export function DownloadMedia({id}:{id:string}){
   lock.current=true;setBusy(true);setError(false);setMessage('Menyiapkan media…');
   try{
    const sb=await requireAdmin(),files:{name:string;blob:Blob;data?:Uint8Array}[]=[];
-   let drive=0,staging=0,legacy=0;
+   let drive=0,staging=0,legacy=0,converted=0,mp4Fallback=0;
    for(const [index,a] of chosen.entries()){
     if(!mounted.current)return;
     setMessage('Menyiapkan '+(index+1)+'/'+chosen.length+' media…');
@@ -66,7 +68,12 @@ export function DownloadMedia({id}:{id:string}){
      blob=result.data;legacy++;
     }
     if(!blob)throw Error(a.label+' tidak tersedia.');
-    files.push({name:'ootd-'+a.kind+'-'+a.id+'.'+mediaExtension(blob.type),blob});
+    if(a.kind==='video'){
+     if(blob.type==='video/webm')setMessage('Menyiapkan MP4 '+(index+1)+'/'+chosen.length+'…');
+     const result=await mp4Download(blob,source=>prepareVideo(source,true),a.path.endsWith('.mp4')?async()=>{const r=await sb.storage.from('product-videos').download(a.path);return r.error?null:r.data;}:undefined);
+     blob=result.blob;if(result.converted)converted++;if(result.fallback)mp4Fallback++;
+    }
+    files.push({name:'ootd-'+a.kind+'-'+a.id+'.'+(a.kind==='video'?'mp4':mediaExtension(blob.type)),blob});
    }
    if(!mounted.current)return;
    if(files.length===1)saveFile(files[0].blob,files[0].name);
@@ -76,7 +83,7 @@ export function DownloadMedia({id}:{id:string}){
     if(!mounted.current)return;
     saveFile(zipFiles(entries),'ootd-'+id.slice(0,8)+'-media.zip');
    }
-   setMessage(files.length+' media siap diunduh. '+masterDownloadSummary(drive,staging,legacy));
+   setMessage(files.length+' media siap diunduh. '+masterDownloadSummary(drive,staging,legacy)+(converted?' '+converted+' video dikonversi ke MP4.':'')+(mp4Fallback?' '+mp4Fallback+' video menggunakan MP4 versi etalase.':''));
   }catch(e){if(mounted.current){setError(true);setMessage(e instanceof Error?e.message:'Unduhan gagal. Coba lagi.');}}
   finally{lock.current=false;if(mounted.current)setBusy(false);}
  }
