@@ -13,7 +13,7 @@ test('Journal outage is retryable and does not incorrectly deindex published pag
 
 test('Journal shares storefront theme bootstrap and removes repeated commission copy',async()=>{const p={id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',slug:'hijab',name:'Hijab',price:10000,status:'active',product_images:[]};const fetcher:typeof fetch=async input=>Response.json(String(input).includes('/rest/v1/products')?[p]:[{...article,product_ids:[p.id]}]);const r=await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),fetcher);assert.equal(r.status,200);const html=await r.text();assert.match(html,/data-theme="light"/);assert.match(html,/src="\/theme-init.js"/);assert.match(html,/href="\/journal-theme.css"/);assert.match(html,/src="\/journal-theme.js"/);assert.match(html,/aria-label="Ganti tema"/);assert.match(html,/Pilihan produk OOTD/);assert.ok(!html.includes('Tautan pembelian pada halaman produk dapat memberikan komisi kepada OOTD.'));assert.ok(!html.includes('prefers-color-scheme:dark'));});
 
-test('article renders compact heading and cover together, with product grid',async()=>{const p={id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',slug:'hijab',name:'Hijab',price:10000,status:'active',product_images:[{id:'cccccccc-cccc-cccc-cccc-cccccccccccc',position:0}]};const fetcher:typeof fetch=async input=>Response.json(String(input).includes('/rest/v1/products')?[p]:[{...article,product_ids:[p.id]}]);const r=await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),fetcher);const html=await r.text();assert.equal(r.status,200);assert.match(html,/<header class="article-head has-cover">[\s\S]*?<h1>[\s\S]*?<img class="cover"[\s\S]*?<\/header><div class="prose">/);assert.match(html,/class="recommend-grid"/);});
+test('article renders large high-resolution cover below metadata, with product grid',async()=>{const p={id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',slug:'hijab',name:'Hijab',price:10000,status:'active',product_images:[{id:'cccccccc-cccc-cccc-cccc-cccccccccccc',position:0}]};const fetcher:typeof fetch=async input=>Response.json(String(input).includes('/rest/v1/products')?[p]:[{...article,product_ids:[p.id]}]);const r=await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),fetcher);const html=await r.text();assert.equal(r.status,200);assert.match(html,/<header class="article-head has-cover">[\s\S]*?<h1>[\s\S]*?<img class="cover"[\s\S]*?<\/header><div class="prose">/);assert.match(html,/class="recommend-grid"/);assert.match(html,/class="cover" src="[^"]+\?size=full"/);});
 
 test('Journal lists ready narration and defers media until playback',async()=>{
  const ready={...article,ootd_journal_audio_jobs:[{state:'ready',duration_seconds:125,article_revision:3}]};
@@ -41,4 +41,16 @@ test('Journal tracking links preserve the canonical article URL and archive visi
  const archived=await journalResponse(req,mock([]));assert.equal(archived.status,404);
  const sitemap=await journalResponse(new Request('https://ootd.web.id/journal/sitemap.xml'),mock([]));
  assert.ok(!(await sitemap.text()).includes('/journal/panduan-hijab'));
+});
+
+test('Journal marks only narrated title and body when audio is ready',async()=>{
+ const ready={...article,ootd_journal_audio_jobs:[{state:'ready',duration_seconds:125,article_revision:3}]};
+ const r=await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),mock([ready]));const html=await r.text();
+ assert.match(html,/<h1><span data-narration-title>Panduan hijab &lt;script&gt;<\/span><\/h1>/);
+ assert.match(html,/<h2 data-narration-block>Pilih bahan<\/h2>/);
+ assert.match(html,/<p data-narration-block>Teks &lt;img/);
+ assert.match(html,/class="narration-status"/);assert.match(html,/Sorotan kalimat mengikuti perkiraan posisi suara/);
+ assert.doesNotMatch(html,/<p class="intro"[^>]*data-narration/);
+ const plain=await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),mock([article]));
+ assert.doesNotMatch(await plain.text(),/data-narration-(title|block)/);
 });
