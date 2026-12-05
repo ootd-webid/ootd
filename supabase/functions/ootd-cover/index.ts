@@ -43,7 +43,7 @@ async function chooseReference(j:any,context:ProductContext){
  console.info('ootd-cover: reference_selected '+(selected+1)+'/'+candidates.length);
  return saved;
 }
-async function store(j:any,w:number,b:Uint8Array){const r=await bucket.upload(path(j,w),b,{contentType:'image/webp',cacheControl:'31536000',upsert:false});if(r.error)throw Error('storage_failed');}
+async function store(j:any,w:number,b:Uint8Array){const r=await bucket.upload(path(j,w),b,{contentType:'image/webp',cacheControl:'31536000',upsert:false});if(r.error){try{await download(path(j,w));}catch{throw Error('storage_failed');}}}
 function errorCode(e:unknown){if(e instanceof Error&&['AbortError','TimeoutError'].includes(e.name))return 'provider_timeout';return e instanceof Error&&/^[a-z0-9_]{1,100}$/i.test(e.message)?e.message:'request_uncertain';}
 async function permitted(j:any){
  if(!j?.automatic)return true;
@@ -95,23 +95,41 @@ async function generate(id:string){
  const bytes=Uint8Array.from(atob(b),c=>c.charCodeAt(0));if(!webp(bytes)||bytes.length>1024*1024)throw Error('image_output_invalid');
  const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';
  const normalized=await normalize(bytes,purpose);
- if(purpose==='catalog_cover'){const master=await db.storage.from('ootd-media-masters').upload(j.product_id+'/'+j.id+'-photo-master',bytes,{contentType:'image/webp',cacheControl:'3600',upsert:false});if(master.error)throw Error('master_storage_failed');}
  await store(j,1080,normalized);
- return update(id,'generating',{state:'generated',pipeline_version:versionFor(purpose),usage:v.usage??null,output_width:purposes[purpose].width,output_height:purposes[purpose].height});
+ const saved=await update(id,'generating',{state:'generated',pipeline_version:versionFor(purpose),usage:v.usage??null,output_width:purposes[purpose].width,output_height:purposes[purpose].height,error_code:null});
+ if(!saved)return job(id);
+ if(purpose==='catalog_cover'){
+  // The catalog object is already durable. A master upload is optional and cannot invalidate it.
+  try{const master=await db.storage.from('ootd-media-masters').upload(j.product_id+'/'+j.id+'-photo-master',bytes,{contentType:'image/webp',cacheControl:'3600',upsert:false});if(master.error)console.warn('ootd-cover: master_storage_failed');}catch{console.warn('ootd-cover: master_storage_failed');}
+  return process(id);
+ }
+ return saved;
  }catch(e){const code=errorCode(e);console.warn('ootd-cover: '+code);return update(id,'generating',{state:'failed',error_code:code});}
+}
+async function thumbnail(j:any,img:Image){
+ img.resize({width:Math.min(360,img.width)});let thumb=await img.encodeWebP({quality:75,effort:0,threads:1});if(thumb.length>80*1024)thumb=await img.encodeWebP({quality:60,effort:0,threads:1});if(thumb.length>100*1024||!webp(thumb))throw Error('thumbnail_invalid');
+ await store(j,360,thumb);
 }
 async function process(id:string){
  const j=await update(id,'generated',{state:'processing'});if(!j)return job(id);
  try{
- if(!await permitted(j))throw Error('automation_disabled');const context=await productContext(j),a=await source(j),b=await download(path(j,1080));
+ if(!await permitted(j))throw Error('automation_disabled');const context=await productContext(j),b=await download(path(j,1080));
  const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';const img=await Image.decode(b),expected=purposes[purpose];if((j.pipeline_version!==versionFor(purpose)&&!(purpose==='catalog_cover'&&j.pipeline_version==='catalog-square-v5'))||img.width!==expected.width||img.height!==expected.height)throw Error('image_dimensions');
- const area=safeRect(purpose),usable=purpose==='catalog_cover'?undefined:await img.clone().crop(area.x,area.y,area.width,area.height).encodeWebP({quality:85,effort:0,threads:1});
+ // Catalog output is accepted after deterministic media validation; never call a paid visual judge.
+ if(purpose==='catalog_cover'){
+  await thumbnail(j,img);
+  const ready=await update(id,'processing',{state:'ready',fidelity:'pass',error_code:null,verification_result:{stage:'technical_validation',reason:'Foto valid dan siap diterapkan tanpa penilaian AI tambahan.',previous_review:j.verification_result??null}});
+  if(!ready)return job(id);
+  const result=await apply(id);
+  if(result!=='published'&&result!=='not_ready'&&result!=='missing_media')await update(id,'ready',{state:'failed',error_code:result});
+  return job(id);
+ }
+ const a=await source(j),area=safeRect(purpose),usable=await img.clone().crop(area.x,area.y,area.width,area.height).encodeWebP({quality:85,effort:0,threads:1});
  const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+openai,'Content-Type':'application/json'},body:JSON.stringify(fidelityPayload(a,b,context,purpose,usable)),signal:AbortSignal.timeout(60000)});
  console.info('ootd-cover: fidelity_api_status='+r.status);
  const reviewed=await r.json().catch(()=>null),decision=fidelityDecision(reviewed);if(!r.ok||!fidelityPass(reviewed))return update(id,'processing',{state:'failed',fidelity:'review',error_code:r.ok?(decision?.pass&&decision.focus_pass&&!decision.aesthetic_pass?'premium_quality_not_confirmed':'fidelity_or_focus_not_confirmed'):'verification_http_'+r.status,verification_usage:reviewed?.usage??null,verification_result:fidelityDecision(reviewed)??{error:r.ok?'invalid_review':'verification_http_'+r.status}});
  
- img.resize({width:Math.min(360,img.width)});let thumb=await img.encodeWebP({quality:75,effort:0,threads:1});if(thumb.length>80*1024)thumb=await img.encodeWebP({quality:60,effort:0,threads:1});if(thumb.length>100*1024||!webp(thumb))throw Error('thumbnail_invalid');
- await store(j,360,thumb);return update(id,'processing',{state:'ready',fidelity:'pass',verification_usage:reviewed?.usage??null,verification_result:fidelityDecision(reviewed)});
+ await thumbnail(j,img);return update(id,'processing',{state:'ready',fidelity:'pass',verification_usage:reviewed?.usage??null,verification_result:fidelityDecision(reviewed)});
  }catch(e){const code=errorCode(e);console.warn('ootd-cover: '+code);return update(id,'processing',{state:'failed',error_code:code});}
 }
 async function apply(id:string){const r=await db.rpc('ootd_cover_apply',{job:id});if(r.error)throw Error('apply_failed');return r.data;}
@@ -129,7 +147,7 @@ Deno.serve(async(req)=>{
   const queued=await job(internal);
   if(!queued||req.headers.get('x-ootd-cover-ticket')!==queued.internal_ticket)return respond(403,{error:'Job tidak sah.'});
   if(b.action==='preview')return respond(200,{job:await view(queued)});
-  if(b.action==='apply'){const result=await apply(internal);if(result!=='published'&&result!=='not_ready')await update(internal,'ready',{state:'failed',error_code:result});return respond(200,{result});}
+  if(b.action==='apply'){const result=await apply(internal);if(result==='missing_media')await update(internal,'ready',{state:'generated',error_code:result});else if(result!=='published'&&result!=='not_ready')await update(internal,'ready',{state:'failed',error_code:result});return respond(200,{result});}
   const j=b.action==='generate'?await generate(internal):await process(internal);return respond(200,{state:j?.state,error_code:j?.error_code});
  }
  const token=req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];if(!token)return respond(401,{error:'Masuk ke Studio.'});
