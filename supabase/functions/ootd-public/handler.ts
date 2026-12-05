@@ -21,6 +21,8 @@ export type Backend={
  product(slug:string):Promise<{affiliate_url:string;marketplace:string}|null>;
  sign(path:string,seconds:number):Promise<string|null>;
  seo?(offset:number,slug?:string):Promise<{slug:string;name?:string;note?:string;product_images?:{id:string;position:number}[]}[]>;
+ journal?(mode:'list'|'article'|'sitemap',offset:number,slug?:string):Promise<{id?:string;slug:string;title?:string;excerpt?:string;topic?:string;product_ids?:string[];published_at?:string;updated_at?:string;body?:string}[]>;
+ journalProducts?(ids:string[]):Promise<{id:string;slug:string;name:string;price:number;status:string;product_images:{id:string;position:number}[]}[]>;
 };
 export function handler(key:string,backend:Backend){
  return async(req:Request)=>{
@@ -71,6 +73,26 @@ export function handler(key:string,backend:Backend){
     if(id==='product'){
      const slug=u.searchParams.get('slug')??'';if(!/^[a-z0-9][a-z0-9-]{0,240}$/.test(slug))return json(400,{error:'Slug tidak valid'});
      const rows=await backend.seo(0,slug);return json(200,rows.map(p=>({slug:p.slug,name:p.name,note:p.note,product_images:p.product_images?.map(i=>({id:i.id,position:i.position}))??[]})));
+    }
+    return json(404,{error:'Tidak ditemukan'});
+   }
+   if(action==='journal'){
+    if(id==='products'&&backend.journalProducts){
+     const ids=(u.searchParams.get('ids')??'').split(',');
+     if([...u.searchParams.keys()].some(k=>k!=='ids')||u.searchParams.getAll('ids').length!==1||ids.length<1||ids.length>95||ids.some(x=>!uuid.test(x))||new Set(ids).size!==ids.length)return json(400,{error:'Produk tidak valid'});
+     const rows=await backend.journalProducts(ids);return json(200,rows.map(p=>({id:p.id,slug:p.slug,name:p.name,price:p.price,status:p.status,product_images:p.product_images.map(i=>({id:i.id,position:i.position}))})));
+    }
+    if(!backend.journal)return json(503,{error:'Journal belum tersedia'});
+    if(id==='article'){
+     const slug=u.searchParams.get('slug')??'';
+     if([...u.searchParams.keys()].some(k=>k!=='slug')||u.searchParams.getAll('slug').length!==1||slug.length>160||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))return json(400,{error:'Slug tidak valid'});
+     const rows=await backend.journal('article',0,slug);return json(200,rows.map(a=>({id:a.id,slug:a.slug,title:a.title,excerpt:a.excerpt,topic:a.topic,product_ids:a.product_ids,published_at:a.published_at,updated_at:a.updated_at,body:a.body})));
+    }
+    if(id==='list'||id==='sitemap'){
+     const raw=u.searchParams.get('offset')??'0',offset=Number(raw);
+     if([...u.searchParams.keys()].some(k=>k!=='offset')||u.searchParams.getAll('offset').length>1||!/^\d{1,5}$/.test(raw)||offset>49000||offset%(id==='list'?18:500)!==0)return json(400,{error:'Offset tidak valid'});
+     const rows=await backend.journal(id,offset);
+     return json(200,id==='sitemap'?rows.map(a=>({slug:a.slug})):rows.map(a=>({id:a.id,slug:a.slug,title:a.title,excerpt:a.excerpt,topic:a.topic,product_ids:a.product_ids,published_at:a.published_at,updated_at:a.updated_at})));
     }
     return json(404,{error:'Tidak ditemukan'});
    }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {sitemap,publicMetadata} from '../cloudflare/seo';
 import config from '../config/public-project.json';
+import {journalResponse} from '../cloudflare/journal';
 async function main(){
  const query=new URL(config.url+'/rest/v1/products');query.search=new URLSearchParams({select:'slug',status:'in.(active,soldout)',order:'slug.asc',limit:'1'}).toString();
  const r=await fetch(query.href,{headers:{apikey:config.publishableKey},signal:AbortSignal.timeout(10000)});assert.equal(r.status,200,'public catalog must be reachable');
@@ -9,6 +10,10 @@ async function main(){
  const map=await sitemap();assert.equal(map.status,200,'sitemap must work against real public Supabase REST API');
  const xml=await map.text();assert.match(xml,/<urlset xmlns=/);assert.ok(xml.includes('https://ootd.web.id/?halaman=kontak'));
  if(rows[0]){const slug=rows[0].slug;assert.ok(xml.includes('https://ootd.web.id/?produk='+encodeURIComponent(slug)));const detail=await publicMetadata(new Response('<html><head><title>Preview</title></head></html>'),new URL('https://ootd.web.id/?produk='+encodeURIComponent(slug)),'GET');assert.equal(detail.status,200);assert.match(await detail.text(),/name="robots" content="index,follow"/);}
- console.log('PASS SEO live: actual anonymous catalog, XML sitemap, product canonical metadata');
+ const journalEdge=await fetch(config.url+'/functions/v1/ootd-public/journal/sitemap?offset=0',{headers:{apikey:config.publishableKey},signal:AbortSignal.timeout(15000)});assert.equal(journalEdge.status,200,'Journal edge fallback must be reachable');const articles=await journalEdge.json() as {slug:string}[];
+ const journalMap=await journalResponse(new Request('https://ootd.web.id/journal/sitemap.xml'));assert.equal(journalMap.status,200);assert.match(await journalMap.text(),/<urlset/);
+ const journalHome=await journalResponse(new Request('https://ootd.web.id/journal'));assert.equal(journalHome.status,200);
+ if(articles[0]){const page=await journalResponse(new Request('https://ootd.web.id/journal/'+articles[0].slug));assert.equal(page.status,200);assert.match(await page.text(),/"@type":"Article"/);}
+ console.log('PASS SEO live: actual anonymous catalog, XML sitemap, product canonical metadata and Journal');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

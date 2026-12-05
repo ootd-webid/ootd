@@ -18,6 +18,13 @@ const backend:Backend={
   if(slug){const {data,error}=await anon.from('products').select('slug,name,note,product_images(id,position)').eq('slug',slug).in('status',['active','soldout']).limit(1);if(error)throw error;return data;}
   const {data,error}=await anon.from('products').select('slug').in('status',['active','soldout']).order('slug').range(offset,offset+499);if(error)throw error;return data;
  },
+ async journal(mode,offset,slug){
+  const columns='id,slug,title,excerpt,topic,product_ids,published_at,updated_at';
+  const q=anon.from('ootd_journal_articles').select(mode==='sitemap'?'slug':mode==='article'?columns+',body':columns).eq('status','published').lte('published_at',new Date().toISOString());
+  const {data,error}=mode==='article'?await q.eq('slug',slug!).limit(1):mode==='sitemap'?await q.order('slug').range(offset,offset+499):await q.order('published_at',{ascending:false}).order('id').range(offset,offset+18);
+  if(error)throw Error('journal_read');return data as unknown as Awaited<ReturnType<NonNullable<Backend['journal']>>>;
+ },
+ async journalProducts(ids){const {data,error}=await anon.from('products').select('id,slug,name,price,status,product_images(id,position)').in('id',ids).in('status',['active','soldout']).limit(ids.length);if(error)throw Error('journal_products');return data;},
  async sign(path,seconds){const {data,error}=await admin.storage.from('fashion-images').createSignedUrl(path,seconds);if(error)return null;return data.signedUrl;}
 };
 Deno.serve(handler(key,backend));
