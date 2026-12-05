@@ -27,6 +27,20 @@ const fixture=buildSync({stdin:{contents:`
    await page.getByRole('dialog').getByRole('button',{name:/^(Beli|Lihat) di Shopee$/}).waitFor();
    assert.ok(await page.locator('.product-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'dialog must fit viewport');
    assert.ok(await page.locator('.media-sequence').evaluate(el=>el.getBoundingClientRect().right<=innerWidth),'gallery must stay within screen');
+   const gallery=page.locator('.media-sequence');
+   const videoTile=gallery.getByRole('button',{name:'Lihat video 1',exact:true});
+   assert.equal(await videoTile.count(),1,'video uses an accessible thumbnail');
+   assert.equal(await videoTile.innerText(),'','video has no numbered text label');
+   assert.equal(await gallery.getByText(/Jeda foto|Lanjutkan foto/).count(),0,'slideshow controls removed');
+   const tileSize=el=>{const r=el.getBoundingClientRect();return [r.width,r.height];};
+   assert.deepEqual(await videoTile.evaluate(tileSize),await gallery.getByRole('button',{name:'Lihat foto 1',exact:true}).evaluate(tileSize),'video and photo tiles have equal size');
+   if(width===390){
+    await page.waitForTimeout(4800);
+    assert.equal(await gallery.getByRole('button',{name:'Lihat foto 1',exact:true}).getAttribute('aria-pressed'),'true','gallery remains on selected photo without automatic advance');
+    await videoTile.click();assert.equal(await videoTile.getAttribute('aria-pressed'),'true');
+    await gallery.getByRole('button',{name:'Lihat foto 2',exact:true}).click();
+    assert.equal(await gallery.getByRole('button',{name:'Lihat foto 2',exact:true}).getAttribute('aria-pressed'),'true','manual navigation remains available');
+   }
    if(width>620){assert.ok(await page.locator('.catalog.wrap').evaluate(el=>el.getBoundingClientRect().width>=innerWidth-2),'desktop catalog must span viewport');}
    const columns=await page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);assert.equal(columns,width>=1440?6:width>=1200?5:2,'responsive editorial grid');
    if(width<=620){

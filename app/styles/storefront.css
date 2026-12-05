@@ -282,3 +282,11 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
 .photo-viewer .photo-viewer-image .catalog-image-frame{width:100%;height:100%;display:grid;place-items:center}
 .photo-viewer .photo-viewer-image :is(.product-photo,.missing-photo){width:100%;height:100%;max-height:none;max-width:100%;aspect-ratio:auto;object-fit:contain;border-radius:0}
 @media(max-width:620px){.catalog-editorial .product-grid article .fashion-card-price .save{width:36px;height:36px;min-width:36px;min-height:36px;background:transparent}.detail-photo-expand{right:6px;bottom:6px}}
+
+/* Video tiles share the same geometry as photo thumbnails; no autoplay in the strip. */
+.media-sequence .video-thumbnail{display:grid;place-items:center;overflow:hidden}
+.video-thumbnail-frame{position:relative;display:block;width:44px;height:44px;overflow:hidden;border-radius:4px;background:var(--surface);color:var(--ink)}
+.video-thumbnail-preview{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0}
+.video-thumbnail-preview[data-ready=true]{opacity:1}
+.video-thumbnail-play{position:absolute;right:3px;bottom:3px;width:18px;height:18px;display:grid;place-items:center;border-radius:50%;background:#000b;color:#fff;pointer-events:none}
+.video-thumbnail-frame:not(:has(.video-thumbnail-preview[data-ready=true])) .video-thumbnail-play{right:50%;bottom:50%;transform:translate(50%,50%)}

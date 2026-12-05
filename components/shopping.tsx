@@ -80,34 +80,48 @@ function ProductVideo({path}:{path:string}){
   {url&&!failed?<video ref={player} aria-label="Video produk" controls playsInline preload="none" src={url} className="product-video" onError={()=>setFailed(true)}/>:<p role="status">{failed?'Video belum dapat diputar.':'Memuat video…'}</p>}
  </div>;
 }
+// A thumbnail shows a real, paused frame. Sign and load only when the tile is near the viewport.
+function VideoThumbnail({path}:{path:string}){
+ const tile=useRef<HTMLSpanElement>(null);
+ const [visible,setVisible]=useState(false),[url,setUrl]=useState(''),[ready,setReady]=useState(false);
+ useEffect(()=>{
+  if(visible||!tile.current)return;
+  if(typeof IntersectionObserver==='undefined'){setVisible(true);return;}
+  const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){setVisible(true);observer.disconnect();}},{rootMargin:'120px'});
+  observer.observe(tile.current);return()=>observer.disconnect();
+ },[visible]);
+ useEffect(()=>{
+  if(!visible)return;let active=true;
+  setUrl('');setReady(false);
+  void publicVideo(path).then(src=>{if(active&&src)setUrl(src+'#t=0.1');}).catch(()=>{});
+  return()=>{active=false;};
+ },[path,visible]);
+ return <span ref={tile} className="video-thumbnail-frame" aria-hidden="true">
+  {url&&<video className="video-thumbnail-preview" data-ready={ready} src={url} muted playsInline preload="metadata" tabIndex={-1}
+    onLoadedMetadata={e=>{const v=e.currentTarget;if(Number.isFinite(v.duration)&&v.duration>0){try{v.currentTime=Math.min(0.1,v.duration/2);}catch{}}}}
+    onLoadedData={()=>setReady(true)} onSeeked={()=>setReady(true)} onError={()=>setReady(false)}/>}
+  <span className="video-thumbnail-play"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>
+ </span>;
+}
 function Details({p,saved,toggle,related=[],full=false,startVideo=false}:{startVideo?:boolean;p:Product;saved:boolean;toggle:()=>void;related?:Product[];full?:boolean}){
   useEffect(()=>{recordTraffic('view',p.slug);},[p.slug]);
   const videoIndex=p.product_images.length;
   const videos=productVideos(p);
   const total=videoIndex+videos.length;
   const [index,setIndex]=useState(startVideo&&videos.length?videoIndex:0);
-  const [paused,setPaused]=useState(false),[viewerOpen,setViewerOpen]=useState(false);
+  const [viewerOpen,setViewerOpen]=useState(false);
   const start=useRef(0),viewerStart=useRef<number|null>(null),photoViewer=useRef<HTMLDialogElement>(null),expandButton=useRef<HTMLButtonElement>(null);
-  useEffect(()=>{
-    if(paused||total<2||index>=videoIndex)return;
-    const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
-    if(motion.matches)return;
-    const timer=window.setInterval(()=>{
-      if(document.visibilityState==='visible'&&!motion.matches)setIndex(i=>(i+1)%total);
-    },4500);
-    return()=>window.clearInterval(timer);
-  },[paused,index,videoIndex,total]);
   const showingVideo=videos[index-videoIndex];
   function movePhoto(direction:-1|1){setIndex(i=>stepPhotoIndex(i,videoIndex,direction));}
   function openPhotoViewer(){
     if(!p.product_images[index]||!photoViewer.current||photoViewer.current.open)return;
-    setPaused(true);photoViewer.current.showModal();setViewerOpen(true);
+    photoViewer.current.showModal();setViewerOpen(true);
   }
   return <div className="details-grid product-details"><div className="detail-gallery">
     <div className="detail-media">
       {showingVideo?<ProductVideo key={showingVideo} path={showingVideo}/>:<div onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{
         const delta=e.changedTouches[0].clientX-start.current;
-        if(Math.abs(delta)>40){setPaused(true);setIndex(i=>Math.max(0,Math.min(total-1,i+(delta<0?1:-1))));}
+        if(Math.abs(delta)>40){setIndex(i=>Math.max(0,Math.min(total-1,i+(delta<0?1:-1))));}
       }}><Photo p={p} index={index} priority={full&&index===0}/></div>}
       {!showingVideo&&p.product_images[index]&&<button type="button" ref={expandButton} className="detail-photo-expand" aria-label="Lihat foto layar penuh" title="Lihat foto layar penuh" onClick={openPhotoViewer}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button>}
     </div>
@@ -123,9 +137,8 @@ function Details({p,saved,toggle,related=[],full=false,startVideo=false}:{startV
       </footer>
     </dialog>
     {total>1&&<div className="chips media-sequence" role="group" aria-label="Galeri produk">
-      {p.product_images.map((image,i)=><button className="chip gallery-thumbnail" key={image.id} aria-label={'Lihat foto '+(i+1)} aria-pressed={index===i} onClick={()=>{setPaused(true);setIndex(i);}}><Photo p={p} index={i} small/></button>)}
-      {videos.map((path,i)=><button key={path} className="chip" aria-pressed={index===videoIndex+i} onClick={()=>{setPaused(true);setIndex(videoIndex+i);}}>▶ Video {videos.length>1?i+1:''}</button>)}
-      {videoIndex>1&&index<videoIndex&&<button className="chip" onClick={()=>setPaused(v=>!v)}>{paused?'Lanjutkan foto':'Jeda foto'}</button>}
+      {p.product_images.map((image,i)=><button className="chip gallery-thumbnail" key={image.id} aria-label={'Lihat foto '+(i+1)} aria-pressed={index===i} onClick={()=>setIndex(i)}><Photo p={p} index={i} small/></button>)}
+      {videos.map((path,i)=><button type="button" key={path} className="chip gallery-thumbnail video-thumbnail" aria-label={'Lihat video '+(i+1)} aria-pressed={index===videoIndex+i} onClick={()=>setIndex(videoIndex+i)}><VideoThumbnail path={path}/></button>)}
     </div>}
   </div>
     <div className="detail-copy">{full?<h1>{p.name}</h1>:<h2>{p.name}</h2>}<MarketplaceLabel p={p}/>{p.product_images[0]?.alt?.startsWith('Visual AI: ')&&<small>Foto utama ditata dengan AI · foto asli tersedia di galeri</small>}<p className="price">{currency(p.price)}</p>
