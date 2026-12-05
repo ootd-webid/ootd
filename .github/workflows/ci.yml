@@ -35,7 +35,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Scheduled publisher Edge typecheck
-        run: deno check --no-lock supabase/functions/ootd-social/scheduled-publisher.ts supabase/functions/ootd-social/threads.ts supabase/functions/ootd-drive-archive/index.ts
+        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-social/scheduled-publisher.ts supabase/functions/ootd-social/threads.ts supabase/functions/ootd-drive-archive/index.ts
       - name: Isolated PostgreSQL Studio authorization tests
         run: |
           set -euo pipefail
