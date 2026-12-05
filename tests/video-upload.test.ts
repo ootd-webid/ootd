@@ -46,3 +46,16 @@ test('legacy RLS denial cannot trigger an alternate transport',async()=>{
  await assert.rejects(reliableVideoUpload({...base,sdkUpload:async()=>{alternate++;}},{standard:async()=>{throw storageVideoError(400,{message:'new row violates row-level security policy'});},resumable:async()=>{alternate++;},delay}),/Izin upload ditolak/);
  assert.equal(alternate,0);
 });
+
+test('Studio relay is a separate fallback after direct body transport failure',async()=>{
+ const calls:string[]=[];
+ await reliableVideoUpload({...base,relayUpload:async()=>{calls.push('relay');},sdkUpload:async()=>{throw Error('SDK must not run');}},{standard:async()=>{calls.push('direct');throw new VideoTransferError(0,'offline');},delay});
+ assert.deepEqual(calls,['direct','relay']);
+});
+test('Studio relay cannot bypass denial and stale deployment may use official SDK',async()=>{
+ let sdk=0;
+ await assert.rejects(reliableVideoUpload({...base,relayUpload:async()=>{throw new VideoTransferError(403,'denied');},sdkUpload:async()=>{sdk++;}},{standard:async()=>{throw new VideoTransferError(0,'offline');},delay}),/denied/);
+ assert.equal(sdk,0);
+ await reliableVideoUpload({...base,relayUpload:async()=>{throw new VideoTransferError(404,'not deployed');},sdkUpload:async()=>{sdk++;}},{standard:async()=>{throw new VideoTransferError(0,'offline');},delay});
+ assert.equal(sdk,1);
+});
