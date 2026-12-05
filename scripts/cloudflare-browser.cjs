@@ -29,29 +29,42 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   const toggle=page.getByRole('button',{name:'Ganti tema'});await toggle.click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#1d181d');
   await page.goto(origin+'/journal/panduan-hijab');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await page.getByRole('button',{name:'Ganti tema'}).click();assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-theme')),'light');
-  for(const width of [360,768,1280]){
+  for(const width of [320,360,768,1280]){
    await page.setViewportSize({width,height:800});
    await page.goto(origin+'/journal/panduan-hijab');
    await page.locator('.article-head h1').waitFor();
    assert.equal(await page.locator('.narration audio').getAttribute('preload'),'none');
    assert.equal(await page.locator('.narration audio').getAttribute('src'),'/journal/panduan-hijab/audio?revision=3');
-   await page.getByLabel('Kecepatan narasi',{exact:true}).selectOption('1.5');
+   assert.equal(await page.locator('.narration audio').getAttribute('controls'),null);
+   assert.equal(await page.locator('.narration audio').isVisible(),false);
+   const follow=page.getByRole('button',{name:'Ikuti teks',exact:true}),auto=page.getByRole('button',{name:'Putar otomatis',exact:true});
+   assert.equal(await follow.getAttribute('aria-pressed'),'true');
+   await follow.click();assert.equal(await follow.getAttribute('aria-pressed'),'false');
+   await follow.click();assert.equal(await follow.getAttribute('aria-pressed'),'true');
+   await auto.click();assert.equal(await auto.getAttribute('aria-pressed'),'true');assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-journal-autoplay')),'1');
+   await auto.click();assert.equal(await auto.getAttribute('aria-pressed'),'false');
+   await page.locator('.narration-speed').click();await page.locator('.narration-speed').click();
    assert.equal(await page.locator('.narration audio').evaluate(el=>el.playbackRate),1.5);
    assert.equal(await page.locator('.narration audio').evaluate(el=>el.paused),true);
-   const metrics=await page.evaluate(()=>({font:parseFloat(getComputedStyle(document.querySelector('.article-head h1')).fontSize),header:document.querySelector('.article-head').getBoundingClientRect().height,proseTop:document.querySelector('.prose').getBoundingClientRect().top,cover:document.querySelector('.article-head .cover').getBoundingClientRect().height,coverWidth:document.querySelector('.article-head .cover').getBoundingClientRect().width,articleWidth:document.querySelector('.article-head').getBoundingClientRect().width,overflow:document.documentElement.scrollWidth>innerWidth+1}));
+   const metrics=await page.evaluate(()=>({font:parseFloat(getComputedStyle(document.querySelector('.article-head h1')).fontSize),header:document.querySelector('.article-head').getBoundingClientRect().height,proseTop:document.querySelector('.prose').getBoundingClientRect().top,cover:document.querySelector('.article-head .cover').getBoundingClientRect().height,coverWidth:document.querySelector('.article-head .cover').getBoundingClientRect().width,articleWidth:document.querySelector('.article-head').getBoundingClientRect().width,playerTop:document.querySelector('.narration').getBoundingClientRect().top,playerBottom:document.querySelector('.narration').getBoundingClientRect().bottom,titleBottom:document.querySelector('.article-head h1').getBoundingClientRect().bottom,coverTop:document.querySelector('.article-head .cover').getBoundingClientRect().top,playerOverflow:document.querySelector('.narration').scrollWidth>document.querySelector('.narration').clientWidth+1,overflow:document.documentElement.scrollWidth>innerWidth+1}));
    assert.ok(metrics.font<=28,'Article title stays compact: '+JSON.stringify(metrics));assert.ok(metrics.cover>=200&&Math.abs(metrics.coverWidth-metrics.articleWidth)<2&&!metrics.overflow,'Full article cover: '+JSON.stringify(metrics));assert.ok(Math.abs(metrics.coverWidth/metrics.cover-(width<=750?4/3:16/10))<0.06,'Article image aspect ratio');assert.match(await page.locator('.article-head .cover').getAttribute('src'),/\?size=full$/);
    assert.equal(await page.locator('.narration-cue.is-reading').count(),0);
-   assert.equal(await page.locator('.narration-note').isVisible(),true);
-   // Simulate media clock events independently of any external audio request.
-   const reading=await page.evaluate(()=>{
-    const a=document.querySelector('.narration audio');let time=0,paused=false,ended=false;
-    Object.defineProperties(a,{duration:{configurable:true,get:()=>120},currentTime:{configurable:true,get:()=>time},paused:{configurable:true,get:()=>paused},ended:{configurable:true,get:()=>ended}});
-    const fire=name=>a.dispatchEvent(new Event(name)),active=()=>document.querySelector('.narration-cue.is-reading')?.textContent??'',status=()=>document.querySelector('.narration-status').textContent;
-    fire('playing');const first=active(),playing=status();time=85;fire('timeupdate');const later=active();paused=true;fire('pause');const pausedLabel=status();time=5;fire('seeked');const seek=active();ended=true;fire('ended');return {first,playing,later,pausedLabel,seek,last:active(),ended:status(),body:document.querySelector('[data-narration-block]').textContent};
+   assert.ok(metrics.playerTop>=metrics.titleBottom&&metrics.playerBottom<=metrics.coverTop&&!metrics.playerOverflow,'Compact player above cover: '+JSON.stringify(metrics));
+   assert.equal(await page.locator('.narration').getByText(/Suara AI|Dijeda|Sorotan kalimat|Dengarkan artikel/).count(),0);
+   // Exercise the custom controls using a deterministic media clock.
+   const reading=await page.evaluate(async()=>{
+    const a=document.querySelector('.narration audio'),play=document.querySelector('.narration-play'),slider=document.querySelector('.narration-progress'),follow=document.querySelector('.narration-follow');let time=0,paused=true,ended=false,scrolls=0;
+    const fire=name=>a.dispatchEvent(new Event(name)),active=()=>document.querySelector('.narration-cue.is-reading')?.textContent??'',label=()=>play.getAttribute('aria-label');
+    Object.defineProperties(a,{duration:{configurable:true,get:()=>120},currentTime:{configurable:true,get:()=>time,set:v=>{time=v;fire('seeking');fire('seeked');}},paused:{configurable:true,get:()=>paused},ended:{configurable:true,get:()=>ended},play:{configurable:true,value:async()=>{paused=false;fire('play');fire('playing');}},pause:{configurable:true,value:()=>{paused=true;fire('pause');}}});
+    for(const cue of document.querySelectorAll('.narration-cue'))cue.scrollIntoView=()=>{scrolls++;};
+    play.click();await Promise.resolve();const first=active(),playing=label();time=85;fire('timeupdate');const later=active(),followScrolls=scrolls,elapsed=document.querySelector('.narration-time').textContent;
+    follow.click();time=0;fire('timeupdate');const scrollsOff=scrolls;follow.click();
+    play.click();const pausedLabel=label();slider.value='5';slider.dispatchEvent(new Event('input'));const seek=active(),seekTime=time;
+    ended=true;fire('ended');return {first,playing,later,pausedLabel,seek,last:active(),ended:label(),body:document.querySelector('[data-narration-block]').textContent,elapsed,seekTime,followScrolls,scrollsOff};
    });
-   assert.match(reading.first,/Tampil Rapi/);assert.equal(reading.playing,'Sedang dibacakan');assert.notEqual(reading.later,reading.first);assert.equal(reading.pausedLabel,'Dijeda');assert.equal(reading.seek,reading.first);assert.equal(reading.last,'');assert.equal(reading.ended,'Selesai dibacakan');assert.equal(reading.body,'Mulai dari kebutuhan nyata sebelum memilih busana.');
+   assert.match(reading.first,/Tampil Rapi/);assert.equal(reading.playing,'Jeda audio');assert.notEqual(reading.later,reading.first);assert.equal(reading.pausedLabel,'Putar audio');assert.equal(reading.seek,reading.first);assert.equal(reading.last,'');assert.equal(reading.ended,'Putar audio');assert.equal(reading.body,'Mulai dari kebutuhan nyata sebelum memilih busana.');assert.equal(reading.elapsed,'1:25 / 2:00');assert.equal(reading.seekTime,5);assert.equal(reading.scrollsOff,reading.followScrolls);
    await page.getByRole('button',{name:'Ganti tema'}).click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await page.getByRole('button',{name:'Ganti tema'}).click();
-   await page.screenshot({path:'browser-evidence/journal-article-full-cover-'+width+'.png',fullPage:true});
+   await page.screenshot({path:'browser-evidence/journal-article-minimal-player-'+width+'.png',fullPage:true});
   }
   await page.setViewportSize({width:360,height:800});
   await page.goto(origin+'/journal');assert.equal(await page.locator('html').getAttribute('data-theme'),'light');

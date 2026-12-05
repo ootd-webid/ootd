@@ -19,7 +19,7 @@ test('Journal lists ready narration and defers media until playback',async()=>{
  const ready={...article,ootd_journal_audio_jobs:[{state:'ready',duration_seconds:125,article_revision:3}]};
  const home=await journalResponse(new Request('https://ootd.web.id/journal'),mock([ready]));assert.match(await home.text(),/dengarkan=1#narasi/);
  const detail=await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),mock([ready]));const html=await detail.text();
- assert.match(html,/<audio[^>]+controls preload="none" src="\/journal\/panduan-hijab\/audio\?revision=3"/);assert.match(html,/2:05/);
+ assert.match(html,/<audio hidden preload="none" src="\/journal\/panduan-hijab\/audio\?revision=3"/);assert.match(html,/2:05/);
  const failed=await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),mock([{...ready,ootd_journal_audio_jobs:[{state:'failed',duration_seconds:125,article_revision:3}]}]));
  assert.ok(!(await failed.text()).includes('<audio'));
 });
@@ -49,8 +49,19 @@ test('Journal marks only narrated title and body when audio is ready',async()=>{
  assert.match(html,/<h1><span data-narration-title>Panduan hijab &lt;script&gt;<\/span><\/h1>/);
  assert.match(html,/<h2 data-narration-block>Pilih bahan<\/h2>/);
  assert.match(html,/<p data-narration-block>Teks &lt;img/);
- assert.match(html,/class="narration-status"/);assert.match(html,/Sorotan kalimat mengikuti perkiraan posisi suara/);
+ assert.match(html,/class="narration-follow"[^>]+aria-pressed="true"/);assert.match(html,/class="narration-progress" type="range"/);assert.doesNotMatch(html,/<audio[^>]+\bcontrols\b/);assert.doesNotMatch(html,/Suara AI|Sorotan kalimat mengikuti|class="narration-status"/);
  assert.doesNotMatch(html,/<p class="intro"[^>]*data-narration/);
  const plain=await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),mock([article]));
  assert.doesNotMatch(await plain.text(),/data-narration-(title|block)/);
+});
+
+test('custom audio player sits above the full-size article cover',async()=>{
+ const p={id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',slug:'hijab',name:'Hijab',price:10000,status:'active',product_images:[{id:'cccccccc-cccc-cccc-cccc-cccccccccccc',position:0}]};
+ const ready={...article,product_ids:[p.id],ootd_journal_audio_jobs:[{state:'ready',duration_seconds:125,article_revision:3}]};
+ const fetcher:typeof fetch=async input=>Response.json(String(input).includes('/rest/v1/products')?[p]:[ready]);
+ const html=await (await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),fetcher)).text();
+ assert.match(html,/<h1>[\s\S]*?<section id="narasi" class="narration"[\s\S]*?<img class="cover" src="[^"]+\?size=full"/);
+ assert.match(html,/class="narration-play" aria-label="Putar audio"/);
+ assert.match(html,/class="narration-auto"[^>]+aria-pressed="false"/);
+ assert.doesNotMatch(html,/class="narration-title"|class="narration-note"|<audio[^>]+\bcontrols\b|\bdownload=/);
 });

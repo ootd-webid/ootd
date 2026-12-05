@@ -54,23 +54,24 @@
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush();});window.addEventListener('pagehide',flush,{once:true});
 })();
 
-// Existing Gemini MP3 files have no word timestamps. Estimate sentence positions
-// from the exact narrated title and body, without changing the text or audio.
+// Custom controls and estimated sentence cues for existing Gemini MP3 files.
 (function(){
  const panel=document.querySelector('.narration'),article=document.querySelector('.article');if(!panel||!article)return;
- const audio=panel.querySelector('audio'),status=panel.querySelector('.narration-status'),follow=panel.querySelector('.narration-follow'),note=panel.querySelector('.narration-note');
- if(!audio||!status||!follow||!note)return;
- const checkbox=follow.querySelector('input'),title=article.querySelector('[data-narration-title]'),blocks=[...article.querySelectorAll('[data-narration-block]')];
- if(!title||!checkbox||!blocks.length)return;
+ const audio=panel.querySelector('audio'),play=panel.querySelector('.narration-play'),progress=panel.querySelector('.narration-progress'),time=panel.querySelector('.narration-time'),speed=panel.querySelector('.narration-speed'),auto=panel.querySelector('.narration-auto'),follow=panel.querySelector('.narration-follow'),message=panel.querySelector('.narration-message');
+ if(!audio||!play||!progress||!time||!speed||!auto||!follow||!message)return;
+ const rates=[.75,1,1.25,1.5,2],declared=Number(panel.dataset.duration),pressed=b=>b.getAttribute('aria-pressed')==='true';
+ const toggle=(b,on)=>b.setAttribute('aria-pressed',String(on));
+ const format=value=>{const s=Math.max(0,Math.floor(value||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+ let pending=false,attempt=0,started=false,failed=false,active=-1,total=0;
+ const cues=[],title=article.querySelector('[data-narration-title]'),blocks=[...article.querySelectorAll('[data-narration-block]')];
  let segmenter=null;try{if(typeof Intl.Segmenter==='function')segmenter=new Intl.Segmenter('id',{granularity:'sentence'});}catch{}
  const sentences=value=>segmenter?[...segmenter.segment(value)].map(x=>x.segment):(value.match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)|[.!?]+|[^.!?]+/g)??[value]);
- const cues=[];let total=0,active=-1,started=false,failed=false;
  function add(node,value,paragraphEnd=false){
-  // Length plus a small pause allowance is only an estimate, never a timed transcript.
+  // No word timestamps exist. Character weights and pauses are estimates.
   const weight=Math.max(1,[...value.replace(/\s/g,'')].length)+(/[.!?]\s*$/.test(value)?7:3)+(paragraphEnd?10:0);
   node.classList.add('narration-cue');cues.push({node,start:total});total+=weight;
  }
- add(title,title.textContent??'',true);
+ if(title)add(title,title.textContent??'',true);
  for(const block of blocks){
   const original=block.textContent??'';
   let segments=block.tagName==='H2'?[original]:sentences(original);
@@ -82,35 +83,67 @@
   });
   block.replaceChildren(fragment);
  }
- if(cues.length<2)return;
- follow.hidden=false;note.hidden=false;
  function clear(){if(active>=0)cues[active].node.classList.remove('is-reading');active=-1;}
- function state(label){if(status.textContent!==label)status.textContent=label;status.hidden=!label;}
- function sync(scroll=false){
-  if(!started||failed||audio.ended){clear();return;}
+ function scrollCue(){
+  if(active<0||!pressed(follow)||audio.paused||audio.ended)return;
+  const node=cues[active].node,rect=node.getBoundingClientRect();
+  if(rect.top<0||rect.bottom>innerHeight*.84)node.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+ }
+ function syncCue(scroll=false){
+  if(!started||failed||audio.ended||!cues.length){clear();return;}
   const duration=audio.duration;if(!Number.isFinite(duration)||duration<=0)return;
   const position=Math.max(0,Math.min(1,audio.currentTime/duration))*total;
   let lo=0,hi=cues.length-1;while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(cues[mid].start<=position)lo=mid;else hi=mid-1;}
   if(active===lo)return;
-  clear();active=lo;const node=cues[lo].node;node.classList.add('is-reading');
-  if(scroll&&checkbox.checked&&!audio.paused){const rect=node.getBoundingClientRect();if(rect.top<0||rect.bottom>innerHeight*.84)node.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
+  clear();active=lo;cues[lo].node.classList.add('is-reading');if(scroll)scrollCue();
  }
- audio.addEventListener('playing',()=>{started=true;failed=false;state('Sedang dibacakan');sync(true);});
- audio.addEventListener('pause',()=>{if(started&&!audio.ended&&!failed){state('Dijeda');sync();}});
- for(const event of ['timeupdate','seeking','seeked','durationchange','ratechange'])audio.addEventListener(event,()=>sync(event==='timeupdate'));
- audio.addEventListener('waiting',()=>{if(started&&!audio.paused&&!failed)state('Memuat suara');});
- audio.addEventListener('ended',()=>{started=false;clear();state('Selesai dibacakan');});
- audio.addEventListener('error',()=>{failed=true;started=false;clear();state('');});
- audio.addEventListener('emptied',()=>{started=false;clear();state('');});
-})();
-
-(function(){
- const panel=document.querySelector('.narration');if(!panel)return;
- const audio=panel.querySelector('audio'),speed=panel.querySelector('select'),auto=panel.querySelector('input'),message=panel.querySelector('.narration-message');
- try{auto.checked=localStorage.getItem('ootd-journal-autoplay')==='1';}catch{}
- auto.addEventListener('change',()=>{try{localStorage.setItem('ootd-journal-autoplay',auto.checked?'1':'0');}catch{}});
- speed.addEventListener('change',()=>{audio.playbackRate=Number(speed.value);});
- audio.addEventListener('playing',()=>{message.textContent='';});
- audio.addEventListener('error',()=>{message.textContent='Narasi belum dapat diputar. Muat ulang halaman untuk mencoba lagi.';});
- if(auto.checked||new URL(location.href).searchParams.get('dengarkan')==='1')audio.play().catch(()=>{message.textContent='Tekan tombol putar untuk mulai mendengarkan.';});
+ function syncPlay(){
+  const playing=pending||(!audio.paused&&!audio.ended);
+  const label=playing?'Jeda audio':'Putar audio';
+  play.dataset.playing=String(playing);play.setAttribute('aria-label',label);play.title=label;
+ }
+ function syncTrack(){
+  const duration=Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:declared;
+  if(!Number.isFinite(duration)||duration<=0)return;
+  const current=Math.max(0,Math.min(duration,Number.isFinite(audio.currentTime)?audio.currentTime:0));
+  progress.max=String(duration);progress.value=String(current);
+  const label=format(current)+' / '+format(duration);time.textContent=label;progress.setAttribute('aria-valuetext',label);
+ }
+ function syncRate(){
+  const rate=audio.playbackRate;speed.querySelector('output').textContent=String(rate).replace('.',',')+'×';
+  speed.setAttribute('aria-label','Kecepatan audio '+String(rate).replace('.',',')+' kali');
+ }
+ async function requestPlay(){
+  const request=++attempt;pending=true;message.textContent='';syncPlay();
+  try{await audio.play();}catch(e){
+   if(request!==attempt)return;
+   if(e?.name!=='NotAllowedError'&&e?.name!=='AbortError')message.textContent='Audio belum dapat diputar. Coba lagi.';
+  }finally{if(request===attempt){pending=false;syncPlay();}}
+ }
+ play.addEventListener('click',()=>{
+  if(pending||(!audio.paused&&!audio.ended)){++attempt;pending=false;audio.pause();syncPlay();}
+  else{if(audio.ended)audio.currentTime=0;void requestPlay();}
+ });
+ progress.addEventListener('input',()=>{
+  const value=Number(progress.value);if(!Number.isFinite(value))return;
+  try{audio.currentTime=value;syncTrack();syncCue(true);}catch{}
+ });
+ speed.addEventListener('click',()=>{const index=rates.indexOf(audio.playbackRate);audio.playbackRate=rates[(index+1)%rates.length];syncRate();});
+ try{toggle(auto,localStorage.getItem('ootd-journal-autoplay')==='1');}catch{}
+ auto.addEventListener('click',()=>{const on=!pressed(auto);toggle(auto,on);try{localStorage.setItem('ootd-journal-autoplay',on?'1':'0');}catch{}});
+ // Follow-reading is on by default for every article. The icon toggles scrolling,
+ // while the current sentence remains highlighted even when scrolling is off.
+ toggle(follow,true);
+ follow.addEventListener('click',()=>{toggle(follow,!pressed(follow));if(pressed(follow))scrollCue();});
+ for(const element of [play,progress,speed,auto,follow])element.disabled=false;
+ audio.addEventListener('play',syncPlay);
+ audio.addEventListener('playing',()=>{pending=false;started=true;failed=false;message.textContent='';syncPlay();syncCue(true);});
+ audio.addEventListener('pause',()=>{pending=false;syncPlay();syncCue();});
+ for(const event of ['timeupdate','seeking','seeked','durationchange','loadedmetadata'])audio.addEventListener(event,()=>{syncTrack();syncCue(event==='timeupdate'||event==='seeked');});
+ audio.addEventListener('ratechange',()=>{syncRate();syncCue();});
+ audio.addEventListener('ended',()=>{pending=false;started=false;clear();syncPlay();syncTrack();});
+ audio.addEventListener('error',()=>{++attempt;pending=false;failed=true;started=false;clear();syncPlay();message.textContent='Audio belum dapat diputar. Coba lagi.';});
+ audio.addEventListener('emptied',()=>{pending=false;started=false;clear();syncPlay();syncTrack();});
+ syncPlay();syncTrack();syncRate();
+ if(pressed(auto)||new URL(location.href).searchParams.get('dengarkan')==='1')void requestPlay();
 })();
