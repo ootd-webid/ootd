@@ -70,8 +70,14 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   assert.equal(await page.locator('.story:visible').count(),0);
   await journalSearch.fill('');await page.getByRole('search').evaluate(form=>form.requestSubmit());
   await page.getByRole('link',{name:/Dengarkan/}).waitFor();
+  await page.locator('.journal-save').first().click();
+  assert.equal(await page.locator('.journal-save').first().getAttribute('aria-pressed'),'true');
+  await page.locator('[data-topic-filter="Panduan"]').click();
+  assert.equal(await page.locator('#journal-sort').count(),1);
+  assert.equal(await page.locator('#journal-date').count(),1);
+  await page.locator('[data-topic-filter=""]').click();
   assert.equal(await page.locator('.site-header .brand-caption').textContent(),'Fashion Recommendation');
-  assert.equal(await page.getByRole('navigation',{name:'Navigasi utama'}).getByRole('link').count(),1);
+  assert.equal(await page.getByRole('navigation',{name:'Navigasi utama'}).getByRole('link').count(),2);
   assert.equal(await page.getByRole('link',{name:/Dengarkan/}).getAttribute('href'),'/journal/panduan-hijab?dengarkan=1#narasi');
   assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#faf6f3');
