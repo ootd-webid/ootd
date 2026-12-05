@@ -34,3 +34,16 @@ test('full photo cache requests 1080 WebP separately from small thumbnails',asyn
  assert.equal((await thumbnail(small,id,undefined,cache,fetcher)).status,503);assert.equal(requests.length,4);
  assert.equal((await thumbnail(new Request(large.url+'&other=1'),id,undefined,cache,fetcher)).status,404);
 });
+
+test('conditional thumbnail requests reuse bytes without extending visibility TTL',async()=>{
+ const id='33333333-3333-4333-8333-333333333333',url='https://ootd.web.id/thumb/'+id;
+ let stored:Response|undefined,calls=0,visible=true,bytes=new Uint8Array([1,2,3]);
+ const cache={match:async()=>stored?.clone(),put:async(_key:RequestInfo|URL,res:Response)=>{stored=res.clone();}};
+ const fetcher:typeof fetch=async(input)=>{calls++;if(String(input).includes('/functions/v1/'))return visible?Response.json({url:config.url+'/storage/v1/object/sign/fashion-images/'+id+'-360.webp?token=x',expires_in:300}):new Response(null,{status:404});return new Response(bytes,{headers:{'Content-Type':'image/webp'}});};
+ const first=await thumbnail(new Request(url),id,undefined,cache,fetcher);const etag=first.headers.get('etag')!;assert.match(etag,/^"[a-f0-9]{64}"$/);assert.deepEqual(new Uint8Array(await first.arrayBuffer()),bytes);assert.equal(calls,2);
+ for(const value of [etag,'W/'+etag,'"other", W/'+etag,'*']){const r=await thumbnail(new Request(url,{headers:{'If-None-Match':value}}),id,undefined,cache,fetcher);assert.equal(r.status,304);assert.equal(r.headers.get('etag'),etag);assert.equal(await r.text(),'');assert.equal(r.headers.has('x-ootd-cached-at'),false);}
+ const head=await thumbnail(new Request(url,{method:'HEAD'}),id,undefined,cache,fetcher);assert.equal(head.status,200);assert.equal(await head.text(),'');assert.equal(calls,2);
+ const expire=()=>{const headers=new Headers(stored!.headers);headers.set('x-ootd-cached-at',String(Date.now()-61000));stored=new Response(new Uint8Array([1,2,3]),{headers});};
+ expire();bytes=new Uint8Array([4,5,6]);const changed=await thumbnail(new Request(url,{headers:{'If-None-Match':etag}}),id,undefined,cache,fetcher);assert.equal(changed.status,200);assert.notEqual(changed.headers.get('etag'),etag);assert.equal(calls,4);
+ expire();visible=false;const deleted=await thumbnail(new Request(url,{headers:{'If-None-Match':etag}}),id,undefined,cache,fetcher);assert.equal(deleted.status,404);assert.equal(deleted.headers.get('cache-control'),'no-store');assert.equal(calls,5);
+});
