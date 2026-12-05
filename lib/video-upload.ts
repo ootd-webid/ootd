@@ -1,8 +1,8 @@
-import {uploadVideoResumable,type VideoBucket} from './video-resumable';
+import {uploadVideoResumable,UploadFailure,type VideoBucket} from './video-resumable';
 export type TransferProgress={sent:number;total:number;status:'uploading'|'retrying'|'verifying';detail?:string};
 type Options={project:string;key:string;bucket:VideoBucket;path:string;file:Blob;token:()=>Promise<string>;confirmed:()=>Promise<boolean>;progress:(p:TransferProgress)=>void};
 export class VideoTransferError extends Error{constructor(public status:number,message:string){super(message);}}
-const retryable=(e:unknown)=>!(e instanceof VideoTransferError)||[0,408,409,425,429,500,502,503,504].includes(e.status);
+const retryable=(e:unknown)=>!(e instanceof VideoTransferError||e instanceof UploadFailure)||[0,408,409,425,429,500,502,503,504].includes(e.status);
 function statusMessage(status:number){return status===401||status===403?'Izin upload ditolak. Masuk ulang atau periksa akses Studio.':status===413?'Ukuran video melebihi batas storage.':status===415?'Format video ditolak storage.':status===409?'Nama file sudah digunakan.':status?'Storage menolak upload (HTTP '+status+').':'Koneksi upload terputus atau waktu tunggu habis.';}
 export async function standardVideoUpload(o:Options){
  const project=new URL(o.project);
