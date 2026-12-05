@@ -54,6 +54,56 @@
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush();});window.addEventListener('pagehide',flush,{once:true});
 })();
 
+// Existing Gemini MP3 files have no word timestamps. Estimate sentence positions
+// from the exact narrated title and body, without changing the text or audio.
+(function(){
+ const panel=document.querySelector('.narration'),article=document.querySelector('.article');if(!panel||!article)return;
+ const audio=panel.querySelector('audio'),status=panel.querySelector('.narration-status'),follow=panel.querySelector('.narration-follow'),note=panel.querySelector('.narration-note');
+ if(!audio||!status||!follow||!note)return;
+ const checkbox=follow.querySelector('input'),title=article.querySelector('[data-narration-title]'),blocks=[...article.querySelectorAll('[data-narration-block]')];
+ if(!title||!checkbox||!blocks.length)return;
+ let segmenter=null;try{if(typeof Intl.Segmenter==='function')segmenter=new Intl.Segmenter('id',{granularity:'sentence'});}catch{}
+ const sentences=value=>segmenter?[...segmenter.segment(value)].map(x=>x.segment):(value.match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)|[.!?]+|[^.!?]+/g)??[value]);
+ const cues=[];let total=0,active=-1,started=false,failed=false;
+ function add(node,value,paragraphEnd=false){
+  // Length plus a small pause allowance is only an estimate, never a timed transcript.
+  const weight=Math.max(1,[...value.replace(/\s/g,'')].length)+(/[.!?]\s*$/.test(value)?7:3)+(paragraphEnd?10:0);
+  node.classList.add('narration-cue');cues.push({node,start:total});total+=weight;
+ }
+ add(title,title.textContent??'',true);
+ for(const block of blocks){
+  const original=block.textContent??'';
+  let segments=block.tagName==='H2'?[original]:sentences(original);
+  if(segments.join('')!==original)segments=[original];
+  const fragment=document.createDocumentFragment();
+  segments.forEach((value,i)=>{
+   if(!value.trim()){fragment.append(document.createTextNode(value));return;}
+   const span=document.createElement('span');span.textContent=value;add(span,value,i===segments.length-1);fragment.append(span);
+  });
+  block.replaceChildren(fragment);
+ }
+ if(cues.length<2)return;
+ follow.hidden=false;note.hidden=false;
+ function clear(){if(active>=0)cues[active].node.classList.remove('is-reading');active=-1;}
+ function state(label){if(status.textContent!==label)status.textContent=label;status.hidden=!label;}
+ function sync(scroll=false){
+  if(!started||failed||audio.ended){clear();return;}
+  const duration=audio.duration;if(!Number.isFinite(duration)||duration<=0)return;
+  const position=Math.max(0,Math.min(1,audio.currentTime/duration))*total;
+  let lo=0,hi=cues.length-1;while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(cues[mid].start<=position)lo=mid;else hi=mid-1;}
+  if(active===lo)return;
+  clear();active=lo;const node=cues[lo].node;node.classList.add('is-reading');
+  if(scroll&&checkbox.checked&&!audio.paused){const rect=node.getBoundingClientRect();if(rect.top<0||rect.bottom>innerHeight*.84)node.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
+ }
+ audio.addEventListener('playing',()=>{started=true;failed=false;state('Sedang dibacakan');sync(true);});
+ audio.addEventListener('pause',()=>{if(started&&!audio.ended&&!failed){state('Dijeda');sync();}});
+ for(const event of ['timeupdate','seeking','seeked','durationchange','ratechange'])audio.addEventListener(event,()=>sync(event==='timeupdate'));
+ audio.addEventListener('waiting',()=>{if(started&&!audio.paused&&!failed)state('Memuat suara');});
+ audio.addEventListener('ended',()=>{started=false;clear();state('Selesai dibacakan');});
+ audio.addEventListener('error',()=>{failed=true;started=false;clear();state('');});
+ audio.addEventListener('emptied',()=>{started=false;clear();state('');});
+})();
+
 (function(){
  const panel=document.querySelector('.narration');if(!panel)return;
  const audio=panel.querySelector('audio'),speed=panel.querySelector('select'),auto=panel.querySelector('input'),message=panel.querySelector('.narration-message');
