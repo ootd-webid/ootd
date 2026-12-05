@@ -94,3 +94,62 @@ begin
 end $$;
 create trigger journal_distribution_guard before insert or update on public.ootd_journal_distribution for each row execute function ootd_private.journal_distribution_guard();
 revoke all on function ootd_private.journal_distribution_guard() from public,anon,authenticated,service_role;
+
+-- Canonical catalog taxonomy: specific product before generic discovery tags.
+create or replace function ootd_private.fashion_tags(product_name text,category_slug text) returns text[] language plpgsql immutable set search_path='' as $$
+declare name text:=lower(coalesce(product_name,'')); cat text:=lower(coalesce(category_slug,'')); primary_tag text; secondary_tag text;
+begin
+ if name ~ '\m(kulot)\M' and name ~ '\m(palazzo)\M' then primary_tag:='#KulotPalazzo';secondary_tag:='#PaduPadan';
+ elsif name ~ '\m(mukena)\M' then primary_tag:='#Mukena';secondary_tag:='#BusanaMuslim';
+ elsif name ~ '\m(peci|kopiah)\M' then primary_tag:='#Peci';secondary_tag:='#BusanaMuslim';
+ elsif name ~ '\m(pashmina)\M' then primary_tag:='#Pashmina';secondary_tag:='#Hijab';
+ elsif name ~ '\m(bergo)\M' then primary_tag:='#Bergo';secondary_tag:='#Hijab';
+ elsif name ~ '\m(khimar)\M' then primary_tag:='#Khimar';secondary_tag:='#Hijab';
+ elsif name ~ '\m(jilbab|kerudung)\M' then primary_tag:='#Jilbab';secondary_tag:='#Hijab';
+ elsif name ~ '\m(gamis)\M' then primary_tag:='#Gamis';secondary_tag:='#BusanaMuslim';
+ elsif name ~ '\m(abaya)\M' then primary_tag:='#Abaya';secondary_tag:='#BusanaMuslim';
+ elsif name ~ '\m(kaftan)\M' then primary_tag:='#Kaftan';secondary_tag:='#BusanaMuslim';
+ elsif name ~ '\m(koko)\M' then primary_tag:='#BajuKoko';secondary_tag:='#BusanaMuslim';
+ elsif name ~ '\m(blouse|blus)\M' then primary_tag:='#Blouse';secondary_tag:='#Atasan';
+ elsif name ~ '\m(kemeja|shirt)\M' then primary_tag:='#Kemeja';secondary_tag:='#Atasan';
+ elsif name ~ '\m(tunik)\M' then primary_tag:='#Tunik';secondary_tag:='#Atasan';
+ elsif name ~ '\m(kulot)\M' then primary_tag:='#Kulot';secondary_tag:='#Bawahan';
+ elsif name ~ '\m(jeans)\M' then primary_tag:='#Jeans';secondary_tag:='#Bawahan';
+ elsif name ~ '\m(rok|skirt)\M' then primary_tag:='#Rok';secondary_tag:='#Bawahan';
+ elsif name ~ '\m(cardigan)\M' then primary_tag:='#Cardigan';secondary_tag:='#Outer';
+ elsif name ~ '\m(blazer)\M' then primary_tag:='#Blazer';secondary_tag:='#Outer';
+ elsif name ~ '\m(sneakers)\M' then primary_tag:='#Sneakers';secondary_tag:='#Sepatu';
+ elsif name ~ '\m(sandal)\M' then primary_tag:='#Sandal';secondary_tag:='#AlasKaki';
+ elsif name ~ '\m(tote)\M' then primary_tag:='#ToteBag';secondary_tag:='#Tas';
+ else
+  primary_tag:=case cat when 'busana-muslim' then '#BusanaMuslim' when 'hijab' then '#Hijab' when 'dress' then '#Dress' when 'atasan' then '#Atasan' when 'bawahan' then '#Bawahan' when 'outer' then '#Outer' when 'setelan' then '#Setelan' when 'tas' then '#Tas' when 'sepatu' then '#Sepatu' when 'aksesoris' then '#Aksesoris' else null end;
+  if primary_tag is null then primary_tag:='#'||left(regexp_replace(split_part(btrim(coalesce(product_name,'')),' ',1),'[^[:alnum:]_]','','g'),40);end if;
+  if primary_tag='#' or lower(primary_tag) in ('#ootd','#fashionindonesia','#afiliasi','#inspirasiootd') then primary_tag:='#Fashion';end if;
+  secondary_tag:=case cat when 'hijab' then '#InspirasiHijab' when 'busana-muslim' then '#ModestFashion' else '#InspirasiOOTD' end;
+ end if;
+ return array['#OOTD','#FashionIndonesia',primary_tag,secondary_tag];
+end $$;
+create or replace function ootd_private.comment_tag_bank(product_name text,category_slug text) returns text[] language plpgsql immutable set search_path='' as $$
+declare base text[]:=ootd_private.fashion_tags(product_name,category_slug); specific text[]; common text[]:=array['#OOTDIndonesia','#InspirasiOOTD','#FashionHarian','#IdeOutfit','#InspirasiFashion','#PaduPadan','#GayaSehariHari','#FashionInspiration','#OutfitInspiration','#ReferensiOutfit','#StyleIndonesia','#DailyOutfit']; result text[];
+begin
+ specific:=case lower(base[3])
+ when '#kulotpalazzo' then array['#KulotStyle','#PaduPadanKulot','#CelanaPalazzo','#InspirasiKulot']
+ when '#kulot' then array['#KulotStyle','#PaduPadanKulot','#InspirasiKulot']
+ when '#mukena' then array['#MukenaTravel','#PerlengkapanSalat','#InspirasiMukena']
+ when '#peci' then array['#PeciPria','#Kopiah','#BusanaMuslimPria']
+ when '#bergo' then array['#HijabStyle','#BergoInstan','#InspirasiHijab','#HijabIndonesia','#HijabHarian','#OOTDHijab','#HijabFashion']
+ when '#pashmina' then array['#PashminaStyle','#OOTDHijab','#InspirasiHijab','#HijabIndonesia','#HijabHarian','#HijabFashion','#GayaHijab']
+ when '#khimar' then array['#KhimarStyle','#InspirasiHijab','#HijabIndonesia','#OOTDHijab','#HijabHarian','#HijabFashion']
+ when '#jilbab' then array['#HijabStyle','#InspirasiHijab','#HijabIndonesia','#OOTDHijab','#HijabHarian','#HijabFashion']
+ when '#gamis' then array['#GamisStyle','#OOTDMuslimah','#ModestFashion','#InspirasiGamis','#FashionMuslimah','#BusanaMuslimah']
+ when '#abaya' then array['#AbayaStyle','#OOTDMuslimah','#ModestFashion','#InspirasiAbaya','#FashionMuslimah','#BusanaMuslimah']
+ when '#bajukoko' then array['#KokoStyle','#FashionPria','#OOTDPria','#InspirasiBusanaPria','#ModestFashion','#GayaPria']
+ when '#kaftan' then array['#KaftanStyle','#OOTDMuslimah','#ModestFashion','#InspirasiKaftan','#FashionMuslimah']
+ else case lower(coalesce(category_slug,'')) when 'hijab' then array['#HijabStyle','#OOTDHijab','#HijabIndonesia','#InspirasiHijab','#HijabFashion'] when 'busana-muslim' then array['#ModestFashion','#InspirasiBusanaMuslim','#FashionMuslim','#OOTDMuslim'] when 'tas' then array['#BagStyle','#InspirasiTas','#AksesoriFashion'] when 'sepatu' then array['#ShoeStyle','#InspirasiSepatu','#AlasKakiFashion'] else array['#InspirasiGaya','#MixAndMatch','#FashionStyle'] end end;
+ select array_agg(tag order by first_pos) into result from (
+  select min(tag) as tag,min(ord) as first_pos from unnest(specific||common) with ordinality as a(tag,ord)
+  where lower(tag) not in (select lower(v) from unnest(base||array['#afiliasi']) as b(v))
+  group by lower(tag) order by min(ord) limit 20
+ ) t;
+ return result;
+end $$;
