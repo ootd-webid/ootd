@@ -1,0 +1,1 @@
+export const brandMark = "<svg viewBox=\"0 0 110 41\" width=\"110\" height=\"41\" aria-hidden=\"true\" fill=\"currentColor\"><text x=\"0\" y=\"26\" class=\"brand-wordmark\">OOTD</text><text x=\"1\" y=\"37\" class=\"brand-caption\">Fashion Recommendation</text></svg>";

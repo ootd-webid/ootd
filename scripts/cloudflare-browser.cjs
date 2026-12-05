@@ -41,7 +41,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
    const canvas=document.createElement('canvas');canvas.width=160;canvas.height=120;document.body.append(canvas);
    const ctx=canvas.getContext('2d'),stream=canvas.captureStream(24),recorder=new MediaRecorder(stream,{mimeType:webm}),parts=[];
    const recorded=new Promise((resolve,reject)=>{recorder.ondataavailable=e=>{if(e.data.size)parts.push(e.data);};recorder.onstop=()=>resolve(new Blob(parts,{type:'video/webm'}));recorder.onerror=()=>reject(Error('fixture WebM recording failed'));});
-   let frame=0;const draw=()=>{ctx.fillStyle=frame++%2?'#824b56':'#fcf7f5';ctx.fillRect(0,0,160,120);};
+   let frame=0;const draw=()=>{ctx.fillStyle=frame++%2?'#824b56':'#faf6f3';ctx.fillRect(0,0,160,120);};
    draw();recorder.start();const timer=setInterval(draw,42);
    await new Promise(resolve=>setTimeout(resolve,1400));recorder.stop();const source=await recorded;clearInterval(timer);stream.getTracks().forEach(t=>t.stop());
    const output=await window.ootdExportTest.prepareVideo(source,true);
@@ -64,12 +64,19 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   globalThis.fetch=async(input,init)=>{const u=new URL(String(input));if(u.hostname==='iwpnvfoyjxhgaiegnaza.supabase.co')return Response.json(u.pathname.includes('ootd_journal_articles')?[{id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',slug:'panduan-hijab',title:'Tampil Rapi Tanpa Banyak Ornamen: Cara Menyeimbangkan Siluet dan Detail',excerpt:'Padukan busana berpotongan atau bertekstur kuat dengan item sederhana, lalu cek kecocokan siluet dan kebutuhan sebelum memilih.',body:'Mulai dari kebutuhan nyata sebelum memilih busana.\n\n## Pilihan produk\n\nIsi artikel berikutnya.',topic:'Padu padan',product_ids:['bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'],published_at:'2026-12-05T00:00:00Z',updated_at:'2026-12-05T00:00:00Z',ootd_journal_audio_jobs:[{state:'ready',duration_seconds:120,article_revision:3}]}]:u.pathname.endsWith('/products')?[{id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',slug:'hijab',name:'Produk fixture',price:10000,status:'active',product_images:[{id:'cccccccc-cccc-cccc-cccc-cccccccccccc',position:0}]}]:[]);return originalFetch(input,init);};
   await page.emulateMedia({colorScheme:'dark'});
   const journal=await page.goto(origin+'/journal');assert.equal(journal.status(),200);
+  const journalSearch=page.getByRole('searchbox',{name:'Cari journal'});
+  await journalSearch.fill('zzzznomatch');await page.getByRole('search').evaluate(form=>form.requestSubmit());
+  await page.getByRole('status').filter({hasText:'Tidak ada artikel yang cocok'}).waitFor();
+  assert.equal(await page.locator('.story:visible').count(),0);
+  await journalSearch.fill('');await page.getByRole('search').evaluate(form=>form.requestSubmit());
   await page.getByRole('link',{name:/Dengarkan/}).waitFor();
+  assert.equal(await page.locator('.site-header .brand-caption').textContent(),'Fashion Recommendation');
+  assert.equal(await page.getByRole('navigation',{name:'Navigasi utama'}).getByRole('link').count(),1);
   assert.equal(await page.getByRole('link',{name:/Dengarkan/}).getAttribute('href'),'/journal/panduan-hijab?dengarkan=1#narasi');
   assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
-  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#fcf7f5');
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#faf6f3');
   const toggle=page.getByRole('button',{name:'Ganti tema'});await toggle.click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
-  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#1d181d');
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#211b1e');
   await page.goto(origin+'/journal/panduan-hijab');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await page.getByRole('button',{name:'Ganti tema'}).click();assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-theme')),'light');
   for(const width of [320,360,768,1280]){
    await page.setViewportSize({width,height:800});

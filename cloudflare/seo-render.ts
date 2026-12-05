@@ -43,7 +43,7 @@ export function renderSeoCatalog(data:SeoCatalog,slug:string|null,categorySlug:s
  const heading=selectedCategory?'Rekomendasi '+selectedCategory.name:shelfTitle(settings.title);
  const desc=selectedCategory?'Jelajahi rekomendasi '+selectedCategory.name+' di OOTD. Bandingkan foto, detail dan harga produk dari marketplace.':settings.description;
  if(selectedCategory&&products.length)graph.push({'@type':'CollectionPage',name:heading,url:site+'/?kategori='+encodeURIComponent(selectedCategory.slug),mainEntity:{'@type':'ItemList',itemListElement:products.map((item,i)=>({'@type':'ListItem',position:i+1,url:productUrl(item.slug)}))}});
- const headingHtml=selectedCategory?'<div class="category-heading"><h1>'+esc(heading)+'</h1></div>':'<div class="shelf-heading"><h1>'+esc(heading)+'</h1></div>';
+ const headingHtml=selectedCategory?'<div class="category-heading"><h1>'+esc(heading)+'</h1></div>':'<div class="shelf-heading visually-hidden"><h1>'+esc(heading)+'</h1></div>';
  const body=shell('<section class="catalog catalog-editorial">'+headingHtml+'<nav aria-label="Kategori fashion">'+categories.map(c=>'<a class="chip" href="/?kategori='+encodeURIComponent(c.slug)+'">'+esc(c.name)+'</a>').join(' ')+'</nav><h2>Etalase fashion</h2><div class="product-grid">'+cards+'</div>'+(!products.length?'<p>Belum ada produk pada kategori ini.</p>':'')+'</section>')+footer;
  return {status:200,title:selectedCategory?heading+' | OOTD':'Rekomendasi Fashion Wanita, Pria & Busana Muslim | OOTD',description:desc.slice(0,160),image:products.length&&selectedCategory?images(products[0])[0]?.url||logo:logo,body,schema:jsonScript({'@context':'https://schema.org','@graph':graph}),seed:{...data,products},index:!selectedCategory||products.length>0};
 }

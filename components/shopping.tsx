@@ -220,7 +220,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   const categoryHeading=categories.find(c=>c.slug===filters.kategori)?.name;
   const visibleCategories=categories.filter(c=>partial||products.some(p=>p.category_id===c.id&&matchesAudience(p.audience,filters.segmen)));
   return <section className="wrap catalog catalog-editorial" id="etalase" data-tablet-columns={tabletColumns} data-catalog-home={home?'true':undefined}>
-  {home&&categoryHeading?<div className="category-heading"><h1>Rekomendasi {categoryHeading}</h1></div>:home?<div className="shelf-heading"><h1>{shelfTitle(heroTitle)}</h1>{heroDescription&&heroDescription!=='Kurasi fashion wanita, pria, dan aksesori pilihan untuk setiap gaya dan kesempatan.'&&<p>{heroDescription}</p>}</div>:<div className="catalog-heading"><h2>Etalase</h2></div>}
+  {home&&categoryHeading?<div className="category-heading"><h1>Rekomendasi {categoryHeading}</h1></div>:home?<div className="shelf-heading visually-hidden"><h1>{shelfTitle(heroTitle)}</h1>{heroDescription&&heroDescription!=='Kurasi fashion wanita, pria, dan aksesori pilihan untuk setiap gaya dan kesempatan.'&&<p>{heroDescription}</p>}</div>:<div className="catalog-heading"><h2>Etalase</h2></div>}
   {filters.kategori==='tersimpan'&&<div className="saved-filter-status"><span>Produk tersimpan</span><button type="button" className="text-link" onClick={()=>apply({kategori:''})}>Lihat semua</button></div>}
   <div className="catalog-controls"><div className="catalog-toolbar">
     <input type="search" aria-label="Cari produk atau kategori" placeholder="Cari produk…" value={query} onChange={e=>setQuery(e.target.value)}/>
