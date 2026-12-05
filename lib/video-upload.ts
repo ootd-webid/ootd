@@ -7,7 +7,7 @@ function statusMessage(status:number){return status===401||status===403?'Izin up
 export async function standardVideoUpload(o:Options){
  const project=new URL(o.project);
  if(project.protocol!=='https:'||! /^[a-z0-9]+\.supabase\.co$/.test(project.hostname)||project.username||project.password||project.port||project.pathname!=='/'||project.search||project.hash)throw Error('Alamat storage tidak valid.');
- if(!o.file.size||o.file.size>(o.bucket==='product-videos'?5:25)*1024*1024||!['video/mp4','video/webm'].includes(o.file.type)||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}(?:-video-master|\.(?:mp4|webm))$/.test(o.path))throw Error('File atau lokasi video tidak valid.');
+ if(!o.file.size||o.file.size>25*1024*1024||!['video/mp4','video/webm'].includes(o.file.type)||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}(?:-video-master|\.(?:mp4|webm))$/.test(o.path))throw Error('File atau lokasi video tidak valid.');
  const token=await o.token();if(!token)throw new VideoTransferError(401,statusMessage(401));
  const target=project.origin+'/storage/v1/object/'+o.bucket+'/'+o.path.split('/').map(encodeURIComponent).join('/');
  const form=new FormData();form.append('cacheControl','3600');form.append('',o.file,'video.'+(o.file.type==='video/mp4'?'mp4':'webm'));
@@ -27,8 +27,8 @@ export async function reliableVideoUpload(o:Options,deps:{standard?:typeof stand
  const finish=()=>o.progress({sent:o.file.size,total:o.file.size,status:'verifying',detail:'Storage mengonfirmasi file'});
  const check=async()=>{try{return await o.confirmed();}catch{return false;}};
  // Small files use the same standard multipart route that succeeded previously.
- // Large masters try resumable first, then standard only after checking storage.
- const methods=o.file.size>6*1024*1024?['resumable','standard','standard'] as const:['standard','standard','resumable'] as const;
+ // Larger files also try the proven standard route first, with resumable fallback.
+ const methods=o.file.size>6*1024*1024?['standard','resumable','standard'] as const:['standard','standard','resumable'] as const;
  let last:unknown;
  for(const [i,method] of methods.entries()){
   if(i){o.progress({sent:0,total:o.file.size,status:'retrying',detail:'Percobaan '+(i+1)+' dari '+methods.length});await delay(800*i);}
