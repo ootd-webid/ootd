@@ -48,46 +48,57 @@ export function SavedNav(){
 }
 function Bookmark({active=false}:{active?:boolean}){return <svg viewBox="0 0 24 24" width="20" height="20" fill={active?'currentColor':'none'} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z"/></svg>;}
 function MarketplaceLabel({p}:{p:Product}){return <span className="product-rating">{shops[p.marketplace]}</span>;}
-function Photo({p,index=0,small=false,priority=false}:{p:Product;index?:number;small?:boolean;priority?:boolean}){
+function Photo({p,index=0,small=false,priority=false,lazy=small}:{p:Product;index?:number;small?:boolean;priority?:boolean;lazy?:boolean}){
   const image=p.product_images[index];
   const path=image?'/foto/'+image.id+(small?'?size=small':''):'';
-  return <CatalogImage path={path} alt={photoAlt(p,image?.alt,index)} priority={priority} lazy={small}/>;
+  return <CatalogImage path={path} alt={photoAlt(p,image?.alt,index)} priority={priority} lazy={lazy}/>;
 }
 function CardPhoto({p,open,priority=false}:{p:Product;open:()=>void;priority?:boolean}){
   const [second,setSecond]=useState(false);const start=useRef<number|null>(null);const swiped=useRef(false);
-  return <a className="card-photo-link" href={productHref(p.slug)} onPointerEnter={e=>{if(e.pointerType==='mouse'&&p.product_images.length>1)setSecond(true);}} onPointerLeave={e=>{if(e.pointerType==='mouse')setSecond(false);}} onTouchStart={e=>{start.current=e.touches[0].clientX;swiped.current=false;}} onTouchEnd={e=>{if(start.current===null)return;const delta=e.changedTouches[0].clientX-start.current;start.current=null;if(Math.abs(delta)>40&&p.product_images.length>1){swiped.current=true;setSecond(delta<0);}}} onTouchCancel={()=>{start.current=null;swiped.current=false;}} onClick={e=>{if(swiped.current){swiped.current=false;e.preventDefault();return;}if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();open();}}}><Photo p={p} index={second?1:0} small priority={priority}/></a>;
+  return <a className="card-photo-link" href={productHref(p.slug)} onPointerEnter={e=>{if(e.pointerType==='mouse'&&p.product_images.length>1)setSecond(true);}} onPointerLeave={e=>{if(e.pointerType==='mouse')setSecond(false);}} onTouchStart={e=>{start.current=e.touches[0].clientX;swiped.current=false;}} onTouchEnd={e=>{if(start.current===null)return;const delta=e.changedTouches[0].clientX-start.current;start.current=null;if(Math.abs(delta)>40&&p.product_images.length>1){swiped.current=true;setSecond(delta<0);}}} onTouchCancel={()=>{start.current=null;swiped.current=false;}} onClick={e=>{if(swiped.current){swiped.current=false;e.preventDefault();return;}if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();open();}}}><Photo p={p} index={second?1:0} lazy priority={priority}/></a>;
 }
 function Buy({p,detail=false}:{p:Product;detail?:boolean}){
   return p.status==='soldout'?<button className="btn alt stock-disabled" disabled>Stok habis</button>:<AffiliateLink className="btn" slug={p.slug}>{detail?'Beli di':'Lihat di'} {shops[p.marketplace]}</AffiliateLink>;
 }
 function ProductVideo({path,inline=false}:{path:string;inline?:boolean}){
- const [url,setUrl]=useState('');
- const [failed,setFailed]=useState(false);
- const player=useRef<HTMLVideoElement>(null);
+ const [url,setUrl]=useState(''),[failed,setFailed]=useState(false),[playing,setPlaying]=useState(false),[muted,setMuted]=useState(false),[repeat,setRepeat]=useState(false),[time,setTime]=useState(0),[duration,setDuration]=useState(0);
+ const player=useRef<HTMLVideoElement>(null),frame=useRef<HTMLDivElement>(null);
  useEffect(()=>{
-  let active=true;
-  let objectUrl='';
+  let active=true;let objectUrl='';
   void import('../lib/video-cache').then(({openProductVideo})=>openProductVideo(path,()=>publicVideo(path))).then(value=>{
    if(value.startsWith('blob:'))objectUrl=value;
    if(active){setUrl(value);setFailed(!value);}else if(objectUrl)URL.revokeObjectURL(objectUrl);
   }).catch(()=>{if(active)setFailed(true);});
   return()=>{active=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};
  },[path]);
- const autoplay=typeof window!=='undefined'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
-  !(navigator as Navigator&{connection?:{saveData?:boolean}}).connection?.saveData;
- useEffect(()=>{const v=player.current;if(!v||!url)return;
- if(inline){
-  // Explicit user request: start muted for reliable mobile inline playback, with native sound controls.
-  v.muted=true;void v.play().catch(()=>{});
+ useEffect(()=>{
+  const v=player.current;if(!v||!url)return;
+  // Do not silently mute: a rejected unmuted start leaves the visible play control available.
+  const play=()=>{if(document.visibilityState==='visible')void v.play().catch(()=>{});};
+  const automatic=inline||(!window.matchMedia('(prefers-reduced-motion: reduce)').matches&&!(navigator as Navigator&{connection?:{saveData?:boolean}}).connection?.saveData);
+  if(automatic)play();
   const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(entries=>{if(entries[0]&&entries[0].intersectionRatio<0.1)v.pause();},{threshold:0.1}):null;
   observer?.observe(v);
   const visibility=()=>{if(document.visibilityState!=='visible')v.pause();};
   document.addEventListener('visibilitychange',visibility);
   return()=>{observer?.disconnect();document.removeEventListener('visibilitychange',visibility);v.pause();};
- }
- if(!autoplay)return;let active=true,visible=false,attempted=false;const play=async()=>{if(!active||!visible||document.visibilityState!=='visible'){v.pause();return;}if(attempted)return;attempted=true;v.muted=false;try{await v.play();}catch{if(!active||!visible)return;v.muted=true;await v.play().catch(()=>{});}if(!active||!visible)v.pause();};const observer=new IntersectionObserver(entries=>{visible=entries[0]?.intersectionRatio>=0.5;if(!visible){attempted=false;v.pause();}else void play();},{threshold:0.5});observer.observe(v);const visibility=()=>{if(document.visibilityState!=='visible'){attempted=false;v.pause();}else void play();};document.addEventListener('visibilitychange',visibility);return()=>{active=false;observer.disconnect();document.removeEventListener('visibilitychange',visibility);v.pause();};},[url,autoplay,inline]);
- return <div className="media-player">
-  {url&&!failed?<video ref={player} aria-label="Video produk" controls playsInline muted={inline||undefined} preload={inline?'metadata':'none'} src={url} className="product-video" onError={()=>setFailed(true)}/>:<p role="status">{failed?'Video belum dapat diputar.':'Memuat video…'}</p>}
+ },[url,inline]);
+ function togglePlay(){const v=player.current;if(!v)return;if(v.paused)void v.play().catch(()=>{});else v.pause();}
+ function toggleMute(){const v=player.current;if(v){v.muted=!v.muted;setMuted(v.muted);}}
+ function toggleRepeat(){const v=player.current;if(v){v.loop=!v.loop;setRepeat(v.loop);}}
+ function fullscreen(){const el=frame.current;if(!el)return;if(document.fullscreenElement){void document.exitFullscreen().catch(()=>{});return;}if(el.requestFullscreen){void el.requestFullscreen().catch(()=>{});return;}const v=player.current as (HTMLVideoElement&{webkitEnterFullscreen?:()=>void})|null;v?.webkitEnterFullscreen?.();}
+ const controlIcon=(d:string)=><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d}/></svg>;
+ return <div className="media-player" ref={frame}>
+  {url&&!failed?<><video ref={player} aria-label="Video produk" playsInline preload="metadata" src={url} className="product-video" onClick={togglePlay} onError={()=>setFailed(true)} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} onVolumeChange={e=>setMuted(e.currentTarget.muted||e.currentTarget.volume===0)} onTimeUpdate={e=>setTime(e.currentTarget.currentTime)} onDurationChange={e=>setDuration(Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:0)}/>
+   <div className="video-controls" role="group" aria-label="Kontrol video">
+    <input type="range" className="video-progress" aria-label="Posisi video" min={0} max={duration||1} step={0.1} value={Math.min(time,duration||1)} disabled={!duration} onChange={e=>{const v=player.current;if(v){v.currentTime=Number(e.target.value);setTime(v.currentTime);}}}/>
+    <div className="video-control-row">
+     <button type="button" aria-label={playing?'Jeda video':'Putar video'} title={playing?'Jeda':'Putar'} onClick={togglePlay}>{controlIcon(playing?'M9 5v14M15 5v14':'m8 5 11 7-11 7Z')}</button>
+     <button type="button" aria-label={muted?'Aktifkan suara':'Matikan suara'} title={muted?'Aktifkan suara':'Matikan suara'} aria-pressed={muted} onClick={toggleMute}>{controlIcon(muted?'M3 9v6h4l5 4V5L7 9H3m13 1 5 5m0-5-5 5':'M3 9v6h4l5 4V5L7 9H3m13-1a6 6 0 0 1 0 8m2-10a9 9 0 0 1 0 12')}</button>
+     <button type="button" className="video-repeat" aria-label="Ulangi video" title={repeat?'Repeat aktif':'Repeat nonaktif'} aria-pressed={repeat} onClick={toggleRepeat}>{controlIcon('m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3')}</button>
+     <button type="button" aria-label="Video layar penuh" title="Layar penuh" onClick={fullscreen}>{controlIcon('M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5')}</button>
+    </div>
+   </div></>:<p role="status">{failed?'Video belum dapat diputar.':'Memuat video…'}</p>}
  </div>;
 }
 // A thumbnail shows a real, paused frame. Sign and load only when the tile is near the viewport.

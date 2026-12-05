@@ -43,7 +43,7 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
  }
  if(u.hostname===apex&&u.pathname==='/api/catalog')return secure(await catalog(request,ctx),false,false);
  const thumb=/^\/thumb\/([0-9a-f-]{36})$/i.exec(u.pathname);
- if(thumb&&u.hostname===apex&&!u.search)return secure(await thumbnail(request,thumb[1],ctx),false,false,false,true);
+ if(thumb&&u.hostname===apex&&(!u.search||u.search==='?size=full'))return secure(await thumbnail(request,thumb[1],ctx),false,false,false,true);
  let path=u.pathname;
  if(studioHost){
   if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /\n');

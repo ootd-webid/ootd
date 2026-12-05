@@ -21,3 +21,16 @@ test('thumbnail caches public WebP only, with bounded TTL and no signed URL expo
 test('thumbnail rejects upstream redirects without following an untrusted destination',async()=>{const id='33333333-3333-4333-8333-333333333333';let calls=0;const fetcher:typeof fetch=async(_input,init)=>{calls++;assert.equal(init?.redirect,'manual');return new Response(null,{status:302,headers:{location:'https://untrusted.example/'}});};const response=await thumbnail(new Request('https://ootd.web.id/thumb/'+id),id,undefined,undefined,fetcher);assert.equal(response.status,503);assert.equal(calls,1);});
 
 test('thumbnail rejects oversized chunked WebP and normalizes UUID case',async()=>{const id='AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA',normalized=id.toLowerCase();let cancelled=false,puts=0;const fetcher:typeof fetch=async(input)=>{if(String(input).includes('/functions/v1/')){assert.ok(String(input).includes(normalized));return Response.json({url:config.url+'/storage/v1/object/sign/fashion-images/'+normalized+'-360.webp?token=x',expires_in:300});}return new Response(new ReadableStream<Uint8Array>({pull(c){c.enqueue(new Uint8Array(300*1024));},cancel(){cancelled=true;}}),{headers:{'Content-Type':'image/webp'}});};const cache={match:async()=>undefined,put:async()=>{puts++;}};const result=await thumbnail(new Request('https://ootd.web.id/thumb/'+id),id,undefined,cache,fetcher);assert.equal(result.status,503);assert.equal(cancelled,true);assert.equal(puts,0);});
+
+test('full photo cache requests 1080 WebP separately from small thumbnails',async()=>{
+ const id='33333333-3333-4333-8333-333333333333',stored=new Map<string,Response>(),requests:string[]=[];
+ const cache={match:async(key:RequestInfo|URL)=>stored.get((key as Request).url)?.clone(),put:async(key:RequestInfo|URL,res:Response)=>{stored.set((key as Request).url,res.clone());}};
+ const fetcher:typeof fetch=async(input)=>{const url=String(input);requests.push(url);if(url.includes('/functions/v1/'))return Response.json({url:config.url+'/storage/v1/object/sign/fashion-images/'+id+(url.includes('size=small')?'-360.webp':'-1080.webp')+'?token=x',expires_in:300});return new Response(new Uint8Array(600*1024),{headers:{'Content-Type':'image/webp'}});};
+ const large=new Request('https://ootd.web.id/thumb/'+id+'?size=full');
+ assert.equal((await thumbnail(large,id,undefined,cache,fetcher)).status,200);
+ assert.ok(requests[0].endsWith('/foto/'+id));assert.ok(requests[1].includes('-1080.webp'));
+ assert.equal((await thumbnail(large,id,undefined,cache,fetcher)).status,200);assert.equal(requests.length,2);
+ const small=new Request('https://ootd.web.id/thumb/'+id);
+ assert.equal((await thumbnail(small,id,undefined,cache,fetcher)).status,503);assert.equal(requests.length,4);
+ assert.equal((await thumbnail(new Request(large.url+'&other=1'),id,undefined,cache,fetcher)).status,404);
+});

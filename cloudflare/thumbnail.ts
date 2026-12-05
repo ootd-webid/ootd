@@ -1,7 +1,7 @@
 import {readBoundedBody} from '../lib/bounded-body';
 import config from '../config/public-project.json';
 import {upstreamFetch} from './upstream';
-const ttl=60_000,maxBytes=512*1024;
+const ttl=60_000,smallMaxBytes=512*1024,fullMaxBytes=2*1024*1024;
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type EdgeCache=Pick<Cache,'match'|'put'>;
 type Context={waitUntil(promise:Promise<unknown>):void};
@@ -14,18 +14,21 @@ function browserResponse(response:Response,head:boolean){
 export async function thumbnail(request:Request,id:string,ctx?:Context,cache:EdgeCache|undefined=(globalThis.caches as (CacheStorage&{default?:Cache})|undefined)?.default,fetcher:typeof fetch=upstreamFetch){
  if(!idPattern.test(id))return unavailable();
  id=id.toLowerCase();
- const key=new Request(new URL('/thumb/'+id.toLowerCase(),request.url),{method:'GET'});
+ const search=new URL(request.url).search;
+ if(search&&search!=='?size=full')return unavailable();
+ const full=search==='?size=full',size=full?1080:360,maxBytes=full?fullMaxBytes:smallMaxBytes;
+ const key=new Request(new URL('/thumb/'+id.toLowerCase()+(full?'?size=full':''),request.url),{method:'GET'});
  try{
   const hit=await cache?.match(key);
   const saved=Number(hit?.headers.get('x-ootd-cached-at'));
   if(hit?.ok&&saved>0&&Date.now()>=saved&&Date.now()-saved<ttl)return browserResponse(hit,request.method==='HEAD');
  }catch{}
  try{
-  const signed=await fetcher(config.url+'/functions/v1/ootd-public/foto/'+id+'?size=small',{headers:{apikey:config.publishableKey},redirect:'manual',signal:AbortSignal.timeout(5000)});
+  const signed=await fetcher(config.url+'/functions/v1/ootd-public/foto/'+id+(full?'':'?size=small'),{headers:{apikey:config.publishableKey},redirect:'manual',signal:AbortSignal.timeout(5000)});
   if(!signed.ok){await signed.body?.cancel().catch(()=>{});return unavailable(signed.status===404?404:503);}
   const {url,expires_in}=await signed.json() as {url:string;expires_in:number};
   const target=new URL(url);
-  if(target.origin!==config.url||target.protocol!=='https:'||target.username||target.password||!target.pathname.startsWith('/storage/v1/object/sign/fashion-images/')||!target.pathname.endsWith('/'+id+'-360.webp')||!target.searchParams.get('token')||!Number.isFinite(expires_in)||expires_in<60||expires_in>300)return unavailable(503);
+  if(target.origin!==config.url||target.protocol!=='https:'||target.username||target.password||!target.pathname.startsWith('/storage/v1/object/sign/fashion-images/')||!target.pathname.endsWith('/'+id+'-'+size+'.webp')||!target.searchParams.get('token')||!Number.isFinite(expires_in)||expires_in<60||expires_in>300)return unavailable(503);
   const result=await fetcher(target.href,{redirect:'manual',signal:AbortSignal.timeout(5000)});
   if(!result.ok||result.headers.get('content-type')?.split(';')[0]!=='image/webp'){await result.body?.cancel().catch(()=>{});return unavailable(503);}
   const bytes=await readBoundedBody(result,maxBytes);
