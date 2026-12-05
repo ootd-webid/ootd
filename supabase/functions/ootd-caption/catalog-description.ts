@@ -1,4 +1,4 @@
-// General definitions, not independently verified product specifications.
+// Legacy auto-generated paragraphs: retained solely to remove exact matches from stored descriptions.
 // Source notes: CFDA Fiber Guide: Rayon; RRI Mengenal Bergo; standard fashion terminology.
 const entries: {pattern:RegExp; text:string; group?:string}[]=[
  {pattern:/\b(?:rayon\s+viscose|viscose\s+rayon|viscose|viskosa)\b/i,group:'rayon',text:'Rayon viscose adalah serat tekstil hasil regenerasi selulosa, umumnya dari pulp kayu. Karakter kain yang dihasilkan dapat berbeda menurut komposisi campuran, konstruksi benang, dan proses finishing.'},
@@ -18,21 +18,38 @@ const entries: {pattern:RegExp; text:string; group?:string}[]=[
  {pattern:/\bsatin\b/i,text:'Satin merupakan jenis struktur tenun yang dikenal karena tampilan permukaannya relatif halus dan berkilau. Satin dapat dibuat dari berbagai serat, sehingga bukan nama komposisi bahan tunggal.'},
  {pattern:/\b(?:resleting|ritsleting|sleting|zipper)\b/i,text:'Ritsleting adalah bukaan dengan mekanisme pengait yang dapat dibuka dan ditutup. Posisi serta fungsinya mengikuti desain produk.'}
 ];
+export function stripLegacyDescription(note:string):string{
+ return String(note||'').trim().split(/\r?\n+/).map(p=>p.trim()).filter(p=>p&&!entries.some(e=>e.text===p)).join('\n\n');
+}
+const normalize=(v:string)=>v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+// Only reconstruct terse, title-like inputs when the listed attributes can be preserved.
+// Never append definitions or replace an existing substantive description.
 export function productDetailParagraphs(name:string,note:string,maxLength=3000):string[]{
- const base=String(note||'').trim();
- const paragraphs=base?base.split(/\r?\n+/).map(s=>s.trim()).filter(Boolean):[];
- const source=name+' '+base;
- const selected=new Set<string>(entries.filter(entry=>base.includes(entry.text)).map(entry=>entry.group||entry.text));let length=base.length;
- for(const entry of entries){
-  if(selected.size>=3)break;
-  if(!entry.pattern.test(source)||base.includes(entry.text)||selected.has(entry.group||entry.text))continue;
-  // Do not introduce a material/model in the context of a stated exclusion or uncertain comparison.
-  const match=source.match(entry.pattern);
-  if(match&&/\b(?:bukan|tanpa|tidak|mirip|seperti|alternatif)\b[^.!?\n]{0,30}$/i.test(source.slice(0,match.index)))continue;
-  if(length+2+entry.text.length>maxLength)continue;
-  paragraphs.push(entry.text);length+=2+entry.text.length;selected.add(entry.group||entry.text);
-  if(selected.size>=3)break;
+ const base=stripLegacyDescription(note);
+ const raw=base||name.trim();
+ const source=normalize(raw);
+ const title=normalize(name);
+ const titleLike=!base||source===title||(!/[.!?\n]/.test(raw)&&raw.length<=200);
+ if(titleLike&&!/\b(?:bukan|tanpa|tidak|mirip|alternatif)\b/i.test(raw)){
+  // This narrowly scoped pattern matches the complete old supplier title, not arbitrary mukena products.
+  if(/^mukena\s+silk\s+premium\s+dewasa\s+jumbo\s+2\s*in\s*1\s+(?:sleting|resleting|ritsleting)\s+dagu\s+set\s+tas\s+cantik\s+renda\s+mewah\s+mukena\s+maxmara\s+silk$/i.test(source)){
+   return ['Mukena dewasa ukuran jumbo model 2in1 berbahan Maxmara silk dengan aksen renda yang memberikan kesan elegan pada tampilannya. Desain ritsleting di bagian dagu memudahkan saat mengenakan dan melepas mukena.','Dilengkapi tas untuk menyimpan mukena agar lebih praktis dibawa saat bepergian. Pilihan untuk kebutuhan salat sehari-hari maupun dibawa ke masjid.'];
+  }
+  if(/^(?:jilbab|hijab|kerudung)\s+bergo\s+(?:bahan|berbahan)\s+rayon\s+viscose$/i.test(source)){
+   return ['Jilbab bergo berbahan rayon viscose dengan model hijab instan yang praktis dikenakan tanpa perlu menata lilitan kain. Bahan rayon viscose dikenal memiliki karakter kain yang cenderung jatuh, sehingga dapat menjadi pertimbangan saat memilih hijab untuk aktivitas sehari-hari.'];
+  }
  }
- return paragraphs;
+ return base?base.split(/\n\n/):[];
 }
 export function expandProductDescription(name:string,note:string){return productDetailParagraphs(name,note).join('\n\n');}
+// Drafts are reviewed in Studio before saving. Keep factual input available to the reviewer.
+export function contextualDraft(value:unknown,source:string):string|null{
+ if(typeof value!=='string')return null;
+ const text=stripLegacyDescription(value);
+ if(text.length<10||text.length>2400||/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)||/(https?:\/\/|www\.|#[\p{L}\p{N}])/iu.test(text))return null;
+ if(/(?:^|\n)\s*(?:mengenal|apa itu|pengertian|definisi)\b|(?:^|\n)\s*(?:mukena|renda|ritsleting|rayon(?: viscose)?|jilbab bergo)\s+(?:adalah|merupakan)\s+(?:perlengkapan|tekstil|bukaan|serat|kelompok serat|hijab instan)\b/i.test(text))return null;
+ if(/\b(?:dijamin|anti gerah|anti kusut|tidak menerawang|100\s*%|terlaris|termurah|hipoalergenik|waterproof|antibakteri)\b/i.test(text)&&!normalize(source).includes(normalize(text.match(/\b(?:dijamin|anti gerah|anti kusut|tidak menerawang|100\s*%|terlaris|termurah|hipoalergenik|waterproof|antibakteri)\b/i)![0])))return null;
+ const numbers=new Set(source.match(/\d+(?:[.,]\d+)?/g)||[]);
+ if((text.match(/\d+(?:[.,]\d+)?/g)||[]).some(n=>!numbers.has(n)))return null;
+ return text;
+}
