@@ -38,9 +38,20 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
    await page.getByLabel('Kecepatan narasi',{exact:true}).selectOption('1.5');
    assert.equal(await page.locator('.narration audio').evaluate(el=>el.playbackRate),1.5);
    assert.equal(await page.locator('.narration audio').evaluate(el=>el.paused),true);
-   const metrics=await page.evaluate(()=>({font:parseFloat(getComputedStyle(document.querySelector('.article-head h1')).fontSize),header:document.querySelector('.article-head').getBoundingClientRect().height,proseTop:document.querySelector('.prose').getBoundingClientRect().top,cover:document.querySelector('.article-head .cover').getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>innerWidth+1}));
-   assert.ok(metrics.font<=28,'Article title must stay compact: '+JSON.stringify(metrics));assert.ok(metrics.header<=260&&metrics.proseTop<=380,'Article body must begin near the top: '+JSON.stringify(metrics));assert.ok(metrics.cover<=132&&!metrics.overflow,'Article cover and width must stay compact: '+JSON.stringify(metrics));
-   await page.screenshot({path:'browser-evidence/journal-article-compact-'+width+'.png',fullPage:true});
+   const metrics=await page.evaluate(()=>({font:parseFloat(getComputedStyle(document.querySelector('.article-head h1')).fontSize),header:document.querySelector('.article-head').getBoundingClientRect().height,proseTop:document.querySelector('.prose').getBoundingClientRect().top,cover:document.querySelector('.article-head .cover').getBoundingClientRect().height,coverWidth:document.querySelector('.article-head .cover').getBoundingClientRect().width,articleWidth:document.querySelector('.article-head').getBoundingClientRect().width,overflow:document.documentElement.scrollWidth>innerWidth+1}));
+   assert.ok(metrics.font<=28,'Article title stays compact: '+JSON.stringify(metrics));assert.ok(metrics.cover>=200&&Math.abs(metrics.coverWidth-metrics.articleWidth)<2&&!metrics.overflow,'Full article cover: '+JSON.stringify(metrics));assert.ok(Math.abs(metrics.coverWidth/metrics.cover-(width<=750?4/3:16/10))<0.06,'Article image aspect ratio');assert.match(await page.locator('.article-head .cover').getAttribute('src'),/\?size=full$/);
+   assert.equal(await page.locator('.narration-cue.is-reading').count(),0);
+   assert.equal(await page.locator('.narration-note').isVisible(),true);
+   // Simulate media clock events independently of any external audio request.
+   const reading=await page.evaluate(()=>{
+    const a=document.querySelector('.narration audio');let time=0,paused=false,ended=false;
+    Object.defineProperties(a,{duration:{configurable:true,get:()=>120},currentTime:{configurable:true,get:()=>time},paused:{configurable:true,get:()=>paused},ended:{configurable:true,get:()=>ended}});
+    const fire=name=>a.dispatchEvent(new Event(name)),active=()=>document.querySelector('.narration-cue.is-reading')?.textContent??'',status=()=>document.querySelector('.narration-status').textContent;
+    fire('playing');const first=active(),playing=status();time=85;fire('timeupdate');const later=active();paused=true;fire('pause');const pausedLabel=status();time=5;fire('seeked');const seek=active();ended=true;fire('ended');return {first,playing,later,pausedLabel,seek,last:active(),ended:status(),body:document.querySelector('[data-narration-block]').textContent};
+   });
+   assert.match(reading.first,/Tampil Rapi/);assert.equal(reading.playing,'Sedang dibacakan');assert.notEqual(reading.later,reading.first);assert.equal(reading.pausedLabel,'Dijeda');assert.equal(reading.seek,reading.first);assert.equal(reading.last,'');assert.equal(reading.ended,'Selesai dibacakan');assert.equal(reading.body,'Mulai dari kebutuhan nyata sebelum memilih busana.');
+   await page.getByRole('button',{name:'Ganti tema'}).click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await page.getByRole('button',{name:'Ganti tema'}).click();
+   await page.screenshot({path:'browser-evidence/journal-article-full-cover-'+width+'.png',fullPage:true});
   }
   await page.setViewportSize({width:360,height:800});
   await page.goto(origin+'/journal');assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
