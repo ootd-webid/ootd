@@ -9,7 +9,7 @@ export async function uploadVideoResumable(o:Options){
  const project=new URL(o.project);
  if(project.protocol!=='https:'||! /^[a-z0-9]+\.supabase\.co$/.test(project.hostname)||project.username||project.password||project.port||project.pathname!=='/'||project.search||project.hash)throw Error('Alamat storage tidak valid.');
  const direct=project.origin.replace('.supabase.co','.storage.supabase.co'),endpoint=direct+'/storage/v1/upload/resumable';
- const limit=o.bucket==='product-videos'?5*1024*1024:25*1024*1024;
+ const limit=25*1024*1024;
  if(!o.file.size||o.file.size>limit||!['video/mp4','video/webm'].includes(o.file.type)||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}(?:-video-master|\.(?:mp4|webm))$/.test(o.path))throw Error('File atau lokasi video tidak valid.');
  const fetcher=o.fetcher??fetch,wait=o.delay??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
  const request=async(url:string,method:string,headers:Record<string,string>,body?:Blob)=>{

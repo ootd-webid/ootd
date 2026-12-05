@@ -1,4 +1,5 @@
 import {prepareVideo} from './video';
+import {prepareUploadVideo,videoUploadLimit} from '../lib/prepare-upload-video';
 import {mp4Download} from '../lib/mp4-download';
 import type {VideoBucket} from '../lib/video-resumable';
 import {reliableVideoUpload} from '../lib/video-upload';
@@ -185,16 +186,18 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
   setRetryVideo(null);setMessage('');
   if(replace&&(!existing.includes(replace)||!validOwnedVideo(p.id,replace))){report('prepare',0,'Video sudah berubah. Muat ulang produk.','failed');return;}
   if(!replace&&existing.length>=maxProductVideos){report('prepare',0,'Maksimal tiga video per produk.','failed');return;}
-  if(!file.size||file.size>25*1024*1024||!['video/mp4','video/webm'].includes(file.type)){report('prepare',0,'Pilih MP4 atau WebM, maksimal 25 MB per file.','failed');return;}
+  if(!file.size||file.size>videoUploadLimit||!['video/mp4','video/webm'].includes(file.type)){report('prepare',0,'Pilih MP4 atau WebM, maksimal 25 MB per file.','failed');return;}
   videoLock.current=true;setUploading(true);
   let attemptedLink=false;
   try{
    report('prepare',null,'Memeriksa sesi dan kapasitas penyimpanan');
    const sb=await requireAdmin();const version=requireVersion(p.updated_at);
-   await ensureStorageSpace(file.size+Math.min(file.size,5*1024*1024));
-   report('prepare',0,file.size<=5*1024*1024?'Video sudah ringan; kompresi tidak diperlukan.':'Mengompres video');
-   const media=file.size<=5*1024*1024?file:await prepareVideo(file,false,(seconds,duration)=>report('prepare',duration?Math.min(99,Math.floor(seconds/duration*100)):null,duration?'Mengompres video · '+Math.floor(seconds)+'/'+Math.ceil(duration)+' detik':'Mengompres video · '+Math.floor(seconds)+' detik'));
-   report('prepare',100,'Video siap diunggah');
+   // Reserve enough capacity even when an encoder fails and the original is used.
+   await ensureStorageSpace(file.size*2);
+   report('prepare',0,file.size<=5*1024*1024?'Memeriksa video':'Mengompres video (opsional)');
+   const prepared=await prepareUploadVideo(file,signal=>prepareVideo(file,false,(seconds,duration)=>{if(!signal.aborted)report('prepare',duration?Math.min(99,Math.floor(seconds/duration*100)):null,duration?'Mengompres video · '+Math.floor(seconds)+'/'+Math.ceil(duration)+' detik':'Mengompres video · '+Math.floor(seconds)+' detik');},signal));
+   const media=prepared.media;
+   report('prepare',100,prepared.fallback?'Kompresi dilewati. Mengunggah file asli.':'Video siap diunggah');
    await ensureStorageSpace(media.size+file.size);
    const path=p.id+'/'+crypto.randomUUID()+(media.type==='video/mp4'?'.mp4':'.webm');
    const bucket=sb.storage.from('product-videos'),master=sb.storage.from(masterBucket),masterPath=videoMasterPath(p.id,path);
@@ -225,7 +228,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
    if(!savedVersion)throw Error('Versi produk belum terkonfirmasi. Muat ulang.');
    onVideoVersion(savedVersion,paths);
    setVideos(old=>paths.map(v=>({path:v,src:old.find(item=>item.path===v)?.src??''})));
-   report('save',100,replace?'Video berhasil diganti.':'Video berhasil tersimpan.','success');
+   report('save',100,(replace?'Video berhasil diganti.':'Video berhasil tersimpan.')+(prepared.fallback?' File asli digunakan karena kompresi tidak tersedia.':''),'success');
    refresh(n=>n+1);
    if(replace){try{const web=await bucket.remove([replace]);if(web.error)setMessage('Video baru tersimpan. File lama belum berhasil dibersihkan.');}catch{setMessage('Video baru tersimpan. File lama belum berhasil dibersihkan.');}}
   }catch(e){
