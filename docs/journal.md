@@ -21,3 +21,7 @@ Journal analytics use anonymous bounded daily aggregates, not GA4 or unique visi
 SEO: published Journal slugs are immutable; editing the product name in Studio keeps the existing product slug. Journal pages/sitemap are uncached, canonical ignores tracking parameters, and product catalog/sitemap retain their existing short cache windows. No arbitrary slug-renaming redirect registry is introduced. Existing legacy product routes remain supported.
 
 Deploy the reviewed package 4 migration, then ootd-public, ootd-caption and ootd-social Edge functions, Studio and Cloudflare. Verify one article and the three manual channel records, current audio, privacy opt-out, and incoming real metrics. Do not send production social posts from CI.
+
+## Reading highlight and full article cover
+
+Article detail uses the existing bounded 1080px public image route for a wide cover below the article metadata. The Journal list still uses lightweight 360px thumbnails. The existing Gemini MP3 contains no word or sentence timestamps. The client preserves the original title and article body and estimates sentence boundaries from character weights and pauses against the media duration; this is explicitly labeled as an estimate, not forced alignment. Pause, seek, playback rate, ended and error events update the indicator. Optional follow mode scrolls only during playback and honors reduced motion; no extra API calls or audio regeneration are required. Phone catalog uses two columns; tablet and desktop preferences are unchanged.
