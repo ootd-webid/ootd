@@ -1,6 +1,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {createRemoteJWKSet,jwtVerify} from 'npm:jose@6.1.3';
 import {trustedWorkflow} from './identity.ts';
+import {journalAudio} from './journal-audio.ts';
 
 const env=(name:string)=>Deno.env.get(name)||'';
 const named=(name:string)=>{try{return JSON.parse(env(name)).default||'';}catch{return '';}};
@@ -22,6 +23,7 @@ Deno.serve(async req=>{
  }catch{return reply(401,{error:'auth'});}
  try{
   const action=req.headers.get('x-ootd-media-action');
+  if(action?.startsWith('journal-'))return await journalAudio(req,db,action);
   if(action==='editorial-claim'){
    const result=await db.rpc('ootd_instagram_editorial_render_claim');
    if(result.error)return reply(503,{error:'editorial_claim_failed'});
