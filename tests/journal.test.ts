@@ -32,3 +32,13 @@ test('audio route validates the revision and signed private storage location',as
  assert.equal((await journalResponse(new Request(base+'?revision=3'),async()=>Response.json({url:'https://evil.invalid/audio.mp3'}))).status,503);
  assert.equal((await journalResponse(new Request(base+'?revision=3'),async()=>new Response(null,{status:404}))).status,404);
 });
+
+test('Journal tracking links preserve the canonical article URL and archive visibility',async()=>{
+ const req=new Request('https://ootd.web.id/journal/panduan-hijab?src=facebook');
+ const active=await journalResponse(req,mock([article]));
+ assert.equal(active.status,200);
+ assert.ok((await active.text()).includes('rel="canonical" href="https://ootd.web.id/journal/panduan-hijab"'));
+ const archived=await journalResponse(req,mock([]));assert.equal(archived.status,404);
+ const sitemap=await journalResponse(new Request('https://ootd.web.id/journal/sitemap.xml'),mock([]));
+ assert.ok(!(await sitemap.text()).includes('/journal/panduan-hijab'));
+});
