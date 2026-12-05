@@ -12,7 +12,7 @@ export async function uploadVideoResumable(o:Options){
  const limit=25*1024*1024;
  if(!o.file.size||o.file.size>limit||!['video/mp4','video/webm'].includes(o.file.type)||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}(?:-video-master|\.(?:mp4|webm))$/.test(o.path))throw Error('File atau lokasi video tidak valid.');
  const fetcher=o.fetcher??fetch,wait=o.delay??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
- const request=async(url:string,method:string,headers:Record<string,string>,body?:Blob)=>{
+ const request=async(url:string,method:string,headers:Record<string,string>,body?:ArrayBuffer)=>{
   const token=await o.token();if(!token)throw new UploadFailure(401);
   const r=await fetcher(url,{method,headers:{Authorization:'Bearer '+token,apikey:o.key,'Tus-Resumable':'1.0.0',...headers},body,signal:AbortSignal.timeout(90000),redirect:'error',credentials:'omit',cache:'no-store'});
   if(!r.ok)throw new UploadFailure(r.status);return r;
@@ -29,7 +29,7 @@ export async function uploadVideoResumable(o:Options){
   try{
    sent=await attempt(async()=>{
     try{
-     const r=await request(target.href,'PATCH',{'Content-Type':'application/offset+octet-stream','Upload-Offset':String(sent)},o.file.slice(sent,end));
+     const r=await request(target.href,'PATCH',{'Content-Type':'application/offset+octet-stream','Upload-Offset':String(sent)},await o.file.slice(sent,end).arrayBuffer());
      const next=offset(r);if(next<=sent||next>end)throw Error('Offset upload tidak valid.');return next;
     }catch(e){
      if(!retryable(e))throw e;
