@@ -7,7 +7,7 @@ const exec=promisify(execFile);
 const endpoint='https://iwpnvfoyjxhgaiegnaza.supabase.co/functions/v1/ootd-social-media';
 const sourceOrigin='https://iwpnvfoyjxhgaiegnaza.supabase.co';
 const audience='ootd-social-media-renditions-v1';
-const maxSource=16*1024*1024,maxOutput=12*1024*1024;
+const maxSource=25*1024*1024,maxOutput=12*1024*1024;
 const problem=code=>new Error(code);
 const safeCode=e=>['duration_invalid','source_invalid','media_limit','unsupported_source','output_invalid','source_unavailable','conversion_failed','upload_failed'].includes(e?.message)?e.message:'conversion_failed';
 async function command(program,args,timeout=120000){
