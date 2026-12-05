@@ -68,7 +68,7 @@ export async function reliableVideoUpload(o:Options,deps:{standard?:typeof stand
  const check=async()=>{try{return await o.confirmed();}catch{return false;}};
  // Small files use the same standard byte upload route that succeeded previously.
  // Larger files also try the proven standard route first, with resumable fallback.
- const methods=o.relayUpload?['standard','relay','sdk','resumable'] as const:o.sdkUpload?['standard','sdk','resumable'] as const:o.file.size>6*1024*1024?['standard','resumable','standard'] as const:['standard','standard','resumable'] as const;
+ const methods=o.relayUpload?(o.sdkUpload?['standard','relay','sdk','resumable'] as const:['standard','relay','resumable'] as const):o.sdkUpload?['standard','sdk','resumable'] as const:o.file.size>6*1024*1024?['standard','resumable','standard'] as const:['standard','standard','resumable'] as const;
  let last:unknown;
  for(const [i,method] of methods.entries()){
   if(i){o.progress({sent:0,total:o.file.size,status:'retrying',detail:'Percobaan '+(i+1)+' dari '+methods.length});await delay(800*i);}

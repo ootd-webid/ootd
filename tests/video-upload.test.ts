@@ -59,3 +59,9 @@ test('Studio relay cannot bypass denial and stale deployment may use official SD
  await reliableVideoUpload({...base,relayUpload:async()=>{throw new VideoTransferError(404,'not deployed');},sdkUpload:async()=>{sdk++;}},{standard:async()=>{throw new VideoTransferError(0,'offline');},delay});
  assert.equal(sdk,1);
 });
+
+test('relay without SDK attempts resumable only once',async()=>{
+ let attempts=0;
+ await assert.rejects(reliableVideoUpload({...base,relayUpload:async()=>{throw new VideoTransferError(0,'offline');}},{standard:async()=>{throw new VideoTransferError(0,'offline');},resumable:async()=>{attempts++;throw new VideoTransferError(0,'offline');},delay}),/offline/);
+ assert.equal(attempts,1);
+});

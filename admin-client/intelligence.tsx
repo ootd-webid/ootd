@@ -37,10 +37,11 @@ export function Intelligence({open,content,analytics}:{analytics:()=>void;open:(
  <div className="intelligence-lines">
  {r.meta.unfilled>0&&<p>{r.meta.unfilled} slot Meta belum terisi. Jeda produk {r.meta.cooldown} hari dapat membatasi pilihan. <button type="button" className="btn alt" onClick={content}>Lihat konten</button></p>}
  {r.market.unavailable_checks>0&&<p>{r.market.unavailable_checks} pemeriksaan marketplace belum berhasil. Ini bukan bukti stok habis atau tautan rusak.</p>}
+ {r.jobs.some(j=>j.active&&['failed','failure'].includes(j.last_status??''))&&<p role="alert">Ada pekerjaan terjadwal yang gagal. Periksa status pekerjaan di bawah sebelum menjalankan ulang.</p>}
  {r.drive.errors>0&&<p>{r.drive.errors} antrean arsip bermasalah.</p>}
  {r.cover.failed_7d>0&&<p>{r.cover.failed_7d} pekerjaan cover AI gagal dalam 7 hari terakhir.</p>}
  {r.errors.map((e,i)=><div key={e.channel+e.slot+i}><strong>{e.channel}</strong><small>{time(e.slot)} · {e.code}</small></div>)}
- {!r.meta.unfilled&&!r.market.unavailable_checks&&!r.drive.errors&&!r.cover.failed_7d&&!r.errors.length&&<p>Tidak ada masalah yang terdeteksi pada laporan ini.</p>}
+ {!r.meta.unfilled&&!r.market.unavailable_checks&&!r.drive.errors&&!r.cover.failed_7d&&!r.errors.length&&!r.jobs.some(j=>j.active&&['failed','failure'].includes(j.last_status??''))&&<p>Tidak ada masalah yang terdeteksi pada laporan ini.</p>}
  </div></details>
  <div className="intelligence-detail"><div className="section-head"><h3>Analytics situs</h3><button className="btn alt" type="button" onClick={analytics}>Lihat Analytics</button></div><small className="muted">30 hari · {num(r.traffic.views)} tampilan website · {num(r.traffic.clicks)} klik marketplace. Grafik dan rincian tersedia di menu Analytics.</small></div>
  <details className="intelligence-detail"><summary>Kesehatan sistem</summary>
