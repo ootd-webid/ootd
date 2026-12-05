@@ -3,14 +3,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const config=require('../config/public-project.json');
 const project=config.url,origin='https://ootd.web.id';
 const id='11111111-1111-4111-8111-111111111111',second='22222222-2222-4222-8222-222222222222',photo='33333333-3333-4333-8333-333333333333',category='44444444-4444-4444-8444-444444444444';
-const products=[{id,slug:'baju',name:'Baju Uji',audience:'women',price:99000,category_id:category,marketplace:'shopee',note:'Catatan',sizes:['M'],colors:['Biru'],status:'active',price_checked_at:null,created_at:'2026-11-20T00:00:00Z',product_images:[{id:photo,alt:'Foto baju uji',position:0}]},{id:second,slug:'celana',name:'Celana Uji',audience:'men',price:120000,category_id:category,marketplace:'shopee',note:'',sizes:[],colors:[],status:'soldout',price_checked_at:null,created_at:'2026-11-21T00:00:00Z',product_images:[]}];
+const videoPath=id+'/66666666-6666-4666-8666-666666666666.webm';
+const products=[{id,video_path:videoPath,slug:'baju',name:'Baju Uji',audience:'women',price:99000,category_id:category,marketplace:'shopee',note:'Catatan',sizes:['M'],colors:['Biru'],status:'active',price_checked_at:null,created_at:'2026-11-20T00:00:00Z',product_images:[{id:photo,alt:'Foto baju uji',position:0}]},{id:second,slug:'celana',name:'Celana Uji',audience:'men',price:120000,category_id:category,marketplace:'shopee',note:'',sizes:[],colors:[],status:'soldout',price_checked_at:null,created_at:'2026-11-21T00:00:00Z',product_images:[]}];
 products.push(...Array.from({length:11},(_,i)=>({...products[1],id:'extra-'+i,slug:'extra-'+i,name:'Tambahan '+i,...(i<6?{audience:'women',status:'active'}:{}),created_at:'2026-11-19T00:00:00Z'})));
 const looks=[{id:'55555555-5555-4555-8555-555555555555',slug:'set-uji',title:'Set Uji',description:'Set uji',cover_url:'/foto/'+photo,outfit_set_items:[{product_id:id,position:0,hotspot_x:50,hotspot_y:30},{product_id:second,position:1,hotspot_x:null,hotspot_y:null}]}];
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect width="60" height="80" fill="#ddd"/></svg>';
 (async()=>{
  const browser=await chromium.launch();try{
  const page=await browser.newPage({viewport:{width:360,height:900}});
- let edgeRequests=0,buyRequests=0,unexpectedVisits=0,relatedRequests=0;
+ let edgeRequests=0,fullPhotoRequests=0,buyRequests=0,unexpectedVisits=0,relatedRequests=0,videoFixture=null;
  let releaseCategories,releaseLooks;const productsRequested=new Promise(resolve=>{releaseCategories=resolve;});const catalogRendered=new Promise(resolve=>{releaseLooks=resolve;});
  let initialCatalog=true;let warmGate=null;let latency=0;
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -22,14 +23,19 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  });
  await page.route(project+'/**',async route=>{
   const req=route.request(),u=new URL(req.url()),p=u.pathname;
-  const headers={'access-control-allow-origin':origin,'access-control-allow-headers':'apikey,authorization,content-type,x-client-info,range,range-unit,accept-profile','access-control-allow-methods':'GET, OPTIONS','content-type':'application/json'};
+  const headers={'access-control-allow-origin':origin,'access-control-allow-headers':'apikey,authorization,content-type,x-client-info,range,range-unit,accept-profile','access-control-allow-methods':'GET, POST, OPTIONS','content-type':'application/json'};
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+  if(p.startsWith('/storage/v1/object/sign/product-videos/')){
+   if(req.method()==='POST')return route.fulfill({status:200,headers,json:{signedURL:'/object/sign/product-videos/'+videoPath+'?token=test'}});
+   if(videoFixture)return route.fulfill({status:200,headers:{...headers,'content-type':'video/webm'},body:videoFixture});
+   return route.fulfill({status:404,headers});
+  }
   if(p.startsWith('/storage/v1/object/sign/'))return route.fulfill({status:200,contentType:'image/svg+xml',body:svg});
   if(p.includes('/api/kunjungan')){unexpectedVisits++;return route.fulfill({status:404,headers});}
   if(p.startsWith('/functions/v1/ootd-public/')){
    assert.equal(req.headers().apikey,config.publishableKey);
    if(p.includes('/go/')){buyRequests++;return route.fulfill({status:200,headers,json:{url:'https://shopee.co.id/item-uji'}});}
-   edgeRequests++;return route.fulfill({status:200,headers,json:{url:project+'/storage/v1/object/sign/fashion-images/'+photo+'.webp?token=test',expires_in:300}});
+   edgeRequests++;if(p.includes('/foto/')&&!u.searchParams.has('size'))fullPhotoRequests++;return route.fulfill({status:200,headers,json:{url:project+'/storage/v1/object/sign/fashion-images/'+photo+(u.searchParams.get('size')==='small'?'-360.webp':'-1080.webp')+'?token=test',expires_in:300}});
   }
   const table=p.split('/').pop();
   if(table==='products'&&u.searchParams.has('id')){assert.equal(u.searchParams.get('id'),'neq.'+id);assert.equal(u.searchParams.get('category_id'),'eq.'+category);assert.equal(u.searchParams.get('limit'),'24');assert.equal(u.searchParams.get('status'),'eq.active');relatedRequests++;}
@@ -79,7 +85,23 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.ok(await page.getByRole('heading',{name:'Baju Uji',exact:true}).evaluate(el=>el.getBoundingClientRect().top<innerHeight));const image=page.getByAltText('Foto baju uji').first();await image.waitFor();
  await page.waitForFunction(()=>Array.from(document.images).some(i=>i.alt==='Foto baju uji'&&i.complete&&i.naturalWidth>0));
  const squarePhoto=page.locator('.product-grid .card-media img').first();await squarePhoto.waitFor();assert.deepEqual(await squarePhoto.evaluate(img=>{const r=img.getBoundingClientRect(),frame=img.parentElement.getBoundingClientRect();return {square:Math.abs(r.width-r.height)<=1,fills:Math.abs(r.width-frame.width)<=1&&Math.abs(r.height-frame.height)<=1,fit:getComputedStyle(img).objectFit};}),{square:true,fills:true,fit:'cover'});
- assert.ok(edgeRequests>0);
+ assert.ok(edgeRequests>0);assert.ok(fullPhotoRequests>0,'catalog requests full-resolution photo before opening details');
+ assert.match(await squarePhoto.getAttribute('src'),/-1080\.webp/,'catalog uses the same stored resolution as detail');
+ // Real WebM fixture generated locally inside Chromium; no paid API or production media needed.
+ videoFixture=Buffer.from(await page.evaluate(async()=>{
+  const canvas=document.createElement('canvas');canvas.width=64;canvas.height=64;const ctx=canvas.getContext('2d');
+  const stream=canvas.captureStream(15),recorder=new MediaRecorder(stream,{mimeType:'video/webm'}),chunks=[];
+  const done=new Promise(resolve=>{recorder.onstop=resolve;});recorder.ondataavailable=e=>chunks.push(e.data);recorder.start();
+  for(let i=0;i<8;i++){ctx.fillStyle=i%2?'#a64':'#ddd';ctx.fillRect(0,0,64,64);await new Promise(resolve=>setTimeout(resolve,80));}
+  recorder.stop();await done;stream.getTracks().forEach(track=>track.stop());return Array.from(new Uint8Array(await new Blob(chunks,{type:'video/webm'}).arrayBuffer()));
+ }));
+ await page.getByRole('button',{name:'Putar video Baju Uji',exact:true}).click();
+ const video=page.locator('.card-inline-player video');await video.waitFor();
+ await page.waitForFunction(()=>document.querySelector('.card-inline-player video')?.readyState>=2);
+ assert.equal(await video.evaluate(v=>v.muted),false,'explicit play defaults to sound on');
+ const repeat=page.getByRole('button',{name:'Ulangi video',exact:true});assert.equal(await repeat.getAttribute('aria-pressed'),'false');await repeat.click();assert.equal(await video.evaluate(v=>v.loop),true);assert.equal(await repeat.getAttribute('aria-pressed'),'true');await repeat.click();assert.equal(await video.evaluate(v=>v.loop),false);
+ await page.getByRole('button',{name:'Matikan suara',exact:true}).click();assert.equal(await video.evaluate(v=>v.muted),true);await page.getByRole('button',{name:'Aktifkan suara',exact:true}).click();assert.equal(await video.evaluate(v=>v.muted),false);
+ assert.equal(await page.getByRole('dialog').count(),0);await page.getByRole('button',{name:'Tutup video Baju Uji',exact:true}).click();
  let releaseWarm;warmGate=new Promise(resolve=>{releaseWarm=resolve;});
  await page.reload();await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
  const oldGate=releaseWarm;warmGate=null;oldGate();
