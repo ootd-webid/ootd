@@ -346,3 +346,12 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
 .visually-hidden{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important}
 
 @media(max-width:620px){.catalog-editorial>.btn{display:block;margin:20px auto;}}
+
+/* Keep the entire two-line product title a readable, keyboard-visible touch target. */
+.catalog-editorial .catalog-product-name>a{display:block;min-height:36px}
+.catalog-editorial .catalog-product-name:focus-within{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+.catalog-editorial .catalog-product-name>a:focus-visible{outline-offset:-2px}
+@media(max-width:620px){
+ .catalog-controls .catalog-filter summary,.catalog-controls .fashion-categories .chip{min-height:44px}
+ .catalog-editorial .fashion-card-price>b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+}
