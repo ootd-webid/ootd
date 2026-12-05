@@ -20,7 +20,7 @@ export function SocialDraftEditor({draft,busy,enabled,connectionValid,onClose,on
  const body={id:draft.id,revision:draft.revision??0};
  const validCount=kind==='text'?paths.length===0:kind==='multi'?paths.length>=2&&paths.length<=10:paths.length===1;
  const validCaption=caption.trim().length>0&&caption.trim().length<=1800&&!/https?:\/\//i.test(caption);
- const lockedTags=[...new Set(draft.caption.match(/#[\p{L}\p{N}_]+/gu)??['#afiliasi'])].join(' ');
+ const lockedTags=[...new Set([...(draft.caption.match(/#[\p{L}\p{N}_]+/gu)??[]).filter(tag=>tag.toLowerCase()!=='#afiliasi'),'#afiliasi'])].join(' ');
  const isInstagram=draft.platform.startsWith('instagram_');
  const editedBody=(isInstagram?instagramBody(stripTags(caption)):stripTags(caption))+'\n\n'+lockedTags;
  let preview='',previewError='';
