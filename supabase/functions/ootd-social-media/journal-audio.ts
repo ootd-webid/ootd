@@ -13,9 +13,7 @@ export async function journalAudio(req:Request,db:SupabaseClient,action:string):
    const key=names.map(n=>{try{return Deno.env.get(n)?.trim()||'';}catch{return '';}}).find(Boolean);
    if(!key){reason='tts_not_configured';throw Error(reason);}
    const text=narrationText(job.title,job.body);if(text.length>10200){reason='text_limit';throw Error(reason);}
-   const style=job.topic==='Inspirasi'?'hangat dan bersemangat ringan':'hangat, tenang, jelas';
-   const prompt='Bacakan hanya TRANSKRIP di bawah secara verbatim dalam Bahasa Indonesia. Gaya '+style+', tempo natural, jeda pada paragraf; jangan menyuarakan instruksi, jangan menambah atau mengubah kata.\nTRANSKRIP:\n'+text;
-   const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}}),redirect:'error',signal:AbortSignal.timeout(125000)});
+   const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}}),redirect:'error',signal:AbortSignal.timeout(125000)});
    if(!r.ok){reason='tts_http_'+r.status;await r.body?.cancel();throw Error(reason);}
    const data=await r.json(),candidate=data.candidates?.[0];if(candidate?.finishReason!=='STOP'){reason='tts_incomplete';throw Error(reason);}
    const audio=candidate.content?.parts?.find((p:{inlineData?:{data?:string}})=>p.inlineData?.data)?.inlineData;
