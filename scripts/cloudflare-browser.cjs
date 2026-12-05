@@ -139,7 +139,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  let socialSettings={enabled:false,platforms:['facebook_feed','instagram_feed'],days:[1,2,3,4,5,6,7],times:['09:00','19:00'],caption_mode:'stored',updated_at:'2026-12-01T00:00:00Z'},socialQueue=[];
  const item={id:'00000000-0000-4000-8000-000000000002',name:'Produk fixture',slug:'produk-fixture',affiliate_url:'https://shopee.co.id/fixture',marketplace:'shopee',category_id:'00000000-0000-4000-8000-000000000003',audience:'women',price:80000,updated_at:'2026-11-01T00:00:00Z',first_published_at:'2026-10-01T00:00:00Z',note:'Contoh',sizes:[],colors:[],status:'active',deleted_at:null,product_images:[]};
  const photoId='00000000-0000-4000-8000-000000000021',videoId='00000000-0000-4000-8000-000000000022',photoPath=item.id+'/'+photoId+'-1080.webp',videoPath=item.id+'/'+videoId+'.mp4';
- let downloadFixture=false;const masterRequests=[];const mp4Fixture=Buffer.concat([Buffer.from('000000186674797069736f6d0000020069736f6d6d703431','hex'),Buffer.from('fixture-original-video')]);
+ let downloadFixture=false;const masterRequests=[];let uploadFixture=false,uploadDenied=false,uploadWrites=0;const uploadedObjects=new Map();const mp4Fixture=Buffer.concat([Buffer.from('000000186674797069736f6d0000020069736f6d6d703431','hex'),Buffer.from('fixture-original-video')]);
  await page.route(authOrigin+'/**',async route=>{
   const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':studio,'access-control-allow-headers':'*','access-control-allow-methods':'GET, POST, PATCH, OPTIONS','content-type':'application/json'};
   const reply=(status,data)=>route.fulfill({status,headers,body:JSON.stringify(data)});
@@ -178,7 +178,14 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
    return reply(200,{products:[{id:item.id,name:item.name}],market:marketStatus,connection:{state:'disconnected',page_name:null,instagram_username:null,expires_at:null,data_expires_at:null,checked_at:null},settings:socialSettings,queue:socialQueue,events:[]});
   }
   if(url.pathname==='/auth/v1/logout'){authenticated=false;return route.fulfill({status:204,headers});}
-  if(url.pathname==='/rest/v1/products'){if(req.method()==='PATCH'){const patch=req.postDataJSON();if(url.searchParams.get('updated_at')!=='eq.'+item.updated_at)return reply(406,{code:'PGRST116',message:'Version conflict'});if('name' in patch){productWrites++;assert.equal(patch.category_id,item.category_id);Object.assign(item,patch,{updated_at:'2026-12-01T08:00:00Z'});return reply(200,{id:item.id,slug:item.slug,first_published_at:item.first_published_at,updated_at:item.updated_at});}marketWrites++;assert.equal(patch.price,90000);assert.deepEqual(patch.sizes,['M','L']);assert.deepEqual(patch.colors,['Hitam']);assert.equal('reviews' in patch,false);assert.ok(patch.price_checked_at);Object.assign(item,patch,{updated_at:'2026-11-30T00:00:00Z'});return reply(200,{updated_at:item.updated_at});}if((req.headers()['accept']||'').includes('vnd.pgrst.object'))return reply(200,item);return route.fulfill({status:200,headers:{...headers,'content-range':'0-0/1','access-control-expose-headers':'content-range'},body:JSON.stringify([item])});}
+  if(url.pathname==='/rest/v1/products'){if(req.method()==='PATCH'){const patch=req.postDataJSON();if(uploadFixture&&'video_paths' in patch){assert.equal(url.searchParams.get('updated_at'),'eq.'+item.updated_at);assert.equal(patch.video_paths.length,1);assert.ok(uploadedObjects.has('/storage/v1/object/product-videos/'+patch.video_paths[0]));uploadWrites++;Object.assign(item,{video_paths:patch.video_paths,video_path:patch.video_paths[0],updated_at:'2026-11-30T00:00:01Z'});return reply(200,{id:item.id,updated_at:item.updated_at});}if(url.searchParams.get('updated_at')!=='eq.'+item.updated_at)return reply(406,{code:'PGRST116',message:'Version conflict'});if('name' in patch){productWrites++;assert.equal(patch.category_id,item.category_id);Object.assign(item,patch,{updated_at:'2026-12-01T08:00:00Z'});return reply(200,{id:item.id,slug:item.slug,first_published_at:item.first_published_at,updated_at:item.updated_at});}marketWrites++;assert.equal(patch.price,90000);assert.deepEqual(patch.sizes,['M','L']);assert.deepEqual(patch.colors,['Hitam']);assert.equal('reviews' in patch,false);assert.ok(patch.price_checked_at);Object.assign(item,patch,{updated_at:'2026-11-30T00:00:00Z'});return reply(200,{updated_at:item.updated_at});}if((req.headers()['accept']||'').includes('vnd.pgrst.object'))return reply(200,item);return route.fulfill({status:200,headers:{...headers,'content-range':'0-0/1','access-control-expose-headers':'content-range'},body:JSON.stringify([item])});}
+  if(url.pathname==='/rest/v1/rpc/ootd_media_usage')return reply(200,74947632);
+  if(uploadFixture&&url.pathname.startsWith('/storage/v1/object/')&&req.method()==='POST'&&!url.pathname.includes('/sign/')){
+   assert.ok(req.headers()['authorization']?.startsWith('Bearer '));assert.equal(req.headers()['x-upsert'],'false');assert.match(req.headers()['content-type'],/multipart\/form-data/);
+   if(uploadDenied)return reply(403,{message:'Access denied'});
+   uploadedObjects.set(url.pathname,true);return reply(200,{Key:url.pathname});
+  }
+  if(uploadFixture&&url.pathname.includes('/storage/v1/object/sign/'))return reply(200,[{path:item.video_path,signedURL:'/object/sign/product-videos/'+item.video_path+'?token=fixture'}]);
   if(downloadFixture&&url.pathname==='/rest/v1/product_images')return reply(200,[{id:photoId,url:photoPath,position:0}]);
   if(downloadFixture&&url.pathname==='/functions/v1/ootd-drive-archive'){
    const b=req.postDataJSON();assert.equal(b.product_id,item.id);assert.ok((b.asset_id===photoId&&b.kind==='photo')||(b.asset_id===videoId&&b.kind==='video'));masterRequests.push(b.kind);
@@ -266,6 +273,19 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('button',{name:'Tampilan grid',exact:true}).click();
  assert.equal(await page.locator('.studio-product-grid.is-list').count(),0);
  await page.getByRole('button',{name:'Opsi Produk fixture',exact:true}).click();await page.getByRole('button',{name:'Edit produk',exact:true}).click();
+ uploadFixture=true;uploadDenied=true;
+ const input=page.locator('input[type=file][accept="video/mp4,video/webm"]').last();
+ await input.setInputFiles({name:'uji-video.mp4',mimeType:'video/mp4',buffer:mp4Fixture});
+ await page.getByText('Upload gagal',{exact:true}).waitFor();
+ assert.equal(uploadWrites,0);assert.equal(uploadedObjects.size,0);
+ assert.equal(await page.locator('.video-upload-progress [role=alert]').textContent(),'Izin upload ditolak. Masuk ulang atau periksa akses Studio.');
+ uploadDenied=false;
+ await page.locator('.video-upload-progress').getByRole('button',{name:'Coba lagi',exact:true}).click();
+ await page.getByText('Upload berhasil',{exact:true}).waitFor();
+ assert.equal(uploadWrites,1);assert.equal(uploadedObjects.size,2);assert.equal(await page.locator('.video-upload-progress progress').getAttribute('value'),'100');
+ assert.match(item.video_path,/\.mp4$/);assert.equal(item.video_paths.length,1);
+ await page.screenshot({path:'browser-evidence/studio-video-upload-success.png',fullPage:true});
+ uploadFixture=false;
  await page.getByLabel('Deskripsi produk',{exact:true}).fill('Contoh fakta admin');
  await page.getByRole('button',{name:'Perluas deskripsi SEO',exact:true}).click();
  await page.getByRole('button',{name:'Terapkan deskripsi',exact:true}).waitFor();
