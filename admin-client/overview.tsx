@@ -48,13 +48,13 @@ export function Overview({open,content,analytics}:{analytics:()=>void;content:(i
   return()=>{alive=false;urls.forEach(url=>URL.revokeObjectURL(url));};
  },[attempt]);
  return <div className="overview">
-  <Intelligence analytics={analytics} open={id=>open({id})} content={()=>content()}/>
   {failed?<p role="alert">Ringkasan gagal dimuat. <button className="btn alt" onClick={()=>{setFailed(false);retry(n=>n+1);}}>Coba lagi</button></p>:!summary?<p role="status">Memuat ringkasan…</p>:<>
    <div className="overview-grid studio-home">
     <section className={'overview-card overview-review'+(summary.missing===0&&summary.stale===0?' is-clear':'')}><h2>Perlu tindakan</h2>
      {summary.missing===0&&summary.stale===0&&!agenda?.some(q=>q.publication?.state==='failed')&&<p>Semua produk siap.</p>}
      {summary.missing>0&&<button onClick={()=>open({mode:'photo'})}><span aria-hidden="true">▧</span>{summary.missing} produk belum punya foto <span aria-hidden="true">→</span></button>}
      {summary.stale>0&&<button onClick={()=>open({mode:'price'})}><span aria-hidden="true">◇</span>{summary.stale} harga perlu diperiksa <span aria-hidden="true">→</span></button>}
+    {(agenda??[]).filter(q=>!q.publication||q.publication.state==='failed').length>0&&<button onClick={()=>content()}>{(agenda??[]).filter(q=>!q.publication||q.publication.state==='failed').length} draf perlu ditinjau →</button>}
     {agenda?.filter(q=>q.publication?.state==='failed').map(q=><button key={q.id} onClick={()=>content(q.id)}>{q.platform.split('_')[0]} · Gagal terbit →</button>)}
     </section>
     <section className="overview-card studio-agenda"><h2>Jadwal hari ini</h2>{agenda===undefined||threads===undefined?<p>Memuat jadwal…</p>:null}{agenda===null&&<p>Jadwal Meta belum dapat dimuat.</p>}{threads===null&&<p>Jadwal Threads belum dapat dimuat.</p>}{[...(agenda??[]).map(q=>({id:q.id,slot:q.slot,title:q.product_name,channel:q.platform.split('_')[0],label:q.publication?publicationLabels[q.publication.state]:'Perlu ditinjau',state:q.publication?.state??'review'})),...(threads??[]).map(q=>({id:undefined,slot:q.slot,title:q.topic||q.product_name,channel:'Threads',label:q.state==='published'?'Terbit':q.state==='failed'?'Gagal':q.state==='queued'?'Terjadwal':'Dalam proses',state:q.state}))].sort((a,b)=>a.slot.localeCompare(b.slot)).map((q,i)=><button key={q.channel+q.slot+i} onClick={()=>content(q.id)}><time>{new Date(q.slot).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})}</time><span>{q.channel.charAt(0).toUpperCase()+q.channel.slice(1)} · {q.title}</span><small data-state={q.state}>{q.label}</small></button>)}{agenda?.length===0&&threads?.length===0&&<p>Belum ada jadwal hari ini.</p>}</section>
@@ -67,5 +67,6 @@ export function Overview({open,content,analytics}:{analytics:()=>void;content:(i
     <details className="overview-card studio-activity"><summary>Aktivitas terbaru</summary>{summary.events.length?<ul className="overview-events">{summary.events.filter((event,index,rows)=>rows.findIndex(other=>other.action===event.action&&other.actor_email===event.actor_email&&other.product_name===event.product_name)===index).map((event,index)=><li key={index}><span><b title={event.actor_email??undefined}>{event.actor_email?.split('@')[0]??'Akun tidak tercatat'}</b> {actions[event.action]??'mengubah produk'} {event.product_name??''}</span><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short'})}</time></li>)}</ul>:<p>Belum ada aktivitas tercatat.</p>}</details>
    </div>
   </>}
+  <Intelligence analytics={analytics} open={id=>open({id})} content={()=>content()}/>
  </div>;
 }
