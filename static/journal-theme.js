@@ -47,7 +47,7 @@
  let flushed=false;
  function flush(){if(flushed)return;flushed=true;for(const {observer,callback} of observers){callback(observer.takeRecords());observer.disconnect();}
   if(lcp!==null)send('lcp',{value:Math.min(120000,Math.round(lcp))});
-  if(PerformanceObserver.supportedEntryTypes?.includes('layout-shift'))send('cls',{value:Math.min(10000,Math.round(cls*1000))});
+  if(typeof PerformanceObserver!=='undefined' && PerformanceObserver.supportedEntryTypes?.includes('layout-shift'))send('cls',{value:Math.min(10000,Math.round(cls*1000))});
   if(interaction!==null)send('inp_proxy',{value:Math.min(120000,Math.round(interaction))});
   if(audio){const absolute=new URL(audio.getAttribute('src'),location.href).href;const transfers=performance.getEntriesByName(absolute).filter(e=>e.entryType==='resource'&&e.transferSize>0);const total=transfers.reduce((sum,e)=>sum+e.transferSize,0);if(total>0)send('audio_bytes',{value:Math.min(10000000,Math.round(total))});}
  }
