@@ -158,7 +158,24 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  let socialSettings={enabled:false,platforms:['facebook_feed','instagram_feed'],days:[1,2,3,4,5,6,7],times:['09:00','19:00'],caption_mode:'stored',updated_at:'2026-12-01T00:00:00Z'},socialQueue=[];
  const item={id:'00000000-0000-4000-8000-000000000002',name:'Produk fixture',slug:'produk-fixture',affiliate_url:'https://shopee.co.id/fixture',marketplace:'shopee',category_id:'00000000-0000-4000-8000-000000000003',audience:'women',price:80000,updated_at:'2026-11-01T00:00:00Z',first_published_at:'2026-10-01T00:00:00Z',note:'Contoh',sizes:[],colors:[],status:'active',deleted_at:null,product_images:[]};
  const photoId='00000000-0000-4000-8000-000000000021',videoId='00000000-0000-4000-8000-000000000022',photoPath=item.id+'/'+photoId+'-1080.webp',videoPath=item.id+'/'+videoId+'.mp4';
- let downloadFixture=false;const masterRequests=[];let uploadFixture=false,uploadDenied=false,uploadWrites=0,uploadNetworkFailures=0;const uploadedObjects=new Map();const mediaFixtures=makeVideoFixtures(),mp4Fixture=mediaFixtures.mp4;
+ let downloadFixture=false;const masterRequests=[];let uploadFixture=false,uploadDenied=false,uploadWrites=0,uploadNetworkFailures=0,relayWrites=0;const uploadedObjects=new Map();const mediaFixtures=makeVideoFixtures(),mp4Fixture=mediaFixtures.mp4;
+ await page.route(studio+'/api/studio/video-upload/**',async route=>{
+  assert.ok(uploadFixture,'unexpected Studio upload relay');
+  const req=route.request(),headers=await req.allHeaders(),body=req.postDataBuffer();
+  assert.ok(body?.length);assert.ok(headers.authorization?.startsWith('Bearer '));
+  const originalFetch=globalThis.fetch;
+  let response;
+  try{
+   globalThis.fetch=async(input,init)=>{
+    const url=new URL(String(input));assert.equal(url.origin,authOrigin);assert.equal(new Headers(init.headers).get('authorization'),headers.authorization);
+    if(url.pathname==='/rest/v1/rpc/ootd_studio_access')return Response.json(true);
+    assert.ok(url.pathname.startsWith('/storage/v1/object/'));assert.deepEqual(Buffer.from(init.body),body);assert.equal(new Headers(init.headers).get('x-upsert'),'false');
+    uploadedObjects.set(url.pathname,body.length);relayWrites++;return Response.json({Key:url.pathname});
+   };
+   response=await worker.fetch(new Request(req.url(),{method:req.method(),headers:{...headers,origin:studio},body}),env);
+  }finally{globalThis.fetch=originalFetch;}
+  return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
+ });
  await page.route(authOrigin+'/**',async route=>{
   const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':studio,'access-control-allow-headers':req.headers()['access-control-request-headers']||'authorization, apikey, x-upsert, content-type, x-client-info','access-control-allow-methods':'GET, POST, PATCH, OPTIONS','content-type':'application/json'};
   const reply=(status,data)=>route.fulfill({status,headers,body:JSON.stringify(data)});
@@ -200,7 +217,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(url.pathname==='/rest/v1/products'){if(req.method()==='PATCH'){const patch=req.postDataJSON();if(uploadFixture&&'video_paths' in patch){assert.equal(url.searchParams.get('updated_at'),'eq.'+item.updated_at);assert.equal(patch.video_paths.length,1);assert.ok(uploadedObjects.has('/storage/v1/object/product-videos/'+patch.video_paths[0]));uploadWrites++;Object.assign(item,{video_paths:patch.video_paths,video_path:patch.video_paths[0],updated_at:'2026-11-30T00:00:01Z'});return reply(200,{id:item.id,updated_at:item.updated_at});}if(url.searchParams.get('updated_at')!=='eq.'+item.updated_at)return reply(406,{code:'PGRST116',message:'Version conflict'});if('name' in patch){productWrites++;assert.equal(patch.category_id,item.category_id);Object.assign(item,patch,{updated_at:'2026-12-01T08:00:00Z'});return reply(200,{id:item.id,slug:item.slug,first_published_at:item.first_published_at,updated_at:item.updated_at});}marketWrites++;assert.equal(patch.price,90000);assert.deepEqual(patch.sizes,['M','L']);assert.deepEqual(patch.colors,['Hitam']);assert.equal('reviews' in patch,false);assert.ok(patch.price_checked_at);Object.assign(item,patch,{updated_at:'2026-11-30T00:00:00Z'});return reply(200,{updated_at:item.updated_at});}if((req.headers()['accept']||'').includes('vnd.pgrst.object'))return reply(200,item);return route.fulfill({status:200,headers:{...headers,'content-range':'0-0/1','access-control-expose-headers':'content-range'},body:JSON.stringify([item])});}
   if(url.pathname==='/rest/v1/rpc/ootd_media_usage')return reply(200,74947632);
   if(uploadFixture&&url.pathname.startsWith('/storage/v1/object/')&&req.method()==='POST'&&!url.pathname.includes('/sign/')){
-   assert.ok(req.headers()['authorization']?.startsWith('Bearer '));assert.equal(req.headers()['x-upsert'],'false');assert.match(req.headers()['content-type'],/multipart\/form-data/);
+   assert.ok(req.headers()['authorization']?.startsWith('Bearer '));assert.equal(req.headers()['x-upsert'],'false');assert.match(req.headers()['content-type'],/^video\/(mp4|webm)$/);
    if(uploadDenied)return reply(403,{message:'Access denied'});
    if(uploadNetworkFailures>0){uploadNetworkFailures--;return route.abort('failed');}
    uploadedObjects.set(url.pathname,req.postDataBuffer()?.length??0);return reply(200,{Key:url.pathname});
@@ -324,18 +341,18 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   await replaceInput.setInputFiles({name:'uji-video-besar.mp4',mimeType:'video/mp4',buffer:largeSource});
   await page.getByText('Video berhasil diganti. File asli digunakan karena kompresi tidak tersedia.',{exact:true}).waitFor();
   assert.equal(uploadWrites,2);assert.notEqual(item.video_path,oldVideoPath);
-  assert.ok(uploadedObjects.get('/storage/v1/object/product-videos/'+item.video_path)>=largeSource.length,'original web fallback bytes were transferred');
-  assert.ok(uploadedObjects.get('/storage/v1/object/ootd-media-masters/'+item.video_path.replace(/\.mp4$/,'-video-master'))>=largeSource.length,'original master was transferred');
+  assert.ok(uploadedObjects.get('/storage/v1/object/product-videos/'+item.video_path)===largeSource.length,'original web fallback bytes were transferred');
+  assert.ok(uploadedObjects.get('/storage/v1/object/ootd-media-masters/'+item.video_path.replace(/\.mp4$/,'-video-master'))===largeSource.length,'original master was transferred');
   assert.equal(await page.locator('.video-upload-progress progress').getAttribute('value'),'100');
  }finally{await page.evaluate(()=>{MediaRecorder.isTypeSupported=window.__oldEncoderSupport;delete window.__oldEncoderSupport;});}
- // The same real browser must recover a failed XHR via the actual Supabase SDK.
- uploadNetworkFailures=1;
+ // Both direct cross-origin transfers fail; same-origin Studio relay must recover.
+ uploadNetworkFailures=2;
  const webmInput=page.locator('.studio-video-row input[type=file]:enabled').first();
  await webmInput.waitFor({state:'attached'});
  await webmInput.setInputFiles({name:'uji-video.webm',mimeType:'video/webm',buffer:mediaFixtures.webm});
  await page.getByText('Video berhasil diganti.',{exact:true}).waitFor();
- assert.equal(uploadNetworkFailures,0);assert.equal(uploadWrites,3);assert.match(item.video_path,/\.webm$/);
- assert.ok(uploadedObjects.get('/storage/v1/object/product-videos/'+item.video_path)>=mediaFixtures.webm.length);
+ assert.equal(uploadNetworkFailures,0);assert.equal(relayWrites,2);assert.equal(uploadWrites,3);assert.match(item.video_path,/\.webm$/);
+ assert.ok(uploadedObjects.get('/storage/v1/object/product-videos/'+item.video_path)===mediaFixtures.webm.length);
  assert.equal(await page.locator('.video-upload-progress progress').getAttribute('value'),'100');
  uploadFixture=false;
  await page.getByLabel('Deskripsi produk',{exact:true}).fill('Contoh fakta admin');
