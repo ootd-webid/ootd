@@ -324,3 +324,5 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
 .media-player .card-video-close{z-index:2}
 .media-player .product-video{cursor:pointer}
 @media(prefers-reduced-motion:reduce){.media-player :is(.video-controls,.card-video-close){transition:none}}
+
+.product-description{line-height:1.7;overflow-wrap:anywhere}.product-description p{margin:0 0 12px;white-space:pre-wrap}

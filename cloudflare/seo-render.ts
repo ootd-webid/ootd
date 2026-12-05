@@ -1,6 +1,6 @@
 import type {Product} from '../lib/catalog-types';
 import {parseStorefrontSettings} from '../lib/storefront-config';
-import {site,validSlug,htmlEscape as esc,productUrl,photoUrl,photoAlt,productDescription,jsonScript} from '../lib/seo-content';
+import {site,validSlug,htmlEscape as esc,productUrl,photoUrl,photoAlt,productDescription,productDetailParagraphs,jsonScript} from '../lib/seo-content';
 export type SeoCatalog={categories:{id:string;name:string;slug:string}[];products:Omit<Product,'popularity'>[];settings:{key:string;value:unknown}[];received:number};
 const brand='OOTD';
 const logo=site+'/favicon-48.png';
@@ -24,14 +24,14 @@ export function renderSeoCatalog(data:SeoCatalog,slug:string|null,categorySlug:s
  if(p){
   const category=data.categories.find(c=>c.id===p.category_id);
   const photos=images(p);
-  const desc=productDescription(p);
-  const node:Record<string,unknown>={'@type':'Product','@id':productUrl(p.slug)+'#product',name:p.name,url:productUrl(p.slug),description:p.note||p.name,image:photos.map(i=>i.url)};
+  const desc=productDescription(p),paragraphs=productDetailParagraphs(p.name,p.note);
+  const node:Record<string,unknown>={'@type':'Product','@id':productUrl(p.slug)+'#product',name:p.name,url:productUrl(p.slug),description:paragraphs.join('\n\n')||p.name,image:photos.map(i=>i.url)};
   if(Number.isFinite(p.price)&&p.price>0)node.offers={'@type':'Offer',price:p.price,priceCurrency:'IDR',url:productUrl(p.slug),...(p.status==='soldout'?{availability:'https://schema.org/OutOfStock'}:{})};
   if(category)node.category=category.name;
   // Selected marketplace excerpts are not an aggregate rating. Never claim OOTD is the seller or that stock is verified live.
   graph.push(node,{'@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'OOTD',item:site+'/'},{'@type':'ListItem',position:2,name:p.name,item:productUrl(p.slug)}]});
   const market=({shopee:'Shopee',tokopedia:'Tokopedia',tiktok_shop:'TikTok Shop'} as Record<string,string>)[p.marketplace]||'marketplace';
-  const body=shell(back+'<article class="details-grid product-details"><div class="detail-gallery">'+photo(p,true)+'</div><div class="detail-copy"><h1>'+esc(p.name)+'</h1><p class="price">'+esc(price(p.price))+'</p>'+ (p.status==='soldout'?'<p>Stok habis</p>':'')+'<p>Harga bisa berubah di marketplace.</p><p>'+esc(p.note||'')+'</p>'+ (p.sizes.length?'<p>Ukuran · '+esc(p.sizes.join(', '))+'</p>':'')+(p.colors.length?'<p>Warna · '+esc(p.colors.join(', '))+'</p>':'')+'<p>Informasi produk dari '+esc(market)+' · Tautan afiliasi</p>'+(category?'<p><a href="/?kategori='+encodeURIComponent(category.slug)+'">Lihat '+esc(category.name)+' lainnya</a></p>':'')+'</div></article>')+footer;
+  const body=shell(back+'<article class="details-grid product-details"><div class="detail-gallery">'+photo(p,true)+'</div><div class="detail-copy"><h1>'+esc(p.name)+'</h1><p class="price">'+esc(price(p.price))+'</p>'+ (p.status==='soldout'?'<p>Stok habis</p>':'')+'<div class="product-description">'+paragraphs.map(text=>'<p>'+esc(text)+'</p>').join('')+'</div>'+ (p.sizes.length?'<p>Ukuran · '+esc(p.sizes.join(', '))+'</p>':'')+(p.colors.length?'<p>Warna · '+esc(p.colors.join(', '))+'</p>':'')+'<p>'+esc(market)+'</p>'+(category?'<p><a href="/?kategori='+encodeURIComponent(category.slug)+'">Lihat '+esc(category.name)+' lainnya</a></p>':'')+'</div></article>')+footer;
   return {status:200,title:p.name+' | OOTD',description:desc,image:photos[0]?.url||logo,body,schema:jsonScript({'@context':'https://schema.org','@graph':graph}),seed:{...data,products:[p]}};
  }
  const categories=data.categories.filter(c=>validSlug(c.slug));

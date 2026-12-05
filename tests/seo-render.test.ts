@@ -56,3 +56,5 @@ test('canonical category pages render actual scoped products; empty categories a
  const invalid=await publicMetadata(shell(),url('?kategori=missing'),'GET',undefined,load);assert.equal(invalid.status,404);
  for(const q of ['?kategori=tersimpan','?kategori=busana-muslim&q=koko','?kategori=busana-muslim&urut=rendah']){const x=await publicMetadata(shell(),url(q),'GET',undefined,async()=>{throw Error('unexpected');});assert.equal(x.headers.get('x-robots-tag'),'noindex, follow');}
 });
+
+test('public rendered product description includes term explanations, but no internal AI or affiliate labels',async()=>{const res=await publicMetadata(shell(),url('?produk=baju-koko'),'GET',undefined,async()=>({...data,products:[{...item,name:'Jilbab Bergo',note:'Bahan rayon viscose.',product_images:[{id,position:0,alt:'Visual AI: Jilbab Bergo'}]}]}));const html=await res.text();assert.match(html,/Jilbab bergo merupakan hijab instan/);assert.match(html,/Rayon viscose adalah/);assert.doesNotMatch(html,/alt="Visual AI:|Tautan afiliasi|Foto utama ditata/);});

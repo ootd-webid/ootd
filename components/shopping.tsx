@@ -3,7 +3,7 @@ import {productVideos} from '../lib/media-library';
 import {publicVideo} from '../static/catalog';
 import {productHref} from '../lib/site-paths';
 import {CatalogImage} from './catalog-image';
-import {photoAlt} from '../lib/seo-content';
+import {photoAlt,productDetailParagraphs} from '../lib/seo-content';
 import {AffiliateLink} from './attribution';
 import {shareProduct} from '../lib/attribution';
 import {recordTraffic} from '../lib/public-edge';
@@ -192,8 +192,8 @@ function Details({p,saved,toggle,related=[],full=false}:{p:Product;saved:boolean
       {videos.map((path,i)=><button type="button" key={path} className="chip gallery-thumbnail video-thumbnail" aria-label={'Lihat video '+(i+1)} aria-pressed={index===videoIndex+i} onClick={()=>setIndex(videoIndex+i)}><VideoThumbnail path={path}/></button>)}
     </div>}
   </div>
-    <div className="detail-copy">{full?<h1>{p.name}</h1>:<h2>{p.name}</h2>}<MarketplaceLabel p={p}/>{p.product_images[0]?.alt?.startsWith('Visual AI: ')&&<small>Foto utama ditata dengan AI · foto asli tersedia di galeri</small>}<p className="price">{currency(p.price)}</p>
-    <div className="detail-purchase"><div className="chips"><Buy p={p} detail/><button className="btn alt detail-bookmark" aria-label={saved?'Tersimpan':'Simpan'} aria-pressed={saved} onClick={toggle}><Bookmark active={saved}/></button></div><small>Tautan afiliasi</small></div>{p.price_checked_at&&<p>Harga dicek {new Date(p.price_checked_at).toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta'})}.</p>}<p>Harga bisa berubah di marketplace.</p><p>{p.note}</p>
+    <div className="detail-copy">{full?<h1>{p.name}</h1>:<h2>{p.name}</h2>}<MarketplaceLabel p={p}/><p className="price">{currency(p.price)}</p>
+    <div className="detail-purchase"><div className="chips"><Buy p={p} detail/><button className="btn alt detail-bookmark" aria-label={saved?'Tersimpan':'Simpan'} aria-pressed={saved} onClick={toggle}><Bookmark active={saved}/></button></div></div><div className="product-description">{productDetailParagraphs(p.name,p.note).map((paragraph,i)=><p key={i}>{paragraph}</p>)}</div>
     {p.sizes.length>0&&<p>Ukuran · {p.sizes.join(', ')}</p>}{p.colors.length>0&&<p>Warna · {p.colors.join(', ')}</p>}
     <p><a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(p.name+' '+shareProduct(p.slug))} target="_blank" rel="noopener noreferrer">Kirim ke WhatsApp</a></p>{related.length>0&&<section className="related-products"><h3>Produk terkait</h3><ul className="related-grid">{related.map(item=><li key={item.id}><a href={productHref(item.slug)} aria-label={item.name+' · '+currency(item.price)}><CatalogImage path={item.product_images[0]?'/foto/'+item.product_images[0].id+'?size=small':''} alt="" lazy/><span className="related-name">{item.name}</span><span className="related-price">{currency(item.price)}</span></a></li>)}</ul></section>}</div></div>;
 }
@@ -222,7 +222,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   const matches=useMemo(()=>{const query=filters.q.toLocaleLowerCase('id').trim();return products.filter(p=>{
     const cat=names.get(p.category_id);
     return matchesAudience(p.audience,filters.segmen)&&(!filters.kategori||(filters.kategori==='tersimpan'?favorites.has(p.id):filters.kategori===cat?.slug))&&
-      (!query||(p.name+' '+(cat?.name??'')+' '+p.note).toLocaleLowerCase('id').includes(query))&&
+      (!query||query.split(/\s+/).every(term=>(p.name+' '+(cat?.name??'')+' '+productDetailParagraphs(p.name,p.note).join(' ')).toLocaleLowerCase('id').includes(term)))&&
       (filters.cepat!=='hemat'||p.price<150000)&&(filters.cepat!=='minggu'||Date.now()-Date.parse(p.created_at)<7*86400000);
   }).sort((a,b)=>filters.urut==='rendah'?a.price-b.price:filters.urut==='tinggi'?b.price-a.price:Date.parse(b.created_at)-Date.parse(a.created_at));},[products,filters,names,favorites]);
   const [playingCard,setPlayingCard]=useState<string|null>(null);
