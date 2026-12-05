@@ -166,7 +166,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.equal(await page.locator('.studio-product-grid.is-list').count(),0);
  await page.getByRole('button',{name:'Opsi Produk fixture',exact:true}).click();await page.getByRole('button',{name:'Edit produk',exact:true}).click();
  await page.getByLabel('Deskripsi produk',{exact:true}).fill('Contoh fakta admin');
- await page.getByRole('button',{name:'Rapikan deskripsi',exact:true}).click();
+ await page.getByRole('button',{name:'Perluas deskripsi SEO',exact:true}).click();
  await page.getByRole('button',{name:'Terapkan deskripsi',exact:true}).waitFor();
  assert.equal(await page.getByLabel('Deskripsi produk',{exact:true}).inputValue(),'Contoh fakta admin','suggestion must not overwrite form before approval');
  await page.getByLabel('Deskripsi produk',{exact:true}).fill('Edit manual terbaru');
