@@ -10,7 +10,7 @@ import {recordTraffic} from '../lib/public-edge';
 import {useState,useEffect,useRef,useMemo} from 'react';
 import type {Product,Look} from '../lib/catalog-types';
 import {audienceLabels,matchesAudience,isAudience} from '../supabase/functions/ootd-caption/audience';
-import {relatedProducts,readCatalogFilters,readTabletColumns,nextTabletColumns,tabletColumnsKey,type TabletColumns} from '../lib/catalog-ui';
+import {relatedProducts,readCatalogFilters,readTabletColumns,nextTabletColumns,tabletColumnsKey,stepPhotoIndex,type TabletColumns} from '../lib/catalog-ui';
 const shops:Record<string,string>={shopee:'Shopee',tiktok_shop:'TikTok Shop',tokopedia:'Tokopedia'};
 export function currency(value:number){return 'Rp'+value.toLocaleString('id-ID');}
 function savedIds():string[]{
@@ -86,8 +86,8 @@ function Details({p,saved,toggle,related=[],full=false,startVideo=false}:{startV
   const videos=productVideos(p);
   const total=videoIndex+videos.length;
   const [index,setIndex]=useState(startVideo&&videos.length?videoIndex:0);
-  const [paused,setPaused]=useState(false);
-  const start=useRef(0);
+  const [paused,setPaused]=useState(false),[viewerOpen,setViewerOpen]=useState(false);
+  const start=useRef(0),viewerStart=useRef<number|null>(null),photoViewer=useRef<HTMLDialogElement>(null),expandButton=useRef<HTMLButtonElement>(null);
   useEffect(()=>{
     if(paused||total<2||index>=videoIndex)return;
     const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -98,13 +98,30 @@ function Details({p,saved,toggle,related=[],full=false,startVideo=false}:{startV
     return()=>window.clearInterval(timer);
   },[paused,index,videoIndex,total]);
   const showingVideo=videos[index-videoIndex];
+  function movePhoto(direction:-1|1){setIndex(i=>stepPhotoIndex(i,videoIndex,direction));}
+  function openPhotoViewer(){
+    if(!p.product_images[index]||!photoViewer.current||photoViewer.current.open)return;
+    setPaused(true);photoViewer.current.showModal();setViewerOpen(true);
+  }
   return <div className="details-grid product-details"><div className="detail-gallery">
     <div className="detail-media">
       {showingVideo?<ProductVideo key={showingVideo} path={showingVideo}/>:<div onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{
         const delta=e.changedTouches[0].clientX-start.current;
         if(Math.abs(delta)>40){setPaused(true);setIndex(i=>Math.max(0,Math.min(total-1,i+(delta<0?1:-1))));}
       }}><Photo p={p} index={index} priority={full&&index===0}/></div>}
+      {!showingVideo&&p.product_images[index]&&<button type="button" ref={expandButton} className="detail-photo-expand" aria-label="Lihat foto layar penuh" title="Lihat foto layar penuh" onClick={openPhotoViewer}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button>}
     </div>
+    <dialog ref={photoViewer} className="photo-viewer" aria-label={'Galeri foto '+p.name} onCancel={e=>e.stopPropagation()} onClose={e=>{e.stopPropagation();setViewerOpen(false);expandButton.current?.focus();}} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();movePhoto(e.key==='ArrowLeft'?-1:1);}}}>
+      <header className="photo-viewer-header"><span className="photo-viewer-title">{p.name}</span><button type="button" className="photo-viewer-button" aria-label="Tutup layar penuh" title="Tutup layar penuh" onClick={()=>photoViewer.current?.close()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+      <div className="photo-viewer-image" onTouchStart={e=>{viewerStart.current=e.touches.length===1?e.touches[0].clientX:null;}} onTouchCancel={()=>{viewerStart.current=null;}} onTouchEnd={e=>{if(viewerStart.current===null)return;const delta=e.changedTouches[0].clientX-viewerStart.current;viewerStart.current=null;if(Math.abs(delta)>45)movePhoto(delta<0?1:-1);}}>
+        {viewerOpen&&p.product_images[index]&&<Photo p={p} index={index} priority/>}
+      </div>
+      <footer className="photo-viewer-controls">
+        {videoIndex>1&&<button type="button" className="photo-viewer-button" aria-label="Foto sebelumnya" onClick={()=>movePhoto(-1)}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>}
+        <span aria-live="polite">{Math.min(index+1,videoIndex)} / {videoIndex}</span>
+        {videoIndex>1&&<button type="button" className="photo-viewer-button" aria-label="Foto berikutnya" onClick={()=>movePhoto(1)}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>}
+      </footer>
+    </dialog>
     {total>1&&<div className="chips media-sequence" role="group" aria-label="Galeri produk">
       {p.product_images.map((image,i)=><button className="chip gallery-thumbnail" key={image.id} aria-label={'Lihat foto '+(i+1)} aria-pressed={index===i} onClick={()=>{setPaused(true);setIndex(i);}}><Photo p={p} index={i} small/></button>)}
       {videos.map((path,i)=><button key={path} className="chip" aria-pressed={index===videoIndex+i} onClick={()=>{setPaused(true);setIndex(videoIndex+i);}}>▶ Video {videos.length>1?i+1:''}</button>)}
@@ -167,8 +184,8 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   <div className="fashion-categories" aria-label="Filter kategori"><button type="button" className="chip" aria-pressed={!filters.kategori} onClick={()=>apply({kategori:''})}>Semua</button>{visibleCategories.map(c=><button type="button" className="chip" key={c.slug} aria-pressed={filters.kategori===c.slug} onClick={()=>apply({kategori:c.slug})}>{c.name}</button>)}</div>
   </div><p className="catalog-feedback" role="status">{failed?'Etalase belum dapat dimuat.':partial?'Memuat produk lainnya…':matches.length+' produk'}</p>
   {matches.length===0&&partial?<p role="status">Memuat produk lainnya…</p>:matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':(products.length?'Tidak ada hasil untuk filter ini.':'Belum ada produk.')}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setQuery('');apply({q:'',kategori:'',segmen:'',cepat:'',urut:'baru'});}}>Hapus filter</button>}</div>:
-  <div className="product-grid">{matches.slice(0,limit).map((p,i)=><article key={p.id} className={p.status==='soldout'?'soldout':undefined}><div className="card-media"><CardPhoto p={p} open={()=>select(p)} priority={i<2}/>{p.video_path&&<button className="chip card-video" aria-label={'Lihat video '+p.name} onClick={()=>{setOpenVideo(true);select(p);}}><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><span>Video</span></button>}<button className="save" aria-label={'Simpan '+p.name} aria-pressed={f.ids.includes(p.id)} onClick={()=>f.toggle(p.id)}><Bookmark active={f.ids.includes(p.id)}/></button></div><div className="fashion-card-copy"><h3 className="catalog-product-name"><a href={productHref(p.slug)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();select(p);}}}>{p.name}</a></h3><MarketplaceLabel p={p}/><b>{currency(p.price)}</b>{p.status==='soldout'&&<span className="stock">Stok habis</span>}</div></article>)}</div>}
+  <div className="product-grid">{matches.slice(0,limit).map((p,i)=><article key={p.id} className={p.status==='soldout'?'soldout':undefined}><div className="card-media"><CardPhoto p={p} open={()=>select(p)} priority={i<2}/>{p.video_path&&<button className="chip card-video" aria-label={'Lihat video '+p.name} onClick={()=>{setOpenVideo(true);select(p);}}><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><span>Video</span></button>}</div><div className="fashion-card-copy"><h3 className="catalog-product-name"><a href={productHref(p.slug)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();select(p);}}}>{p.name}</a></h3><MarketplaceLabel p={p}/><div className="fashion-card-price"><b>{currency(p.price)}</b><button type="button" className="save" aria-label={(f.ids.includes(p.id)?'Hapus dari tersimpan ':'Simpan ')+p.name} aria-pressed={f.ids.includes(p.id)} onClick={()=>f.toggle(p.id)}><Bookmark active={f.ids.includes(p.id)}/></button></div>{p.status==='soldout'&&<span className="stock">Stok habis</span>}</div></article>)}</div>}
   {matches.length>limit&&<button className="btn alt" onClick={()=>setLimit(limit+24)}>Muat lagi</button>}
   {filters.kategori==='tersimpan'&&matches.length>0&&<a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(matches.map(p=>p.name+' '+shareProduct(p.slug)).join('\n'))}>Bagikan daftar ke WhatsApp</a>}
-  <dialog className="product-dialog" ref={dialog} aria-label={selected?.name??'Detail produk'} onClose={()=>{select(null);setOpenVideo(false);}}><button type="button" autoFocus className="chip close detail-close" aria-label="Tutup" title="Tutup" onClick={()=>dialog.current?.close()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>{selected&&<Details key={selected.id} startVideo={openVideo} p={selected} related={relatedProducts(selected.id,products,looks)} saved={f.ids.includes(selected.id)} toggle={()=>f.toggle(selected.id)}/>}</dialog></section>;
+  <dialog className="product-dialog" ref={dialog} aria-label={selected?.name??'Detail produk'} onClose={e=>{if(e.target!==e.currentTarget)return;select(null);setOpenVideo(false);}}><button type="button" autoFocus className="chip close detail-close" aria-label="Tutup" title="Tutup" onClick={()=>dialog.current?.close()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>{selected&&<Details key={selected.id} startVideo={openVideo} p={selected} related={relatedProducts(selected.id,products,looks)} saved={f.ids.includes(selected.id)} toggle={()=>f.toggle(selected.id)}/>}</dialog></section>;
 }

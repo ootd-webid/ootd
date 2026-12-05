@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readCatalogFilters,relatedProducts,readTabletColumns,nextTabletColumns} from '../lib/catalog-ui';
+import {readCatalogFilters,relatedProducts,readTabletColumns,nextTabletColumns,stepPhotoIndex} from '../lib/catalog-ui';
 import type {Product,Look} from '../lib/catalog-types';
 test('valid shared catalogue filters are preserved',()=>{
   assert.deepEqual(readCatalogFilters(new URLSearchParams('kategori=atasan&urut=rendah&q=linen&cepat=hemat'),['atasan']),{kategori:'atasan',urut:'rendah',q:'linen',cepat:'hemat',segmen:''});
@@ -29,3 +29,5 @@ test('related products respect segment, catalogue availability and curated pairi
  const looks=[{outfit_set_items:[{product_id:'current'},{product_id:'pair'}]}] as Look[];
  assert.deepEqual(rankRelated(current,[current,same,photo,sold,men,kids,other,pair,same],looks).map(x=>x.id),['pair','photo','same']);
 });
+
+test('full-screen photo navigation wraps and excludes video positions',()=>{assert.equal(stepPhotoIndex(0,3,-1),2);assert.equal(stepPhotoIndex(2,3,1),0);assert.equal(stepPhotoIndex(1,3,1),2);assert.equal(stepPhotoIndex(1,3,-1),0);assert.equal(stepPhotoIndex(0,1,1),0);assert.equal(stepPhotoIndex(0,0,-1),0);});

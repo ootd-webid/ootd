@@ -25,3 +25,6 @@ export type TabletColumns=2|3|4;
 export const tabletColumnsKey='ootd-tablet-columns-v1';
 export function readTabletColumns(value:unknown):TabletColumns{return value==='3'?3:value==='4'?4:2;}
 export function nextTabletColumns(value:TabletColumns):TabletColumns{return value===2?3:value===3?4:2;}
+
+/** Wrap through photos only, excluding videos. */
+export function stepPhotoIndex(index:number,count:number,direction:-1|1):number{return count>0?(Math.max(0,Math.min(count-1,index))+direction+count)%count:0;}
