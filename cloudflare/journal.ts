@@ -71,6 +71,11 @@ const css=`*{box-sizing:border-box}html{--muted:var(--mute);--soft:var(--t1)}bod
  .journal-controls .journal-filter{order:0;margin:0}
  .journal-controls .fashion-categories{order:1}
 }
+
+@media(max-width:620px){
+ .site-header .nav:has(.header-search){height:auto;flex-wrap:wrap}
+ .site-header .nav>.header-search{flex-basis:100%;width:100%;max-width:100%;order:3}
+}
 `;
 const readyAudio=(a:Item)=>Array.isArray(a.ootd_journal_audio_jobs)?a.ootd_journal_audio_jobs.find(j=>j.state==='ready'&&Number.isInteger(j.duration_seconds)&&j.duration_seconds>0&&j.duration_seconds<=900&&Number.isSafeInteger(j.article_revision)&&j.article_revision>=0):undefined;
 const audioDuration=(a:Item)=>readyAudio(a)?.duration_seconds;
