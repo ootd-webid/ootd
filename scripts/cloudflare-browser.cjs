@@ -183,7 +183,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(uploadFixture&&url.pathname.startsWith('/storage/v1/object/')&&req.method()==='POST'&&!url.pathname.includes('/sign/')){
    assert.ok(req.headers()['authorization']?.startsWith('Bearer '));assert.equal(req.headers()['x-upsert'],'false');assert.match(req.headers()['content-type'],/multipart\/form-data/);
    if(uploadDenied)return reply(403,{message:'Access denied'});
-   uploadedObjects.set(url.pathname,true);return reply(200,{Key:url.pathname});
+   uploadedObjects.set(url.pathname,req.postDataBuffer()?.length??0);return reply(200,{Key:url.pathname});
   }
   if(uploadFixture&&url.pathname.includes('/storage/v1/object/sign/'))return reply(200,[{path:item.video_path,signedURL:'/object/sign/product-videos/'+item.video_path+'?token=fixture'}]);
   if(downloadFixture&&url.pathname==='/rest/v1/product_images')return reply(200,[{id:photoId,url:photoPath,position:0}]);
@@ -291,6 +291,21 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.equal(uploadWrites,1);assert.equal(uploadedObjects.size,2);assert.equal(await page.locator('.video-upload-progress progress').getAttribute('value'),'100');
  assert.match(item.video_path,/\.mp4$/);assert.equal(item.video_paths.length,1);
  await page.screenshot({path:'browser-evidence/studio-video-upload-success.png',fullPage:true});
+ // The browser encoder may be absent or fail. A large MP4 source must still
+ // reach storage and replace the previous video without a compression error.
+ const oldVideoPath=item.video_path;
+ const largeSource=Buffer.concat([mp4Fixture,Buffer.alloc(6*1024*1024)]);
+ await page.evaluate(()=>{window.__oldEncoderSupport=MediaRecorder.isTypeSupported;MediaRecorder.isTypeSupported=()=>false;});
+ try{
+  const replaceInput=page.locator('.studio-video-row input[type=file]:enabled').first();
+  await replaceInput.waitFor({state:'attached'});
+  await replaceInput.setInputFiles({name:'uji-video-besar.mp4',mimeType:'video/mp4',buffer:largeSource});
+  await page.getByText('Video berhasil diganti. File asli digunakan karena kompresi tidak tersedia.',{exact:true}).waitFor();
+  assert.equal(uploadWrites,2);assert.notEqual(item.video_path,oldVideoPath);
+  assert.ok(uploadedObjects.get('/storage/v1/object/product-videos/'+item.video_path)>=largeSource.length,'original web fallback bytes were transferred');
+  assert.ok(uploadedObjects.get('/storage/v1/object/ootd-media-masters/'+item.video_path.replace(/\.mp4$/,'-video-master'))>=largeSource.length,'original master was transferred');
+  assert.equal(await page.locator('.video-upload-progress progress').getAttribute('value'),'100');
+ }finally{await page.evaluate(()=>{MediaRecorder.isTypeSupported=window.__oldEncoderSupport;delete window.__oldEncoderSupport;});}
  uploadFixture=false;
  await page.getByLabel('Deskripsi produk',{exact:true}).fill('Contoh fakta admin');
  await page.getByRole('button',{name:'Perluas deskripsi SEO',exact:true}).click();
