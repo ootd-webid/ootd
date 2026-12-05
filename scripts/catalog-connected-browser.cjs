@@ -79,7 +79,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.ok(await page.locator('.site-header .nav-saved').isVisible());
  assert.equal(await page.locator('#looks').count(),0);
  assert.equal(await page.locator('.site-header a').filter({hasText:/Outfit set|Tentang/i}).count(),0);
- assert.equal(await page.getByRole('navigation',{name:'Informasi'}).getByRole('link').count(),4);
+ assert.equal(await page.getByRole('navigation',{name:'Informasi'}).getByRole('link').count(),5);assert.equal(await page.getByRole('navigation',{name:'Informasi'}).getByRole('link',{name:'Journal'}).getAttribute('href'),'/journal');
  assert.equal(await page.getByRole('contentinfo').getByRole('link',{name:'ootd.web.id@gmail.com'}).count(),1);
  assert.ok(await page.locator('.site-header .theme-toggle svg').isVisible());
  assert.ok(await page.getByRole('heading',{name:'Baju Uji',exact:true}).evaluate(el=>el.getBoundingClientRect().top<innerHeight));const image=page.getByAltText('Foto baju uji').first();await image.waitFor();

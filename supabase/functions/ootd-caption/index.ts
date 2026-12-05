@@ -1,5 +1,6 @@
 import {editorialPolicy,platformGuidance,titleInstruction,contentAngles} from './content-policy.ts';
 import {cleanDescription} from './clean-description.ts';
+import {journalPrompt,parseJournal} from './journal-editorial.ts';
 import {expandProductDescription,stripLegacyDescription,contextualDraft} from './catalog-description.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {formatCaption,isPlatform,platformNames,type Platform} from './format.ts';
@@ -157,6 +158,27 @@ async function generateFacebookEditorial(ticket:string,instagram=false){
  return false;
 }
 
+async function generateJournal(ticket:string){
+ const claim=await admin.rpc('ootd_journal_claim',{run_ticket:ticket});if(claim.error||!claim.data)return false;
+ const q=claim.data;let reason='generation_failed';
+ try{
+  if(!Array.isArray(q.products)||!q.products.length){reason='no_catalog_products';throw Error(reason);}
+  const seasonal=await contentContext(q.slot),selected=await model(),thinkingConfig=fastThinking(selected);
+  const prompt=journalPrompt(q.products,q.recent,seasonalHint(seasonal));
+  const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.5,maxOutputTokens:1800,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
+  if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
+  const data=await response.json(),candidate=data.candidates?.[0];
+  if(data.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','RECITATION','MAX_TOKENS'].includes(candidate?.finishReason)){reason='journal_provider_rejected';throw Error(reason);}
+  const raw=candidate?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
+  reason='journal_validation_failed';
+  const output=parseJournal(parseOutput(raw),q.products,q.recent),provider=response.headers.get('x-ootd-ai-provider');
+  if(!output||!['openai','gemini'].includes(provider??''))throw Error(reason);
+  reason='journal_store_failed';
+  const saved=await admin.rpc('ootd_journal_finish',{run_ticket:ticket,output,ai_provider:provider,reason:null});
+  if(saved.error||saved.data!==true)throw Error(reason);
+  return true;
+ }catch{await admin.rpc('ootd_journal_finish',{run_ticket:ticket,output:null,ai_provider:null,reason});return false;}
+}
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get('origin')??'';
  const headers:Record<string,string>={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Vary':'Origin'};
@@ -165,6 +187,11 @@ Deno.serve(async(req:Request)=>{
  if(origin&&!allowed.has(origin))return json(403,{error:'Origin tidak diizinkan.'});
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return json(405,{error:'Metode tidak diizinkan.'});
+ const journalTicket=req.headers.get('x-ootd-journal-ticket');
+ if(journalTicket!==null){
+  if(origin||!/^[a-f0-9-]{36}$/i.test(journalTicket))return json(403,{error:'Job tidak sah.'});
+  try{return json(200,{accepted:await generateJournal(journalTicket)});}catch{return json(503,{error:'Job gagal.'});}
+ }
  const trendTicket=req.headers.get('x-ootd-trend-ticket');
  if(trendTicket!==null){
   if(origin||!/^[a-f0-9-]{36}$/i.test(trendTicket))return json(403,{error:'Job tidak sah.'});
