@@ -38,6 +38,8 @@ const server=http.createServer((req,res)=>{
   await page.getByRole('heading',{name:'Tentang OOTD'}).waitFor();
   await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).waitFor();
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+  await page.getByRole('contentinfo').getByRole('link',{name:'Kebijakan Privasi'}).click();
+  await page.getByRole('heading',{name:'Kebijakan privasi',exact:true}).waitFor();
   await page.goto(origin+'/?produk=missing');
   await page.getByRole('alert').waitFor();
   assert.deepEqual(errors,[]);

@@ -6,10 +6,13 @@ const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 type EdgeCache=Pick<Cache,'match'|'put'>;
 type Context={waitUntil(promise:Promise<unknown>):void};
 function unavailable(status=404){return new Response(null,{status,headers:{'Cache-Control':'no-store'}});}
-function browserResponse(response:Response,head:boolean){
+function browserResponse(response:Response,request:Request){
  const headers=new Headers(response.headers),remaining=Math.max(0,Math.floor((ttl-(Date.now()-Number(headers.get('x-ootd-cached-at'))))/1000));
  headers.delete('x-ootd-cached-at');headers.set('Cache-Control','public, max-age='+Math.min(30,remaining)+', must-revalidate');
- return new Response(head?null:response.body,{status:200,headers});
+ const etag=headers.get('ETag'),condition=request.headers.get('If-None-Match');
+ const unchanged=!!etag&&!!condition&&condition.split(',').some(tag=>{const value=tag.trim();return value==='*'||value.replace(/^W\//,'')===etag;});
+ if(unchanged||request.method==='HEAD'){void response.body?.cancel().catch(()=>{});return new Response(null,{status:unchanged?304:200,headers});}
+ return new Response(response.body,{status:200,headers});
 }
 export async function thumbnail(request:Request,id:string,ctx?:Context,cache:EdgeCache|undefined=(globalThis.caches as (CacheStorage&{default?:Cache})|undefined)?.default,fetcher:typeof fetch=upstreamFetch){
  if(!idPattern.test(id))return unavailable();
@@ -21,7 +24,7 @@ export async function thumbnail(request:Request,id:string,ctx?:Context,cache:Edg
  try{
   const hit=await cache?.match(key);
   const saved=Number(hit?.headers.get('x-ootd-cached-at'));
-  if(hit?.ok&&saved>0&&Date.now()>=saved&&Date.now()-saved<ttl)return browserResponse(hit,request.method==='HEAD');
+  if(hit?.ok&&saved>0&&Date.now()>=saved&&Date.now()-saved<ttl)return browserResponse(hit,request);
  }catch{}
  try{
   const signed=await fetcher(config.url+'/functions/v1/ootd-public/foto/'+id+(full?'':'?size=small'),{headers:{apikey:config.publishableKey},redirect:'manual',signal:AbortSignal.timeout(5000)});
@@ -33,8 +36,10 @@ export async function thumbnail(request:Request,id:string,ctx?:Context,cache:Edg
   if(!result.ok||result.headers.get('content-type')?.split(';')[0]!=='image/webp'){await result.body?.cancel().catch(()=>{});return unavailable(503);}
   const bytes=await readBoundedBody(result,maxBytes);
   if(!bytes)return unavailable(503);
-  const response=new Response(bytes,{headers:{'Content-Type':'image/webp','Cache-Control':'public, max-age=60','x-ootd-cached-at':String(Date.now())}});
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  const etag='"'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')+'"';
+  const response=new Response(bytes,{headers:{'Content-Type':'image/webp','Cache-Control':'public, max-age=60','ETag':etag,'x-ootd-cached-at':String(Date.now())}});
   if(cache){const save=cache.put(key,response.clone()).catch(()=>{});if(ctx)ctx.waitUntil(save);else await save;}
-  return browserResponse(response,request.method==='HEAD');
+  return browserResponse(response,request);
  }catch{return unavailable(503);}
 }
