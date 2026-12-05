@@ -1,4 +1,6 @@
 import {prepareVideo} from './video';
+import {uploadVideoResumable,type VideoBucket} from '../lib/video-resumable';
+import publicProject from '../config/public-project.json';
 import {masterBucket,videoMasterPath,mediaExtension} from '../lib/media-master';
 import {downloadProductMaster} from './drive-archive';
 import {masterDownloadSummary} from '../lib/drive-master-download';
@@ -169,22 +171,23 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
  async function upload(file:File,replace?:string){
   if(!p?.id||uploading||galleryBusy||pending)return;
   const existing=productVideos(p);if(replace&&(!existing.includes(replace)||!validOwnedVideo(p.id,replace))){setMessage('Video sudah berubah. Muat ulang.');return;}if(!replace&&existing.length>=maxProductVideos){setMessage('Maksimal tiga video.');return;}
-  if(file.size>25*1024*1024||!['video/mp4','video/webm'].includes(file.type)){setMessage('Pilih MP4 atau WebM hingga 25 MB.');return;}
+  if(!file.size||file.size>25*1024*1024||!['video/mp4','video/webm'].includes(file.type)){setMessage('Pilih MP4 atau WebM hingga 25 MB.');return;}
   setUploading(true);setMessage('');
   try{
    setVideoProgress({label:'Mengompres video…',done:0,total:1,working:true});
    const media=await prepareVideo(file);await ensureStorageSpace(media.size+file.size);
-   setVideoProgress({label:'Mengunggah video…',done:0,total:1,working:true});
    const sb=await requireAdmin();const path=p.id+'/'+crypto.randomUUID()+(media.type==='video/mp4'?'.mp4':'.webm');
    const bucket=sb.storage.from('product-videos'),master=sb.storage.from(masterBucket),masterPath=videoMasterPath(p.id,path);
-   setVideoProgress({label:'Menyimpan master video…',done:0,total:1,working:true});
-   const original=await master.upload(masterPath,file,{contentType:file.type,upsert:false});if(original.error)throw Error('Master video gagal disimpan.');
-   setVideoProgress({label:'Mengunggah video ringan…',done:0,total:1,working:true});
-   const stored=await bucket.upload(path,media,{contentType:media.type});if(stored.error){await master.remove([masterPath]);throw Error('Video gagal diunggah.');}
+   const transfer=async(bucketName:VideoBucket,objectPath:string,blob:Blob,label:string)=>{
+    setVideoProgress({label,done:0,total:100,working:false});
+    await uploadVideoResumable({project:publicProject.url,key:publicProject.publishableKey,bucket:bucketName,path:objectPath,file:blob,token:async()=>{const session=await sb.auth.getSession();return session.data.session?.access_token??'';},progress:(sent,total)=>setVideoProgress({label,done:Math.floor(100*sent/total),total:100,working:false}),confirmed:async()=>{const r=await sb.storage.from(bucketName).info(objectPath);return !r.error&&Number(r.data?.size)===blob.size;}});
+   };
+   await transfer('ootd-media-masters',masterPath,file,'Mengunggah master video');
+   try{await transfer('product-videos',path,media,'Mengunggah video ringan');}catch(e){try{await master.remove([masterPath]);}catch{}throw e;}
    setVideoProgress({label:'Menyimpan video…',done:0,total:1,working:true});
    const paths=replace?changeVideoPaths(existing,replace,path):[...existing,path];
    const result=await sb.from('products').update({video_paths:paths}).eq('id',p.id).eq('updated_at',requireVersion(p.updated_at)).is('deleted_at',null).select('id,updated_at').single();
-   if(result.error){if(/^[0-9A-Z]{5}$/.test(result.error.code)){await bucket.remove([path]);await master.remove([masterPath]);}throw Error('Video gagal ditautkan ke produk.');}
+   if(result.error){if(/^[0-9A-Z]{5}$/.test(result.error.code)){await bucket.remove([path]);await master.remove([masterPath]);}throw Error('Video belum dapat dikonfirmasi pada produk. Muat ulang sebelum mencoba lagi.');}
    onVideoVersion(result.data.updated_at,paths);let cleanupFailed=false;if(replace){try{const web=await bucket.remove([replace]);cleanupFailed=!!web.error;/* Preserve master until archive verification. */}catch{cleanupFailed=true;}}
    setMessage((replace?'Video diganti.':'Video disimpan.')+(cleanupFailed?' File lama belum berhasil dibersihkan.':''));refresh(n=>n+1);
   }catch(e){setMessage(e instanceof Error?e.message:'Video gagal disimpan.');}finally{setVideoProgress(null);setUploading(false);}
