@@ -64,7 +64,7 @@ insert into public.ootd_journal_audio_jobs(article_id,article_revision)
  select id,narration_revision from public.ootd_journal_articles where status='draft' and length(btrim(excerpt))>=20 and length(btrim(body)) between 200 and 10000 on conflict do nothing;
 create function public.ootd_journal_audio_retry(target uuid) returns boolean language plpgsql security definer set search_path='' as $$
 begin
- if not public.ootd_team_owner() then raise exception 'owner_required';end if;
+ if public.ootd_team_owner() is distinct from true then raise exception 'owner_required';end if;
  update public.ootd_journal_audio_jobs j set state='queued',attempts=0,error_code=null,lease=null,lease_until=null
  from public.ootd_journal_articles a where a.id=target and j.article_id=a.id and j.article_revision=a.narration_revision and j.state='failed' and a.status<>'archived';
  return found;
