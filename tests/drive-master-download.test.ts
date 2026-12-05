@@ -7,4 +7,4 @@ test('Unarchived master falls back to staging',async()=>{assert.equal((await pre
 test('Drive outage permits staging but never silent derivative fallback',async()=>{const error=async()=>{throw Error('Drive unavailable');};assert.equal((await preferDriveMaster('photo',error,async()=>photo)).source,'staging');await assert.rejects(preferDriveMaster('photo',error,async()=>null),/Drive unavailable/);});
 test('Missing master permits legacy fallback',async()=>{assert.deepEqual(await preferDriveMaster('video',async()=>null,async()=>null),{source:'missing',blob:null});});
 test('Incorrect media kind is rejected',async()=>{await assert.rejects(preferDriveMaster('video',async()=>photo,async()=>null),/File arsip tidak valid/);});
-test('Mixed downloads disclose every source',()=>{assert.match(masterDownloadSummary(1,2,3),/1 master asli dari Google Drive.*2 master asli dari penyimpanan sementara.*3 media memakai versi terbaik/);});
+test('Mixed downloads disclose every source',()=>{assert.match(masterDownloadSummary(1,2,3),/1 media arsip dari Google Drive.*2 master asli dari penyimpanan sementara.*3 media memakai versi terbaik/);});

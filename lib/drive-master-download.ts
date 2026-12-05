@@ -11,5 +11,5 @@ export async function preferDriveMaster(kind:'photo'|'video',drive:()=>Promise<B
  return {blob:null,source:'missing'};
 }
 export function masterDownloadSummary(drive:number,staging:number,legacy:number){
- return [drive?drive+' master asli dari Google Drive.':'',staging?staging+' master asli dari penyimpanan sementara.':'',legacy?legacy+' media memakai versi terbaik yang tersedia karena master tidak tersedia.':''].filter(Boolean).join(' ');
+ return [drive?drive+' media arsip dari Google Drive.':'',staging?staging+' master asli dari penyimpanan sementara.':'',legacy?legacy+' media memakai versi terbaik yang tersedia karena master tidak tersedia.':''].filter(Boolean).join(' ');
 }

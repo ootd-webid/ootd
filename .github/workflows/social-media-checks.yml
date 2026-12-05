@@ -4,6 +4,8 @@ on:
     paths:
       - '.github/workflows/social-media*.yml'
       - 'scripts/social-media.mjs'
+      - 'scripts/drive-video-mp4.mjs'
+      - 'supabase/functions/ootd-drive-archive/**'
       - 'supabase/functions/ootd-social-media/**'
       - 'supabase/functions/ootd-social/scheduled-publisher.ts'
       - 'supabase/migrations/*_ootd_social_media_renditions.sql'
@@ -28,7 +30,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Check Edge worker
-        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-social-media/index.ts
+        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-social-media/index.ts supabase/functions/ootd-drive-archive/index.ts
       - name: Check FFmpeg
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
@@ -37,3 +39,5 @@ jobs:
           fi
       - name: Convert synthetic WebP and WebM
         run: node scripts/social-media.mjs --self-test
+      - name: Convert actual silent, audio and live WebM archive fixtures
+        run: node scripts/drive-video-mp4.mjs --self-test

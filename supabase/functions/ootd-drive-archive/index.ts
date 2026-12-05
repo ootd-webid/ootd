@@ -1,4 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
+import {createRemoteJWKSet,jwtVerify} from 'npm:jose@6.1.3';
+import {trustedArchiveWorkflow,archiveVideoKey,convertedQuality,mp4Signature} from './video-mp4-policy.ts';
 const env=(n:string)=>Deno.env.get(n)||'',named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),pub=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
@@ -7,7 +9,7 @@ const uuid=(s:unknown):s is string=>typeof s==='string'&&/^[0-9a-f]{8}-[0-9a-f]{
 const extensions:Record<string,string>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','video/mp4':'mp4','video/webm':'webm','text/plain':'txt','application/json':'json'};
 const clean=(v:unknown)=>String(v??'').replace(/[\u0000-\u001f\u007f/\\]/g,' ').trim().slice(0,180)||'Tanpa nama';
 const sha=async(b:Blob)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await b.arrayBuffer()))).map(n=>n.toString(16).padStart(2,'0')).join('');
-const API='https://www.googleapis.com/drive/v3',UPLOAD='https://www.googleapis.com/upload/drive/v3/files',fields='id,name,mimeType,parents,trashed,size,sha256Checksum,appProperties',FOLDER='application/vnd.google-apps.folder';
+const API='https://www.googleapis.com/drive/v3',UPLOAD='https://www.googleapis.com/upload/drive/v3/files',fields='id,name,mimeType,parents,trashed,size,sha256Checksum,appProperties,headRevisionId',FOLDER='application/vnd.google-apps.folder';
 async function token(){
  const body=new URLSearchParams({client_id:env('GOOGLE_DRIVE_CLIENT_ID').trim(),client_secret:env('GOOGLE_DRIVE_CLIENT_SECRET').trim(),refresh_token:env('GOOGLE_DRIVE_REFRESH_TOKEN').trim(),grant_type:'refresh_token'});
  const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',body,signal:AbortSignal.timeout(10000)});
@@ -34,7 +36,7 @@ class Drive{
  async file(key:string,name:string,parent:string,blob:Blob,product:string,info:Record<string,unknown>={}){
  const hash=await sha(blob),row=await this.reserve(key,product);let f=await this.get(row.drive_id);
  if(f&&(f.trashed||f.appProperties?.ootdKey!==key||f.mimeType===FOLDER))throw Error('file_identity_mismatch');
- if(row.quality==='original'&&info.quality==='best_available'&&row.verified_at){if(!f||f.sha256Checksum!==row.sha256||String(f.size)!==String(row.bytes))throw Error('original_archive_unavailable');return row;}
+ if(['original','converted_original'].includes(row.quality)&&info.quality==='best_available'&&row.verified_at){if(!f||f.sha256Checksum!==row.sha256||String(f.size)!==String(row.bytes))throw Error('original_archive_unavailable');return row;}
  if(!f||String(f.size)!==String(blob.size)||f.sha256Checksum!==hash){
  const boundary='ootd_'+crypto.randomUUID().replace(/-/g,'');
  const meta=f?{name,mimeType:blob.type,appProperties:{ootdKey:key}}:{id:row.drive_id,name,mimeType:blob.type,parents:[parent],appProperties:{ootdKey:key}};
@@ -51,7 +53,7 @@ const allowed=(p:string,a:any)=>uuid(a.asset_id)&&['photo','video'].includes(a.k
  a.source_bucket==='ootd-media-masters'&&a.source_path===p+'/'+a.asset_id+'-'+a.kind+'-master'||
  a.source_bucket==='fashion-images'&&a.kind==='photo'&&a.source_path===p+'/'+a.asset_id+'-1080.webp'||
  a.source_bucket==='product-videos'&&a.kind==='video'&&[p+'/'+a.asset_id+'.mp4',p+'/'+a.asset_id+'.webm'].includes(a.source_path));
-function textData(s:any,media:any[]){const p=s.product;return ['DATA PRODUK OOTD','Nama: '+p.name,'Kategori: '+(s.category?.name??'Tanpa kategori'),'ID: '+p.id,'Status: '+p.status,'Harga: Rp'+p.price,'Marketplace: '+p.marketplace,'Link afiliasi: '+p.affiliate_url,'Halaman produk: https://ootd.web.id/?produk='+encodeURIComponent(p.slug??''),'Audiens: '+(p.audience??''),'Deskripsi / catatan: '+(p.note??''),'Ukuran: '+JSON.stringify(p.sizes??[]),'Warna: '+JSON.stringify(p.colors??[]),'Dibuat: '+p.created_at,'Diperbarui: '+p.updated_at,'','MEDIA (original = sumber asli yang tersedia; best_available = versi terbaik tersimpan)',...media.map(m=>m.archive_key+' | '+(m.quality??'belum tersedia')+' | '+(m.bytes??0)+' byte | https://drive.google.com/open?id='+m.drive_id)].join('\n');}
+function textData(s:any,media:any[]){const p=s.product;return ['DATA PRODUK OOTD','Nama: '+p.name,'Kategori: '+(s.category?.name??'Tanpa kategori'),'ID: '+p.id,'Status: '+p.status,'Harga: Rp'+p.price,'Marketplace: '+p.marketplace,'Link afiliasi: '+p.affiliate_url,'Halaman produk: https://ootd.web.id/?produk='+encodeURIComponent(p.slug??''),'Audiens: '+(p.audience??''),'Deskripsi / catatan: '+(p.note??''),'Ukuran: '+JSON.stringify(p.sizes??[]),'Warna: '+JSON.stringify(p.colors??[]),'Dibuat: '+p.created_at,'Diperbarui: '+p.updated_at,'','MEDIA (original = sumber asli; best_available = versi terbaik tersimpan; converted_original / converted_best_available = MP4 hasil konversi dengan revisi sumber dipertahankan)',...media.map(m=>m.archive_key+' | '+(m.quality??'belum tersedia')+' | '+(m.bytes??0)+' byte | https://drive.google.com/open?id='+m.drive_id)].join('\n');}
 async function sync(target:string,drive:Drive,deadline:number){
  const r=await db.rpc('ootd_drive_snapshot',{target});if(r.error||!r.data?.product)throw Error('snapshot_missing');const s=r.data,p=s.product;
  const root=await drive.folder('root','OOTD MASTER DATABASE','root');
@@ -60,7 +62,7 @@ async function sync(target:string,drive:Drive,deadline:number){
  const productFolder=await drive.folder('product:'+target,clean(p.name),category,target);
  const list=await db.from('ootd_drive_objects').select('*').eq('product_id',target).like('archive_key','asset:%');if(list.error)throw Error('ledger_read');
  const archived=new Map<string,any>((list.data??[]).map(x=>[x.archive_key,x]));
- const pending=s.assets.filter((a:any)=>{const old=archived.get(assetKey(target,a));return !(old?.verified_at&&(old.quality==='original'&&a.quality!=='original'||old.source_object_id===a.source_object_id));});
+ const pending=s.assets.filter((a:any)=>{const old=archived.get(assetKey(target,a));return !(old?.verified_at&&(['original','converted_original'].includes(old.quality)&&a.quality!=='original'||old.source_object_id===a.source_object_id));});
  const cache=new Map<string,string>();let count=0;
  for(const a of pending){if(count>=5||Date.now()>deadline-30000)break;
  if(!allowed(target,a)||!a.source_object_id)throw Error('source_missing');
@@ -98,10 +100,86 @@ async function sync(target:string,drive:Drive,deadline:number){
 }
 const origin='https://studio.ootd.web.id';
 function response(v:unknown,status=200,studio=false){return Response.json(v,{status,headers:{'Cache-Control':'no-store',...(studio?{'Access-Control-Allow-Origin':origin,'Vary':'Origin'}:{})}});}
+const workflowIssuer='https://token.actions.githubusercontent.com',workflowAudience='ootd-social-media-renditions-v1';
+const workflowKeys=createRemoteJWKSet(new URL(workflowIssuer+'/.well-known/jwks'),{timeoutDuration:5000});
+const videoMax=25*1024*1024;
+async function authorizedWorkflow(req:Request){
+ const jwt=req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_.-]+)$/)?.[1];
+ if(req.headers.has('origin')||!jwt||jwt.length>8192)return false;
+ try{const {payload}=await jwtVerify(jwt,workflowKeys,{issuer:workflowIssuer,audience:workflowAudience,algorithms:['RS256'],requiredClaims:['exp','iat','nbf'],maxTokenAge:'10m',clockTolerance:10});return trustedArchiveWorkflow(payload);}catch{return false;}
+}
+async function boundedVideo(req:Request){
+ const size=Number(req.headers.get('content-length'));
+ if(req.headers.get('content-type')!=='video/mp4'||!Number.isInteger(size)||size<16||size>videoMax||!req.body)throw Error('video_size');
+ const reader=req.body.getReader(),parts:Uint8Array<ArrayBuffer>[]=[];let total=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>size){await reader.cancel();throw Error('video_size');}parts.push(new Uint8Array(value));}}
+ finally{reader.releaseLock();}
+ if(total!==size)throw Error('video_size');
+ const blob=new Blob(parts,{type:'video/mp4'});
+ if(!mp4Signature(new Uint8Array(await blob.slice(0,64).arrayBuffer())))throw Error('video_signature');
+ return blob;
+}
+async function normalizeArchive(req:Request,action:string){
+ if(!await authorizedWorkflow(req))return response({error:'workflow_auth'},403);
+ if(action==='list'){
+  const r=await db.from('ootd_drive_objects').select('archive_key,sha256,bytes').eq('mime','video/webm').not('verified_at','is',null).like('archive_key','asset:%:video:%').order('verified_at').limit(20);
+  if(r.error)throw Error('ledger_read');
+  return response({jobs:(r.data??[]).filter(r=>archiveVideoKey(r.archive_key)&&/^[a-f0-9]{64}$/.test(r.sha256??'')&&Number(r.bytes)>0&&Number(r.bytes)<=videoMax)});
+ }
+ const key=req.headers.get('x-ootd-archive-key')??'',expected=req.headers.get('x-ootd-archive-sha')??'';
+ if(!archiveVideoKey(key)||!/^[a-f0-9]{64}$/.test(expected))return response({error:'video_key'},400);
+ const drive=new Drive(await token()),row=await drive.row(key);
+ if(!row||!row.verified_at||row.mime!=='video/webm'||row.sha256!==expected||row.product_id!==key.split(':')[1]||!convertedQuality(row.quality))return response({error:'video_changed'},409);
+ const remote=await drive.get(row.drive_id);
+ if(!remote||remote.trashed||remote.appProperties?.ootdKey!==key)throw Error('file_identity_mismatch');
+ const already=remote.mimeType==='video/mp4'&&remote.appProperties?.ootdMp4From===expected&&!!remote.appProperties?.ootdSourceRevision&&/^[a-f0-9]{64}$/.test(remote.sha256Checksum??'');
+ const sourceMatches=remote.mimeType==='video/webm'&&remote.sha256Checksum===expected&&String(remote.size)===String(row.bytes);
+ if(!sourceMatches&&!already)throw Error('archive_checksum_mismatch');
+ if(action==='read'){
+  if(Number(remote.size)<1||Number(remote.size)>videoMax)throw Error('video_size');
+  const r=await drive.call(API+'/files/'+encodeURIComponent(row.drive_id)+'?alt=media');
+  if(!r)throw Error('archive_unavailable');
+  const blob=await r.blob();if(blob.size!==Number(remote.size)||await sha(blob)!==remote.sha256Checksum)throw Error('archive_checksum_mismatch');
+  return new Response(blob,{headers:{'Content-Type':remote.mimeType,'Cache-Control':'no-store'}});
+ }
+ if(action!=='write')return response({error:'action'},400);
+ const blob=await boundedVideo(req),hash=await sha(blob);
+ // Serialize changes with the existing product archive queue. The short lease
+ // is only acquired at commit time; FFmpeg runs outside this critical section.
+ const lease=crypto.randomUUID(),now=new Date().toISOString();
+ const locked=await db.from('ootd_drive_queue').update({lease,lease_until:new Date(Date.now()+180000).toISOString()}).eq('product_id',row.product_id).or('lease_until.is.null,lease_until.lt.'+now).select('product_id').maybeSingle();
+ if(locked.error||!locked.data)return response({error:'archive_busy'},409);
+ try{
+  const latest=await drive.row(key),f=await drive.get(row.drive_id);
+  if(!latest||latest.mime!=='video/webm'||latest.sha256!==expected||!f||f.trashed||f.appProperties?.ootdKey!==key)throw Error('video_changed');
+  const recovered=f.mimeType==='video/mp4'&&f.appProperties?.ootdMp4From===expected&&!!f.appProperties?.ootdSourceRevision&&f.sha256Checksum===hash&&Number(f.size)===blob.size;
+  if(!recovered){
+   if(f.mimeType!=='video/webm'||f.sha256Checksum!==expected||String(f.size)!==String(row.bytes)||!f.headRevisionId)throw Error('archive_checksum_mismatch');
+   // Pin the source revision before overwriting the current file. Preserve the
+   // Drive ID, folder, permissions and exact WebM bytes in revision history.
+   const rev=await drive.call(API+'/files/'+encodeURIComponent(row.drive_id)+'/revisions/'+encodeURIComponent(f.headRevisionId)+'?fields=id,keepForever',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({keepForever:true})});
+   if(!rev||(await rev.json()).keepForever!==true)throw Error('source_revision_not_pinned');
+   const boundary='ootd_'+crypto.randomUUID().replace(/-/g,'');
+   const meta={name:String(f.name).replace(/\.webm$/i,'')+'.mp4',mimeType:'video/mp4',appProperties:{...f.appProperties,ootdMp4From:expected,ootdSourceRevision:f.headRevisionId}};
+   const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(meta)+'\r\n--'+boundary+'\r\nContent-Type: video/mp4\r\n\r\n',blob,'\r\n--'+boundary+'--\r\n']);
+   await drive.call(UPLOAD+'/'+encodeURIComponent(row.drive_id)+'?uploadType=multipart&fields='+fields,{method:'PATCH',headers:{'Content-Type':'multipart/related; boundary='+boundary},body});
+  }
+  const verified=await drive.get(row.drive_id);
+  if(!verified||verified.trashed||verified.appProperties?.ootdKey!==key||verified.appProperties?.ootdMp4From!==expected||verified.mimeType!=='video/mp4'||!/\.mp4$/i.test(verified.name)||verified.sha256Checksum!==hash||Number(verified.size)!==blob.size)throw Error('archive_checksum_mismatch');
+  const saved=await db.from('ootd_drive_objects').update({mime:'video/mp4',quality:convertedQuality(latest.quality),bytes:blob.size,sha256:hash,verified_at:new Date().toISOString()}).eq('archive_key',key).eq('sha256',expected).select('archive_key').maybeSingle();
+  if(saved.error||!saved.data)throw Error('ledger_write');
+  return response({converted:true,bytes:blob.size});
+ }finally{
+  const released=await db.from('ootd_drive_queue').update({lease:null,lease_until:null,next_at:new Date().toISOString()}).eq('product_id',row.product_id).eq('lease',lease);
+  if(released.error)console.warn('ootd-drive: conversion_lease_release');
+ }
+}
 Deno.serve(async req=>{
  const studio=req.headers.get('origin')===origin;
  if(req.method==='OPTIONS'&&studio)return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization, apikey, content-type','Vary':'Origin'}});
  if(req.method!=='POST')return response({error:'method'},405);
+ const normalize=req.headers.get('x-ootd-archive-action');
+ if(normalize){try{return await normalizeArchive(req,normalize);}catch(e){return response({error:safeError(e)},503);}}
  const ticket=req.headers.get('x-ootd-drive-ticket');
  if(ticket){
  if(req.headers.get('origin')||!uuid(ticket))return response({error:'unauthorized'},403);
@@ -119,7 +197,7 @@ Deno.serve(async req=>{
  const permission=await client.rpc('ootd_can_edit_product',{target:b.product_id});if(permission.error||permission.data!==true)return response({error:'forbidden'},403,true);
  const row=await db.from('ootd_drive_objects').select('drive_id,mime,bytes,verified_at,quality').eq('archive_key',assetKey(b.product_id,b)).maybeSingle();
  if(row.error)return response({error:'ledger'},503,true);
- if(!row.data?.verified_at||row.data.quality!=='original'||!extensions[row.data.mime])return response({error:'not_archived'},404,true);
+ if(!row.data?.verified_at||!(row.data.quality==='original'||b.kind==='video'&&row.data.mime==='video/mp4'&&['converted_original','converted_best_available'].includes(row.data.quality))||!extensions[row.data.mime])return response({error:'not_archived'},404,true);
  const r=await fetch(API+'/files/'+encodeURIComponent(row.data.drive_id)+'?alt=media',{headers:{Authorization:'Bearer '+await token()},signal:AbortSignal.timeout(20000)});
  if(!r.ok||!r.body)return response({error:'archive_unavailable'},503,true);
  return new Response(r.body,{headers:{'Content-Type':row.data.mime,'Cache-Control':'no-store','Access-Control-Allow-Origin':origin,'Vary':'Origin'}});

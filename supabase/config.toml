@@ -17,3 +17,6 @@ verify_jwt = false
 
 [functions.ootd-social-media]
 verify_jwt = false
+
+[functions.ootd-drive-archive]
+verify_jwt = false
