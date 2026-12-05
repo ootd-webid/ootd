@@ -10,7 +10,7 @@ for(const name of ['assets','index.html','theme-init.js']){
  await cp('out/admin-online/'+name,out+'/admin/'+name,{recursive:true});
 }
 for(const name of ['favicon.svg','favicon.ico','favicon-48.png','apple-touch-icon.png'])await cp('out/catalog-cloudflare/'+name,out+'/'+name);
-await cp('app/styles/tokens.css',out+'/journal-theme.css');
+await writeFile(out+'/journal-theme.css',(await Promise.all(['app/styles/tokens.css','app/styles/base.css','app/styles/storefront.css'].map(path=>readFile(path,'utf8')))).join('\n'));
 await cp('static/journal-theme.js',out+'/journal-theme.js');
 const publicHtml=await readFile(out+'/index.html','utf8');
 if(!publicHtml.split('</head>')[0].includes('<meta name="p:domain_verify" content="025099fd02a9b3f7c6c60e808d3f4e41"/>')||(publicHtml.match(/name="p:domain_verify"/g)||[]).length!==1)throw Error('Pinterest domain verification tag missing or duplicated');
