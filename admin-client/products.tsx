@@ -1,17 +1,18 @@
 import {prepareVideo} from './video';
 import {mp4Download} from '../lib/mp4-download';
-import {uploadVideoResumable,type VideoBucket} from '../lib/video-resumable';
+import type {VideoBucket} from '../lib/video-resumable';
+import {reliableVideoUpload} from '../lib/video-upload';
 import publicProject from '../config/public-project.json';
 import {masterBucket,videoMasterPath,mediaExtension} from '../lib/media-master';
 import {downloadProductMaster} from './drive-archive';
 import {masterDownloadSummary} from '../lib/drive-master-download';
-import {MediaProgress,type MediaProgressState} from './media-progress';
+import {VideoUploadProgress,type VideoUploadState} from './video-upload-progress';
 import {changeVideoPaths,validOwnedVideo} from '../lib/media-edit';
 import {productVideos,maxProductVideos} from '../lib/media-library';
 import {ensureStorageSpace,readStorageUsage} from './storage-budget';
 import {VisualAnalysis} from './visual-analysis';
 import {saveFile,zipFiles} from './download-photos';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {z} from 'zod';
 import {requireAdmin} from './auth';
 import type {ProductShortcut} from './overview';
@@ -153,7 +154,9 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
  const [descriptionBusy,setDescriptionBusy]=useState(false),[descriptionSuggestion,setDescriptionSuggestion]=useState<{description:string;source:string;name:string;note:string}|null>(null),[descriptionMessage,setDescriptionMessage]=useState('');
  const [photos,setPhotos]=useState<{src:string;alt:string}[]>([]),[selected,select]=useState(0);
  const [videos,setVideos]=useState<{path:string;src:string}[]>([]),[storage,setStorage]=useState<number|null>(null),[message,setMessage]=useState(''),[uploading,setUploading]=useState(false);
- const [galleryBusy,setGalleryBusy]=useState(false),[videoProgress,setVideoProgress]=useState<MediaProgressState|null>(null),[removeVideo,setRemoveVideo]=useState<string|null>(null);
+ const [galleryBusy,setGalleryBusy]=useState(false),[videoProgress,setVideoProgress]=useState<VideoUploadState|null>(null),[removeVideo,setRemoveVideo]=useState<string|null>(null);
+ const videoLock=useRef(false);
+ const [retryVideo,setRetryVideo]=useState<{file:File;replace?:string}|null>(null);
  useEffect(()=>{onMediaBusy(uploading||galleryBusy);return()=>onMediaBusy(false);},[uploading,galleryBusy,onMediaBusy]);
  const [activity,setActivity]=useState<{action:string;actor_email:string|null;created_at:string}[]>([]);
  const [revision,refresh]=useState(0);
@@ -170,29 +173,63 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
   })().catch(()=>{if(active)setMessage('Media atau riwayat gagal dimuat.');});
   return()=>{active=false;};
  },[p?.id,revision]);
- async function upload(file:File,replace?:string){
-  if(!p?.id||uploading||galleryBusy||pending)return;
-  const existing=productVideos(p);if(replace&&(!existing.includes(replace)||!validOwnedVideo(p.id,replace))){setMessage('Video sudah berubah. Muat ulang.');return;}if(!replace&&existing.length>=maxProductVideos){setMessage('Maksimal tiga video.');return;}
-  if(!file.size||file.size>25*1024*1024||!['video/mp4','video/webm'].includes(file.type)){setMessage('Pilih MP4 atau WebM hingga 25 MB.');return;}
-  setUploading(true);setMessage('');
+ async function upload(input:File,replace?:string){
+  if(!p?.id||videoLock.current||uploading||galleryBusy||pending)return;
+  const originalType=input.type.toLowerCase().split(';')[0],type=originalType==='video/mp4'||originalType==='video/webm'?originalType:(!originalType||originalType==='application/octet-stream')?/\.mp4$/i.test(input.name)?'video/mp4':/\.webm$/i.test(input.name)?'video/webm':'': '';
+  const file=type===input.type?input:new File([input],input.name,{type,lastModified:input.lastModified});
+  const existing=productVideos(p);
+  let stage:VideoUploadState['stage']='prepare',percent:number|null=0,detail='';
+  const report=(s:VideoUploadState['stage'],n:number|null,d:string,status:VideoUploadState['status']='running')=>{stage=s;percent=n;detail=d;setVideoProgress({file:file.name,stage:s,percent:n,detail:d,status});};
+  setRetryVideo(null);setMessage('');
+  if(replace&&(!existing.includes(replace)||!validOwnedVideo(p.id,replace))){report('prepare',0,'Video sudah berubah. Muat ulang produk.','failed');return;}
+  if(!replace&&existing.length>=maxProductVideos){report('prepare',0,'Maksimal tiga video per produk.','failed');return;}
+  if(!file.size||file.size>25*1024*1024||!['video/mp4','video/webm'].includes(file.type)){report('prepare',0,'Pilih MP4 atau WebM, maksimal 25 MB per file.','failed');return;}
+  videoLock.current=true;setUploading(true);
+  let attemptedLink=false,canRetry=true;
   try{
-   setVideoProgress({label:'Mengompres video…',done:0,total:1,working:true});
-   const media=await prepareVideo(file);await ensureStorageSpace(media.size+file.size);
-   const sb=await requireAdmin();const path=p.id+'/'+crypto.randomUUID()+(media.type==='video/mp4'?'.mp4':'.webm');
+   report('prepare',null,'Memeriksa sesi dan kapasitas penyimpanan');
+   const sb=await requireAdmin();const version=requireVersion(p.updated_at);
+   await ensureStorageSpace(file.size+Math.min(file.size,5*1024*1024));
+   report('prepare',0,file.size<=5*1024*1024?'Video sudah ringan; kompresi tidak diperlukan.':'Mengompres video');
+   const media=await prepareVideo(file,false,(seconds,duration)=>report('prepare',duration?Math.min(99,Math.floor(seconds/duration*100)):null,duration?'Mengompres video · '+Math.floor(seconds)+'/'+Math.ceil(duration)+' detik':'Mengompres video · '+Math.floor(seconds)+' detik'));
+   await ensureStorageSpace(media.size+file.size);
+   const path=p.id+'/'+crypto.randomUUID()+(media.type==='video/mp4'?'.mp4':'.webm');
    const bucket=sb.storage.from('product-videos'),master=sb.storage.from(masterBucket),masterPath=videoMasterPath(p.id,path);
-   const transfer=async(bucketName:VideoBucket,objectPath:string,blob:Blob,label:string)=>{
-    setVideoProgress({label,done:0,total:100,working:false});
-    await uploadVideoResumable({project:publicProject.url,key:publicProject.publishableKey,bucket:bucketName,path:objectPath,file:blob,token:async()=>{const session=await sb.auth.getSession();return session.data.session?.access_token??'';},progress:(sent,total)=>setVideoProgress({label,done:Math.floor(100*sent/total),total:100,working:false}),confirmed:async()=>{const r=await sb.storage.from(bucketName).info(objectPath);return !r.error&&Number(r.data?.size)===blob.size;}});
+   const transfer=async(bucketName:VideoBucket,objectPath:string,blob:Blob,s:VideoUploadState['stage'])=>{
+    await reliableVideoUpload({project:publicProject.url,key:publicProject.publishableKey,bucket:bucketName,path:objectPath,file:blob,token:async()=>{const session=await sb.auth.getSession();return session.data.session?.access_token??'';},progress:({sent,total,status,detail:note})=>report(s,Math.min(99,Math.floor(100*sent/total)),note??((sent/1048576).toFixed(2)+' / '+(total/1048576).toFixed(2)+' MB terkirim'),status==='retrying'?'retrying':'running'),confirmed:async()=>{const r=await sb.storage.from(bucketName).info(objectPath);return !r.error&&Number(r.data?.size)===blob.size;}});
+    report(s,100,'File diterima storage');
    };
-   await transfer('ootd-media-masters',masterPath,file,'Mengunggah master video');
-   try{await transfer('product-videos',path,media,'Mengunggah video ringan');}catch(e){try{await master.remove([masterPath]);}catch{}throw e;}
-   setVideoProgress({label:'Menyimpan video…',done:0,total:1,working:true});
+   // Do not link until both complete; retain existing video until replacement is confirmed.
+   await transfer('ootd-media-masters',masterPath,file,'master');
+   try{await transfer('product-videos',path,media,'web');}catch(e){try{await master.remove([masterPath]);}catch{}throw e;}
+   report('save',null,'Menautkan video ke produk');
    const paths=replace?changeVideoPaths(existing,replace,path):[...existing,path];
-   const result=await sb.from('products').update({video_paths:paths}).eq('id',p.id).eq('updated_at',requireVersion(p.updated_at)).is('deleted_at',null).select('id,updated_at').single();
-   if(result.error){if(/^[0-9A-Z]{5}$/.test(result.error.code)){await bucket.remove([path]);await master.remove([masterPath]);}throw Error('Video belum dapat dikonfirmasi pada produk. Muat ulang sebelum mencoba lagi.');}
-   onVideoVersion(result.data.updated_at,paths);let cleanupFailed=false;if(replace){try{const web=await bucket.remove([replace]);cleanupFailed=!!web.error;/* Preserve master until archive verification. */}catch{cleanupFailed=true;}}
-   setMessage((replace?'Video diganti.':'Video disimpan.')+(cleanupFailed?' File lama belum berhasil dibersihkan.':''));refresh(n=>n+1);
-  }catch(e){setMessage(e instanceof Error?e.message:'Video gagal disimpan.');}finally{setVideoProgress(null);setUploading(false);}
+   attemptedLink=true;
+   const result=await sb.from('products').update({video_paths:paths}).eq('id',p.id).eq('updated_at',version).is('deleted_at',null).select('id,updated_at').single();
+   let savedVersion=result.data?.updated_at;
+   if(result.error||!savedVersion){
+    // A response can be lost after the database commits. Read before cleanup or retry.
+    const check=await sb.from('products').select('video_path,video_paths,updated_at').eq('id',p.id).is('deleted_at',null).single();
+    if(!check.error&&check.data&&JSON.stringify(productVideos(check.data))===JSON.stringify(paths))savedVersion=check.data.updated_at;
+    else{
+     if(!check.error&&check.data&&result.error?.code==='PGRST116'&&!productVideos(check.data).includes(path)){
+      try{await bucket.remove([path]);await master.remove([masterPath]);}catch{}
+      throw Error('Produk telah berubah. Muat ulang sebelum mengunggah kembali.');
+     }
+     throw Error('Penyimpanan belum terkonfirmasi. Muat ulang produk untuk memeriksa video; jangan unggah duplikat.');
+    }
+   }
+   if(!savedVersion)throw Error('Versi produk belum terkonfirmasi. Muat ulang.');
+   onVideoVersion(savedVersion,paths);
+   setVideos(old=>paths.map(v=>({path:v,src:old.find(item=>item.path===v)?.src??''})));
+   report('save',100,replace?'Video berhasil diganti.':'Video berhasil tersimpan.','success');
+   refresh(n=>n+1);
+   if(replace){try{const web=await bucket.remove([replace]);if(web.error)setMessage('Video baru tersimpan. File lama belum berhasil dibersihkan.');}catch{setMessage('Video baru tersimpan. File lama belum berhasil dibersihkan.');}}
+  }catch(e){
+   canRetry=!attemptedLink;
+   report(stage,percent,(e instanceof Error?e.message:'Video gagal diunggah.'),'failed');
+   if(canRetry)setRetryVideo({file:input,replace});
+  }finally{videoLock.current=false;setUploading(false);}
  }
  async function deleteVideo(path:string){
   if(!p||uploading||galleryBusy||pending||!validOwnedVideo(p.id,path))return;
@@ -226,7 +263,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
  </form>
  <section className="studio-panel"><h3>Foto &amp; video</h3>
  {p?<><Gallery id={p.id} disabled={pending||uploading} onBusy={setGalleryBusy} onPhotos={setPhotos} onChange={()=>refresh(n=>n+1)}/>
- <section className="panel"><div className="section-head"><h2>Video produk</h2><span>{videos.length}/3</span></div><MediaProgress value={videoProgress}/>{removeVideo&&<div className="media-confirm" role="group" aria-label="Konfirmasi hapus video"><strong>Hapus video ini?</strong><p>Video akan dihapus dari galeri dan storage. Jadwal konten terkait mungkin perlu ditinjau.</p><div className="chips"><button type="button" className="btn media-danger" disabled={uploading||galleryBusy||pending} onClick={()=>void deleteVideo(removeVideo)}>Ya, hapus video</button><button type="button" className="btn alt" onClick={()=>setRemoveVideo(null)}>Batal</button></div></div>}{videos.map((v,i)=><div className="studio-video-row" key={v.path}><strong>Video {i+1}</strong><div className="chips"><button type="button" className="btn alt" disabled={uploading||pending||galleryBusy||i===0} onClick={()=>void reorderVideos(i,i-1)}>←</button><button type="button" className="btn alt" disabled={uploading||pending||galleryBusy||i===videos.length-1} onClick={()=>void reorderVideos(i,i+1)}>→</button><button type="button" className="btn alt" disabled={uploading} onClick={()=>void downloadVideos([v.path])}>Unduh</button><label className="btn alt media-replace"><Icon name="edit"/>Ganti<input type="file" aria-label={'Ganti video '+(i+1)} accept="video/mp4,video/webm" disabled={uploading||pending||galleryBusy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file,v.path);}}/></label><button type="button" className="studio-icon media-delete" aria-label={'Hapus video '+(i+1)} title="Hapus video" disabled={uploading||pending||galleryBusy} onClick={()=>setRemoveVideo(v.path)}><Icon name="trash"/></button></div></div>)}{videos.length>1&&<button type="button" className="btn alt" disabled={uploading} onClick={()=>void downloadVideos(videos.map(v=>v.path))}>Unduh semua video</button>}{videos.length<3&&<label className="studio-video">Unggah video (MP4/WebM)<input type="file" accept="video/mp4,video/webm" disabled={uploading||pending||galleryBusy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file);}}/></label>}</section>{storage!==null&&<p className="muted" role="status">Storage: {(storage/1e6).toFixed(1)} MB / 1.000 MB{storage>=950e6?' · hampir penuh':storage>=850e6?' · kapasitas tinggi':storage>=700e6?' · peringatan kapasitas':''}</p>}
+ <section className="panel"><div className="section-head"><h2>Video produk</h2><span>{videos.length}/3</span></div><VideoUploadProgress value={videoProgress} retry={retryVideo?()=>void upload(retryVideo.file,retryVideo.replace):undefined} disabled={uploading||pending||galleryBusy}/>{removeVideo&&<div className="media-confirm" role="group" aria-label="Konfirmasi hapus video"><strong>Hapus video ini?</strong><p>Video akan dihapus dari galeri dan storage. Jadwal konten terkait mungkin perlu ditinjau.</p><div className="chips"><button type="button" className="btn media-danger" disabled={uploading||galleryBusy||pending} onClick={()=>void deleteVideo(removeVideo)}>Ya, hapus video</button><button type="button" className="btn alt" onClick={()=>setRemoveVideo(null)}>Batal</button></div></div>}{videos.map((v,i)=><div className="studio-video-row" key={v.path}><strong>Video {i+1}</strong><div className="chips"><button type="button" className="btn alt" disabled={uploading||pending||galleryBusy||i===0} onClick={()=>void reorderVideos(i,i-1)}>←</button><button type="button" className="btn alt" disabled={uploading||pending||galleryBusy||i===videos.length-1} onClick={()=>void reorderVideos(i,i+1)}>→</button><button type="button" className="btn alt" disabled={uploading} onClick={()=>void downloadVideos([v.path])}>Unduh</button><label className="btn alt media-replace"><Icon name="edit"/>Ganti<input type="file" aria-label={'Ganti video '+(i+1)} accept="video/mp4,video/webm" disabled={uploading||pending||galleryBusy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file,v.path);}}/></label><button type="button" className="studio-icon media-delete" aria-label={'Hapus video '+(i+1)} title="Hapus video" disabled={uploading||pending||galleryBusy} onClick={()=>setRemoveVideo(v.path)}><Icon name="trash"/></button></div></div>)}{videos.length>1&&<button type="button" className="btn alt" disabled={uploading} onClick={()=>void downloadVideos(videos.map(v=>v.path))}>Unduh semua video</button>}{videos.length<3&&<label className="studio-video">Unggah video (MP4/WebM)<input type="file" accept="video/mp4,video/webm" disabled={uploading||pending||galleryBusy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file);}}/></label>}</section>{storage!==null&&<p className="muted" role="status">Storage: {(storage/1e6).toFixed(1)} MB / 1.000 MB{storage>=950e6?' · hampir penuh':storage>=850e6?' · kapasitas tinggi':storage>=700e6?' · peringatan kapasitas':''}</p>}
  <VisualAnalysis id={p.id} revision={revision} affiliateUrl={p.affiliate_url}/>{message&&<p role="status">{message}</p>}</>:<p>Simpan draf untuk mulai mengunggah foto dan video.</p>}
  </section>
  {p&&<details className="studio-panel"><summary>Riwayat produk dan unggahan</summary>{activity.length?<ul>{activity.map((event,index)=><li key={index}>{activityLabels[event.action]??event.action} · {event.actor_email??'Akun tidak tercatat'} · {new Date(event.created_at).toLocaleString('id-ID')}</li>)}</ul>:<p>Belum ada riwayat yang tercatat.</p>}</details>}
