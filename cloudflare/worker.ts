@@ -1,4 +1,5 @@
 import {thumbnail} from './thumbnail';
+import {studioVideoUpload} from './studio-video-upload';
 import {journalResponse} from './journal';
 import {catalog} from './catalog';
 import type {SeoCatalog} from './seo-render';
@@ -19,7 +20,7 @@ function secure(response:Response,admin:boolean,asset:boolean,demo=false,media=f
  headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=()');
  headers.set('Cross-Origin-Opener-Policy','same-origin');
  headers.set('Strict-Transport-Security','max-age=15552000');
- headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'"+googleScripts+"; style-src 'self'"+(admin?"":" 'unsafe-inline'")+"; img-src 'self' data: blob: "+(demo?"":project)+googleRequests+"; connect-src "+(demo?"'none'":(admin?project+' https://iwpnvfoyjxhgaiegnaza.storage.supabase.co':"'self' "+project))+googleRequests+"; media-src "+(demo?"blob:":"'self' "+project+" blob:")+"; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+ headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'"+googleScripts+"; style-src 'self'"+(admin?"":" 'unsafe-inline'")+"; img-src 'self' data: blob: "+(demo?"":project)+googleRequests+"; connect-src "+(demo?"'none'":(admin?"'self' "+project+' https://iwpnvfoyjxhgaiegnaza.storage.supabase.co':"'self' "+project))+googleRequests+"; media-src "+(demo?"blob:":"'self' "+project+" blob:")+"; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
  headers.set('Cache-Control',media&&response.ok?(response.headers.get('Cache-Control')||'no-store'):asset&&response.ok?'public, max-age=31536000, immutable':'no-store');
  if(admin)headers.set('X-Robots-Tag','noindex, nofollow');
  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
@@ -28,6 +29,7 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
  const u=new URL(request.url),studioHost=u.hostname===studio,demo=/^\/admin-demo(?:\/|$)/.test(u.pathname),admin=studioHost||demo||/^\/admin(?:login)?(?:\/|$)/.test(u.pathname);
  const plain=(status:number,body:string)=>secure(new Response(request.method==='HEAD'?null:body,{status,headers:{'Content-Type':'text/plain; charset=utf-8'}}),admin,false,demo);
  if(u.hostname!==apex&&u.hostname!=='www.'+apex&&u.hostname!==preview&&!studioHost)return plain(404,'Host tidak ditemukan');
+ if(studioHost&&u.protocol==='https:'&&u.pathname.startsWith('/api/studio/video-upload/'))return secure(await studioVideoUpload(request),true,false);
  if(!['GET','HEAD'].includes(request.method))return plain(405,'Metode tidak diizinkan');
  if(u.hostname==='www.'+apex||u.protocol!=='https:'){
   u.protocol='https:';if(u.hostname==='www.'+apex)u.hostname=apex;
