@@ -48,7 +48,7 @@ begin
  end if;
  new.publish_without_audio:=false; -- explicit one-use publication override
  return new;
-end $;
+end $$;
 create trigger journal_audio_guard before insert or update on public.ootd_journal_articles for each row execute function ootd_private.journal_audio_guard();
 create function ootd_private.journal_audio_enqueue() returns trigger language plpgsql security definer set search_path='' as $$
 begin
