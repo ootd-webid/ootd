@@ -75,11 +75,11 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.equal(await page.locator('#looks').count(),0);
  assert.equal(await page.locator('.site-header a').filter({hasText:/Outfit set|Tentang/i}).count(),0);
  const footerNav=page.getByRole('navigation',{name:'Informasi'});
- assert.equal(await footerNav.getByRole('link').count(),6,'mobile footer has six links');
+ assert.equal(await footerNav.getByRole('link').count(),5,'footer has five information links');
  assert.equal(await footerNav.getByRole('link',{name:'Journal'}).getAttribute('href'),'/journal');
- assert.equal(await footerNav.getByRole('link',{name:'Email',exact:true}).getAttribute('href'),'mailto:ootd.web.id@gmail.com');
- assert.ok(await footerNav.getByRole('link',{name:'Email',exact:true}).isVisible());
- assert.equal(await page.getByRole('contentinfo').getByRole('link',{name:'ootd.web.id@gmail.com'}).count(),1);
+ assert.equal(await footerNav.getByRole('link',{name:'Kontak',exact:true}).getAttribute('href'),'/?halaman=kontak');
+ assert.equal(await page.locator('.site-footer a[href^="mailto:"]').count(),0,'email is only on the contact page');
+ assert.ok(!(await page.locator('.site-footer').innerText()).includes('ootd.web.id@gmail.com'));
  assert.ok(await page.locator('.site-header .theme-toggle svg').isVisible());
  assert.ok(await page.getByRole('heading',{name:'Baju Uji',exact:true}).evaluate(el=>el.getBoundingClientRect().top<innerHeight));const image=page.getByAltText('Foto baju uji').first();await image.waitFor();
  await page.waitForFunction(()=>Array.from(document.images).some(i=>i.alt==='Foto baju uji'&&i.complete&&i.naturalWidth>0));
@@ -135,19 +135,18 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
    const footer=document.querySelector('.site-footer .footer-inner>nav');
    return {aligned:Math.abs(search.top+search.height/2-filter.top-filter.height/2)<3,
     noOverflow:document.documentElement.scrollWidth<=innerWidth+1,
-    footerColumns:getComputedStyle(footer).gridTemplateColumns.split(' ').length};
+    footerAligned:getComputedStyle(footer).alignItems==='center',footerOverflow:footer.scrollWidth>footer.clientWidth+1};
   });
   assert.ok(layout.aligned&&layout.noOverflow,'search and filter alignment at '+width+'px');
-  if(width<=620){
-   assert.equal(layout.footerColumns,2,'equal mobile footer columns');
-   assert.equal(await footerNav.getByRole('link').count(),6,'six visible mobile footer links');
-   const rows=await footerNav.locator('a').evaluateAll(links=>links.map(link=>Math.round(link.getBoundingClientRect().top)));
-   assert.equal(new Set(rows).size,3,'mobile footer forms three complete rows');
-   for(let i=0;i<6;i+=2)assert.ok(Math.abs(rows[i]-rows[i+1])<=1,'footer link pair shares a row');
-  }else{
-   assert.equal(await footerNav.getByRole('link').count(),5,'desktop footer keeps five navigation links');
-   assert.equal(await footerNav.locator('.footer-email-link').isVisible(),false,'desktop hides duplicate email action');
+  assert.equal(await footerNav.getByRole('link').count(),5,'five footer links at every viewport');
+  assert.equal(await page.locator('.site-footer a[href^="mailto:"]').count(),0);
+  assert.ok(layout.footerAligned&&!layout.footerOverflow,'aligned footer without overflow at '+width+'px');
+  const rects=await footerNav.locator('a').evaluateAll(links=>links.map(link=>{const r=link.getBoundingClientRect();return {x:r.left,right:r.right,y:r.top,bottom:r.bottom,width:r.width,height:r.height};}));
+  for(const r of rects){assert.ok(r.x>=-1&&r.right<=width+1&&r.height>=44,'footer links fit viewport and remain tappable');}
+  for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){
+   const a=rects[i],b=rects[j];assert.ok(a.right<=b.x+1||b.right<=a.x+1||a.bottom<=b.y+1||b.bottom<=a.y+1,'footer links do not overlap');
   }
+  if(width>=1440)assert.ok(rects.every(r=>Math.abs(r.y-rects[0].y)<=1),'desktop footer links share one row');
  }
  await page.setViewportSize({width:1440,height:900});
  const search=page.getByRole('searchbox',{name:'Cari produk',exact:true});await search.fill('Baju Uji');

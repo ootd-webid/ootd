@@ -37,8 +37,7 @@ export function CatalogSearch({query,change}:{query:string;change(value:string):
  const [hasResults,setHasResults]=useState(false);
  const current=useRef<AbortController|null>(null);
  const input=useRef<HTMLInputElement>(null);
- const camera=useRef<HTMLInputElement>(null);
- const gallery=useRef<HTMLInputElement>(null);
+ const photoPicker=useRef<HTMLInputElement>(null);
 
  useEffect(()=>{
   if(!project||!key||location.hostname!=='ootd.web.id')return;
@@ -116,16 +115,10 @@ export function CatalogSearch({query,change}:{query:string;change(value:string):
    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
   </button>
   <input ref={input} type="search" aria-label="Cari produk" placeholder={features.text?'Cari nama atau deskripsikan produk…':'Cari produk…'} value={query} onChange={e=>{reset();change(e.target.value);}}/>
-  {features.photo&&<button type="button" className="catalog-search-action" aria-label="Cari lewat kamera" title="Cari lewat kamera" onClick={()=>camera.current?.click()}>
+  {features.photo&&<button type="button" className="catalog-search-action" aria-label="Cari lewat foto" title="Ambil atau pilih foto" onClick={()=>photoPicker.current?.click()}>
    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 6l2-3h4l2 3h4a2 2 0 012 2v11a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2z"/><circle cx="12" cy="13" r="4"/></svg>
   </button>}
-  {features.photo&&<>
-   <button type="button" className="catalog-search-action" aria-label="Pilih foto dari galeri" title="Galeri" onClick={()=>gallery.current?.click()}>
-    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-4 3 3 4-5 5 5"/></svg>
-   </button>
-   <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={e=>pickPhoto(e.currentTarget)}/>
-   <input ref={gallery} type="file" accept="image/*" hidden onChange={e=>pickPhoto(e.currentTarget)}/>
-  </>}
+  {features.photo&&<input ref={photoPicker} type="file" accept="image/*" hidden onChange={e=>pickPhoto(e.currentTarget)}/>}
   {(busy||message||hasResults)&&<div className="catalog-search-notice">
    <span role="status">{busy?'Mencari produk…':message||'Hasil pencarian berdasarkan deskripsi.'}</span>
    {(hasResults||busy)&&<button type="button" className="text-link" onClick={()=>{reset();change('');}}>Kembali ke etalase</button>}

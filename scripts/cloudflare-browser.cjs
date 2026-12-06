@@ -51,11 +51,14 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   });
   await searchPage.goto(origin+'/search-fixture');
   await searchPage.addScriptTag({content:searchBundle});
-  await searchPage.getByRole('button',{name:'Cari lewat kamera'}).waitFor();
+  await searchPage.getByRole('button',{name:'Cari lewat foto'}).waitFor();
   const chooserEvent=searchPage.waitForEvent('filechooser');
-  await searchPage.getByRole('button',{name:'Cari lewat kamera'}).click();
+  await searchPage.getByRole('button',{name:'Cari lewat foto'}).click();
   const chooser=await chooserEvent;
-  assert.equal(await chooser.element().getAttribute('capture'),'environment');
+  assert.equal(await chooser.element().getAttribute('capture'),null,'native picker must not force camera capture');
+  assert.equal(await chooser.element().getAttribute('accept'),'image/*');
+  assert.equal(await searchPage.locator('input[type=file]').count(),1);
+  assert.equal(await searchPage.getByRole('button',{name:'Pilih foto dari galeri'}).count(),0);
   assert.equal(await searchPage.getByRole('dialog').count(),0);
   const image=await searchPage.evaluate(()=>{
    const canvas=document.createElement('canvas');canvas.width=8;canvas.height=8;canvas.getContext('2d').fillRect(0,0,8,8);
@@ -71,7 +74,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   await searchPage.getByText('Hasil pencarian berdasarkan deskripsi.',{exact:true}).waitFor();
   assert.deepEqual(requests[1],{query:'abaya hitam'});
   const galleryEvent=searchPage.waitForEvent('filechooser');
-  await searchPage.getByRole('button',{name:'Pilih foto dari galeri'}).click();
+  await searchPage.getByRole('button',{name:'Cari lewat foto'}).click();
   const gallery=await galleryEvent;
   assert.equal(await gallery.element().getAttribute('capture'),null);
   await gallery.setFiles(fixture);
