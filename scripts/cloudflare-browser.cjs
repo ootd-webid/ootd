@@ -198,6 +198,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   }finally{globalThis.fetch=originalFetch;}
   return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
  });
+ let overviewFixture=false;
  await page.route(authOrigin+'/**',async route=>{
   const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':studio,'access-control-allow-headers':req.headers()['access-control-request-headers']||'authorization, apikey, x-upsert, content-type, x-client-info','access-control-allow-methods':'GET, POST, PATCH, OPTIONS','content-type':'application/json'};
   const reply=(status,data)=>route.fulfill({status,headers,body:JSON.stringify(data)});
@@ -226,6 +227,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   }
   if(url.pathname==='/functions/v1/ootd-social'){
    assert.equal(user.email,'ootd.web.id@gmail.com');const b=req.postDataJSON();
+   if(overviewFixture&&b.action==='threads_status')return reply(200,{queue:[{id:'overview-finished',slot:new Date().toISOString(),topic:'Konten contoh terbit',product_name:'',state:'published'}]});
    if(b.action==='draft_media')return reply(200,{media:[],link_current:true});
    if(b.action==='queue_date'){assert.match(b.date,/^20\d{2}-\d{2}-\d{2}$/);return reply(200,{queue:socialQueue.filter(q=>new Date(Date.parse(q.slot)+7*3600000).toISOString().slice(0,10)===b.date)});}
    if(b.action==='save_market'){assert.equal(b.settings.min_age_days,45);assert.equal(b.settings.run_time,'03:30');assert.equal(b.settings.revision,0);marketStatus.settings={...b.settings,revision:1};}
@@ -423,6 +425,31 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  session.access_token=jwt.split('.')[0]+'.'+Buffer.from(JSON.stringify({sub:user.id,aud:'authenticated',role:'authenticated',aal:'aal1',amr:[{method:'password',timestamp:now}],exp:now+3600,iat:now})).toString('base64url')+'.'+jwt.split('.')[2];
  await page.getByLabel('Email',{exact:true}).fill(user.email);await page.getByLabel('Kata sandi',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'Masuk',exact:true}).click();
  await page.getByRole('heading',{name:'Produk',exact:true}).waitFor();
+ overviewFixture=true;
+ await page.getByRole('button',{name:'Ringkasan',exact:true}).click();
+ await page.getByRole('region',{name:'Ringkasan operasional'}).waitFor();
+ const finished=page.locator('.studio-finished').filter({has:page.getByText('Sudah terbit',{exact:false})}).first();
+ await finished.locator('summary').waitFor();
+ const published=finished.getByRole('button',{name:/Konten contoh terbit/});
+ assert.equal(await published.isVisible(),false);
+ await finished.locator('summary').click();await published.waitFor();
+ await finished.locator('summary').click();
+ overviewFixture=false;
+ const overviewViewport=page.viewportSize();
+ for(const width of [390,768,1440]){
+  await page.setViewportSize({width,height:900});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Studio overview overflow '+width);
+  await page.screenshot({path:'browser-evidence/studio-ringkasan-'+width+'.png'});
+  await page.getByRole('button',{name:'Lainnya',exact:true}).click();
+  const sheet=page.getByRole('dialog',{name:'Lainnya'});
+  await sheet.waitFor();
+  assert.ok(await sheet.getByRole('button',{name:'Pengaturan',exact:true}).isVisible());
+  if(width===390)assert.ok(await sheet.evaluate(el=>Math.abs(el.getBoundingClientRect().bottom-innerHeight)<2));
+  await page.screenshot({path:'browser-evidence/studio-lainnya-'+width+'.png'});
+  await page.keyboard.press('Escape');
+  await sheet.waitFor({state:'hidden'});
+ }
+ await page.setViewportSize(overviewViewport);
  await page.getByRole('button',{name:'Lainnya',exact:true}).click();
  await page.getByRole('dialog',{name:'Lainnya'}).getByRole('button',{name:'Analitik',exact:true}).click();
  await page.getByRole('heading',{name:'Analitik',exact:true}).waitFor();
