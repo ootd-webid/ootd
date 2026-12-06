@@ -9,6 +9,7 @@
 .site-footer { padding-block:8px max(12px,env(safe-area-inset-bottom)); color:var(--mute); font-size:12px; }
 .footer-inner { display:flex; align-items:center; justify-content:space-between; gap:4px 16px; flex-wrap:wrap; }
 .site-footer nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:0 16px; }
+.site-footer .footer-label-short { display:none; }
 @media(max-width:620px){.footer-inner{justify-content:center;text-align:center}.footer-inner>span{width:100%}.site-footer nav{justify-content:center}}
 @media (max-width:480px) {
   .nav { padding-inline:12px; gap:4px; }
@@ -406,10 +407,12 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
  .site-footer .footer-inner { display:grid; grid-template-columns:minmax(0,1fr); justify-items:center; gap:10px; }
  .site-footer .footer-brand { justify-content:center; width:100%; }
  .site-footer .footer-inner > nav {
-  display:flex; flex-wrap:wrap; justify-content:center; width:100%;
-  gap:0 12px; align-items:center; text-align:center;
+  display:flex; flex-wrap:nowrap; justify-content:center; width:100%; min-width:0;
+  gap:0 clamp(4px,1.5vw,10px); align-items:center; text-align:center;
  }
- .site-footer .footer-inner > nav a { justify-content:center; min-width:0; min-height:44px; padding:0 3px; white-space:nowrap; }
+ .site-footer .footer-inner > nav a { flex:0 0 auto; justify-content:center; min-width:0; min-height:44px; padding:0 2px; white-space:nowrap; font-size:12px; }
+ .site-footer .footer-label-full { display:none; }
+ .site-footer .footer-label-short { display:inline; }
  .site-footer .footer-contact {
   width:100%; justify-items:center; padding-top:0; 
  }
