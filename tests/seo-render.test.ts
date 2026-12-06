@@ -97,3 +97,13 @@ test('public information is prerendered with a specific description and its own 
  assert.ok(html.includes('href="https://ootd.web.id/?halaman=kebijakan-privasi"'));
  assert.ok(html.includes('foto yang dipakai untuk pencarian'));
 });
+
+
+test('prerender footer keeps the five aligned information links without duplicate email',async()=>{
+ const r=await publicMetadata(shell(),url(),'GET',undefined,async()=>data);
+ const html=await r.text();
+ const footer=html.match(/<footer class="site-footer">([^]*?)<\/footer>/)?.[1]??'';
+ assert.equal((footer.match(/<a href=/g)||[]).length,5);
+ assert.match(footer,/href="\/\?halaman=kontak"/);
+ assert.doesNotMatch(footer,/mailto:|ootd\.web\.id@gmail\.com/);
+});
