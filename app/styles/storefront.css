@@ -357,3 +357,37 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
 }
 
 .card-inline-player .deferred-media-error{width:100%;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:4px;font-size:12px}
+
+/* Keep discovery controls compact without changing the product grid. */
+.site-header .header-search { position:relative; gap:4px; padding-inline:4px; }
+.catalog-search-action {
+ display:grid; place-items:center; flex:none; width:44px; min-height:44px;
+ padding:0; background:transparent; color:var(--ink); border:0; border-radius:50%; cursor:pointer;
+}
+.catalog-search-action:hover { background:var(--surface); }
+.catalog-search-notice {
+ position:absolute; z-index:7; inset:calc(100% + 6px) 0 auto; padding:10px 12px;
+ display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; color:var(--ink);
+ background:var(--bg); border:1px solid var(--line); border-radius:14px; box-shadow:0 8px 24px #0002;
+}
+.catalog-search-notice span { flex:1 1 150px; }
+.catalog-search-notice button {
+ color:inherit; background:transparent; border:0; padding:4px; min-height:36px; cursor:pointer;
+}
+.catalog-photo-search {
+ position:fixed; inset:0; margin:auto; width:min(440px,calc(100% - 24px)); height:fit-content;
+ max-height:calc(100dvh - 24px); border-radius:20px; overflow:auto;
+}
+.catalog-photo-options,.catalog-photo-search .chips { display:flex; flex-wrap:wrap; gap:8px; }
+.catalog-photo-options label { position:relative; min-height:44px; cursor:pointer; }
+.catalog-photo-options input { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; }
+.catalog-photo-options label:focus-within { outline:2px solid var(--accent); outline-offset:2px; }
+.catalog-photo-consent { display:flex; align-items:flex-start; gap:8px; margin-block:12px; font-size:13px; }
+.catalog-photo-consent input { margin-top:3px; accent-color:var(--accent); }
+@media(max-width:620px) {
+ .site-header-home .nav:has(.header-search[data-enhanced=true]) { flex-wrap:wrap; height:auto; padding-bottom:6px; }
+ .site-header-home .header-search[data-enhanced=true] { display:flex; order:1; width:100%; max-width:none; }
+ .site-header-home .header-search[data-enhanced=true] input { font-size:16px; }
+ body:has(.header-search[data-enhanced=true]) .catalog-controls>.catalog-toolbar>input { display:none; }
+ .catalog-photo-search { inset:auto 0 0; margin:0; width:100%; max-width:100%; padding-bottom:max(16px,env(safe-area-inset-bottom)); border-radius:20px 20px 0 0; }
+}
