@@ -8,6 +8,7 @@ import {catalogImageSizes} from '../lib/catalog-image-sizes';
 import {productDetailParagraphs} from '../lib/seo-content';
 import {shareProduct} from '../lib/attribution';
 import {lazy,Suspense,useState,useEffect,useRef,useMemo} from 'react';
+import {createPortal} from 'react-dom';
 import type {Product,Look} from '../lib/catalog-types';
 import {cardTitle, shelfTitle} from '../lib/storefront-labels';
 import {audienceLabels,matchesAudience,isAudience} from '../supabase/functions/ootd-caption/audience';
@@ -58,6 +59,8 @@ function GridDensityIcon({columns}:{columns:TabletColumns}){
 }
 export function Catalog({products,categories,failed,looks=[],home=false,partial=false,heroTitle='Temukan Gaya Terbaikmu',heroDescription='Kurasi fashion wanita, pria, dan aksesori pilihan untuk setiap gaya dan kesempatan.'}:{heroTitle?:string;heroDescription?:string;partial?:boolean;home?:boolean;products:Product[];categories:{id:string;name:string;slug:string}[];failed:boolean;looks?:Look[]}){
   const f=useFavorites();
+  const [toolbarHost,setToolbarHost]=useState<HTMLElement|null>(null);
+  useEffect(()=>{setToolbarHost(home?document.getElementById('catalog-header-tools'):null);},[home]);
   const [filters,setFilters]=useState(()=>readCatalogFilters(new URLSearchParams(typeof location==='undefined'?'':location.search),categories.map(c=>c.slug)));
   const [query,setQuery]=useState(filters.q);const [limit,setLimit]=useState(12);
   const [ranked,setRanked]=useState<{ids:string[];photo:boolean}|null>(null);
@@ -98,11 +101,8 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   const quickLabel=filters.cepat==='hemat'?'Di bawah Rp150 ribu':filters.cepat==='minggu'?'Baru minggu ini':'';
   const categoryHeading=categories.find(c=>c.slug===filters.kategori)?.name;
   const visibleCategories=categories.filter(c=>partial||products.some(p=>p.category_id===c.id&&matchesAudience(p.audience,filters.segmen)));
-  return <section className="wrap catalog catalog-editorial" id="etalase" data-tablet-columns={tabletColumns} data-catalog-home={home?'true':undefined}>
-  {home&&categoryHeading?<div className="category-heading"><h1>Rekomendasi {categoryHeading}</h1></div>:home?<div className="shelf-heading visually-hidden"><h1>{shelfTitle(heroTitle)}</h1>{heroDescription&&heroDescription!=='Kurasi fashion wanita, pria, dan aksesori pilihan untuk setiap gaya dan kesempatan.'&&<p>{heroDescription}</p>}</div>:<div className="catalog-heading"><h2>Etalase</h2></div>}
-  {filters.kategori==='tersimpan'&&<div className="saved-filter-status"><span>Produk tersimpan</span><button type="button" className="text-link" onClick={()=>apply({kategori:''})}>Lihat semua</button></div>}
-  <div className="catalog-controls"><div className="catalog-toolbar">
-    <input type="search" aria-label="Cari produk atau kategori" placeholder="Cari produk…" value={query} onChange={e=>setQuery(e.target.value)}/>
+  const toolbar=<div className="catalog-toolbar">
+    {!toolbarHost&&<input type="search" aria-label="Cari produk atau kategori" placeholder="Cari produk…" value={query} onChange={e=>setQuery(e.target.value)}/>}
     <details className="catalog-filter"><summary><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8Z"/></svg>Filter{isAudience(filters.segmen)&&<span className="filter-selection"> · {audienceLabels[filters.segmen]}</span>} <span aria-hidden="true">⌄</span></summary>
       <div className="catalog-popover"><button type="button" className="text-link" onClick={e=>e.currentTarget.closest('details')?.removeAttribute('open')}>Tutup filter</button>
   {availableAudiences.length>1&&<div className="fashion-audiences" role="group" aria-label="Segmen fashion"><button className="chip" type="button" aria-pressed={!filters.segmen} onClick={()=>apply({segmen:'',kategori:''})}>Semua gaya</button>{availableAudiences.map(v=>isAudience(v)&&<button type="button" key={v} className="chip" aria-pressed={filters.segmen===v} onClick={()=>apply({segmen:v,kategori:''})}>{audienceLabels[v]}</button>)}</div>}
@@ -111,8 +111,11 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
       </div>
     </details>
     <button type="button" className="catalog-grid-toggle" aria-label={'Tampilan grid: '+tabletColumns+' kolom. Ubah ke '+nextTabletColumns(tabletColumns)+' kolom'} title={'Ubah ke '+nextTabletColumns(tabletColumns)+' kolom'} onClick={cycleGrid}><GridDensityIcon columns={tabletColumns}/><span className="grid-column-count" aria-hidden="true">{tabletColumns}</span></button>
-  </div>
-
+  </div>;
+  return <section className="wrap catalog catalog-editorial" id="etalase" data-tablet-columns={tabletColumns} data-catalog-home={home?'true':undefined}>
+  {home&&categoryHeading?<div className="category-heading"><h1>Rekomendasi {categoryHeading}</h1></div>:home?<div className="shelf-heading visually-hidden"><h1>{shelfTitle(heroTitle)}</h1>{heroDescription&&heroDescription!=='Kurasi fashion wanita, pria, dan aksesori pilihan untuk setiap gaya dan kesempatan.'&&<p>{heroDescription}</p>}</div>:<div className="catalog-heading"><h2>Etalase</h2></div>}
+  {filters.kategori==='tersimpan'&&<div className="saved-filter-status"><span>Produk tersimpan</span><button type="button" className="text-link" onClick={()=>apply({kategori:''})}>Lihat semua</button></div>}
+  <div className="catalog-controls">{toolbarHost?createPortal(toolbar,toolbarHost):toolbar}
   <div className="fashion-categories" role="group" aria-label="Filter kategori"><button type="button" className="chip" aria-pressed={!filters.kategori} onClick={()=>apply({kategori:''})}>Semua</button>{visibleCategories.map(c=><button type="button" className="chip" key={c.slug} aria-pressed={filters.kategori===c.slug} onClick={()=>apply({kategori:c.slug})}>{c.name}</button>)}</div>
   </div><h2 className="visually-hidden">Daftar produk</h2><p className="catalog-feedback" role="status">{failed?'Etalase belum dapat dimuat.':partial?'Memuat produk lainnya…':[matches.length+' produk',quickLabel].filter(Boolean).join(' · ')}</p>
   {matches.length===0&&partial?<p role="status">Memuat produk lainnya…</p>:matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':savedEmpty?'Belum ada produk tersimpan':ranked?'Belum ada produk yang cocok':filters.q?'Tidak ada hasil untuk “'+filters.q+'”':products.length?'Tidak ada produk yang cocok dengan filter ini':'Belum ada produk'}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setRanked(null);window.dispatchEvent(new Event('ootd-search-dismiss'));setQuery('');apply({q:'',kategori:'',segmen:'',cepat:'',urut:'baru'});}}>{savedEmpty?'Jelajahi etalase':'Hapus filter'}</button>}</div>:
