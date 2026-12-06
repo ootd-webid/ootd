@@ -54,7 +54,7 @@ async function attachPreview(context){
         assert.deepEqual(violations,[],JSON.stringify(violations));
         await page.screenshot({path:'browser-evidence/store-'+width+'-'+theme+'.png',fullPage:true});
       }
-      assert.equal(await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).count(),0);
+      assert.equal(await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).count(),0);
       assert.equal(await page.locator('#looks').count(),0);
       assert.equal(await page.locator('.site-header a').filter({hasText:/Outfit set|Tentang/i}).count(),0);
       await page.getByRole('contentinfo').getByRole('link',{name:'Syarat Penggunaan'}).click();
@@ -63,8 +63,9 @@ async function attachPreview(context){
       await page.getByRole('heading',{name:'Kontak',exact:true}).waitFor();
       assert.equal(await page.getByRole('link',{name:'Kirim email',exact:true}).getAttribute('href'),'mailto:ootd.web.id@gmail.com');
       await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
-      await page.getByRole('heading',{name:'Tentang OOTD'}).waitFor();
-      await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).waitFor();
+      await page.getByRole('heading',{name:'Tentang Kami',exact:true}).waitFor();
+  await page.locator('article.prose').getByText('OOTD — Discover Your Everyday Style.',{exact:true}).waitFor();
+      await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).waitFor();
       await page.reload({waitUntil:'networkidle'});
       assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
       assert.deepEqual(exceptions,[]);

@@ -9,6 +9,7 @@ test('worker serves distinct public and admin shells, no shared HTML cache',asyn
   const original=globalThis.fetch;let r:Response;try{globalThis.fetch=async()=>Response.json([]);r=await worker.fetch(new Request(url),env);}finally{globalThis.fetch=original;}
   assert.equal(r.status,200);assert.equal(requests.at(-1),path);assert.equal(r.headers.get('cache-control'),'no-store');
   assert.match(r.headers.get('content-security-policy')??'',/frame-ancestors 'none'/);
+  assert.match(r.headers.get('content-security-policy')??'',/manifest-src 'self'/);
   if(url.startsWith('https://studio.')){assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');assert.ok(!r.headers.get('content-security-policy')?.includes('unsafe-inline'));}
  }
 });

@@ -146,7 +146,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   assert.equal(await page.locator('#journal-sort').count(),1);
   assert.equal(await page.locator('#journal-date').count(),1);
   await page.locator('[data-topic-filter=""]').click();
-  assert.equal(await page.locator('.site-header .brand-caption').textContent(),'Fashion Recommendation');
+  assert.equal(await page.locator('.site-header .brand-tagline').textContent(),'Discover Your Everyday Style.');
   assert.equal(await page.getByRole('navigation',{name:'Navigasi utama'}).getByRole('link').count(),2);
   assert.equal(await page.getByRole('link',{name:/Dengarkan/}).getAttribute('href'),'/journal/panduan-hijab?dengarkan=1#narasi');
   assert.equal(await page.locator('html').getAttribute('data-theme'),'light');

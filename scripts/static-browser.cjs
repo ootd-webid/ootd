@@ -25,11 +25,16 @@ const server=http.createServer((req,res)=>{
   assert.equal(new Set(preloads).size,preloads.length,'no duplicate module preloads');
   for(const url of preloads){assert.ok(url.startsWith(origin+'/assets/chunk-'));assert.equal((await page.request.get(url)).status(),200);}
   assert.equal((await page.request.get(origin+'/favicon.ico')).status(),200);
+  assert.equal(await page.locator('link[rel=manifest]').getAttribute('href'),'./manifest.webmanifest');
+  const manifestResponse=await page.request.get(origin+'/manifest.webmanifest');assert.equal(manifestResponse.status(),200);
+  const manifest=await manifestResponse.json();assert.equal(manifest.short_name,'OOTD');
+  for(const size of [192,512]){const icon=manifest.icons.find(i=>i.sizes===size+'x'+size);assert.ok(icon);const result=await page.request.get(origin+'/'+icon.src);assert.equal(result.status(),200);assert.equal((await result.body()).readUInt32BE(16),size);}
+  assert.equal(await page.locator('.site-header .brand-tagline').textContent(),'Discover Your Everyday Style.');
   await page.getByText('Etalase sementara tidak tersedia',{exact:true}).waitFor();
   assert.equal(await page.locator('meta[name=robots]').getAttribute('content'),'noindex,nofollow');
   await page.getByRole('button',{name:'Ganti tema'}).click();
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
-  assert.equal(await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).count(),0);
+  assert.equal(await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).count(),0);
   assert.equal(await page.locator('.site-footer p').count(),0);
   assert.equal(await page.locator('#looks').count(),0);
   assert.equal(await page.locator('.site-header a').filter({hasText:/Outfit set|Tentang/i}).count(),0);
@@ -39,8 +44,9 @@ const server=http.createServer((req,res)=>{
   await page.getByRole('heading',{name:'Kontak',exact:true}).waitFor();
   assert.equal(await page.getByRole('link',{name:'Kirim email',exact:true}).getAttribute('href'),'mailto:ootd.web.id@gmail.com');
   await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
-  await page.getByRole('heading',{name:'Tentang OOTD'}).waitFor();
-  await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).waitFor();
+  await page.getByRole('heading',{name:'Tentang Kami',exact:true}).waitFor();
+  await page.locator('article.prose').getByText('OOTD — Discover Your Everyday Style.',{exact:true}).waitFor();
+  await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).waitFor();
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
   await page.getByRole('contentinfo').getByRole('link',{name:'Kebijakan Privasi'}).click();
   await page.getByRole('heading',{name:'Kebijakan privasi',exact:true}).waitFor();
