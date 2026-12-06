@@ -406,14 +406,13 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
  .site-footer .footer-inner { display:grid; grid-template-columns:minmax(0,1fr); justify-items:center; gap:10px; }
  .site-footer .footer-brand { justify-content:center; width:100%; }
  .site-footer .footer-inner > nav {
-  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:min(100%,360px);
-  gap:0 10px; align-items:stretch; text-align:center;
+  display:flex; flex-wrap:wrap; justify-content:center; width:100%;
+  gap:0 12px; align-items:center; text-align:center;
  }
- .site-footer .footer-inner > nav a { justify-content:center; min-width:0; min-height:44px; padding:5px; white-space:normal; }
+ .site-footer .footer-inner > nav a { justify-content:center; min-width:0; min-height:44px; padding:0 3px; white-space:nowrap; }
  .site-footer .footer-contact {
-  width:min(100%,360px); justify-items:center; padding-top:10px; border-top:1px solid var(--line); 
+  width:100%; justify-items:center; padding-top:0; 
  }
- .site-footer .footer-contact a { max-width:100%; overflow-wrap:anywhere; }
 }
 
 .catalog-header-tools .catalog-filter:not([open]) .catalog-popover { display:none; }
@@ -431,18 +430,11 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
  }
 }
 
-.site-footer .footer-inner > nav a.footer-email-link { display:none; }
 @media(max-width:620px) {
- .site-footer .footer-inner > nav { row-gap:4px; }
- .site-footer .footer-inner > nav a.footer-email-link { display:inline-flex; }
- .site-footer .footer-inner > nav a {
-  border:1px solid var(--line); border-radius:9px;
-  font-size:12px; text-decoration:none; line-height:1.25;
- }
  .site-header-home .catalog-search-row .header-search {
-  display:grid; grid-template-columns:44px minmax(0,1fr) repeat(2,40px); gap:0;
+  display:grid; grid-template-columns:44px minmax(0,1fr) 40px; gap:0;
  }
- .site-header-home .catalog-search-row .header-search:not(:has(button[aria-label="Cari lewat kamera"])) {
+ .site-header-home .catalog-search-row .header-search:not(:has(button[aria-label="Cari lewat foto"])) {
   grid-template-columns:44px minmax(0,1fr);
  }
  .site-header-home .catalog-search-row .header-search .catalog-search-action { width:40px; }
