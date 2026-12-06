@@ -16,11 +16,11 @@ const fixture=buildSync({stdin:{contents:`
   const sizesFixture=buildSync({stdin:{contents:`import {catalogImageSizes} from './lib/catalog-image-sizes'; document.querySelector('img').sizes=catalogImageSizes();`,resolveDir:process.cwd(),loader:'ts'},bundle:true,write:false}).outputFiles[0].text;
   const highDpr=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3});
   try{
-   await highDpr.route('http://localhost:3100/**',route=>{const pathname=new URL(route.request().url()).pathname;if(pathname==='/image-policy')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><img style="width:118px;height:118px" alt="Test"></body></html>'});const n=pathname.includes('1080')?1080:360;return route.fulfill({contentType:'image/svg+xml',body:`<svg xmlns="http://www.w3.org/2000/svg" width="${n}" height="${n}"><rect width="${n}" height="${n}" fill="gray"/></svg>`});});
+   await highDpr.route('http://localhost:3100/**',route=>{const pathname=new URL(route.request().url()).pathname;if(pathname==='/image-policy')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><img style="width:176px;height:176px" alt="Test"></body></html>'});const n=pathname.includes('1080')?1080:360;return route.fulfill({contentType:'image/svg+xml',body:`<svg xmlns="http://www.w3.org/2000/svg" width="${n}" height="${n}"><rect width="${n}" height="${n}" fill="gray"/></svg>`});});
    await highDpr.goto('http://localhost:3100/image-policy');await highDpr.addScriptTag({content:sizesFixture});
    await highDpr.locator('img').evaluate(img=>{img.srcset='/photo-360.svg 360w, /photo-1080.svg 1080w';img.src='/photo-360.svg';});
    await highDpr.waitForFunction(()=>{const img=document.querySelector('img');return img.complete&&img.naturalWidth>0;});
-   assert.ok((await highDpr.locator('img').evaluate(img=>img.currentSrc)).endsWith('/photo-360.svg'),'390px DPR3 must use the adequate 360px rendition rather than 1080px');
+   assert.ok((await highDpr.locator('img').evaluate(img=>img.currentSrc)).endsWith('/photo-1080.svg'),'390px DPR3 two-column cards need the 1080px rendition to avoid undersampling');
   }finally{await highDpr.close();}
   for(const width of [320,360,390,540,768,1024,1180,1280,1920]){
    const page=await browser.newPage({viewport:{width,height:900}});
@@ -63,7 +63,7 @@ const fixture=buildSync({stdin:{contents:`
     assert.equal(await gallery.getByRole('button',{name:'Lihat foto 2',exact:true}).getAttribute('aria-pressed'),'true','manual navigation remains available');
    }
    if(width>620){assert.ok(await page.locator('.catalog.wrap').evaluate(el=>el.getBoundingClientRect().width>=innerWidth-2),'desktop catalog must span viewport');}
-   const columns=await page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);assert.equal(columns,width>=1440?6:width>=1200?5:width>=360&&width<=620?3:2,'responsive editorial grid');
+   const columns=await page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);assert.equal(columns,width>=1440?6:width>=1200?5:width>=360&&width<=620?2:2,'responsive editorial grid');
    if(width<=620){
     assert.equal(await page.locator('.card-video').first().count(),1);
     assert.ok(await page.locator('.media-sequence').evaluate(el=>el.scrollWidth>el.clientWidth),'thumbnail row scrolls independently');
@@ -82,7 +82,7 @@ const fixture=buildSync({stdin:{contents:`
     assert.ok(await toggle.isVisible());
     for(const n of [3,4,2,3]){await toggle.click();assert.equal(await countColumns(),n);assert.equal(await titleSize(),n===4?'12px':'14px','tablet density typography unchanged');await assertSquare();assert.equal(await page.locator('article').count(),26);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
     assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-tablet-columns-v1')),'3');
-   }else{assert.equal(await toggle.isVisible(),false);if(width<=620){assert.equal(await countColumns(),width>=360?3:2,'phone grid adapts to available width');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.ok(await page.locator('.product-grid article').first().evaluate(el=>el.scrollWidth<=el.clientWidth+1),'compact phone card must not overflow');}}
+   }else{assert.equal(await toggle.isVisible(),false);if(width<=620){assert.equal(await countColumns(),2,'all phone widths keep two product columns');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.ok(await page.locator('.product-grid article').first().evaluate(el=>el.scrollWidth<=el.clientWidth+1),'compact phone card must not overflow');}}
    assert.equal(await page.locator('article').count(),26);
    await page.getByRole('button',{name:'Simpan Item 0',exact:true}).click();
    await page.getByRole('button',{name:'Tersimpan (1)'}).click();

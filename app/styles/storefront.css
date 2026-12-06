@@ -335,7 +335,7 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
  .catalog-editorial .product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (min-width:360px) and (max-width:620px){
- .catalog-editorial .product-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px}
+ .catalog-editorial .product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 8px}
  .catalog-editorial .fashion-card-price{gap:2px}
  .catalog-editorial .fashion-card-price>b{font-size:12px}
  .catalog-editorial .card-inline-player .video-control-row button{min-width:0;flex:1 1 0;width:auto}
