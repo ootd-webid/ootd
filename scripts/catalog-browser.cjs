@@ -65,6 +65,9 @@ const fixture=buildSync({stdin:{contents:`
    const titleSize=()=>page.locator('.product-grid .catalog-product-name').first().evaluate(el=>getComputedStyle(el).fontSize);
    assert.equal(await titleSize(),'14px','phone title is reduced from the former effective 16px; normal tablet and desktop remain 14px');
    assert.equal(await page.locator('.product-grid .catalog-product-name a').first().evaluate(el=>getComputedStyle(el).fontSize),'14px','visible product link inherits title size');
+    assert.ok(await page.locator('.product-grid .catalog-product-name a').first().evaluate(el=>el.getBoundingClientRect().height>=36),'product title has a generous touch area');
+    assert.equal(await page.getByRole('heading',{name:'Daftar produk',level:2}).count(),1);
+    if(width<=620){for(const selector of ['.catalog-filter summary','.fashion-categories .chip'])assert.ok(await page.locator(selector).first().evaluate(el=>el.getBoundingClientRect().height>=44),'mobile filter target must be at least 44px');}
    const countColumns=()=>page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
    if(width>620&&width<1200){
     assert.ok(await toggle.isVisible());
