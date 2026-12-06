@@ -20,6 +20,8 @@
 - Public storefront footer uses one horizontal row of five navigation links on smartphones through 620px, without wrapping or horizontal overflow; mobile labels are Journal, Tentang, Privasi, Syarat, Kontak. Preserve full accessible names and desktop labels. Use a single Kontak entry. Do not repeat an email action or address in the footer; keep the contact address on the Kontak page.
 - Keep server-rendered and interactive catalogues consistent in breakpoints, grid count, image `sizes`, and image priority. Cover these contracts with regression tests.
 
+- The approved master brand is Connected O with the exact tagline `Discover Your Everyday Style.`. Share the symbol across storefront, Journal, Studio, favicon and web app icons. See [BRAND_GUIDELINES.md](BRAND_GUIDELINES.md). Keep assets local and theme-compatible; never expose the private branding bucket.
+
 ## Design change control
 
 - Treat this file and the existing storefront implementation as the canonical product and design contract across Chat, Work, and model changes.

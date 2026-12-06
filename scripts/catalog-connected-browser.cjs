@@ -133,10 +133,14 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
    const search=document.querySelector('.catalog-search-row .header-search').getBoundingClientRect();
    const filter=document.querySelector('.catalog-search-row .catalog-filter summary').getBoundingClientRect();
    const footer=document.querySelector('.site-footer .footer-inner>nav');
+   const mark=document.querySelector('.site-header .brand svg'),tagline=mark?.querySelector('.brand-tagline'),nav=document.querySelector('.site-header .nav>nav');
+   const logo=mark?.getBoundingClientRect(),caption=tagline?.getBoundingClientRect(),navRect=nav?.getBoundingClientRect();
+   if(!logo||!caption||!navRect)throw Error('Missing branded header');
    return {aligned:Math.abs(search.top+search.height/2-filter.top-filter.height/2)<3,
     noOverflow:document.documentElement.scrollWidth<=innerWidth+1,
-    footerAligned:getComputedStyle(footer).alignItems==='center',footerOverflow:footer.scrollWidth>footer.clientWidth+1};
+    brandFits:caption.right<=logo.right+1&&logo.right<=navRect.left+1&&caption.width>0,footerAligned:getComputedStyle(footer).alignItems==='center',footerOverflow:footer.scrollWidth>footer.clientWidth+1};
   });
+  assert.ok(layout.brandFits,'brand caption fits and does not overlap navigation at '+width+'px');
   assert.ok(layout.aligned&&layout.noOverflow,'search and filter alignment at '+width+'px');
   assert.equal(await footerNav.getByRole('link').count(),5,'five footer links at every viewport');
   assert.equal(await page.locator('.site-footer a[href^="mailto:"]').count(),0);
@@ -172,10 +176,11 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  await page.locator('.card-photo-link').first().click();await page.getByRole('dialog').waitFor();
  assert.ok(await page.locator('.product-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  await page.getByRole('button',{name:'Tutup'}).click();
- assert.equal(await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).count(),0);
+ assert.equal(await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).count(),0);
  await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
- await page.getByRole('heading',{name:'Tentang OOTD'}).waitFor();
- await page.getByText('Tautan di situs ini adalah tautan afiliasi.',{exact:false}).waitFor();
+ await page.getByRole('heading',{name:'Tentang Kami',exact:true}).waitFor();
+  await page.locator('article.prose').getByText('OOTD — Discover Your Everyday Style.',{exact:true}).waitFor();
+ await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).waitFor();
  await page.goto(origin+'/?outfit=set-uji');
  await page.getByRole('heading',{name:'Set Uji',exact:true}).waitFor();
  await page.getByRole('button',{name:'Baju Uji',exact:true}).click();

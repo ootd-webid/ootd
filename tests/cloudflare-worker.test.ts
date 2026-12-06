@@ -9,6 +9,7 @@ test('worker serves distinct public and admin shells, no shared HTML cache',asyn
   const original=globalThis.fetch;let r:Response;try{globalThis.fetch=async()=>Response.json([]);r=await worker.fetch(new Request(url),env);}finally{globalThis.fetch=original;}
   assert.equal(r.status,200);assert.equal(requests.at(-1),path);assert.equal(r.headers.get('cache-control'),'no-store');
   assert.match(r.headers.get('content-security-policy')??'',/frame-ancestors 'none'/);
+  assert.match(r.headers.get('content-security-policy')??'',/manifest-src 'self'/);
   if(url.startsWith('https://studio.')){assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');assert.ok(!r.headers.get('content-security-policy')?.includes('unsafe-inline'));}
  }
 });
@@ -52,7 +53,7 @@ test('studio root serves only admin shell with private noindex headers',async()=
 
 test('public and studio share only approved favicon assets with correct MIME and bounded cache',async()=>{
  for(const host of ['ootd.web.id','studio.ootd.web.id']){
-  for(const [path,type] of [['/favicon.svg','image/svg+xml'],['/favicon.ico','image/x-icon'],['/favicon-48.png','image/png'],['/apple-touch-icon.png','image/png']]){
+  for(const [path,type] of [['/favicon.svg','image/svg+xml'],['/favicon.ico','image/x-icon'],['/favicon-48.png','image/png'],['/apple-touch-icon.png','image/png'],['/app-icon-192.png','image/png'],['/app-icon-512.png','image/png'],['/brand-logo.png','image/png'],['/brand-social.png','image/png'],['/manifest.webmanifest','application/manifest+json']]){
    const r=await worker.fetch(new Request('https://'+host+path),env);
    assert.equal(r.status,200);assert.equal(requests.at(-1),path);assert.equal(r.headers.get('content-type'),type);
    assert.match(r.headers.get('cache-control')??'',/max-age=3600/);

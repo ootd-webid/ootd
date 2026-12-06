@@ -7,7 +7,7 @@ import {sitemap,publicMetadata,validSlug,sitemapSnapshot} from './seo';
 type Env={ASSETS:{fetch(request:Request):Promise<Response>}};
 const apex='ootd.web.id',studio='studio.ootd.web.id',preview='ootd.ootd-web-id.workers.dev';
 const project='https://iwpnvfoyjxhgaiegnaza.supabase.co';
-const iconTypes:Record<string,string>={'/favicon.svg':'image/svg+xml','/favicon.ico':'image/x-icon','/favicon-48.png':'image/png','/apple-touch-icon.png':'image/png'};
+const iconTypes:Record<string,string>={'/favicon.svg':'image/svg+xml','/favicon.ico':'image/x-icon','/favicon-48.png':'image/png','/apple-touch-icon.png':'image/png','/app-icon-192.png':'image/png','/app-icon-512.png':'image/png','/brand-logo.png':'image/png','/brand-social.png':'image/png','/manifest.webmanifest':'application/manifest+json'};
 const assetPattern=/^\/(?:admin\/)?assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/;
 function secure(response:Response,admin:boolean,asset:boolean,demo=false,media=false){
  const headers=new Headers(response.headers);
@@ -20,7 +20,7 @@ function secure(response:Response,admin:boolean,asset:boolean,demo=false,media=f
  headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=()');
  headers.set('Cross-Origin-Opener-Policy','same-origin');
  headers.set('Strict-Transport-Security','max-age=15552000');
- headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'"+googleScripts+"; style-src 'self'"+(admin?"":" 'unsafe-inline'")+"; img-src 'self' data: blob: "+(demo?"":project)+googleRequests+"; connect-src "+(demo?"'none'":(admin?"'self' "+project+' https://iwpnvfoyjxhgaiegnaza.storage.supabase.co':"'self' "+project))+googleRequests+"; media-src "+(demo?"blob:":"'self' "+project+" blob:")+"; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+ headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'"+googleScripts+"; style-src 'self'"+(admin?"":" 'unsafe-inline'")+"; img-src 'self' data: blob: "+(demo?"":project)+googleRequests+"; connect-src "+(demo?"'none'":(admin?"'self' "+project+' https://iwpnvfoyjxhgaiegnaza.storage.supabase.co':"'self' "+project))+googleRequests+"; media-src "+(demo?"blob:":"'self' "+project+" blob:")+"; font-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
  headers.set('Cache-Control',media&&(response.ok||response.status===304)?(response.headers.get('Cache-Control')||'no-store'):asset&&response.ok?'public, max-age=31536000, immutable':'no-store');
  if(admin)headers.set('X-Robots-Tag','noindex, nofollow');
  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});

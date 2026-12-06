@@ -444,3 +444,8 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
  .site-header-home .catalog-search-row .header-search input[type=search]::placeholder { font-size:13px; }
  .catalog-header-tools .catalog-filter summary { padding-inline:7px; }
 }
+
+/* Connected O lockup: preserve the existing navigation and two-column mobile grid. */
+.site-header .nav .brand svg{width:148px;height:auto}
+@media(max-width:620px){.site-header .nav .brand svg{width:130px}}
+@media(max-width:350px){.site-header .nav .brand svg{width:112px}}
