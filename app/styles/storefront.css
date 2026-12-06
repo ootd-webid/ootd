@@ -446,3 +446,15 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
 
 .catalog-header-tools .catalog-filter:not([open]) .catalog-popover { display:none; }
 .catalog-header-tools .catalog-popover :is(button,a), .catalog-header-tools .catalog-grid-toggle { min-height:44px; }
+
+@media(max-width:620px) {
+ .catalog-header-tools .catalog-filter[open] .catalog-popover {
+  position:absolute;
+  inset:calc(100% + 6px) 0 auto auto;
+  width:min(320px,calc(100vw - 24px));
+  max-height:calc(100dvh - 130px);
+  overflow-y:auto;
+  border-radius:14px;
+  padding:12px;
+ }
+}
