@@ -464,3 +464,16 @@
 @media(max-width:700px) {
  .studio-redesign .studio-settings-nav { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+.studio-redesign .studio-modal header h2 {
+ font:700 1.25rem/1.25 Inter,system-ui,sans-serif;
+ letter-spacing:-.025em;
+}
+.studio-redesign .studio-modal header .studio-icon {
+ min-width:44px;
+ min-height:44px;
+ border-radius:50%;
+ background:var(--studio-secondary-surface);
+}
+.studio-redesign .studio-modal-inner { padding:16px; }
+.studio-redesign .studio-sheet .studio-menu-tile:hover { background:var(--studio-accent-surface); }
