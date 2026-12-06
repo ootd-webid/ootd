@@ -435,10 +435,6 @@
   inset:auto 0 0; width:100%; max-width:100%; margin:0; border-radius:24px 24px 0 0;
   padding-bottom:max(12px,env(safe-area-inset-bottom,0px));
  }
- .studio-redesign .studio-sheet::before {
-  content:""; display:block; width:34px; height:4px; margin:8px auto 0;
-  background:var(--line); border-radius:999px;
- }
  .studio-dashboard-stats { gap:6px; }
  .studio-dashboard-stats span { font-size:.8rem; }
  .studio-redesign .studio-page-heading { gap:8px; }
@@ -477,3 +473,7 @@
 }
 .studio-redesign .studio-modal-inner { padding:16px; }
 .studio-redesign .studio-sheet .studio-menu-tile:hover { background:var(--studio-accent-surface); }
+
+.studio-redesign .studio-card-heading h2 { border:0; padding:0; }
+.studio-redesign .studio-agenda .studio-card-heading .btn { width:auto; padding-inline:14px; }
+@media (min-width:701px) { .studio-redesign .studio-sheet .studio-modal-inner::before { display:none; } }
