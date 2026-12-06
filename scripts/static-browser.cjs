@@ -20,6 +20,10 @@ const server=http.createServer((req,res)=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin);
   assert.equal(await page.locator('link[rel=icon][type="image/svg+xml"]').getAttribute('href'),'./favicon.svg');
+  const preloads=await page.locator('link[rel=modulepreload]').evaluateAll(links=>links.map(link=>link.href));
+  assert.ok(preloads.length>0,'static dependency chunks should be discoverable from HTML');
+  assert.equal(new Set(preloads).size,preloads.length,'no duplicate module preloads');
+  for(const url of preloads){assert.ok(url.startsWith(origin+'/assets/chunk-'));assert.equal((await page.request.get(url)).status(),200);}
   assert.equal((await page.request.get(origin+'/favicon.ico')).status(),200);
   await page.getByText('Etalase sementara tidak tersedia',{exact:true}).waitFor();
   assert.equal(await page.locator('meta[name=robots]').getAttribute('content'),'noindex,nofollow');
