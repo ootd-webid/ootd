@@ -17,7 +17,7 @@
 - Storefront cards use square product photos; product detail photos preserve their original proportions without distortion. Keep original media files intact.
 - Keep light and dark themes visually coherent. The established OOTD direction is modern, minimal, elegant, professional, compact, and informative, with concise navigation.
 - Catalogue search exposes one camera icon for the native image picker (camera or existing photo when offered by the device); never force capture or add a separate gallery icon.
-- Public footer uses aligned, wrapping navigation links with a single Kontak entry. Do not repeat an email action or address in the footer; keep the contact address on the Kontak page.
+- Public storefront footer uses one horizontal row of five navigation links on smartphones through 620px, without wrapping or horizontal overflow; mobile labels are Journal, Tentang, Privasi, Syarat, Kontak. Preserve full accessible names and desktop labels. Use a single Kontak entry. Do not repeat an email action or address in the footer; keep the contact address on the Kontak page.
 - Keep server-rendered and interactive catalogues consistent in breakpoints, grid count, image `sizes`, and image priority. Cover these contracts with regression tests.
 
 ## Design change control
