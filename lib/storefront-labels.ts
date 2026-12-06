@@ -7,5 +7,5 @@ export function cardTitle(name:string){
 }
 
 export function shelfTitle(title:string){
-  return title==='Temukan Gaya Terbaikmu'?'Etalase OOTD':title;
+  return ['Temukan Gaya Terbaikmu','Discover Your Everyday Style.'].includes(title)?'Etalase OOTD':title;
 }

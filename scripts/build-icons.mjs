@@ -1,12 +1,16 @@
 import {readFile,writeFile} from 'node:fs/promises';
 import sharp from 'sharp';
-// One canonical, font-independent OOTD wordmark, shared by both hosts.
+// Connected O symbol and identity assets shared by both hosts.
 export async function buildIcons(out){
  const svg=await readFile('app/icon.svg');
  await writeFile(out+'/favicon.svg',svg);
  const png=await sharp(svg).resize(48,48).png().toBuffer();
  await writeFile(out+'/favicon-48.png',png);
  await writeFile(out+'/apple-touch-icon.png',await sharp(svg).resize(180,180).png().toBuffer());
+ for(const size of [192,512])await writeFile(out+'/app-icon-'+size+'.png',await sharp(svg).resize(size,size).png().toBuffer());
+ await writeFile(out+'/brand-logo.png',await sharp(await readFile('app/brand-logo.svg')).resize(512,512).png().toBuffer());
+ await writeFile(out+'/brand-social.png',await sharp(await readFile('app/brand-social.svg')).png().toBuffer());
+ await writeFile(out+'/manifest.webmanifest',JSON.stringify({id:'/',name:'OOTD — Discover Your Everyday Style',short_name:'OOTD',description:'Kurasi fashion dan inspirasi gaya sehari-hari.',lang:'id',start_url:'/',scope:'/',display:'standalone',background_color:'#F7F5F0',theme_color:'#181818',icons:[192,512].map(size=>({src:'app-icon-'+size+'.png',sizes:size+'x'+size,type:'image/png',purpose:'any maskable'}))}));
  const icoPng=await sharp(svg).resize(32,32).png().toBuffer();
  const header=Buffer.alloc(22);
  header.writeUInt16LE(1,2);header.writeUInt16LE(1,4);

@@ -1,3 +1,4 @@
+import {brandSymbol} from '../lib/brand-mark';
 import {createRoot} from 'react-dom/client';
 import {Component,lazy,Suspense,useEffect,useState,type ReactNode} from 'react';
 import {localOrigin,onlineMode,sb,signIn,checkAdmin,requireAdmin,clearAdminStorage,publicReviewAllowed} from './auth';
@@ -149,7 +150,7 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
  return <div className="admin admin-workspace studio-redesign">
   <aside className="admin-sidebar">
    <a className="studio-brand" href={adminEntry} aria-label="OOTD Studio" onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();navigate('Ringkasan');}}}>
-    <span className="studio-brand-icon"><Icon name="hanger"/></span><b>OOTD Studio</b>
+    <span className="studio-brand-icon" dangerouslySetInnerHTML={{__html:brandSymbol}}/><b>OOTD Studio</b>
    </a>
    <button type="button" className="chip admin-menu-toggle" aria-expanded={menu} aria-controls="studio-utilities" aria-label="Menu Studio" onClick={()=>setMenu(!menu)}><Icon name="menu"/></button>
    <nav id="admin-navigation" className="admin-nav" aria-label="Navigasi admin" data-count={destinations.length+1}>

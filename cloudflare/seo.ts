@@ -1,12 +1,13 @@
+import {brandDescription,brandSeoTitle} from '../lib/brand-mark';
 import config from '../config/public-project.json';
 import {cleanDescription} from '../supabase/functions/ootd-caption/clean-description';
 import {upstreamFetch} from './upstream';
 import {renderSeoCatalog,type SeoCatalog} from './seo-render';
 import {jsonScript,photoUrl} from '../lib/seo-content';
-const site='https://ootd.web.id',description='Kurasi fashion wanita, pria, anak, dan aksesori pilihan dari berbagai marketplace.',title='OOTD — Temukan Gaya Terbaikmu';
+const site='https://ootd.web.id',description=brandDescription,title=brandSeoTitle;
 const info:Record<string,string>={'tentang':'Tentang Kami','kebijakan-privasi':'Kebijakan Privasi','syarat-penggunaan':'Syarat Penggunaan','kontak':'Kontak'};
 const infoDescriptions:Record<string,string>={
- 'tentang':'Kenali OOTD, etalase kurasi dan rekomendasi fashion dari berbagai marketplace.',
+ 'tentang':'Kenali OOTD, platform kurasi fashion dan inspirasi gaya sehari-hari. Temukan filosofi Discover Your Everyday Style dan cara kami membantu memilih fashion.',
  'kebijakan-privasi':'Baca bagaimana OOTD menangani data penggunaan, pilihan privasi, dan foto yang dipakai untuk pencarian.',
  'syarat-penggunaan':'Ketentuan penggunaan etalase OOTD dan informasi tentang transaksi yang berlangsung di marketplace.',
  'kontak':'Hubungi OOTD untuk pertanyaan, koreksi informasi produk, laporan tautan rusak, atau kerja sama.',
@@ -59,7 +60,7 @@ export async function sitemap(fetcher:typeof fetch=upstreamFetch,cache?:SitemapC
 }
 export async function publicMetadata(response:Response,u:URL,method:string,fetcher:typeof fetch=upstreamFetch,loadCatalog?:(slug:string|null,category?:string)=>Promise<SeoCatalog>,loadInfo?:(page:string)=>Promise<string|null>){
  if(!response.ok)return response;
- let t=title,d=description,canonical=site+'/',image=site+'/favicon-48.png',index=true,status=200;
+ let t=title,d=description,canonical=site+'/',image=site+'/brand-social.png',index=true,status=200;
  const slug=u.searchParams.get('produk'),page=u.searchParams.get('halaman'),category=u.searchParams.get('kategori');
  let rendered:ReturnType<typeof renderSeoCatalog>|undefined;
  let infoHtml:string|null=null;
@@ -88,7 +89,7 @@ export async function publicMetadata(response:Response,u:URL,method:string,fetch
  else if([...u.searchParams.keys()].some(k=>!['src','utm_source','utm_medium','utm_campaign','utm_content','utm_term'].includes(k)))index=false;
  const headers=new Headers(response.headers);headers.delete('Content-Length');headers.delete('Content-Encoding');headers.delete('ETag');if(!index)headers.set('X-Robots-Tag','noindex, follow');else headers.delete('X-Robots-Tag');if(status===503){headers.set('X-OOTD-Metadata-Status','unavailable');headers.set('Retry-After','300');}
  if(method==='HEAD')return new Response(null,{status,headers});
- const markup='<title>'+esc(t)+'</title><meta name="description" content="'+esc(d)+'"><meta name="robots" content="'+(index?'index,follow':'noindex,follow')+'"><link rel="canonical" href="'+esc(canonical)+'"><meta property="og:type" content="website"><meta property="og:site_name" content="OOTD"><meta property="og:title" content="'+esc(t)+'"><meta property="og:description" content="'+esc(d)+'"><meta property="og:url" content="'+esc(canonical)+'"><meta property="og:image" content="'+esc(image)+'"><meta name="twitter:card" content="'+(rendered&&slug&&rendered.status===200?'summary_large_image':'summary')+'">'+(rendered?.schema?'<script type="application/ld+json">'+rendered.schema+'</script>':'');
+ const markup='<title>'+esc(t)+'</title><meta name="description" content="'+esc(d)+'"><meta name="robots" content="'+(index?'index,follow':'noindex,follow')+'"><link rel="canonical" href="'+esc(canonical)+'"><meta property="og:type" content="website"><meta property="og:site_name" content="OOTD"><meta property="og:title" content="'+esc(t)+'"><meta property="og:description" content="'+esc(d)+'"><meta property="og:url" content="'+esc(canonical)+'"><meta property="og:image" content="'+esc(image)+'"><meta name="twitter:card" content="'+(image.endsWith('/brand-social.png')||(rendered&&slug&&rendered.status===200)?'summary_large_image':'summary')+'">'+(rendered?.schema?'<script type="application/ld+json">'+rendered.schema+'</script>':'');
  let html=(await response.text()).replace(/<title>[^<]*<\/title>/i,'').replace(/<meta name="robots" content="[^"]*">/i,'').replace('</head>',()=>markup+'</head>');
  if(rendered){const body=rendered.body,seed=rendered.seed?'<script id="ootd-initial-catalog" type="application/json">'+jsonScript(rendered.seed)+'</script>':'';html=html.replace('<div id="root"></div>',()=>'<div id="root">'+body+'</div>'+seed);}
  if(infoHtml)html=html.replace('<div id="root"></div>',()=>'<div id="root">'+infoHtml+'</div>');
