@@ -7,7 +7,7 @@ import {sitemap,publicMetadata,validSlug,sitemapSnapshot} from './seo';
 type Env={ASSETS:{fetch(request:Request):Promise<Response>}};
 const apex='ootd.web.id',studio='studio.ootd.web.id',preview='ootd.ootd-web-id.workers.dev';
 const project='https://iwpnvfoyjxhgaiegnaza.supabase.co';
-const iconTypes:Record<string,string>={'/favicon.svg':'image/svg+xml','/favicon.ico':'image/x-icon','/favicon-48.png':'image/png','/apple-touch-icon.png':'image/png','/app-icon-192.png':'image/png','/app-icon-512.png':'image/png','/brand-logo.png':'image/png','/brand-social.png':'image/png','/manifest.webmanifest':'application/manifest+json'};
+const iconTypes:Record<string,string>={'/favicon.svg':'image/svg+xml','/favicon.ico':'image/x-icon','/favicon-48.png':'image/png','/favicon-96.png':'image/png','/apple-touch-icon.png':'image/png','/app-icon-192.png':'image/png','/app-icon-512.png':'image/png','/brand-logo.png':'image/png','/brand-social.png':'image/png','/manifest.webmanifest':'application/manifest+json'};
 const assetPattern=/^\/(?:admin\/)?assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/;
 function secure(response:Response,admin:boolean,asset:boolean,demo=false,media=false){
  const headers=new Headers(response.headers);

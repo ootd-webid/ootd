@@ -9,3 +9,5 @@
 - Supabase ootd-branding is a private archive, never a direct public dependency. No change to Storage policies.
 - Keep storefront two products per row on phones, current search/navigation controls, one-row mobile footer and layout rules in AGENTS.md.
 - Use the brand tagline and descriptive Indonesian SEO copy; preserve product-specific titles, descriptions, canonical URLs and product images. Journal and Studio share the master mark; Studio stays noindex.
+
+- Search favicon: keep `/favicon-96.png` stable, square, publicly crawlable and declared first as PNG on the homepage. Preserve existing ICO, SVG, 48px and touch icon URLs. Verify actual deployment and request reindexing when changing identity; Google controls its search-result display.
