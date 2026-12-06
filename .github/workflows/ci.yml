@@ -36,6 +36,18 @@ jobs:
           deno-version: v2.x
       - name: Scheduled publisher Edge typecheck
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-social/scheduled-publisher.ts supabase/functions/ootd-social/threads.ts supabase/functions/ootd-drive-archive/index.ts
+      - name: Catalog search Edge typecheck
+        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-search/index.ts
+      - name: Isolated catalog search index tests
+        run: |
+          set -euo pipefail
+          docker run -d --rm --name ootd-search-test -e POSTGRES_PASSWORD=fixture-only pgvector/pgvector:0.8.2-pg17
+          trap 'docker rm -f ootd-search-test >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 45); do if docker exec ootd-search-test pg_isready -h 127.0.0.1 -U postgres; then break; fi; sleep 1; done
+          docker exec ootd-search-test pg_isready -h 127.0.0.1 -U postgres
+          docker cp tests ootd-search-test:/tmp/tests
+          docker cp supabase ootd-search-test:/tmp/supabase
+          docker exec ootd-search-test psql -U postgres -v ON_ERROR_STOP=1 -f /tmp/tests/catalog-search-db.sql
       - name: Isolated PostgreSQL Studio authorization tests
         run: |
           set -euo pipefail
