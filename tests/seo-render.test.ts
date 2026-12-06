@@ -15,7 +15,8 @@ test('raw product HTML includes visible facts, safe JSON-LD, canonical and image
  assert.equal(res.status,200);assert.equal(res.headers.get('x-robots-tag'),null);
  const html=await res.text();assert.match(html,/<h1>Kemeja koko &lt;embos&gt;<\/h1>/);assert.match(html,/Rp74\.800/);assert.ok(html.includes('/thumb/'+id));assert.ok(html.includes('https://ootd.web.id/?produk=baju-koko"'));assert.ok(!html.includes('<script>alert(1)</script>'));
  const json=JSON.parse(html.match(/<script type="application\/ld\+json">([^]*?)<\/script>/)![1]);const product=json['@graph'].find((x:{'@type':string})=>x['@type']==='Product');
- assert.equal(product.offers.price,74800);assert.equal(product.offers.priceCurrency,'IDR');assert.equal(product.offers.availability,undefined);assert.equal(product.aggregateRating,undefined);assert.equal(product.offers.seller,undefined);
+ assert.equal(product.offers.price,74800);assert.equal(product.offers.priceCurrency,'IDR');assert.equal(product.offers.availability,undefined);assert.equal(product.aggregateRating,undefined);assert.equal(product.offers.seller,undefined);assert.equal(product.offers.url,undefined);assert.equal(product.offers.shippingDetails,undefined);assert.equal(product.offers.hasMerchantReturnPolicy,undefined);assert.equal(product.review,undefined);assert.equal(product.gtin,undefined);
+ assert.equal(json['@graph'].find((x:{'@type':string})=>x['@type']==='ItemPage').mainEntity['@id'],product['@id']);
  assert.ok(html.includes('id="ootd-initial-catalog"'));
 });
 test('home renders actual product links, filters stay noindex, missing products are 404 and outages retryable',async()=>{
@@ -74,4 +75,25 @@ test('phone catalogue stays two columns with matching responsive image sizes',()
  assert.doesNotMatch(css,/@media \(min-width:360px\) and \(max-width:620px\)\{\s*\.catalog-editorial \.product-grid\{grid-template-columns:repeat\(3,/);
  assert.match(css,/\.catalog-editorial\[data-tablet-columns="3"\] \.product-grid\{grid-template-columns:repeat\(3,/);
  assert.match(css,/\.catalog-editorial\[data-tablet-columns="4"\] \.product-grid\{grid-template-columns:repeat\(4,/);
+});
+
+test('sitemap discovers nonempty visible categories and skips explicit hidden categories',async()=>{
+ const r=await sitemap(async()=>Response.json([
+  {slug:'baju-koko',categories:{slug:'busana-muslim',is_visible:true}},
+  {slug:'gamis',categories:{slug:'busana-muslim',is_visible:true}},
+  {slug:'produk-tersembunyi',categories:{slug:'kategori-tersembunyi',is_visible:false}},
+ ]));
+ const xml=await r.text();
+ assert.equal(xml.split('<loc>https://ootd.web.id/?kategori=busana-muslim</loc>').length,2);
+ assert.ok(!xml.includes('tersembunyi'));
+});
+test('public information is prerendered with a specific description and its own canonical',async()=>{
+ const r=await publicMetadata(shell(),url('?halaman=kebijakan-privasi'),'GET',undefined,undefined,async slug=>{
+  assert.equal(slug,'kebijakan-privasi');return '<main id="main-content" data-ootd-prerender="true"><h1>Kebijakan privasi</h1></main>';
+ });
+ const html=await r.text();
+ assert.equal(r.status,200);
+ assert.ok(html.includes('<h1>Kebijakan privasi</h1>'));
+ assert.ok(html.includes('href="https://ootd.web.id/?halaman=kebijakan-privasi"'));
+ assert.ok(html.includes('foto yang dipakai untuk pencarian'));
 });

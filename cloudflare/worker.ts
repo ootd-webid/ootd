@@ -9,7 +9,7 @@ const apex='ootd.web.id',studio='studio.ootd.web.id',preview='ootd.ootd-web-id.w
 const project='https://iwpnvfoyjxhgaiegnaza.supabase.co';
 const iconTypes:Record<string,string>={'/favicon.svg':'image/svg+xml','/favicon.ico':'image/x-icon','/favicon-48.png':'image/png','/apple-touch-icon.png':'image/png'};
 const assetPattern=/^\/(?:admin\/)?assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/;
-function secure(response:Response,admin:boolean,asset:boolean,demo=false,media=false,camera=false){
+function secure(response:Response,admin:boolean,asset:boolean,demo=false,media=false){
  const headers=new Headers(response.headers);
  const google=!admin&&!demo;
  const googleScripts=google?' https://www.googletagmanager.com https://www.google-analytics.com':'';
@@ -17,7 +17,7 @@ function secure(response:Response,admin:boolean,asset:boolean,demo=false,media=f
  headers.set('X-Content-Type-Options','nosniff');
  headers.set('X-Frame-Options','DENY');
  headers.set('Referrer-Policy','strict-origin-when-cross-origin');
- headers.set('Permissions-Policy','camera='+(camera?'(self)':'()')+', microphone=(), geolocation=(), payment=()');
+ headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=()');
  headers.set('Cross-Origin-Opener-Policy','same-origin');
  headers.set('Strict-Transport-Security','max-age=15552000');
  headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'"+googleScripts+"; style-src 'self'"+(admin?"":" 'unsafe-inline'")+"; img-src 'self' data: blob: "+(demo?"":project)+googleRequests+"; connect-src "+(demo?"'none'":(admin?"'self' "+project+' https://iwpnvfoyjxhgaiegnaza.storage.supabase.co':"'self' "+project))+googleRequests+"; media-src "+(demo?"blob:":"'self' "+project+" blob:")+"; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
@@ -63,7 +63,12 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
   // A non-HTML test fixture is not a storefront document.
   const endpoint=new URL('/api/catalog',u.origin);if(slug)endpoint.searchParams.set('slug',slug);if(category)endpoint.searchParams.set('category',category);
   const r=await catalog(new Request(endpoint),ctx);if(!r.ok)throw Error('Public catalog unavailable');return await r.json() as SeoCatalog;
- }),false,false,false,false,!['produk','outfit','halaman'].some(key=>u.searchParams.has(key)));
+ },async page=>{
+  const asset=await env.ASSETS.fetch(new Request(new URL('/_site-info/'+page+'.html',u.origin)));
+  if(!asset.ok)return null;
+  const html=await asset.text();
+  return html.startsWith('<main id="main-content"')&&html.includes('data-ootd-prerender="true"')?html:null;
+ }),false,false);
  if(u.hostname===preview){const headers=new Headers(response.headers);headers.set('X-Robots-Tag','noindex, nofollow');return secure(new Response(response.body,{status:response.status,headers}),false,assetPattern.test(path));}
  return secure(response,admin,assetPattern.test(path),demo);
 }};

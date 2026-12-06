@@ -74,7 +74,11 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.ok(await page.locator('.site-header .nav-saved').isVisible());
  assert.equal(await page.locator('#looks').count(),0);
  assert.equal(await page.locator('.site-header a').filter({hasText:/Outfit set|Tentang/i}).count(),0);
- assert.equal(await page.getByRole('navigation',{name:'Informasi'}).getByRole('link').count(),5);assert.equal(await page.getByRole('navigation',{name:'Informasi'}).getByRole('link',{name:'Journal'}).getAttribute('href'),'/journal');
+ const footerNav=page.getByRole('navigation',{name:'Informasi'});
+ assert.equal(await footerNav.getByRole('link').count(),6,'mobile footer has six links');
+ assert.equal(await footerNav.getByRole('link',{name:'Journal'}).getAttribute('href'),'/journal');
+ assert.equal(await footerNav.getByRole('link',{name:'Email',exact:true}).getAttribute('href'),'mailto:ootd.web.id@gmail.com');
+ assert.ok(await footerNav.getByRole('link',{name:'Email',exact:true}).isVisible());
  assert.equal(await page.getByRole('contentinfo').getByRole('link',{name:'ootd.web.id@gmail.com'}).count(),1);
  assert.ok(await page.locator('.site-header .theme-toggle svg').isVisible());
  assert.ok(await page.getByRole('heading',{name:'Baju Uji',exact:true}).evaluate(el=>el.getBoundingClientRect().top<innerHeight));const image=page.getByAltText('Foto baju uji').first();await image.waitFor();
@@ -134,7 +138,16 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
     footerColumns:getComputedStyle(footer).gridTemplateColumns.split(' ').length};
   });
   assert.ok(layout.aligned&&layout.noOverflow,'search and filter alignment at '+width+'px');
-  if(width<=620)assert.equal(layout.footerColumns,2,'equal mobile footer columns');
+  if(width<=620){
+   assert.equal(layout.footerColumns,2,'equal mobile footer columns');
+   assert.equal(await footerNav.getByRole('link').count(),6,'six visible mobile footer links');
+   const rows=await footerNav.locator('a').evaluateAll(links=>links.map(link=>Math.round(link.getBoundingClientRect().top)));
+   assert.equal(new Set(rows).size,3,'mobile footer forms three complete rows');
+   for(let i=0;i<6;i+=2)assert.ok(Math.abs(rows[i]-rows[i+1])<=1,'footer link pair shares a row');
+  }else{
+   assert.equal(await footerNav.getByRole('link').count(),5,'desktop footer keeps five navigation links');
+   assert.equal(await footerNav.locator('.footer-email-link').isVisible(),false,'desktop hides duplicate email action');
+  }
  }
  await page.setViewportSize({width:1440,height:900});
  const search=page.getByRole('searchbox',{name:'Cari produk',exact:true});await search.fill('Baju Uji');

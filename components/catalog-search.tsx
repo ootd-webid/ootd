@@ -34,15 +34,11 @@ export function CatalogSearch({query,change}:{query:string;change(value:string):
  const [features,setFeatures]=useState({text:false,photo:false});
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
- const [cameraState,setCameraState]=useState<'opening'|'ready'|'unavailable'>('opening');
- const preview=useRef<HTMLVideoElement>(null);
- const stream=useRef<MediaStream|null>(null);
- const cameraRequest=useRef(0);
  const [hasResults,setHasResults]=useState(false);
  const current=useRef<AbortController|null>(null);
  const input=useRef<HTMLInputElement>(null);
- const modal=useRef<HTMLDialogElement>(null);
- const camera=useRef<HTMLButtonElement>(null);
+ const camera=useRef<HTMLInputElement>(null);
+ const gallery=useRef<HTMLInputElement>(null);
 
  useEffect(()=>{
   if(!project||!key||location.hostname!=='ootd.web.id')return;
@@ -51,7 +47,7 @@ export function CatalogSearch({query,change}:{query:string;change(value:string):
    .then(r=>r.ok?r.json():null).then(v=>{
     if(!controller.signal.aborted&&v)setFeatures({text:v.text===true,photo:v.photo===true});
    }).catch(()=>{});
-  return()=>{controller.abort();current.current?.abort();stopCamera();};
+  return()=>{controller.abort();current.current?.abort();};
  },[]);
  useEffect(()=>{
   function reset(){current.current?.abort();current.current=null;setBusy(false);setHasResults(false);setMessage('');}
@@ -60,58 +56,10 @@ export function CatalogSearch({query,change}:{query:string;change(value:string):
   return()=>{window.removeEventListener('popstate',reset);window.removeEventListener('ootd-search-dismiss',reset);};
  },[]);
 
- function stopCamera(){
-  cameraRequest.current++;
-  stream.current?.getTracks().forEach(track=>track.stop());
-  stream.current=null;
-  if(preview.current)preview.current.srcObject=null;
- }
-
- async function openCamera(){
-  stopCamera();
-  setCameraState('opening');
-  modal.current?.showModal();
-  const version=cameraRequest.current;
-  try{
-   const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
-   if(version!==cameraRequest.current||!modal.current?.open||!preview.current){
-    media.getTracks().forEach(track=>track.stop());
-    return;
-   }
-   stream.current=media;
-   preview.current.srcObject=media;
-   await preview.current.play();
-  }catch{
-   if(version===cameraRequest.current){stopCamera();setCameraState('unavailable');}
-  }
- }
-
- function usePhoto(file:File){
-  stopCamera();
-  modal.current?.close();
-  void run(file);
- }
-
- function takePhoto(){
-  const video=preview.current;
-  if(!video?.videoWidth||!video.videoHeight)return;
-  const scale=Math.min(1,960/Math.max(video.videoWidth,video.videoHeight));
-  const canvas=document.createElement('canvas');
-  canvas.width=Math.max(1,Math.round(video.videoWidth*scale));
-  canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
-  const context=canvas.getContext('2d');
-  if(!context)return;
-  const version=cameraRequest.current;
-  context.drawImage(video,0,0,canvas.width,canvas.height);
-  canvas.toBlob(blob=>{
-   if(blob&&version===cameraRequest.current)usePhoto(new File([blob],'foto.jpg',{type:'image/jpeg'}));
-  },'image/jpeg',.86);
- }
-
  function pickPhoto(input:HTMLInputElement){
   const file=input.files?.[0];
   input.value='';
-  if(file)usePhoto(file);
+  if(file)void run(file);
  }
 
  function reset(){
@@ -168,29 +116,20 @@ export function CatalogSearch({query,change}:{query:string;change(value:string):
    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
   </button>
   <input ref={input} type="search" aria-label="Cari produk" placeholder={features.text?'Cari nama atau deskripsikan produk…':'Cari produk…'} value={query} onChange={e=>{reset();change(e.target.value);}}/>
-  {features.photo&&<button ref={camera} type="button" className="catalog-search-action" aria-label="Cari lewat foto" title="Cari lewat foto" onClick={()=>void openCamera()}>
+  {features.photo&&<button type="button" className="catalog-search-action" aria-label="Cari lewat kamera" title="Cari lewat kamera" onClick={()=>camera.current?.click()}>
    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 6l2-3h4l2 3h4a2 2 0 012 2v11a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2z"/><circle cx="12" cy="13" r="4"/></svg>
   </button>}
+  {features.photo&&<>
+   <button type="button" className="catalog-search-action" aria-label="Pilih foto dari galeri" title="Galeri" onClick={()=>gallery.current?.click()}>
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-4 3 3 4-5 5 5"/></svg>
+   </button>
+   <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={e=>pickPhoto(e.currentTarget)}/>
+   <input ref={gallery} type="file" accept="image/*" hidden onChange={e=>pickPhoto(e.currentTarget)}/>
+  </>}
   {(busy||message||hasResults)&&<div className="catalog-search-notice">
    <span role="status">{busy?'Mencari produk…':message||'Hasil pencarian berdasarkan deskripsi.'}</span>
    {(hasResults||busy)&&<button type="button" className="text-link" onClick={()=>{reset();change('');}}>Kembali ke etalase</button>}
    {!hasResults&&!busy&&message&&<button type="button" aria-label="Tutup pemberitahuan" onClick={()=>setMessage('')}>×</button>}
   </div>}
- </form>
- <dialog ref={modal} className="catalog-photo-search" aria-labelledby="catalog-photo-title" onClose={()=>{stopCamera();camera.current?.focus();}}>
-  <header className="catalog-photo-heading">
-   <h2 id="catalog-photo-title">Cari lewat foto</h2>
-   <button type="button" className="catalog-search-action" aria-label="Tutup kamera" onClick={()=>{stopCamera();modal.current?.close();}}>×</button>
-  </header>
-  <div className="catalog-camera-view" data-state={cameraState}>
-   <video ref={preview} autoPlay muted playsInline aria-label="Pratinjau kamera" onLoadedData={()=>{if(stream.current)setCameraState('ready');}}/>
-   {cameraState==='opening'&&<p role="status">Membuka kamera…</p>}
-   {cameraState==='unavailable'&&<p role="status">Kamera tidak tersedia. Anda masih bisa memilih dari galeri.</p>}
-  </div>
-  <div className="catalog-photo-options">
-   <label className="btn alt">Galeri<input aria-label="Pilih dari galeri" type="file" accept="image/*" onChange={e=>pickPhoto(e.currentTarget)}/></label>
-   {cameraState==='unavailable'?<label className="btn">Ambil foto<input aria-label="Ambil foto lewat perangkat" type="file" accept="image/*" capture="environment" onChange={e=>pickPhoto(e.currentTarget)}/></label>:<button type="button" className="btn" onClick={takePhoto} disabled={cameraState!=='ready'}>Ambil foto</button>}
-  </div>
-  <p className="catalog-photo-note">Foto dikirim ke Google untuk pencocokan dan dapat digunakan Google untuk meningkatkan layanan. OOTD tidak menyimpan foto.</p>
- </dialog></>;
+ </form></>;
 }

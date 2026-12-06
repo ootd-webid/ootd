@@ -5,10 +5,16 @@ import {renderSeoCatalog,type SeoCatalog} from './seo-render';
 import {jsonScript,photoUrl} from '../lib/seo-content';
 const site='https://ootd.web.id',description='Kurasi fashion wanita, pria, anak, dan aksesori pilihan dari berbagai marketplace.',title='OOTD — Temukan Gaya Terbaikmu';
 const info:Record<string,string>={'tentang':'Tentang Kami','kebijakan-privasi':'Kebijakan Privasi','syarat-penggunaan':'Syarat Penggunaan','kontak':'Kontak'};
+const infoDescriptions:Record<string,string>={
+ 'tentang':'Kenali OOTD, etalase kurasi dan rekomendasi fashion dari berbagai marketplace.',
+ 'kebijakan-privasi':'Baca bagaimana OOTD menangani data penggunaan, pilihan privasi, dan foto yang dipakai untuk pencarian.',
+ 'syarat-penggunaan':'Ketentuan penggunaan etalase OOTD dan informasi tentang transaksi yang berlangsung di marketplace.',
+ 'kontak':'Hubungi OOTD untuk pertanyaan, koreksi informasi produk, laporan tautan rusak, atau kerja sama.',
+};
 export const validSlug=(s:string)=>/^[a-z0-9][a-z0-9-]{0,240}$/.test(s);
 const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const productUrl=(slug:string)=>site+'/?produk='+encodeURIComponent(slug);
-type Row={slug:string;name?:string;note?:string;product_images?:{id:string;position:number}[]};
+type Row={slug:string;categories?:{slug:string;is_visible:boolean}|null;name?:string;note?:string;product_images?:{id:string;position:number}[]};
 async function products(params:Record<string,string>,fetcher:typeof fetch){
  const u=new URL(config.url+'/rest/v1/products');u.search=new URLSearchParams({...params,status:'in.(active,soldout)'}).toString();
  let failure='network';
@@ -30,17 +36,33 @@ export async function sitemap(fetcher:typeof fetch=upstreamFetch,cache?:SitemapC
  try{const hit=await cache?.match(key);if(hit?.ok)return hit;}catch{}
 
  try{const urls=new Map<string,string[]>([site+'/',...Object.keys(info).map(x=>site+'/?halaman='+x)].map(u=>[u,[]]));
- for(let offset=0;offset<49000;offset+=500){const rows=await products({select:'slug,product_images(id,position)',order:'slug.asc',offset:String(offset),limit:'500'},fetcher);for(const row of rows)if(typeof row.slug==='string'&&validSlug(row.slug))urls.set(productUrl(row.slug),[...new Set((row.product_images??[]).map(p=>photoUrl(p.id)).filter(Boolean))].slice(0,12));if(rows.length<500)break;}
+ for(let offset=0;offset<49000;offset+=500){
+  const rows=await products({
+   select:'slug,product_images(id,position),categories!inner(slug,is_visible)',
+   'categories.is_visible':'eq.true',
+   order:'slug.asc',offset:String(offset),limit:'500',
+  },fetcher);
+  for(const row of rows){
+   if(typeof row.slug!=='string'||!validSlug(row.slug)||row.categories?.is_visible===false)continue;
+   urls.set(productUrl(row.slug),[...new Set((row.product_images??[]).map(p=>photoUrl(p.id)).filter(Boolean))].slice(0,12));
+   const category=row.categories;
+   if(category?.is_visible&&typeof category.slug==='string'&&validSlug(category.slug)&&category.slug!=='tersimpan'){
+    urls.set(site+'/?kategori='+encodeURIComponent(category.slug),[]);
+   }
+  }
+  if(rows.length<500)break;
+ }
  const result=new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'+[...urls].map(([u,images])=>'<url><loc>'+esc(u)+'</loc>'+images.map(i=>'<image:image><image:loc>'+esc(i)+'</image:loc></image:image>').join('')+'</url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=60'}});
  if(cache)try{await cache.put(key,result.clone());}catch{}
  return result;
  }catch{return new Response('Sitemap sementara tidak tersedia',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8','Retry-After':'300'}});}
 }
-export async function publicMetadata(response:Response,u:URL,method:string,fetcher:typeof fetch=upstreamFetch,loadCatalog?:(slug:string|null,category?:string)=>Promise<SeoCatalog>){
+export async function publicMetadata(response:Response,u:URL,method:string,fetcher:typeof fetch=upstreamFetch,loadCatalog?:(slug:string|null,category?:string)=>Promise<SeoCatalog>,loadInfo?:(page:string)=>Promise<string|null>){
  if(!response.ok)return response;
  let t=title,d=description,canonical=site+'/',image=site+'/favicon-48.png',index=true,status=200;
  const slug=u.searchParams.get('produk'),page=u.searchParams.get('halaman'),category=u.searchParams.get('kategori');
  let rendered:ReturnType<typeof renderSeoCatalog>|undefined;
+ let infoHtml:string|null=null;
  const attribution=['src','utm_source','utm_medium','utm_campaign','utm_content','utm_term'];
  const plainHome=slug===null&&page===null&&[...u.searchParams.keys()].every(k=>attribution.includes(k));
  const plainCategory=slug===null&&page===null&&category!==null&&category!=='tersimpan'&&validSlug(category)&&u.searchParams.getAll('kategori').length===1&&[...u.searchParams.keys()].every(k=>k==='kategori'||attribution.includes(k));
@@ -56,13 +78,20 @@ export async function publicMetadata(response:Response,u:URL,method:string,fetch
    status=503;canonical=slug?productUrl(slug):plainCategory?site+'/?kategori='+encodeURIComponent(category!):site+'/';
   }
  }else if(slug!==null){if(!validSlug(slug)){index=false;status=404;}else try{const rows=await products({select:'slug,name,note,product_images(id,position)',slug:'eq.'+slug,limit:'1'},fetcher);const p=rows[0];if(!p){index=false;status=404;}else{t=String(p.name??'Produk')+' | OOTD';d=cleanDescription(String(p.note??'')).replace(/\s+/g,' ').trim().slice(0,160)||description;canonical=productUrl(slug);const photo=[...(p.product_images??[])].sort((a,b)=>a.position-b.position)[0];if(photo&&/^[a-f0-9-]{36}$/i.test(photo.id))image=site+'/thumb/'+photo.id;}}catch{status=503;canonical=productUrl(slug);}
- }else if(page!==null){if(Object.hasOwn(info,page)){t=info[page]+' | OOTD';canonical=site+'/?halaman='+page;}else{index=false;status=404;}}
+ }else if(page!==null){
+  if(Object.hasOwn(info,page)){
+   t=info[page]+' | OOTD';canonical=site+'/?halaman='+page;
+   d=infoDescriptions[page];
+   if(method!=='HEAD'&&loadInfo){try{infoHtml=await loadInfo(page);}catch{/* Client route remains available. */}}
+  }else{index=false;status=404;}
+ }
  else if([...u.searchParams.keys()].some(k=>!['src','utm_source','utm_medium','utm_campaign','utm_content','utm_term'].includes(k)))index=false;
  const headers=new Headers(response.headers);headers.delete('Content-Length');headers.delete('Content-Encoding');headers.delete('ETag');if(!index)headers.set('X-Robots-Tag','noindex, follow');else headers.delete('X-Robots-Tag');if(status===503){headers.set('X-OOTD-Metadata-Status','unavailable');headers.set('Retry-After','300');}
  if(method==='HEAD')return new Response(null,{status,headers});
  const markup='<title>'+esc(t)+'</title><meta name="description" content="'+esc(d)+'"><meta name="robots" content="'+(index?'index,follow':'noindex,follow')+'"><link rel="canonical" href="'+esc(canonical)+'"><meta property="og:type" content="website"><meta property="og:site_name" content="OOTD"><meta property="og:title" content="'+esc(t)+'"><meta property="og:description" content="'+esc(d)+'"><meta property="og:url" content="'+esc(canonical)+'"><meta property="og:image" content="'+esc(image)+'"><meta name="twitter:card" content="'+(rendered&&slug&&rendered.status===200?'summary_large_image':'summary')+'">'+(rendered?.schema?'<script type="application/ld+json">'+rendered.schema+'</script>':'');
  let html=(await response.text()).replace(/<title>[^<]*<\/title>/i,'').replace(/<meta name="robots" content="[^"]*">/i,'').replace('</head>',()=>markup+'</head>');
  if(rendered){const body=rendered.body,seed=rendered.seed?'<script id="ootd-initial-catalog" type="application/json">'+jsonScript(rendered.seed)+'</script>':'';html=html.replace('<div id="root"></div>',()=>'<div id="root">'+body+'</div>'+seed);}
+ if(infoHtml)html=html.replace('<div id="root"></div>',()=>'<div id="root">'+infoHtml+'</div>');
  return new Response(html,{status,headers});
 }
 
