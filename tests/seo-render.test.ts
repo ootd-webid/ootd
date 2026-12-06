@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {publicMetadata,sitemap} from '../cloudflare/seo';
 import {type SeoCatalog} from '../cloudflare/seo-render';
 import {photoAlt,productDescription} from '../lib/seo-content';
+import {catalogImageSizes} from '../lib/catalog-image-sizes';
+import {readFileSync} from 'node:fs';
 const id='33333333-3333-4333-8333-333333333333';
 const item={id:'a',slug:'baju-koko',name:'Kemeja koko <embos>',price:74800,category_id:'c',status:'active',marketplace:'shopee',note:'Bahan rayon </script><script>alert(1)</script>',sizes:['M'],colors:['Hitam'],price_checked_at:null,created_at:'2026-12-01',product_images:[{id,position:0,alt:'Foto 1'}]};
 const data:SeoCatalog={categories:[{id:'c',name:'Busana Muslim',slug:'busana-muslim'}],products:[item],settings:[],received:1};
@@ -64,3 +66,12 @@ test('prerender uses responsive card sizes and a single high-priority image',asy
 test('detail prerender uses the same full photo as the interactive detail gallery',async()=>{const res=await publicMetadata(shell(),url('?produk=baju-koko'),'GET',undefined,async()=>data);assert.match(await res.text(),new RegExp('src="https://ootd\\.web\\.id/thumb/'+id+'\\?size=full"'));});
 
 test('prerender photo links retain an accessible name for products with no images',async()=>{const res=await publicMetadata(shell(),url(),'GET',undefined,async()=>({...data,products:[{...item,product_images:[]}]}));assert.match(await res.text(),/class="card-photo-link" aria-label="Kemeja koko &lt;embos&gt;"/);});
+
+test('phone catalogue stays two columns with matching responsive image sizes',()=>{
+ const sizes=catalogImageSizes();assert.ok(sizes.includes('(max-width: 620px) calc(50vw - 19px)'));
+ const css=readFileSync(new URL('../app/styles/storefront.css',import.meta.url),'utf8');
+ assert.match(css,/@media \(min-width:360px\) and \(max-width:620px\)\{\s*\.catalog-editorial \.product-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.doesNotMatch(css,/@media \(min-width:360px\) and \(max-width:620px\)\{\s*\.catalog-editorial \.product-grid\{grid-template-columns:repeat\(3,/);
+ assert.match(css,/\.catalog-editorial\[data-tablet-columns="3"\] \.product-grid\{grid-template-columns:repeat\(3,/);
+ assert.match(css,/\.catalog-editorial\[data-tablet-columns="4"\] \.product-grid\{grid-template-columns:repeat\(4,/);
+});
