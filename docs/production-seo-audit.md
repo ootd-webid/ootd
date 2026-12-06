@@ -12,3 +12,9 @@ The first Worker fetch patch passed CI but production sitemap still returned 503
 
 ## Worker runtime compatibility
 The Worker compatibility date is 2026-11-27. Cloudflare's November 28 changelog documents that redirect:error needs the fetch_redirect_error flag until compatibility date 2026-12-22. SEO and thumbnail requests now use redirect:manual and reject all non-2xx responses without following redirects. Tests exercise the redirect rejection. This explains a likely runtime-only failure that Node CI previously missed; confirm actual production metadata and thumbnails after deployment.
+
+## Product snippets and crawl coverage
+
+OOTD is an affiliate catalogue. Publish the visible price as a Product Snippet offer when available. An OOTD product detail URL identifies the product page, not a checkout, and is not added as the offer URL. Stock status is included only when explicitly known. Do not infer active marketplace stock from the catalogue flag or add unverified reviews, ratings, identifiers, shipping, or returns. Google may still display noncritical recommendations for fields that are unavailable.
+
+The catalog sitemap includes nonempty visible categories and public products. Journal has its own sitemap. Information pages are prerendered at build time so their main copy is readable before JavaScript. Search queries, saved-products views, Studio, and preview are excluded from indexing. After releasing, use Search Console to review representative URLs and the sitemap reports. Google controls actual indexing and rich-result appearance.
