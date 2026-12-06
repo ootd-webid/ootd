@@ -443,3 +443,6 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
  }
  .site-footer .footer-contact a { max-width:100%; overflow-wrap:anywhere; }
 }
+
+.catalog-header-tools .catalog-filter:not([open]) .catalog-popover { display:none; }
+.catalog-header-tools .catalog-popover :is(button,a), .catalog-header-tools .catalog-grid-toggle { min-height:44px; }
