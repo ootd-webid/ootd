@@ -205,6 +205,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
   if(url.pathname==='/auth/v1/token'){authenticated=true;return reply(200,session);}
   if(url.pathname==='/auth/v1/user')return authenticated?reply(200,user):reply(401,{message:'Invalid session'});
+  if(url.pathname==='/rest/v1/rpc/ootd_intelligence_report')return reply(200,[]);
   if(url.pathname==='/rest/v1/rpc/ootd_analytics_report'){
    analyticsRequests++;if(analyticsFail)return reply(503,{message:'fixture report unavailable'});
    assert.equal(user.email,'ootd.web.id@gmail.com');const b=req.postDataJSON(),first=Date.parse(b.start_on+'T00:00:00Z'),last=Date.parse(b.end_on+'T00:00:00Z'),days=Math.round((last-first)/86400000)+1;assert.ok(days>=1&&days<=90);
@@ -436,6 +437,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  }
  const finished=page.locator('.studio-finished').filter({has:page.getByText('Sudah terbit',{exact:false})}).first();
  await finished.locator('summary').waitFor();
+ await page.getByText('Laporan belum dapat dimuat. Coba lagi.',{exact:true}).waitFor();
  const published=finished.getByRole('button',{name:/Konten contoh terbit/});
  assert.equal(await published.isVisible(),false);
  await finished.locator('summary').click();await published.waitFor();
