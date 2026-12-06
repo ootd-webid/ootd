@@ -20,3 +20,6 @@ verify_jwt = false
 
 [functions.ootd-drive-archive]
 verify_jwt = false
+
+[functions.ootd-search]
+verify_jwt = false

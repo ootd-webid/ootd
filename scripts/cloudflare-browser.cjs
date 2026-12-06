@@ -28,6 +28,49 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
 }}};
 (async()=>{const browser=await chromium.launch();try{
 
+ // Exercise the catalogue search controls with an isolated response from the search service.
+ const searchPage=await browser.newPage({viewport:{width:390,height:844}});
+ try {
+  await searchPage.route(origin+'/search-fixture',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><div id="root"></div>'}));
+  const searchBundle=require('esbuild').buildSync({stdin:{contents:`
+   import {useState} from 'react';
+   import {createRoot} from 'react-dom/client';
+   import {CatalogSearch} from './components/catalog-search';
+   function Fixture(){const [query,setQuery]=useState('');return <CatalogSearch query={query} change={setQuery}/>;}
+   createRoot(document.getElementById('root')).render(<Fixture/>);
+  `,resolveDir:process.cwd(),loader:'tsx'},bundle:true,jsx:'automatic',platform:'browser',write:false,define:{
+   'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_SUPABASE_URL':'"https://search-fixture.supabase.co"','process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY':'"fixture"',
+  }}).outputFiles[0].text;
+  const requests=[];
+  await searchPage.route('https://search-fixture.supabase.co/**',route=>{
+   const req=route.request(),headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'apikey, content-type'};
+   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+   if(req.url().endsWith('/status'))return route.fulfill({json:{text:true,photo:true},headers});
+   const payload=req.postDataJSON();requests.push(payload);
+   return route.fulfill({status:payload.image?429:200,json:payload.image?{error:'busy'}:{ids:['fixture-id']},headers});
+  });
+  await searchPage.goto(origin+'/search-fixture');
+  await searchPage.addScriptTag({content:searchBundle});
+  await searchPage.getByRole('button',{name:'Cari lewat foto'}).click();
+  const photoDialog=searchPage.getByRole('dialog',{name:'Cari lewat foto'});
+  const choose=photoDialog.locator('input[type="file"]').first();
+  const image=await searchPage.evaluate(()=>{
+   const canvas=document.createElement('canvas');canvas.width=8;canvas.height=8;canvas.getContext('2d').fillRect(0,0,8,8);
+   return canvas.toDataURL().split(',')[1];
+  });
+  await choose.setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
+  assert.equal(await photoDialog.getByRole('button',{name:'Cari produk mirip'}).isEnabled(),false);
+  assert.equal(requests.length,0);
+  await photoDialog.getByRole('checkbox').check();
+  await photoDialog.getByRole('button',{name:'Cari produk mirip'}).click();
+  await searchPage.getByText('Pencarian foto sedang ramai digunakan. Silakan ketik atau deskripsikan produk yang Anda cari.',{exact:true}).waitFor();
+  assert.ok(requests[0].image.startsWith('/9j/'));
+  const textInput=searchPage.getByRole('searchbox',{name:'Cari produk'});
+  await textInput.fill('abaya hitam');await textInput.press('Enter');
+  await searchPage.getByText('Hasil pencarian berdasarkan deskripsi.',{exact:true}).waitFor();
+  assert.deepEqual(requests[1],{query:'abaya hitam'});
+ }finally{await searchPage.close();}
+
  // Exercise a real MediaRecorder WebM export, which can report Infinity duration.
  // Chromium builds without a native MP4 encoder still run the timing unit tests.
  const conversionPage=await browser.newPage();
