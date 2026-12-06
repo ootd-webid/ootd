@@ -24,3 +24,9 @@
 - Do not change the established visual direction, responsive choices, or product behavior without an explicit user request.
 - If a visual improvement is recommended, explain the user-facing benefit and scope, and wait for the user's approval before changing the canonical design.
 - An explicit redesign request authorizes updating the relevant standards here alongside the implementation and regression coverage.
+
+## OOTD Studio
+
+- Use Studio's shared warm rose palette, theme tokens, labeled status indicators, and reusable controls across admin pages.
+- Use a labeled sidebar above 1100px, a navigation rail from 701px through 1100px, and bottom navigation through 700px. Keep the same destinations and role gates across viewport sizes.
+- Use a scannable product list with thumbnail, price and status. Align fields in the desktop list and keep controls reachable by touch on smaller screens.
