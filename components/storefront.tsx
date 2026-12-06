@@ -3,6 +3,7 @@ import {useEffect,useState} from 'react';
 import {infoHref} from '../lib/site-paths';
 import ThemeToggle from './theme-toggle';
 import {SavedNav} from './shopping';
+import {CatalogSearch} from './catalog-search';
 import { Brand } from './brand';
 export function StoreHeader({home=false}:{home?:boolean}={}) {
   const [query,setQuery]=useState('');
@@ -10,7 +11,7 @@ export function StoreHeader({home=false}:{home?:boolean}={}) {
   function search(value:string){const q=value.slice(0,200);setQuery(q);if(!document.querySelector('[data-catalog-home]')){const url=new URL(location.href);if(q)url.searchParams.set('q',q);else url.searchParams.delete('q');history.replaceState(null,'',url);}window.dispatchEvent(new CustomEvent('ootd-header-search',{detail:q}));}
   return <header className={'site-header'+(home?' site-header-home':'')}><div className="wrap nav">
     <Brand/>
-    {home&&<form className="header-search" onSubmit={e=>{e.preventDefault();search(query);}}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg><input type="search" aria-label="Cari produk" placeholder="Cari produk…" value={query} onChange={e=>search(e.target.value)}/></form>}
+    {home&&<CatalogSearch query={query} change={search}/>}
     <nav aria-label="Navigasi utama">
       <a className="nav-catalog-link" href="/#etalase">Etalase</a><a href="/journal">Journal</a><SavedNav/><ThemeToggle iconOnly/>
     </nav>
