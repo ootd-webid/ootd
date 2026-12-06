@@ -11,7 +11,7 @@ export function StoreHeader({home=false}:{home?:boolean}={}) {
   function search(value:string){const q=value.slice(0,200);setQuery(q);if(!document.querySelector('[data-catalog-home]')){const url=new URL(location.href);if(q)url.searchParams.set('q',q);else url.searchParams.delete('q');history.replaceState(null,'',url);}window.dispatchEvent(new CustomEvent('ootd-header-search',{detail:q}));}
   return <header className={'site-header'+(home?' site-header-home':'')}><div className="wrap nav">
     <Brand/>
-    {home&&<CatalogSearch query={query} change={search}/>}
+    {home&&<div className="catalog-search-row"><CatalogSearch query={query} change={search}/><div className="catalog-header-tools" id="catalog-header-tools"/></div>}
     <nav aria-label="Navigasi utama">
       <a className="nav-catalog-link" href="/#etalase">Etalase</a><a href="/journal">Journal</a><SavedNav/><ThemeToggle iconOnly/>
     </nav>

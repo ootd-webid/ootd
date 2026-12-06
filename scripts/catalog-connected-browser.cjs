@@ -123,6 +123,20 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  await page.getByRole('button',{name:'Pria',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),6);
  await page.getByRole('button',{name:'Semua gaya',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),12);await page.locator('.catalog-filter summary').click();
  await page.setViewportSize({width:1440,height:900});
+ for(const width of [320,390,768,1440]){
+  await page.setViewportSize({width,height:900});
+  const layout=await page.evaluate(()=>{
+   const search=document.querySelector('.catalog-search-row .header-search').getBoundingClientRect();
+   const filter=document.querySelector('.catalog-search-row .catalog-filter summary').getBoundingClientRect();
+   const footer=document.querySelector('.site-footer .footer-inner>nav');
+   return {aligned:Math.abs(search.top+search.height/2-filter.top-filter.height/2)<3,
+    noOverflow:document.documentElement.scrollWidth<=innerWidth+1,
+    footerColumns:getComputedStyle(footer).gridTemplateColumns.split(' ').length};
+  });
+  assert.ok(layout.aligned&&layout.noOverflow,'search and filter alignment at '+width+'px');
+  if(width<=620)assert.equal(layout.footerColumns,2,'equal mobile footer columns');
+ }
+ await page.setViewportSize({width:1440,height:900});
  const search=page.getByRole('searchbox',{name:'Cari produk',exact:true});await search.fill('Baju Uji');
  await page.waitForFunction(()=>new URL(location.href).searchParams.get('q')==='Baju Uji');
  assert.equal(await page.locator('.product-grid article').count(),1);
