@@ -6,6 +6,7 @@ export async function buildIcons(out){
  await writeFile(out+'/favicon.svg',svg);
  const png=await sharp(svg).resize(48,48).png().toBuffer();
  await writeFile(out+'/favicon-48.png',png);
+ await writeFile(out+'/favicon-96.png',await sharp(svg).resize(96,96).png().toBuffer());
  await writeFile(out+'/apple-touch-icon.png',await sharp(svg).resize(180,180).png().toBuffer());
  for(const size of [192,512])await writeFile(out+'/app-icon-'+size+'.png',await sharp(svg).resize(size,size).png().toBuffer());
  await writeFile(out+'/brand-logo.png',await sharp(await readFile('app/brand-logo.svg')).resize(512,512).png().toBuffer());
@@ -19,5 +20,5 @@ export async function buildIcons(out){
  await writeFile(out+'/favicon.ico',Buffer.concat([header,icoPng]));
 }
 export function iconLinks(prefix='./'){
- return '<link rel="icon" href="'+prefix+'favicon.ico" sizes="32x32"><link rel="icon" type="image/png" sizes="48x48" href="'+prefix+'favicon-48.png"><link rel="icon" type="image/svg+xml" sizes="any" href="'+prefix+'favicon.svg"><link rel="apple-touch-icon" sizes="180x180" href="'+prefix+'apple-touch-icon.png">';
+ return '<link rel="icon" type="image/png" sizes="96x96" href="'+prefix+'favicon-96.png"><link rel="icon" href="'+prefix+'favicon.ico" sizes="32x32"><link rel="icon" type="image/png" sizes="48x48" href="'+prefix+'favicon-48.png"><link rel="icon" type="image/svg+xml" sizes="any" href="'+prefix+'favicon.svg"><link rel="apple-touch-icon" sizes="180x180" href="'+prefix+'apple-touch-icon.png">';
 }

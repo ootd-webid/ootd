@@ -220,6 +220,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  for(const host of [origin,studio]){
   const ico=await worker.fetch(new Request(host+'/favicon.ico'),env);assert.equal(ico.status,200);assert.match(ico.headers.get('content-type'),/image\/x-icon/);assert.equal(Buffer.from(await ico.arrayBuffer()).readUInt16LE(2),1);
   const png=await worker.fetch(new Request(host+'/favicon-48.png'),env);assert.equal(png.status,200);assert.equal(Buffer.from(await png.arrayBuffer()).readUInt32BE(16),48);
+  const googleIcon=await worker.fetch(new Request(host+'/favicon-96.png',{headers:{'User-Agent':'Googlebot-Image/1.0'}}),env);assert.equal(googleIcon.status,200);assert.match(googleIcon.headers.get('content-type'),/image\/png/);const iconBytes=Buffer.from(await googleIcon.arrayBuffer());assert.equal(iconBytes.readUInt32BE(16),96);assert.equal(iconBytes.readUInt32BE(20),96);
  }
  const studioRes=await page.goto(studio+'/');assert.equal(studioRes.status(),200);
  assert.equal(studioRes.headers()['x-robots-tag'],'noindex, nofollow');

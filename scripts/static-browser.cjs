@@ -25,6 +25,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(new Set(preloads).size,preloads.length,'no duplicate module preloads');
   for(const url of preloads){assert.ok(url.startsWith(origin+'/assets/chunk-'));assert.equal((await page.request.get(url)).status(),200);}
   assert.equal((await page.request.get(origin+'/favicon.ico')).status(),200);
+  assert.equal(await page.locator('link[rel=icon][sizes="96x96"]').getAttribute('href'),'./favicon-96.png');
+  const googleIcon=await page.request.get(origin+'/favicon-96.png');assert.equal(googleIcon.status(),200);const iconBytes=await googleIcon.body();assert.equal(iconBytes.readUInt32BE(16),96);assert.equal(iconBytes.readUInt32BE(20),96);
   assert.equal(await page.locator('link[rel=manifest]').getAttribute('href'),'./manifest.webmanifest');
   const manifestResponse=await page.request.get(origin+'/manifest.webmanifest');assert.equal(manifestResponse.status(),200);
   const manifest=await manifestResponse.json();assert.equal(manifest.short_name,'OOTD');
