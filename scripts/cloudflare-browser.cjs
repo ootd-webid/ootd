@@ -198,12 +198,14 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   }finally{globalThis.fetch=originalFetch;}
   return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
  });
+ let overviewFixture=false;
  await page.route(authOrigin+'/**',async route=>{
-  const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':studio,'access-control-allow-headers':req.headers()['access-control-request-headers']||'authorization, apikey, x-upsert, content-type, x-client-info','access-control-allow-methods':'GET, POST, PATCH, OPTIONS','content-type':'application/json'};
+  const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':studio,'access-control-allow-headers':req.headers()['access-control-request-headers']||'authorization, apikey, x-upsert, content-type, x-client-info','access-control-allow-methods':'GET, HEAD, POST, PATCH, OPTIONS','content-type':'application/json'};
   const reply=(status,data)=>route.fulfill({status,headers,body:JSON.stringify(data)});
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
   if(url.pathname==='/auth/v1/token'){authenticated=true;return reply(200,session);}
   if(url.pathname==='/auth/v1/user')return authenticated?reply(200,user):reply(401,{message:'Invalid session'});
+  if(url.pathname==='/rest/v1/rpc/ootd_intelligence_report')return reply(200,[]);
   if(url.pathname==='/rest/v1/rpc/ootd_analytics_report'){
    analyticsRequests++;if(analyticsFail)return reply(503,{message:'fixture report unavailable'});
    assert.equal(user.email,'ootd.web.id@gmail.com');const b=req.postDataJSON(),first=Date.parse(b.start_on+'T00:00:00Z'),last=Date.parse(b.end_on+'T00:00:00Z'),days=Math.round((last-first)/86400000)+1;assert.ok(days>=1&&days<=90);
@@ -226,6 +228,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   }
   if(url.pathname==='/functions/v1/ootd-social'){
    assert.equal(user.email,'ootd.web.id@gmail.com');const b=req.postDataJSON();
+   if(overviewFixture&&b.action==='threads_status')return reply(200,{queue:[{id:'overview-finished',slot:new Date().toISOString(),topic:'Konten contoh terbit',product_name:'',state:'published'}]});
    if(b.action==='draft_media')return reply(200,{media:[],link_current:true});
    if(b.action==='queue_date'){assert.match(b.date,/^20\d{2}-\d{2}-\d{2}$/);return reply(200,{queue:socialQueue.filter(q=>new Date(Date.parse(q.slot)+7*3600000).toISOString().slice(0,10)===b.date)});}
    if(b.action==='save_market'){assert.equal(b.settings.min_age_days,45);assert.equal(b.settings.run_time,'03:30');assert.equal(b.settings.revision,0);marketStatus.settings={...b.settings,revision:1};}
@@ -236,6 +239,9 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
    return reply(200,{products:[{id:item.id,name:item.name}],market:marketStatus,connection:{state:'disconnected',page_name:null,instagram_username:null,expires_at:null,data_expires_at:null,checked_at:null},settings:socialSettings,queue:socialQueue,events:[]});
   }
   if(url.pathname==='/auth/v1/logout'){authenticated=false;return route.fulfill({status:204,headers});}
+  if(overviewFixture&&url.pathname==='/rest/v1/products'&&req.method()==='HEAD'){
+   return route.fulfill({status:200,headers:{...headers,'content-range':'0-0/1','access-control-expose-headers':'content-range'}});
+  }
   if(url.pathname==='/rest/v1/products'){if(req.method()==='PATCH'){const patch=req.postDataJSON();if(uploadFixture&&'video_paths' in patch){assert.equal(url.searchParams.get('updated_at'),'eq.'+item.updated_at);assert.equal(patch.video_paths.length,1);assert.ok(uploadedObjects.has('/storage/v1/object/product-videos/'+patch.video_paths[0]));uploadWrites++;Object.assign(item,{video_paths:patch.video_paths,video_path:patch.video_paths[0],updated_at:'2026-11-30T00:00:01Z'});return reply(200,{id:item.id,updated_at:item.updated_at});}if(url.searchParams.get('updated_at')!=='eq.'+item.updated_at)return reply(406,{code:'PGRST116',message:'Version conflict'});if('name' in patch){productWrites++;assert.equal(patch.category_id,item.category_id);Object.assign(item,patch,{updated_at:'2026-12-01T08:00:00Z'});return reply(200,{id:item.id,slug:item.slug,first_published_at:item.first_published_at,updated_at:item.updated_at});}marketWrites++;assert.equal(patch.price,90000);assert.deepEqual(patch.sizes,['M','L']);assert.deepEqual(patch.colors,['Hitam']);assert.equal('reviews' in patch,false);assert.ok(patch.price_checked_at);Object.assign(item,patch,{updated_at:'2026-11-30T00:00:00Z'});return reply(200,{updated_at:item.updated_at});}if((req.headers()['accept']||'').includes('vnd.pgrst.object'))return reply(200,item);return route.fulfill({status:200,headers:{...headers,'content-range':'0-0/1','access-control-expose-headers':'content-range'},body:JSON.stringify([item])});}
   if(url.pathname==='/rest/v1/rpc/ootd_media_usage')return reply(200,74947632);
   if(uploadFixture&&url.pathname.startsWith('/storage/v1/object/')&&req.method()==='POST'&&!url.pathname.includes('/sign/')){
@@ -423,6 +429,35 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  session.access_token=jwt.split('.')[0]+'.'+Buffer.from(JSON.stringify({sub:user.id,aud:'authenticated',role:'authenticated',aal:'aal1',amr:[{method:'password',timestamp:now}],exp:now+3600,iat:now})).toString('base64url')+'.'+jwt.split('.')[2];
  await page.getByLabel('Email',{exact:true}).fill(user.email);await page.getByLabel('Kata sandi',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'Masuk',exact:true}).click();
  await page.getByRole('heading',{name:'Produk',exact:true}).waitFor();
+ overviewFixture=true;
+ await page.getByRole('button',{name:'Ringkasan',exact:true}).click();
+ const overviewStats=page.getByRole('region',{name:'Ringkasan operasional'});
+ try{await overviewStats.waitFor({timeout:12000});}catch(error){
+  throw new Error('Studio overview did not load: '+(await page.locator('#main-content').innerText()).slice(0,700),{cause:error});
+ }
+ const finished=page.locator('.studio-finished').filter({has:page.getByText('Sudah terbit',{exact:false})}).first();
+ await finished.locator('summary').waitFor();
+ await page.getByText('Laporan belum dapat dimuat. Coba lagi.',{exact:true}).waitFor();
+ const published=finished.getByRole('button',{name:/Konten contoh terbit/});
+ assert.equal(await published.isVisible(),false);
+ await finished.locator('summary').click();await published.waitFor();
+ await finished.locator('summary').click();
+ overviewFixture=false;
+ const overviewViewport=page.viewportSize();
+ for(const width of [390,768,1440]){
+  await page.setViewportSize({width,height:900});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Studio overview overflow '+width);
+  await page.screenshot({path:'browser-evidence/studio-ringkasan-'+width+'.png'});
+  await page.getByRole('button',{name:'Lainnya',exact:true}).click();
+  const sheet=page.getByRole('dialog',{name:'Lainnya'});
+  await sheet.waitFor();
+  assert.ok(await sheet.getByRole('button',{name:'Pengaturan',exact:true}).isVisible());
+  if(width===390)assert.ok(await sheet.evaluate(el=>Math.abs(el.getBoundingClientRect().bottom-innerHeight)<2));
+  await page.screenshot({path:'browser-evidence/studio-lainnya-'+width+'.png'});
+  await page.keyboard.press('Escape');
+  await sheet.waitFor({state:'hidden'});
+ }
+ await page.setViewportSize(overviewViewport);
  await page.getByRole('button',{name:'Lainnya',exact:true}).click();
  await page.getByRole('dialog',{name:'Lainnya'}).getByRole('button',{name:'Analitik',exact:true}).click();
  await page.getByRole('heading',{name:'Analitik',exact:true}).waitFor();
@@ -470,7 +505,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
 
 
  await page.getByRole('heading',{name:'Antrean konten',exact:true}).waitFor();
- assert.ok(await page.locator('.studio-status-line').filter({hasText:'Publikasi manual'}).isVisible());
+ assert.ok(await page.locator('.studio-publish-state').getByText('Publikasi manual',{exact:true}).isVisible());
  assert.ok(await page.locator('.studio-page-heading h1').evaluate(el=>getComputedStyle(el).fontFamily).then(font=>!font.includes('Georgia')),'Studio uses sans-serif headings');
  assert.ok(await page.locator('.studio-page-heading h1').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)<=28),'compact page heading');
  await page.getByRole('button',{name:'Lainnya',exact:true}).click();

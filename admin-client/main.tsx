@@ -55,7 +55,7 @@ function Admin(){
  if(activation)return <Activation token={activation} done={()=>{setActivation('');setStage('login');}}/>;
  if(stage==='ready')return <Dashboard logout={logout} error={error}/>;
  if(stage==='review')return <PublicStudioReview login={()=>{setForceLogin(true);setStage('login');}} closed={()=>{setForceLogin(true);setStage('login');}}/>;
- if(stage==='checking'||stage==='retry')return <main id="main-content" className="login admin-access"><section className="login-box"><Brand href={adminEntry}/><h1>{stage==='checking'?'Memeriksa sesi…':'Sesi belum dapat diperiksa'}</h1>{stage==='checking'?<p role="status">Memulihkan sesi Studio secara aman.</p>:<><p role="alert">{error}</p><button className="btn" onClick={()=>void restore()}>Coba lagi</button><button className="btn alt" disabled={busy} onClick={logout}>Keluar</button></>}</section></main>;
+ if(stage==='checking'||stage==='retry')return <main id="main-content" className="login admin-access studio-auth-shell"><section className="login-box"><Brand href={adminEntry}/><h1>{stage==='checking'?'Memeriksa sesi…':'Sesi belum dapat diperiksa'}</h1>{stage==='checking'?<p role="status">Memulihkan sesi Studio secara aman.</p>:<><p role="alert">{error}</p><button className="btn" onClick={()=>void restore()}>Coba lagi</button><button className="btn alt" disabled={busy} onClick={logout}>Keluar</button></>}</section></main>;
  return <main id="main-content" className="login admin-access"><section className="login-box"><div className="login-heading"><Brand href={adminEntry}/><ThemeToggle/></div><h1>{stage==='login'?'Masuk admin':'Verifikasi admin'}</h1><p>{onlineMode?'Gunakan akun pengelola untuk mengakses katalog.':'Panel privat lokal · OOTD'}</p>
  {!sb?<p role="alert">Panel hanya dapat dijalankan pada origin OOTD yang diizinkan dengan konfigurasi Supabase yang sah.</p>:stage==='login'?<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const email=String(f.get('email')),pass=String(f.get('password'));e.currentTarget.reset();void task(async()=>{await signIn(email,pass);await sync();});}} aria-busy={busy}><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="username" required/><label htmlFor="password">Kata sandi</label><input id="password" name="password" type="password" autoComplete="current-password" minLength={8} maxLength={1024} required/><button className="btn" disabled={busy}>{busy?'Memproses…':'Masuk'}</button></form>:<>
  {!factor?<button className="btn" disabled={busy} onClick={()=>void task(async()=>{if(!sb||await checkAdmin()!=='mfa')throw Error('Sesi tidak sah.');const r=await sb.auth.mfa.enroll({factorType:'totp',issuer:'OOTD'});if(r.error)throw Error('Pendaftaran authenticator gagal.');setFactor(r.data.id);setQr(r.data.totp.qr_code);})}>Hubungkan authenticator</button>:<form onSubmit={e=>{e.preventDefault();const code=String(new FormData(e.currentTarget).get('code'));e.currentTarget.reset();void task(async()=>{if(!sb||!/^\d{6}$/.test(code))throw Error('Masukkan enam digit.');const r=await sb.auth.mfa.challengeAndVerify({factorId:factor,code});if(r.error)throw Error('Kode gagal diverifikasi.');setQr('');await sync();});}}>{qr&&<><p>Pindai dengan authenticator Anda.</p><img src={qr} width="200" height="200" alt="QR pendaftaran authenticator"/></>}<label htmlFor="code">Kode authenticator</label><input id="code" name="code" required pattern="[0-9]{6}" inputMode="numeric" maxLength={6} autoComplete="one-time-code"/><button className="btn" disabled={busy}>Verifikasi</button></form>}<button className="btn alt" disabled={busy} onClick={logout}>Keluar</button></>}
@@ -138,12 +138,12 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
   {label:'Produk',target:'Produk',icon:'hanger',active:tab==='Produk'},
   ...(identity?.isOwner?[{label:'Konten',target:'Automasi',icon:'edit' as const,active:tab==='Journal'||tab==='Automasi'}]:[]),
  ];
- const moreDestinations: {label:string; target:string; icon:IconName}[]=[
+ const moreDestinations: {label:string; target:string; icon:IconName; description:string}[]=[
   ...(identity?.isOwner?[
-   {label:'Analitik',target:'Analytics',icon:'chart' as const},
-   {label:'Kategori',target:'Kategori',icon:'category' as const},
+   {label:'Analitik',target:'Analytics',icon:'chart' as const,description:'Tampilan, klik, dan performa produk'},
+   {label:'Kategori',target:'Kategori',icon:'category' as const,description:'Atur kategori dan urutan etalase'},
   ]:[]),
-  {label:'Pengaturan',target:'Pengaturan',icon:'settings'},
+  {label:'Pengaturan',target:'Pengaturan',icon:'settings',description:'Akses tim, publikasi, dan integrasi'},
  ];
  const moreActive=moreDestinations.some(destination=>destination.target===tab);
  return <div className="admin admin-workspace studio-redesign">
@@ -164,20 +164,25 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
    <div className="studio-account-slot"><AccountMenu logout={()=>guard(logout)} security={()=>navigate('Pengaturan')}/></div>
   </aside>
   <main id="main-content">
-   {moreOpen&&<StudioModal title="Lainnya" close={()=>setMoreOpen(false)}>
-    <div className="studio-more-links">{moreDestinations.map(({label,target,icon})=><button key={target} type="button" className="btn alt" aria-current={tab===target?'page':undefined} onClick={()=>{setMoreOpen(false);navigate(target);}}>
-     <Icon name={icon}/>{label}
+   {moreOpen&&<StudioModal title="Lainnya" sheet close={()=>setMoreOpen(false)}>
+    <div className="studio-more-links">{moreDestinations.map(({label,target,icon,description})=><button key={target} type="button" className="studio-menu-tile" aria-label={label} aria-current={tab===target?'page':undefined} onClick={()=>{setMoreOpen(false);navigate(target);}}>
+     <span className="studio-feature-icon"><Icon name={icon}/></span><span><strong>{label}</strong><small>{description}</small></span><span aria-hidden="true">›</span>
     </button>)}</div>
    </StudioModal>}{leave&&<StudioModal title="Tinggalkan perubahan yang belum disimpan?" close={()=>setLeave(null)}><div className="chips"><button className="btn alt" onClick={()=>setLeave(null)}>Batal</button><button className="btn" onClick={()=>{setLeave(null);setUnsaved(false);leave();}}>Tinggalkan</button></div></StudioModal>}<div className="section-head studio-page-heading"><div><h1>{tab==='Automasi'||tab==='Journal'?'Konten':tab==='Analytics'?'Analitik':tab}</h1></div>{tab==='Produk'&&identity?.isOwner&&<button className="btn alt" onClick={()=>navigate('Kategori')}>Kelola kategori</button>}{tab==='Ringkasan'&&<button className="btn admin-primary" onClick={()=>navigate('Produk',{mode:'new'})}>＋ Tambah produk</button>}</div>{(error||msg)&&<p role="alert">{error||msg}</p>}{pending&&<p role="status">Memuat…</p>}
  <WorkspaceBoundary key={tab}><Suspense fallback={<p role="status">Memuat halaman…</p>}>
- {tab==='Ringkasan'&&identity&&(identity.isOwner?<Overview analytics={()=>navigate('Analytics')} content={id=>navigate('Automasi',{},id)} open={target=>navigate('Produk',target)}/>:<ActivityHistory identity={identity}/>)}
+ {tab==='Ringkasan'&&identity&&(identity.isOwner?<Overview analytics={()=>navigate('Analytics')} content={id=>navigate('Automasi',{},id)} calendar={()=>navigate('Automasi',{},null,true)} open={target=>navigate('Produk',target)}/>:<ActivityHistory identity={identity}/>)}
  {(tab==='Journal'||tab==='Automasi')&&identity?.isOwner&&<div className="studio-subnav" role="group" aria-label="Bagian konten"><button type="button" aria-pressed={tab==='Journal'} onClick={()=>navigate('Journal')}>Journal</button><button type="button" aria-pressed={tab==='Automasi'&&!page.calendar} onClick={()=>navigate('Automasi')}>Sosial</button><button type="button" aria-pressed={tab==='Automasi'&&page.calendar} onClick={()=>navigate('Automasi',{},null,true)}>Kalender</button></div>}
  {tab==='Journal'&&(identity?.isOwner?<JournalStudio onUnsavedChange={setUnsaved}/>:identity?<p role="alert">Halaman ini hanya tersedia untuk Owner.</p>:null)}
   {tab==='Analytics'&&(identity?.isOwner?<Analytics open={id=>navigate('Produk',{id})}/>:identity?<p role="alert">Halaman ini hanya tersedia untuk Owner.</p>:null)}
- {tab==='Kategori'&&identity?.isOwner&&<><section className="panel"><h2>Tambah kategori</h2>{categoryForm()}</section>{rows.map(r=><details key={r.id}><summary>{r.name} · {r.is_visible?'Tayang':'Tersembunyi'}</summary>{categoryForm(r)}</details>)}</>}
+ {tab==='Kategori'&&identity?.isOwner&&<><div className="studio-category-layout"><section className="panel"><h2>Kategori baru</h2>{categoryForm()}</section><section className="panel"><h2>Daftar kategori</h2>{rows.map(r=><details className="studio-category-row" key={r.id}><summary><strong>{r.name}</strong><small className="studio-state" data-state={r.is_visible?'published':'draft'}>{r.is_visible?'Tayang':'Tersembunyi'}</small></summary>{categoryForm(r)}</details>)}{!pending&&rows.length===0&&<p>Belum ada kategori.</p>}</section></div></>}
  {tab==='Automasi'&&(identity?.isOwner?<OwnerVerification><Automation key={String(page.calendar)+page.draftId} initialDraft={page.draftId} area={page.calendar?'calendar':'content'}/></OwnerVerification>:identity?<p role="alert">Halaman ini hanya tersedia untuk Owner.</p>:null)}
  {tab==='Produk'&&<>{identity?.isOwner&&<div className="studio-subnav" aria-label="Bagian produk">{([['catalog','Katalog'],['sync','Pembaruan harga'],['cover','Gambar AI']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={productArea===key} onClick={()=>guard(()=>setProductArea(key))}>{label}</button>)}</div>}{productArea==='catalog'?<Products key={JSON.stringify(shortcut)} shortcut={shortcut} onUnsavedChange={setUnsaved}/>:<OwnerVerification><Automation key={productArea} area={productArea}/></OwnerVerification>}</>}
- {tab==='Pengaturan'&&<div className="studio-subnav" aria-label="Bagian pengaturan">{([['storefront','Etalase'],['publication','Publikasi & suara'],['integration','Integrasi'],['access','Akses tim']] as const).filter(([key])=>key==='access'||identity?.isOwner).map(([key,label])=><button type="button" key={key} aria-pressed={settingsArea===key} onClick={()=>setSettingsArea(key)}>{label}</button>)}</div>}
+ {tab==='Pengaturan'&&<div className="studio-subnav studio-settings-nav" aria-label="Bagian pengaturan">{([
+  ['storefront','Etalase','home'],
+  ['publication','Publikasi & suara','edit'],
+  ['integration','Integrasi','link'],
+  ['access','Akses tim','user'],
+ ] as const).filter(([key])=>key==='access'||identity?.isOwner).map(([key,label,icon])=><button type="button" key={key} aria-pressed={settingsArea===key} onClick={()=>setSettingsArea(key)}><Icon name={icon}/>{label}</button>)}</div>}
  {tab==='Pengaturan'&&settingsArea==='publication'&&identity?.isOwner&&<><JournalAutomation/><OwnerVerification><Automation area="settings"/></OwnerVerification><p className="muted">Narasi Gemini dibuat dari draf tersimpan. Kelola status dan pratinjau di editor artikel.</p></>}
  {tab==='Pengaturan'&&settingsArea==='integration'&&identity?.isOwner&&<OwnerVerification><Automation area="integration"/></OwnerVerification>}
  {tab==='Pengaturan'&&settingsArea==='access'&&<>{identity?.isOwner&&<LoginModeSetting/>}<AuthenticatorSetting/></>}
