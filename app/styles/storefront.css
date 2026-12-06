@@ -355,3 +355,5 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
  .catalog-controls .catalog-filter summary,.catalog-controls .fashion-categories .chip{min-height:44px}
  .catalog-editorial .fashion-card-price>b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 }
+
+.card-inline-player .deferred-media-error{width:100%;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:4px;font-size:12px}
