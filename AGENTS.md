@@ -8,3 +8,19 @@
 - Diagnose the failing stage before changing conversion or validation rules. Preserve source archives on failure.
 - Include failed-network, duplicate/retry, and legacy-file cases when changing uploads.
 - The owner merges pull requests. Production archive conversion runs only from main through the existing authenticated workflow.
+
+## Canonical product and design rules
+
+- The canonical visual standards are recorded here so every contributor and AI mode follows the same product experience.
+- Smartphone catalogues at viewport widths up to and including 620px always show exactly two product cards per row, in every catalogue mode and theme.
+- Tablet catalogues retain their existing user choice of two, three, or four columns. Desktop layout and its existing responsive behavior remain unchanged unless requested.
+- Storefront cards use square product photos; product detail photos preserve their original proportions without distortion. Keep original media files intact.
+- Keep light and dark themes visually coherent. The established OOTD direction is modern, minimal, elegant, professional, compact, and informative, with concise navigation.
+- Keep server-rendered and interactive catalogues consistent in breakpoints, grid count, image `sizes`, and image priority. Cover these contracts with regression tests.
+
+## Design change control
+
+- Treat this file and the existing storefront implementation as the canonical product and design contract across Chat, Work, and model changes.
+- Do not change the established visual direction, responsive choices, or product behavior without an explicit user request.
+- If a visual improvement is recommended, explain the user-facing benefit and scope, and wait for the user's approval before changing the canonical design.
+- An explicit redesign request authorizes updating the relevant standards here alongside the implementation and regression coverage.
