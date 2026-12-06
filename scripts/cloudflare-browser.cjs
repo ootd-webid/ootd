@@ -49,26 +49,47 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
    const payload=req.postDataJSON();requests.push(payload);
    return route.fulfill({status:payload.image?429:200,json:payload.image?{error:'busy'}:{ids:['fixture-id']},headers});
   });
+  await searchPage.addInitScript(()=>{
+   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async constraints=>{
+    window.searchCameraRequested=constraints.video.facingMode.ideal;
+    const canvas=document.createElement('canvas');canvas.width=24;canvas.height=24;
+    const context=canvas.getContext('2d');context.fillRect(0,0,24,24);
+    const stream=canvas.captureStream(15);
+    window.searchCameraTrack=stream.getVideoTracks()[0];
+    const paint=setInterval(()=>{
+     if(window.searchCameraTrack.readyState==='ended'){clearInterval(paint);return;}
+     context.fillRect(0,0,24,24);
+    },45);
+    return stream;
+   }});
+  });
   await searchPage.goto(origin+'/search-fixture');
   await searchPage.addScriptTag({content:searchBundle});
   await searchPage.getByRole('button',{name:'Cari lewat foto'}).click();
   const photoDialog=searchPage.getByRole('dialog',{name:'Cari lewat foto'});
-  const choose=photoDialog.locator('input[type="file"]').first();
+  await searchPage.waitForFunction(()=>window.searchCameraRequested==='environment');
+  assert.equal(await photoDialog.getByRole('checkbox').count(),0);
+  assert.equal(await photoDialog.getByRole('button',{name:'Ambil foto',exact:true}).count(),1);
+  const choose=photoDialog.getByLabel('Pilih dari galeri');
   const image=await searchPage.evaluate(()=>{
    const canvas=document.createElement('canvas');canvas.width=8;canvas.height=8;canvas.getContext('2d').fillRect(0,0,8,8);
    return canvas.toDataURL().split(',')[1];
   });
   await choose.setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
-  assert.equal(await photoDialog.getByRole('button',{name:'Cari produk mirip'}).isEnabled(),false);
-  assert.equal(requests.length,0);
-  await photoDialog.getByRole('checkbox').check();
-  await photoDialog.getByRole('button',{name:'Cari produk mirip'}).click();
+  await searchPage.waitForFunction(()=>window.searchCameraTrack?.readyState==='ended');
   await searchPage.getByText('Pencarian foto sedang ramai digunakan. Silakan ketik atau deskripsikan produk yang Anda cari.',{exact:true}).waitFor();
   assert.ok(requests[0].image.startsWith('/9j/'));
   const textInput=searchPage.getByRole('searchbox',{name:'Cari produk'});
   await textInput.fill('abaya hitam');await textInput.press('Enter');
   await searchPage.getByText('Hasil pencarian berdasarkan deskripsi.',{exact:true}).waitFor();
   assert.deepEqual(requests[1],{query:'abaya hitam'});
+  await searchPage.getByRole('button',{name:'Cari lewat foto'}).click();
+  const shutter=photoDialog.getByRole('button',{name:'Ambil foto',exact:true});
+  await searchPage.waitForFunction(()=>!document.querySelector('.catalog-photo-options button')?.disabled);
+  await shutter.click();
+  await searchPage.getByText('Pencarian foto sedang ramai digunakan. Silakan ketik atau deskripsikan produk yang Anda cari.',{exact:true}).waitFor();
+  assert.ok(requests[2].image.startsWith('/9j/'));
+  await searchPage.waitForFunction(()=>window.searchCameraTrack?.readyState==='ended');
  }finally{await searchPage.close();}
 
  // Exercise a real MediaRecorder WebM export, which can report Infinity duration.
