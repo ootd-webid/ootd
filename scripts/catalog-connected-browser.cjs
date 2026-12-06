@@ -127,7 +127,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  await page.getByRole('button',{name:'Pria',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),6);
  await page.getByRole('button',{name:'Semua gaya',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),12);await page.locator('.catalog-filter summary').click();
  await page.setViewportSize({width:1440,height:900});
- for(const width of [320,390,768,1440]){
+ for(const width of [320,360,375,390,414,540,620,768,1440]){
   await page.setViewportSize({width,height:900});
   const layout=await page.evaluate(()=>{
    const search=document.querySelector('.catalog-search-row .header-search').getBoundingClientRect();
@@ -146,7 +146,12 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
   for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){
    const a=rects[i],b=rects[j];assert.ok(a.right<=b.x+1||b.right<=a.x+1||a.bottom<=b.y+1||b.bottom<=a.y+1,'footer links do not overlap');
   }
-  if(width>=1440)assert.ok(rects.every(r=>Math.abs(r.y-rects[0].y)<=1),'desktop footer links share one row');
+  if(width<=620||width>=1440)assert.ok(rects.every(r=>Math.abs(r.y-rects[0].y)<=1),'all footer links share one row at '+width+'px');
+  if(width<=620){
+   assert.equal(await footerNav.evaluate(el=>getComputedStyle(el).flexWrap),'nowrap');
+   assert.deepEqual(await footerNav.locator('a').evaluateAll(links=>links.map(link=>link.innerText.trim())),['Journal','Tentang','Privasi','Syarat','Kontak']);
+   assert.equal(await footerNav.getByRole('link',{name:'Kebijakan Privasi',exact:true}).count(),1);
+  }
  }
  await page.setViewportSize({width:1440,height:900});
  const search=page.getByRole('searchbox',{name:'Cari produk',exact:true});await search.fill('Baju Uji');
