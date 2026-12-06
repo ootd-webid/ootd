@@ -21,11 +21,12 @@ const outputs=Object.keys(result.metafile.outputs);
 const js=outputs.find(x=>result.metafile.outputs[x].entryPoint==='static/main.tsx'&&x.endsWith('.js')),css=outputs.find(x=>x.endsWith('.css'));
 if(!js||!css)throw Error('Missing static assets');
 const initial=new Set();function collect(file){if(initial.has(file)||!file.endsWith('.js')||!result.metafile.outputs[file])return;initial.add(file);for(const i of result.metafile.outputs[file].imports)if(!i.external&&i.kind!=='dynamic-import')collect(i.path);}
-collect(js);const initialBytes=[...initial].reduce((sum,file)=>sum+gzipSync(readFileSync(file)).length,0);
+collect(js);const modulePreloads=[...initial].filter(file=>file!==js).map(file=>'<link rel="modulepreload" href="./'+file.slice(out.length+1)+'">').join('');
+const initialBytes=[...initial].reduce((sum,file)=>sum+gzipSync(readFileSync(file)).length,0);
 console.log('Initial storefront JavaScript (gzip):',initialBytes,'bytes');
 if(initialBytes>160*1024)throw Error('Initial storefront JavaScript exceeds 160 KiB gzip budget');
 if(outputs.filter(x=>x.endsWith('.js')).some(x=>/sb_secret_[A-Za-z0-9_-]+/.test(readFileSync(x,'utf8'))))throw Error('Secret key detected in browser bundle');
-const html='<!doctype html><html lang="id" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">'+(process.argv.includes('--cloudflare')?'<meta name="p:domain_verify" content="025099fd02a9b3f7c6c60e808d3f4e41"/>':'')+(url?'<link rel="preconnect" href="'+url+'" crossorigin>':'')+iconLinks()+'<title>OOTD — Fashion Recommendation</title><script src="./theme-init.js"></script><link rel="stylesheet" href="./'+css.slice(out.length+1)+'"></head><body><a href="#main-content" class="skip-link">Lewati ke konten utama</a><div id="root"></div><script type="module" src="./'+js.slice(out.length+1)+'"></script></body></html>';
+const html='<!doctype html><html lang="id" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">'+(process.argv.includes('--cloudflare')?'<meta name="p:domain_verify" content="025099fd02a9b3f7c6c60e808d3f4e41"/>':'')+(url?'<link rel="preconnect" href="'+url+'" crossorigin>':'')+iconLinks()+modulePreloads+'<title>OOTD — Fashion Recommendation</title><script src="./theme-init.js"></script><link rel="stylesheet" href="./'+css.slice(out.length+1)+'"></head><body><a href="#main-content" class="skip-link">Lewati ke konten utama</a><div id="root"></div><script type="module" src="./'+js.slice(out.length+1)+'"></script></body></html>';
 // Load the production Google container from a same-origin script, without inline CSP exceptions.
 await writeFile(out+'/theme-init.js',themeInit+(process.argv.includes('--cloudflare')?googleTag:''));
 await buildIcons(out);

@@ -13,6 +13,15 @@ const fixture=buildSync({stdin:{contents:`
 (async()=>{
  const browser=await chromium.launch();
  try{
+  const sizesFixture=buildSync({stdin:{contents:`import {catalogImageSizes} from './lib/catalog-image-sizes'; document.querySelector('img').sizes=catalogImageSizes();`,resolveDir:process.cwd(),loader:'ts'},bundle:true,write:false}).outputFiles[0].text;
+  const highDpr=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:3});
+  try{
+   await highDpr.route('http://localhost:3100/**',route=>{const pathname=new URL(route.request().url()).pathname;if(pathname==='/image-policy')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><img style="width:118px;height:118px" alt="Test"></body></html>'});const n=pathname.includes('1080')?1080:360;return route.fulfill({contentType:'image/svg+xml',body:`<svg xmlns="http://www.w3.org/2000/svg" width="${n}" height="${n}"><rect width="${n}" height="${n}" fill="gray"/></svg>`});});
+   await highDpr.goto('http://localhost:3100/image-policy');await highDpr.addScriptTag({content:sizesFixture});
+   await highDpr.locator('img').evaluate(img=>{img.srcset='/photo-360.svg 360w, /photo-1080.svg 1080w';img.src='/photo-360.svg';});
+   await highDpr.waitForFunction(()=>{const img=document.querySelector('img');return img.complete&&img.naturalWidth>0;});
+   assert.ok((await highDpr.locator('img').evaluate(img=>img.currentSrc)).endsWith('/photo-360.svg'),'390px DPR3 must use the adequate 360px rendition rather than 1080px');
+  }finally{await highDpr.close();}
   for(const width of [320,360,390,540,768,1024,1180,1280,1920]){
    const page=await browser.newPage({viewport:{width,height:900}});
    await page.route(/http:\/\/localhost:3100\/test-catalog(?:\?.*)?$/,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="id"><title>Uji etalase</title><main id="root"></main></html>'}));

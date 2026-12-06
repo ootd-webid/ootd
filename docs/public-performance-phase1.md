@@ -10,3 +10,6 @@ Scope: public storefront only. No change to Studio, social automation, RLS, purc
 - P5: automated tests cover cache hit, expiry, strict allowlist, HEAD, visible rows, failures and slug lookup; run existing CI/build and connected browser fixtures. Production Lighthouse/TTFB/LCP/INP/CLS and cold/warm waterfall must be measured after deployment, not inferred from source.
 
 Do not merge until CI passes. Additional targets (initial HTML SSR/snapshot, long-lived versioned image variants and invalidation, true server-side pagination, tighter bundle budget) require further measurement/design.
+
+## Follow-up: mobile image candidate and initial module discovery
+Phone image sizes now account for grid padding/gaps (10px per side, 10px two-column / 8px three-column gaps). At 390 CSS px and DPR 3 the 118 CSS px card needs 354 image pixels; the existing 360px derivative suffices. Larger/high-density displays still have access to the 1080px candidate. This does not recompress images or change upload/archive policies. Static JavaScript dependencies are advertised through modulepreload; lazy route/video chunks remain excluded. Browser regression coverage checks the selected image candidate and verifies preload assets resolve. No change to media visibility TTL or public/private access boundaries.

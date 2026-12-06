@@ -40,7 +40,7 @@ export function renderSeoCatalog(data:SeoCatalog,slug:string|null,categorySlug:s
   return {status:200,title:p.name+' | OOTD',description:desc,image:photos[0]?.url||logo,body,schema:jsonScript({'@context':'https://schema.org','@graph':graph}),seed:{...data,products:[p]}};
  }
  const categories=data.categories.filter(c=>validSlug(c.slug));
- const cards=products.map((item,i)=>'<article><div class="card-media"><a class="card-photo-link" href="'+esc(productUrl(item.slug))+'">'+photo(item,i===0,true)+'</a></div><div class="fashion-card-copy"><h3 class="catalog-product-name">'+link(item)+'</h3><b>'+esc(price(item.price))+'</b>'+(item.status==='soldout'?'<span class="stock">Stok habis</span>':'')+'</div></article>').join('');
+ const cards=products.map((item,i)=>'<article><div class="card-media"><a class="card-photo-link" aria-label="'+esc(cardTitle(item.name))+'" href="'+esc(productUrl(item.slug))+'">'+photo(item,i===0,true)+'</a></div><div class="fashion-card-copy"><h3 class="catalog-product-name">'+link(item)+'</h3><b>'+esc(price(item.price))+'</b>'+(item.status==='soldout'?'<span class="stock">Stok habis</span>':'')+'</div></article>').join('');
  const heading=selectedCategory?'Rekomendasi '+selectedCategory.name:shelfTitle(settings.title);
  const desc=selectedCategory?'Jelajahi rekomendasi '+selectedCategory.name+' di OOTD. Bandingkan foto, detail dan harga produk dari marketplace.':settings.description;
  if(selectedCategory&&products.length)graph.push({'@type':'CollectionPage',name:heading,url:site+'/?kategori='+encodeURIComponent(selectedCategory.slug),mainEntity:{'@type':'ItemList',itemListElement:products.map((item,i)=>({'@type':'ListItem',position:i+1,url:productUrl(item.slug)}))}});
