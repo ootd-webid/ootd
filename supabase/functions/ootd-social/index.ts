@@ -86,7 +86,7 @@ async function authorizeComments(provider:string,revision:number){
  const saved=await db.rpc('ootd_social_read_secret');if(current.error||current.data.revision!==revision||saved.error||!saved.data?.value)throw Error('connection_changed');
  const verified=await validate(JSON.parse(saved.data.value));
  return {scopes:verified.scopes,ownId:provider==='facebook'?PAGE:IG,ownUsername:verified.verified.instagram_username??'',call:async(path:string,params:Record<string,string>,method:'GET'|'POST'='GET')=>{
-  if(!/^[0-9_]{1,100}\\/(comments|replies)$/.test(path))throw Error('comment_path_invalid');
+  if(!/^[0-9_]{1,100}[/](comments|replies)$/.test(path))throw Error('comment_path_invalid');
   if(method==='GET')return graph(path,verified.credentials.token,params);
   const u=new URL(path,GRAPH);
   const r=await fetch(u,{method:'POST',headers:{Authorization:'Bearer '+verified.credentials.token},body:new URLSearchParams(params),signal:AbortSignal.timeout(12000),redirect:'error'});
