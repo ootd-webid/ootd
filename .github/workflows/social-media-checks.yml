@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/social-media*.yml'
       - 'scripts/social-media.mjs'
+      - 'scripts/story-artwork.mjs'
       - 'scripts/drive-video-mp4.mjs'
       - 'supabase/functions/ootd-drive-archive/**'
       - 'supabase/functions/ootd-social-media/**'
@@ -39,5 +40,7 @@ jobs:
           fi
       - name: Convert synthetic WebP and WebM
         run: node scripts/social-media.mjs --self-test
+      - name: Convert synthetic 9:16 Story artwork
+        run: node scripts/story-artwork.mjs --self-test
       - name: Convert actual silent, audio and live WebM archive fixtures
         run: node scripts/drive-video-mp4.mjs --self-test
