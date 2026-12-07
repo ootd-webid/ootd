@@ -23,7 +23,7 @@ async function source(job){
  try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>max){await reader.cancel();throw Error('story_source_limit');}parts.push(value);}}finally{reader.releaseLock();}
  return Buffer.concat(parts);
 }
-async function run(){let ready=0,failed=0;for(let i=0;i<8;i++){
+async function run(){const {removed}=await call('story-cleanup');console.log('Expired Story assets removed: '+removed);let ready=0,failed=0;for(let i=0;i<8;i++){
  const {job}=await call('story-claim');if(!job)break;const dir=await mkdtemp(join(tmpdir(),'ootd-story-'));
  try{const input=join(dir,'source.jpg'),output=join(dir,'story.jpg');await writeFile(input,await source(job));await render(input,output);const data=await readFile(output);await call('story-upload',{'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease,'Content-Type':'image/jpeg','Content-Length':String(data.length)},data);ready++;}
  catch{failed++;console.log('Story artwork deferred; lease recovery retained.');}finally{await rm(dir,{recursive:true,force:true});}
