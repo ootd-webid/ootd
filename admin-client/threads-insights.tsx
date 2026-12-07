@@ -16,10 +16,10 @@ export function ThreadsInsights({request}:Props){
  const comparable=groups.filter(g=>g.samples>=5);const best=comparable.length>=2?[...comparable].sort((a,b)=>b.avg_views-a.avg_views)[0]:null;
  return <section className="panel"><div className="section-head"><h3>Threads Insights</h3><button type="button" className="btn alt" disabled={busy} onClick={()=>void load(true)}>Sinkronkan</button></div><small>Statistik asli Meta · postingan OOTD 30 hari terakhir · sinkronisasi tiap 30 menit</small>
  {error&&<p role="alert">{error}</p>}
- {data?.sync.state==='permission_missing'&&<p role="status">Izin threads_manage_insights belum tersedia. Tambahkan izin di Meta Developers, buat token baru dan perbarui token Threads di Studio. Publikasi tidak terpengaruh.</p>}
- {data?.sync.state==='syncing'&&<p role="status">Sinkronisasi sedang berjalan.</p>}
- {['error','partial'].includes(data?.sync.state??'')&&<p role="status">Sebagian statistik belum dapat diperbarui. Data terakhir tetap ditampilkan.</p>}
- <p className="muted">Terakhir diperiksa: {when(data?.sync.checked_at??null)} · {measured.length}/{posts.length} postingan memiliki data.</p>
+ {data?.sync?.state==='permission_missing'&&<p role="status">Izin threads_manage_insights belum tersedia. Tambahkan izin di Meta Developers, buat token baru dan perbarui token Threads di Studio. Publikasi tidak terpengaruh.</p>}
+ {data?.sync?.state==='syncing'&&<p role="status">Sinkronisasi sedang berjalan.</p>}
+ {['error','partial'].includes(data?.sync?.state??'')&&<p role="status">Sebagian statistik belum dapat diperbarui. Data terakhir tetap ditampilkan.</p>}
+ <p className="muted">Terakhir diperiksa: {when(data?.sync?.checked_at??null)} · {measured.length}/{posts.length} postingan memiliki data.</p>
  <div className="automation-grid">{summary.map(m=><div className="automation-event" key={m.name}><small>{metricLabels[m.name]}</small><strong>{fmt(m.total)}</strong><small>{m.covered}/{posts.length} pos terukur</small></div>)}</div>
  <div className="section-head"><h3>Performa 24–28 jam</h3><select aria-label="Kelompok performa" value={dimension} onChange={e=>setDimension(e.target.value as typeof dimension)}><option value="style">Gaya caption</option><option value="hour">Jam WIB</option><option value="topic">Topik</option></select></div>
  <small>Posting otomatis saja, usia sebanding. Interaksi = suka + balasan + repost + kutipan. Tidak mengukur konversi atau pengguna unik.</small>

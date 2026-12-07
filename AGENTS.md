@@ -35,3 +35,5 @@
 - Use a labeled sidebar above 1100px, a navigation rail from 701px through 1100px, and bottom navigation through 700px. Keep the same destinations and role gates across viewport sizes.
 - Use a scannable product list with thumbnail, price and status. Align fields in the desktop list and keep controls reachable by touch on smaller screens.
 - Studio redesigns must review Ringkasan, Produk and its editor, Konten (Journal, Sosial and Kalender), Lainnya, Kategori, Analitik, Pengaturan, account and sign-in surfaces together. Reuse shared controls and states. Keep urgent work visible and put history behind disclosure when it would crowd the current workflow.
+
+- Centralize social credentials in Pengaturan → Integrasi: one shared Meta connection for Facebook/Instagram and a separate Threads connection on the same screen. Keep credentials out of content and publication scheduling; retain owner verification, masked inputs, and existing authenticated API actions.
