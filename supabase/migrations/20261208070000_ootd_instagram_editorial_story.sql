@@ -110,3 +110,15 @@ END $$;
 REVOKE ALL ON FUNCTION public.ootd_story_render_claim(),public.ootd_story_render_allowed(uuid,uuid),public.ootd_story_render_finish(uuid,uuid),public.ootd_story_publish_claim(uuid),public.ootd_story_publish_begin(uuid),public.ootd_story_publish_finish(uuid,text,text,text),public.ootd_story_tick() FROM public,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ootd_story_render_claim(),public.ootd_story_render_allowed(uuid,uuid),public.ootd_story_render_finish(uuid,uuid),public.ootd_story_publish_claim(uuid),public.ootd_story_publish_begin(uuid),public.ootd_story_publish_finish(uuid,text,text,text) TO service_role;
 SELECT cron.schedule('ootd-story','* * * * *','select public.ootd_story_tick()');
+
+-- Only derived assets are eligible for cleanup. Never delete the feed image.
+CREATE FUNCTION public.ootd_story_cleanup_paths() RETURNS text[] LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
+ SELECT coalesce(array_agg(name),'{}'::text[]) FROM (
+ SELECT o.name FROM storage.objects o WHERE o.bucket_id='ootd-story-media' AND o.updated_at<now()-interval '7 days'
+ AND o.name~'^[a-f0-9-]{36}/[a-f0-9-]{36}\.jpg$'
+ AND NOT EXISTS(SELECT 1 FROM public.ootd_story_jobs j WHERE j.asset_path=o.name AND j.state IN ('rendering','ready','preparing','sending'))
+ ORDER BY o.updated_at,o.name LIMIT 100
+ ) eligible
+$$;
+REVOKE ALL ON FUNCTION public.ootd_story_cleanup_paths() FROM public,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ootd_story_cleanup_paths() TO service_role;
