@@ -28,10 +28,11 @@ export async function threadsOAuthTransport(path:string,params:Record<string,str
 export async function validateThreadsOAuth(c:Credentials){
  const app=await threadsOAuthTransport('oauth/access_token',{grant_type:'client_credentials',client_id:THREADS_APP,client_secret:c.appSecret});
  if(typeof app.access_token!=='string')throw Error('threads_app_token_invalid');
- const d=validateThreadsMetadata((await threadsOAuthTransport('debug_token',{input_token:c.token},app.access_token)).data);
+ const debug=(await threadsOAuthTransport('debug_token',{input_token:c.token},app.access_token)).data;
+ const d=validateThreadsMetadata(debug);
  const me=await threadsOAuthTransport('me',{fields:'id,username'},c.token);
  if(!validId(me.id)||String(me.username).toLowerCase()!==THREADS_USER||d.accountId!==me.id)throw Error('threads_account_mismatch');
- return {username:THREADS_USER,account_id:me.id,expires_at:d.expiresAt};
+ return {username:THREADS_USER,account_id:me.id,expires_at:d.expiresAt,scopes:(debug.scopes as unknown[]).filter((v):v is string=>typeof v==='string')};
 }
 async function status(db:SupabaseClient){
  const [c,q,s]=await Promise.all([db.from('ootd_threads_connection').select(connectionFields).eq('id',true).single(),db.from('ootd_threads_queue').select(queueFields).order('slot',{ascending:false}).limit(100),db.from('ootd_threads_strategy').select('enabled,times,revision').eq('id',true).single()]);
