@@ -143,3 +143,15 @@ test('tracked publication comments preserve affiliate disclosure and exact URL',
  assert.match(publicationComment(editorial),/#HijabStyle/);
  assert.ok(!publicationComment(editorial).includes('https://'));
 });
+
+test('Facebook photo editorial uses private rendered image and no affiliate URL',async()=>{
+ const {t,calls}=fixture();
+ const q:PublishDraft={platform:'facebook_feed',content_kind:'photo',editorial:true,caption:'Padu padan warna netral membuat tampilan sehari-hari terasa lebih serasi.',affiliate_url:'',comment_hashtags:[]};
+ const ready=await prepareMeta(t,'1','2',q,[{url:'https://example.invalid/editorial.jpg',type:'photo'}]);
+ assert.equal(calls.length,0);
+ assert.equal((await ready.send()).state,'published');
+ assert.equal(calls[0].path,'1/photos');
+ assert.equal(calls[0].params.published,'true');
+ assert.match(calls[0].params.caption,/#OOTD/);
+ assert.throws(()=>makeCaption({...q,affiliate_url:'https://example.invalid'}));
+});
