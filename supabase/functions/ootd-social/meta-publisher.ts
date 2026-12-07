@@ -59,6 +59,16 @@ export function metaCommentTags(caption:string,commentHashtags:readonly string[]
  const unique=new Map(commentHashtags.filter(tag=>typeof tag==='string'&&/^#[\p{L}\p{N}_]{1,50}$/u.test(tag)&&!used.has(tag.toLowerCase())).map(tag=>[tag.toLowerCase(),tag]));
  return [...unique.values()].slice(0,Math.max(0,5-used.size)).join(' ');
 }
+// One tracked comment per post: never send an untracked second comment.
+export function publicationComment(q:PublishDraft):string{
+ const editorial=q.editorial===true;
+ const tags=editorial?facebookNarrativeHashtags(q.caption).join(' '):metaCommentTags(q.caption,q.comment_hashtags??[]);
+ if(q.platform==='facebook_reels'){
+  if(!/^https:\/\/\S+$/i.test(q.affiliate_url)||!/#afiliasi\b/i.test(q.caption))return '';
+  return 'Klik link di bawah 👇\n'+q.affiliate_url+'\n\n#afiliasi'+(tags?' '+tags:'');
+ }
+ return tags;
+}
 export function facebookNarrativeCaption(body:string){return body.trim()+'\n\n'+facebookNarrativeHashtags(body).join(' ');}
 export function makeCaption(q:PublishDraft){
  const body=q.caption.trim();

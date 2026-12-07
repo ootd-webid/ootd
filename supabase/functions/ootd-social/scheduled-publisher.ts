@@ -1,5 +1,5 @@
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
-import {inspectMedia,metaCommentTags,prepareMeta,facebookReelState,PublishProblem,type MetaTransport,type MediaAsset,type PublishDraft,type ContainerCheckpoint} from './meta-publisher.ts';
+import {inspectMedia,publicationComment,prepareMeta,facebookReelState,PublishProblem,type MetaTransport,type MediaAsset,type PublishDraft,type ContainerCheckpoint} from './meta-publisher.ts';
 
 type Credentials={token:string;appSecret:string};
 type VerifiedCredentials=Credentials&{scopes:string[]};
@@ -77,6 +77,18 @@ export async function assets(db:SupabaseClient,q:Work):Promise<MediaAsset[]>{
  return result;
 }
 
+async function publishTrackedComment(db:SupabaseClient,t:MetaTransport,ticket:string,remoteId:string,body:string,allowed:boolean){
+ if(!body||!allowed||!safeId(remoteId))return 'not_started';
+ try{
+  const mark=await db.rpc('ootd_social_publish_comment',{run_ticket:ticket,outcome:'pending',meta_id:null});
+  if(mark.error||mark.data!==true)return 'not_started';
+  let outcome='uncertain',commentId:string|null=null;
+  try{const response=await t.post(remoteId+'/comments',{message:body});if(safeId(response.id)){outcome='published';commentId=response.id;}}catch{/* Never replay an ambiguous comment. */}
+  const recorded=await db.rpc('ootd_social_publish_comment',{run_ticket:ticket,outcome,meta_id:commentId});
+  return recorded.error||recorded.data!==true?'not_recorded':outcome;
+ }catch{return 'not_recorded';}
+}
+
 export async function scheduledPublication(db:SupabaseClient,ticket:string,page:string,ig:string,graphRoot:string,verify:(c:Credentials)=>Promise<VerifiedCredentials>){
  const claim=await db.rpc('ootd_social_publish_claim',{run_ticket:ticket});
  if(claim.error)throw new PublishProblem('claim_failed',true);
@@ -97,10 +109,20 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
    if(!safeId(q.remote_id))throw new PublishProblem('invalid_meta_id');
    const state=facebookReelState(await t.get(q.remote_id,{fields:'status'}));
    await finish(state,q.remote_id,state==='failed'?'facebook_video_rejected':null);
+   completed=state==='published';
+   if(completed&&credentials.scopes.includes('pages_manage_engagement')){
+    // Poll claims omit the draft. Only comment against the exact published revision.
+    const [receipt,draft]=await Promise.all([
+     db.from('ootd_social_publications').select('draft_revision,remote_id,platform').eq('queue_id',q.queue_id).eq('ticket',ticket).eq('state','published').maybeSingle(),
+     db.from('ootd_social_queue').select('revision,platform,content_kind,caption,affiliate_url,comment_hashtags,editorial').eq('id',q.queue_id).maybeSingle()
+    ]);
+    if(!receipt.error&&!draft.error&&receipt.data&&draft.data&&receipt.data.remote_id===q.remote_id&&receipt.data.platform==='facebook_reels'&&draft.data.platform==='facebook_reels'&&receipt.data.draft_revision===draft.data.revision)
+     return {processed:true,state,comment:await publishTrackedComment(db,t,ticket,q.remote_id,publicationComment(draft.data),true)};
+   }
    return {processed:true,state};
   }
-  const tags=metaCommentTags(q.caption,q.comment_hashtags??[]);
-  const canComment=credentials.scopes.includes('instagram_manage_comments');
+  const comment=publicationComment(q);
+  const canComment=credentials.scopes.includes(q.platform.startsWith('instagram_')?'instagram_manage_comments':'pages_manage_engagement');
   const editorial=q.editorial===true&&q.platform==='facebook_text'&&q.content_kind==='text'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===0;
   const instagramEditorial=q.editorial===true&&q.platform==='instagram_feed'&&q.content_kind==='photo'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===1&&q.media_paths[0]===q.queue_id+'.jpg';
   if(q.editorial&&!editorial&&!instagramEditorial)throw new PublishProblem('invalid_editorial_payload');
@@ -145,19 +167,8 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
   const sent=await prepared.send();
   await finish(sent.state,sent.id);
   completed=true;
-  if(sent.state==='published'&&q.platform.startsWith('instagram_')&&tags){
-   const mark=await db.rpc('ootd_social_publish_comment',{run_ticket:ticket,outcome:'pending',meta_id:null});
-   if(mark.error||mark.data!==true)return {processed:true,state:sent.state,comment:'not_started'};
-   let commentOutcome=canComment?'uncertain':'failed',commentId:string|null=null;
-   try{
-    if(canComment){
-     const response=await t.post(sent.id+'/comments',{message:tags});
-     if(safeId(response.id)){commentOutcome='published';commentId=response.id;}
-    }
-   }catch{/* Never blindly repeat an ambiguous comment. */}
-   const recorded=await db.rpc('ootd_social_publish_comment',{run_ticket:ticket,outcome:commentOutcome,meta_id:commentId});
-   return {processed:true,state:sent.state,comment:recorded.error||recorded.data!==true?'not_recorded':commentOutcome};
-  }
+  if(sent.state==='published'&&comment&&canComment)
+   return {processed:true,state:sent.state,comment:await publishTrackedComment(db,t,ticket,sent.id,comment,true)};
   return {processed:true,state:sent.state};
  }catch(e){
   if(completed)return {processed:true,state:'published',comment:'not_recorded'};
