@@ -5,6 +5,7 @@ import {socialOAuthAction,oauthPublicConfig} from './social-oauth.ts';
 import {META_APP,META_GRAPH} from './meta-oauth.ts';
 import {scheduledPublication} from './scheduled-publisher.ts';
 import {interpretRecovery} from './publication-recovery.ts';
+import {commentWorker,commentStatus} from './comment-worker.ts';
 const env=(n:string)=>Deno.env.get(n)||'';
 const named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),key=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
@@ -73,6 +74,26 @@ async function snapshot(){
 }
 type HealthProvider='meta'|'threads';
 async function healthStatus(p:HealthProvider){const r=await db.rpc('ootd_social_health_status',{p_provider:p});return r.error?null:r.data;}
+async function authorizeComments(provider:string,revision:number){
+ if(provider==='threads'){
+  const saved=await db.rpc('ootd_threads_secret');if(saved.error||!saved.data?.value||saved.data.revision!==revision)throw Error('connection_changed');
+  const credentials=JSON.parse(saved.data.value);const verified=await validateThreadsOAuth(credentials);
+  if(verified.account_id!==saved.data.account_id)throw Error('account_changed');
+  return {scopes:verified.scopes,ownId:verified.account_id,ownUsername:verified.username,call:(path:string,params:Record<string,string>,method:'GET'|'POST'='GET')=>threadsOAuthTransport(path,params,credentials.token,method)};
+ }
+ if(provider!=='facebook'&&provider!=='instagram')throw Error('provider_invalid');
+ const current=await db.from('ootd_social_connection').select('revision').eq('id',true).single();
+ const saved=await db.rpc('ootd_social_read_secret');if(current.error||current.data.revision!==revision||saved.error||!saved.data?.value)throw Error('connection_changed');
+ const verified=await validate(JSON.parse(saved.data.value));
+ return {scopes:verified.scopes,ownId:provider==='facebook'?PAGE:IG,ownUsername:verified.verified.instagram_username??'',call:async(path:string,params:Record<string,string>,method:'GET'|'POST'='GET')=>{
+  if(!/^[0-9_]{1,100}[/](comments|replies)$/.test(path))throw Error('comment_path_invalid');
+  if(method==='GET')return graph(path,verified.credentials.token,params);
+  const u=new URL(path,GRAPH);
+  const r=await fetch(u,{method:'POST',headers:{Authorization:'Bearer '+verified.credentials.token},body:new URLSearchParams(params),signal:AbortSignal.timeout(12000),redirect:'error'});
+  if(!r.ok)throw Error('comment_provider_rejected');
+  return await r.json();
+ }};
+}
 async function publicationRecovery(ticket:string){
  const claim=await db.rpc('ootd_publication_recovery_claim',{p_ticket:ticket});
  if(claim.error||!claim.data||!Number.isSafeInteger(claim.data.revision))return false;
@@ -138,6 +159,11 @@ Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return respond(405,{error:'Metode tidak diizinkan.'});
  try{
+  const commentTicket=req.headers.get('x-ootd-comment-ticket');
+  if(commentTicket!==null){
+   if(origin||!uuid(commentTicket))return respond(403,{error:'Tiket tidak valid.'});
+   const accepted=await commentWorker(db,commentTicket,authorizeComments);return respond(accepted?200:403,{accepted});
+  }
   const recoveryTicket=req.headers.get('x-ootd-recovery-ticket');
   if(recoveryTicket!==null){
    if(origin||!uuid(recoveryTicket))return respond(403,{error:'Tiket tidak valid.'});
@@ -171,6 +197,14 @@ Deno.serve(async req=>{
   if(['social_oauth_start','social_oauth_complete','social_oauth_config_save'].includes(b.action)){
    if(origin!=='https://studio.ootd.web.id')return respond(403,{error:'oauth_origin_invalid'});
    try{return respond(200,await socialOAuthAction(db,b,user.data.user.id,token,validate));}catch(e){const code=e instanceof Error&&/^(?:oauth_[a-z0-9_]+|threads_[a-z0-9_]+)$/.test(e.message)&&e.message.length<=80?e.message:'oauth_request_failed';console.warn(JSON.stringify({event:'social_oauth_rejected',action:b.action,code}));return respond(400,{error:code});}
+  }
+  if(b.action==='comment_status'||b.action==='comment_save'){
+   if(b.action==='comment_save'){
+    if(!['facebook','instagram','threads'].includes(b.provider)||!['off','review','auto'].includes(b.mode)||!Number.isSafeInteger(b.revision))return respond(400,{error:'Pengaturan komentar tidak valid.'});
+    const saved=await db.rpc('ootd_comment_save',{p_provider:b.provider,p_mode:b.mode,p_expected:b.revision});
+    if(saved.error||saved.data!==true)return respond(409,{error:'Jalankan mode Tinjau dan verifikasi izin sebelum mengaktifkan balasan otomatis, atau muat ulang pengaturan.'});
+   }
+   return respond(200,await commentStatus(db));
   }
   if(b.action==='social_health_check'){
    if(b.provider!=='meta'&&b.provider!=='threads')return respond(400,{error:'health_provider_invalid'});
