@@ -76,3 +76,6 @@ Acceptance: routine reconnection takes one provider login/consent and returns to
 - Meta Business Login flow: https://developers.facebook.com/docs/facebook-business-extension/fbe/get-started/business-login/
 
 Verify the exact app-specific permissions, login configuration, redirect requirements and endpoint version against the existing app dashboard before writing provider integration code. The proposed URL and scopes are an implementation contract, not evidence that Meta configuration is already complete.
+
+## Implementation increment: OAuth foundation
+Additive state migration with fixed redirect, hashed session/state, ten-minute expiry, three starts per owner/provider per ten minutes, one-time claim, revision check, RLS and service-only grants. The Meta CAS wrapper reuses its current Vault writer under row lock. Threads exchange primitives implement fixed authorization URL, cryptographic state and short-to-long token exchange, but remain unconnected to public routes. No production changes or automatic consent. Before enabling, finish owner/session-bound actions, persistent app configuration and callback/UI, verify exact redirect and approved scopes in Meta, and validate actual user identity before storage. Provider exchange reference: https://www.postman.com/meta/threads/documentation/dht3nzz/threads-api
