@@ -35,7 +35,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Scheduled publisher Edge typecheck
-        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-social/scheduled-publisher.ts supabase/functions/ootd-social/threads.ts supabase/functions/ootd-social/threads-oauth.ts supabase/functions/ootd-drive-archive/index.ts
+        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-social/scheduled-publisher.ts supabase/functions/ootd-social/threads.ts supabase/functions/ootd-social/threads-oauth.ts supabase/functions/ootd-social/social-oauth.ts supabase/functions/ootd-drive-archive/index.ts
       - name: Catalog search Edge typecheck
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-search/index.ts
       - name: Isolated catalog search index tests
@@ -157,6 +157,8 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/threads-video-checkpoint-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261207050000_ootd_social_oauth_foundation.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/social-oauth-foundation-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261207062000_ootd_social_oauth_config.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/social-oauth-config-verify.sql
       - name: Journal Edge typecheck
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-public/index.ts supabase/functions/ootd-caption/journal-editorial.ts
       - name: Public edge live smoke test
