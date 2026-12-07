@@ -1,5 +1,6 @@
 import {FacebookEditorial} from './facebook-editorial';
 import {CommentAutomation} from './comment-automation';
+import {MessageAutomation} from './message-automation';
 import {ThreadsAutomation} from './threads-automation';
 import {CoverAutomation} from './cover-automation';
 import {MarketSync,SyncHistory,type MarketStatus} from './market-sync';
@@ -65,7 +66,7 @@ export function Automation({initialDraft=null,area='content'}:{initialDraft?:str
  <form className="automation-calendar-form" onSubmit={e=>{e.preventDefault();if(!calendarProblem)void run('save_calendar',{enabled:settings.enabled,caption_mode:settings.caption_mode,calendar,version:settings.updated_at??null},true);}}>
  <section className="panel"><div className="section-head"><h2>Pengaturan draf</h2><label className="check"><input type="checkbox" role="switch" checked={settings.enabled} onChange={e=>setSettings({...settings,enabled:e.target.checked})}/> Jadwalkan draf</label></div><div className="publication-preferences"><label className="automation-field">Caption<select value={settings.caption_mode} onChange={e=>setSettings({...settings,caption_mode:e.target.value==='stored'?'stored':'catalog'})}><option value="stored">Caption tersimpan / katalog</option><option value="catalog">Deskripsi katalog</option></select></label><label className="automation-field">Jeda produk per platform<select value={calendar.cooldown} onChange={e=>setSettings({...settings,calendar:{...calendar,cooldown:Number(e.target.value)}})}>{[1,3,7,14,30].map(n=><option key={n} value={n}>{n} hari</option>)}</select></label></div><p className="muted">Draf disiapkan untuk 24 jam ke depan. Edit draf dipertahankan selama jadwalnya tetap cocok. Publikasi otomatis mengikuti pengaturan di atas.</p></section>
  <section className="panel"><div className="section-head"><h2>Kalender draf</h2><small>Asia/Jakarta</small></div><PublicationCalendar calendar={calendar} onChange={next=>setSettings(old=>old?{...old,calendar:next}:old)} products={data.products??[]} busy={busy} date={selectedDate} onDateChange={value=>{setSelectedDate(value);setSelected(null);}} queue={[...data.queue.filter(q=>wibSlot(q.slot).slice(0,10)!==selectedDate),...dayQueue]} enabled={settings.enabled}/>{calendarProblem&&<p role="alert">{calendarProblem}</p>}<div className="publication-save"><button className="btn" disabled={busy||!!calendarProblem}>Simpan pengaturan</button></div></section>
- </form>{area==='settings'&&workspace==='schedule'&&<CommentAutomation request={request}/>}</div>
+ </form>{area==='settings'&&workspace==='schedule'&&<><CommentAutomation request={request}/><MessageAutomation request={request}/></>}</div>
 
  <div hidden={workspace!=='facebook'}>{tab==='content'&&area==='settings'&&<FacebookEditorial request={request} date={selectedDate}/>}</div>
  <div hidden={workspace!=='instagram'}>{tab==='content'&&area==='settings'&&<FacebookEditorial request={request} date={selectedDate} instagram/>}</div>
