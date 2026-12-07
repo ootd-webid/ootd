@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {calendarError,legacyCalendar,isoDate,datePlus} from './calendar.ts';
-import {threadsAction,threadsWorker} from './threads.ts';
+import {threadsAction,threadsWorker,threadsOAuthAction} from './threads.ts';
 import {scheduledPublication} from './scheduled-publisher.ts';
 const env=(n:string)=>Deno.env.get(n)||'';
 const named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
@@ -96,6 +96,10 @@ Deno.serve(async req=>{
   const raw=await req.text();if(raw.length>240000)return respond(400,{error:'Permintaan terlalu besar.'});
   let b;try{b=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
   if(!b||typeof b!=='object')return respond(400,{error:'Permintaan tidak valid.'});
+  if(b.action==='threads_oauth_start'||b.action==='threads_oauth_complete'){
+   if(origin!=='https://studio.ootd.web.id')return respond(403,{error:'oauth_origin_invalid'});
+   try{return respond(200,await threadsOAuthAction(db,b,user.data.user.id,token));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'oauth_request_failed'});}
+  }
   if(typeof b.action==='string'&&b.action.startsWith('threads_')){try{return respond(200,await threadsAction(db,b));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed'});}}
   if(['facebook_editorial_status','facebook_editorial_save','instagram_editorial_status','instagram_editorial_save'].includes(b.action)){
    const instagram=b.action.startsWith('instagram_');const prefix=instagram?'ootd_instagram_editorial':'ootd_facebook_editorial';

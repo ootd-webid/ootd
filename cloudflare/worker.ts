@@ -51,7 +51,7 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
  let path=u.pathname;
  if(studioHost){
   if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /\n');
-  if(path==='/'||/^\/admin(?:login)?\/?$/.test(path)||/^\/admin\/(ringkasan|produk|kategori|pengaturan|analytics|journal)\/?$/.test(path))path='/admin/index.html';
+  if(path==='/'||path==='/integrasi/oauth/callback'||/^\/admin(?:login)?\/?$/.test(path)||/^\/admin\/(ringkasan|produk|kategori|pengaturan|analytics|journal)\/?$/.test(path))path='/admin/index.html';
   else if(!/^\/admin\/assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(path)&&path!=='/admin/theme-init.js')return plain(404,'Halaman tidak ditemukan');
  }else if(path==='/')path='/index.html';
  else if(path==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\nSitemap: https://ootd.web.id/sitemap.xml\nSitemap: https://ootd.web.id/journal/sitemap.xml\n');
@@ -70,5 +70,8 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
   return html.startsWith('<main id="main-content"')&&html.includes('data-ootd-prerender="true"')?html:null;
  }),false,false);
  if(u.hostname===preview){const headers=new Headers(response.headers);headers.set('X-Robots-Tag','noindex, nofollow');return secure(new Response(response.body,{status:response.status,headers}),false,assetPattern.test(path));}
+ if(studioHost&&u.pathname==='/integrasi/oauth/callback'){
+  const safe=secure(response,true,false);const headers=new Headers(safe.headers);headers.set('Referrer-Policy','no-referrer');return new Response(safe.body,{status:safe.status,headers});
+ }
  return secure(response,admin,assetPattern.test(path),demo);
 }};

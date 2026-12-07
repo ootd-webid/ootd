@@ -15,3 +15,8 @@ test('invalid exchange response stops before requesting long-lived token',async(
  let calls=0;await assert.rejects(exchangeThreadsCode(async()=>{calls++;return {access_token:'bad',user_id:'123'};},'code','a'.repeat(32)),/oauth_token_invalid/);assert.equal(calls,1);
  await assert.rejects(exchangeThreadsCode(async()=>{throw Error('unexpected call');},'bad code','a'.repeat(32)),/oauth_input_invalid/);
 });
+
+import {verifiedSessionHash} from '../supabase/functions/ootd-social/threads-oauth';
+import {parseSocialCallback} from '../admin-client/social-oauth-callback';
+test('verified session binding survives token rotation and rejects other identities',async()=>{const owner='123',session='a2345678-1234-1234-1234-123456789abc';const jwt=(sub:string,sid:string,n:number)=>'header.'+Buffer.from(JSON.stringify({sub,session_id:sid,exp:n})).toString('base64url')+'.signature';assert.equal(await verifiedSessionHash(jwt(owner,session,1),owner),await verifiedSessionHash(jwt(owner,session,2),owner));await assert.rejects(verifiedSessionHash(jwt('other',session,1),owner),/oauth_session_invalid/);await assert.rejects(verifiedSessionHash(jwt(owner,'invalid',1),owner),/oauth_session_invalid/);});
+test('callback accepts only the exact Studio route and a single valid state and code',()=>{const base='https://studio.ootd.web.id/integrasi/oauth/callback',state='a'.repeat(64);assert.deepEqual(parseSocialCallback(base+'?code=test&state='+state),{code:'test',state});assert.deepEqual(parseSocialCallback(base+'?error=access_denied'),{cancelled:true});assert.deepEqual(parseSocialCallback(base+'?code=test&code=second&state='+state),{cancelled:true});assert.equal(parseSocialCallback('https://ootd.web.id/integrasi/oauth/callback?code=test&state='+state),null);});
