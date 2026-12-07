@@ -80,8 +80,9 @@ async function healthCheck(ticket:string){
  let state='attention',code:string|null='provider_unavailable',metadata:unknown=null;
  try{
   const row=await db.from(p==='meta'?'ootd_social_connection':'ootd_threads_connection').select('revision,secret_id,expires_at'+(p==='meta'?',data_expires_at':',account_id')).eq('id',true).single();
-  if(row.error||!row.data||row.data.revision!==rev)throw Error('health_revision_changed');
-  const current=row.data as unknown as {secret_id:string|null;expires_at:string|null;data_expires_at?:string|null;account_id?:string|null};
+  if(row.error||!row.data)throw Error('health_revision_changed');
+  const current=row.data as unknown as {revision:number;secret_id:string|null;expires_at:string|null;data_expires_at?:string|null;account_id?:string|null};
+  if(current.revision!==rev)throw Error('health_revision_changed');
   if(!current.secret_id){state='disconnected';code=null;}
   else if([current.expires_at,current.data_expires_at].some(v=>v&&Date.parse(v)<=Date.now())){state='invalid';code='token_expired';}
   else{
