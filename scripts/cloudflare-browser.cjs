@@ -207,7 +207,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.equal(login.headers()['x-robots-tag'],'noindex, nofollow');assert.equal(login.headers()['strict-transport-security'],'max-age=15552000');assert.equal(login.headers()['x-frame-options'],'DENY');assert.ok(!login.headers()['content-security-policy'].includes('unsafe-inline'));
  await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  assert.equal(await page.getByLabel('Email',{exact:true}).inputValue(),'');assert.equal(await page.getByLabel('Kata sandi',{exact:true}).getAttribute('type'),'password');
- await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Lewati ke konten utama');await page.keyboard.press('Enter');assert.equal(new URL(page.url()).hash,'#main-content');await page.goto(studio+'/');await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
+ await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Lewati ke konten utama');await page.keyboard.press('Enter');await page.waitForURL(u=>u.hash==='#main-content',{timeout:5000});assert.equal(new URL(page.url()).hash,'#main-content');await page.goto(studio+'/');await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  assert.equal(await page.getByRole('navigation',{name:'Navigasi admin'}).count(),0);
  await page.waitForURL(studio+'/');
  await page.getByRole('button',{name:'Ganti tema'}).click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
@@ -587,6 +587,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('button',{name:'Cek token Threads',exact:true}).click();
  await page.getByRole('status').filter({hasText:'Pemeriksaan terakhir mengalami gangguan'}).waitFor();
  assert.equal(await page.getByRole('region',{name:'Koneksi Threads',exact:true}).getByText('Valid saat diperiksa',{exact:true}).count(),1,'transient errors retain known good connection');
+ assert.equal(await page.locator('.social-connect-health-warning').first().getAttribute('style'),null,'health warning must comply with Studio CSP');
  await page.getByRole('button',{name:'Cek token Threads',exact:true}).click();
  await page.getByText('Token tidak valid / kedaluwarsa',{exact:true}).waitFor();assert.equal(await page.getByText('Token tidak valid / kedaluwarsa',{exact:true}).getAttribute('data-tone'),'invalid');
  await page.getByRole('button',{name:'Token manual Threads',exact:true}).click();

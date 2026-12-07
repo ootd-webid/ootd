@@ -27,6 +27,7 @@
 .social-connect-meta dd{margin:0;font-size:12px;line-height:1.35;color:var(--ink);overflow-wrap:anywhere}
 .social-connect-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .social-connect-pending{display:block;margin-top:7px;font-size:11px!important}
+.social-connect .social-connect-health-warning{color:var(--social-warning);overflow-wrap:anywhere}
 .social-connect-advanced>summary{display:flex;gap:9px;align-items:center;cursor:pointer;padding:10px 16px;list-style:none}
 .social-connect-advanced>summary::-webkit-details-marker{display:none}
 .social-connect-advanced>summary>svg{width:19px;height:19px;flex:none;color:var(--accent)}

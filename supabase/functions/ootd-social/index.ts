@@ -102,6 +102,7 @@ async function healthCheck(ticket:string){
  }catch(e){
   // Generic HTTP rejection, network failure or malformed response is not proof of revocation.
   if(p==='meta'&&e instanceof InvalidToken&&e.definitive){state='invalid';code='meta_token_or_permission_invalid';}
+  else if(p==='threads'&&e instanceof Error&&['threads_app_mismatch','threads_basic_missing','threads_publish_scope_missing','threads_account_mismatch'].includes(e.message)){state='invalid';code=e.message;}
   else{state='attention';code=e instanceof Error&&/^(?:health|threads)_[a-z0-9_]{1,70}$/.test(e.message)?e.message:'provider_unavailable';}
  }
  const finished=await db.rpc('ootd_social_health_finish',{p_ticket:ticket,p_expected:rev,p_state:state,p_code:code,p_metadata:metadata});
