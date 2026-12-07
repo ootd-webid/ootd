@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareMeta,facebookReelState,makeCaption,metaCommentTags,facebookNarrativeHashtags,type MetaTransport,type PublishDraft} from '../supabase/functions/ootd-social/meta-publisher';
+import {inspectMedia,PublishProblem,prepareMeta,facebookReelState,makeCaption,metaCommentTags,facebookNarrativeHashtags,type MetaTransport,type PublishDraft} from '../supabase/functions/ootd-social/meta-publisher';
 
 function fixture(){
  const calls:{method:string;path:string;params:Record<string,string>}[]=[];
@@ -123,4 +123,12 @@ test('Facebook and Instagram editorial append hashtags matching the fashion topi
   assert.doesNotMatch(caption,/#HijabStyle/);
   assert.ok((caption.match(/#/g)||[]).length<=5);
  }
+});
+
+test('signed media probe retries network and missing media without sending a post',async()=>{
+ const url='https://example.invalid/media.mp4';
+ await assert.rejects(()=>inspectMedia(url,async()=>{throw new TypeError('network');}),e=>e instanceof PublishProblem&&e.code==='media_probe_network'&&e.retryable);
+ await assert.rejects(()=>inspectMedia(url,async()=>new Response(null,{status:503})),e=>e instanceof PublishProblem&&e.code==='media_unavailable'&&e.retryable);
+ await assert.rejects(()=>inspectMedia(url,async()=>new Response(null,{status:200})),e=>e instanceof PublishProblem&&e.code==='media_unavailable'&&e.retryable);
+ assert.deepEqual(await inspectMedia(url,async(_url,init)=>{assert.equal(init?.method,'HEAD');return new Response(null,{headers:{'content-type':'video/mp4','content-length':'1024'}});}),{mime:'video/mp4',size:1024});
 });
