@@ -1,13 +1,15 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {calendarError,legacyCalendar,isoDate,datePlus} from './calendar.ts';
-import {threadsAction,threadsWorker,threadsOAuthAction} from './threads.ts';
+import {threadsAction,threadsWorker} from './threads.ts';
+import {socialOAuthAction,oauthPublicConfig} from './social-oauth.ts';
+import {META_APP,META_GRAPH} from './meta-oauth.ts';
 import {scheduledPublication} from './scheduled-publisher.ts';
 const env=(n:string)=>Deno.env.get(n)||'';
 const named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),key=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const db=createClient(url,secret,opts);
-const APP='1142690281880683',PAGE='1468378443028346',IG='17841453819874948',GRAPH='https://graph.facebook.com/v27.0/';
+const APP=META_APP,PAGE='1468378443028346',IG='17841453819874948',GRAPH=META_GRAPH;
 const origins=new Set(['https://studio.ootd.web.id','http://127.0.0.1:4173']);
 const platforms=['facebook_feed','facebook_reels','instagram_feed','instagram_reels'];
 const publicConnection='state,page_name,instagram_username,expires_at,data_expires_at,checked_at';
@@ -61,7 +63,7 @@ async function queueForDate(date:string){
 async function snapshot(){
  const now=new Date().toISOString();
  const [c,s,q,h,e,p]=await Promise.all([db.from('ootd_social_connection').select(publicConnection).eq('id',true).single(),db.from('ootd_social_settings').select('enabled,platforms,days,times,caption_mode,calendar,updated_at').eq('id',true).single(),db.from('ootd_social_queue').select(queueFields).eq('editorial',false).gte('slot',now).order('slot',{ascending:true}).limit(80),db.from('ootd_social_queue').select(queueFields).eq('editorial',false).lt('slot',now).order('slot',{ascending:false}).limit(80),db.from('ootd_social_events').select('id,event,created_at').order('created_at',{ascending:false}).limit(20),db.from('products').select('id,name').eq('status','active').is('deleted_at',null).order('created_at',{ascending:false}).limit(200)]);
- if([c,s,q,h,e,p].some(x=>x.error))throw Error('Data automasi gagal dimuat.');
+ if([c,s,q,h,e,p].some(x=>x.error)||!s.data||!c.data)throw Error('Data automasi gagal dimuat.');
  const market=await db.rpc('ootd_market_status');if(market.error)throw Error('Sinkronisasi produk gagal dimuat.');
  const queue=[...q.data!,...h.data!];
  const [control,withReceipts]=await Promise.all([db.from('ootd_social_publish_control').select('enabled_since').eq('id',true).single(),attachReceipts(queue)]);
@@ -96,10 +98,11 @@ Deno.serve(async req=>{
   const raw=await req.text();if(raw.length>240000)return respond(400,{error:'Permintaan terlalu besar.'});
   let b;try{b=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
   if(!b||typeof b!=='object')return respond(400,{error:'Permintaan tidak valid.'});
-  if(b.action==='threads_oauth_start'||b.action==='threads_oauth_complete'){
+  if(['social_oauth_start','social_oauth_complete','social_oauth_config_save'].includes(b.action)){
    if(origin!=='https://studio.ootd.web.id')return respond(403,{error:'oauth_origin_invalid'});
-   try{return respond(200,await threadsOAuthAction(db,b,user.data.user.id,token));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'oauth_request_failed'});}
+   try{return respond(200,await socialOAuthAction(db,b,user.data.user.id,token,validate));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'oauth_request_failed'});}
   }
+  if(b.action==='threads_status'){const snapshot=await threadsAction(db,b);return respond(200,{...snapshot,oauth_config:await oauthPublicConfig(db,'threads')});}
   if(typeof b.action==='string'&&b.action.startsWith('threads_')){try{return respond(200,await threadsAction(db,b));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed'});}}
   if(['facebook_editorial_status','facebook_editorial_save','instagram_editorial_status','instagram_editorial_save'].includes(b.action)){
    const instagram=b.action.startsWith('instagram_');const prefix=instagram?'ootd_instagram_editorial':'ootd_facebook_editorial';
@@ -127,7 +130,7 @@ Deno.serve(async req=>{
    if(!isoDate(b.date))return respond(400,{error:'Tanggal tidak valid.'});
    return respond(200,{queue:await queueForDate(b.date)});
   }
-  if(b.action==='status')return respond(200,await snapshot());
+  if(b.action==='status')return respond(200,{...await snapshot(),oauth_config:await oauthPublicConfig(db,'meta')});
   if(b.action==='save_publish'){
    if(typeof b.enabled!=='boolean')return respond(400,{error:'Pengaturan publikasi tidak valid.'});
    // Deployment gate is independent from the owner setting. An unverified worker
@@ -148,8 +151,9 @@ Deno.serve(async req=>{
   if(b.action==='connect'){
    const c={token:typeof b.token==='string'?b.token.trim():'',appSecret:typeof b.appSecret==='string'?b.appSecret.trim():''};
    if(!/^[A-Za-z0-9_-]{30,10000}$/.test(c.token)||! /^[a-f0-9]{32}$/i.test(c.appSecret))return respond(400,{error:'Periksa Page Access Token dan App Secret.'});
+   const current=await db.from('ootd_social_connection').select('revision').eq('id',true).single();if(current.error)throw Error('Koneksi gagal diperiksa.');
    const {verified,credentials}=await validate(c);
-   const store=await db.rpc('ootd_social_store_secret',{value:JSON.stringify(credentials),metadata:verified});if(store.error)throw Error('Penyimpanan kredensial gagal.');
+   const store=await db.rpc('ootd_social_oauth_store_meta',{p_value:JSON.stringify(credentials),p_metadata:verified,p_expected:current.data.revision});if(store.error||store.data!==true)throw Error('Koneksi berubah. Coba lagi.');
    await event('token_saved');return respond(200,await snapshot());
   }
   if(b.action==='check'){
