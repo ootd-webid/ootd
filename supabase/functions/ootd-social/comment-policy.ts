@@ -9,8 +9,10 @@ export function commentDecision(raw:unknown,id:string){
  // Entire comment must be an unambiguous acknowledgement. Mixed, ironic or long comments stay manual.
  const positive=/^(?:terima kasih|terimakasih|makasih|thanks|thank you|bagus(?: banget)?|keren(?: banget)?|cantik(?: banget)?|suka(?: banget)?|masya ?allah)(?:\s+(?:kak|ka|min|admin))?[.!\s]*(?:[❤♥😍🥰👍✨😊🙏️\s]*)$/iu.test(text)&&text.length<=80;
  if(!positive)return {reason:'other',excerpt,proposal:null};
- const variant=Array.from(id).reduce((n,c)=>(n+c.charCodeAt(0))%replies.length,0);
- return {reason:'positive',excerpt,proposal:replies[variant]};
+ const tone=/^(?:terima kasih|terimakasih|makasih|thanks|thank you)/iu.test(text)?'thanks':/^(?:bagus|keren|cantik|suka)/iu.test(text)?'compliment':'general';
+ const pool=tone==='thanks'?['Sama-sama, Kak! Semoga bermanfaat.','Sama-sama, Kak. Senang bisa berbagi inspirasi!','Dengan senang hati, Kak!']:tone==='compliment'?['Makasih, Kak! Senang kalau inspirasinya cocok.','Terima kasih, Kak! Semoga jadi inspirasi untuk outfit berikutnya.','Senang Kakak suka! Terima kasih sudah mampir.']:replies;
+ const variant=Array.from(id).reduce((n,c)=>(n+c.charCodeAt(0))%pool.length,0);
+ return {reason:'positive',excerpt,proposal:pool[variant]};
 }
 export function commentIdentity(provider:string,c:Record<string,unknown>,ownId:string,ownUsername:string){
  const id=typeof c.id==='string'&&/^[0-9_]{1,100}$/.test(c.id)?c.id:null;

@@ -154,15 +154,25 @@ async function renderEditorial(dir,output,body,style){
  await command('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i','color=c=0x'+bg+':s=1080x1350','-vf',filters.join(','),'-frames:v','1','-q:v','3','-pix_fmt','yuvj420p',output]);
  const p=await probe(output),v=p.streams?.[0];if(v?.codec_name!=='mjpeg'||v.width!==1080||v.height!==1350||(await stat(output)).size>2*1024*1024)throw problem('output_invalid');
 }
-async function editorialRun(){
+// A failed artwork must not block unrelated jobs. The database lease expires
+// naturally; do not resubmit a claimed asset or bypass the attempt cap.
+async function editorialBatch(claim,process,report=()=>{}){
+ let ready=0,deferred=0;
  for(let i=0;i<8;i++){
-  const {job}=await call('editorial-claim');if(!job)break;
+  const job=await claim();if(!job)break;
+  try{await process(job);ready++;}catch(e){deferred++;report(safeCode(e));}
+ }
+ return {ready,deferred};
+}
+async function editorialRun(){
+ const result=await editorialBatch(async()=>{const {job}=await call('editorial-claim');return job;},async job=>{
   const dir=await mkdtemp(join(tmpdir(),'ootd-editorial-'));
   try{const out=join(dir,'editorial.jpg');await renderEditorial(dir,out,job.caption,job.style);const bytes=await readFile(out);
    await call('editorial-upload',{'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease,'Content-Type':'image/jpeg','Content-Length':String(bytes.length)},bytes);
-   console.log('Editorial artwork ready.');
   }finally{await rm(dir,{recursive:true,force:true});}
- }
+ },code=>console.log('Editorial artwork deferred: '+code));
+ console.log('Editorial artwork ready: '+result.ready+'; deferred: '+result.deferred);
+ return result;
 }
 async function convertJournal(input,output,mime){
  const b=await readFile(input);
@@ -190,6 +200,9 @@ async function journalRun(){
  }
 }
 async function selfTest(){
+ let next=0;const seen=[];
+ const batch=await editorialBatch(async()=>next<3?++next:null,async job=>{seen.push(job);if(job===1)throw problem('conversion_failed');});
+ if(batch.ready!==2||batch.deferred!==1||seen.join(',')!=='1,2,3')throw problem('editorial_batch_regression');
  const dir=await mkdtemp(join(tmpdir(),'ootd-media-test-'));
  try{
   const webp=join(dir,'photo.webp'),jpg=join(dir,'out.jpg'),webm=join(dir,'video.webm'),mp4=join(dir,'out.mp4'),live=join(dir,'live.webm'),liveMp4=join(dir,'live.mp4');
@@ -226,9 +239,9 @@ async function auditThreadsVideo(){
  }}finally{await rm(dir,{recursive:true,force:true});}
 }
 async function run(){
- let ready=0,failed=0,cleanupFailed=false;
+ let ready=0,failed=0,cleanupFailed=false,editorialFailed=false;
  try{await journalRun();}catch{console.log('Journal narration worker deferred.');}
- try{await editorialRun();}catch{console.log('Editorial artwork deferred.');}
+ try{const result=await editorialRun();editorialFailed=result.deferred>0;}catch{editorialFailed=true;console.log('Editorial claim deferred.');}
  try{const {removed}=await call('cleanup');console.log('Expired social cache files removed: '+removed);}catch{cleanupFailed=true;console.log('Cache cleanup deferred.');}
  for(let i=0;i<8;i++){
   const {job}=await call('claim');
@@ -251,6 +264,7 @@ async function run(){
  console.log('Renditions ready: '+ready+'; deferred: '+failed);
  try{await auditThreadsVideo();}catch{console.log('Threads video audit deferred (read-only).');}
  if(cleanupFailed)throw problem('cleanup_failed');
+ if(editorialFailed)throw problem('editorial_batch_deferred');
 }
 try{if(process.argv.includes('--self-test'))await selfTest();else await run();}
 catch(e){console.error('Media worker stopped: '+(String(e?.message).match(/^(oidc_[a-z]+|worker_http_[0-9]+)$/)?.[0]??safeCode(e)));process.exitCode=1;}

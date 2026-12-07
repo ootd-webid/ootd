@@ -12,3 +12,10 @@ test('unknown or own author is never automatically processed',()=>{
  assert.equal(commentIdentity('threads',{...c,username:'someone',is_reply_owned_by_me:false},'99','ootd.web.id')?.id,'42');
  assert.equal(commentIdentity('facebook',{id:'42',message:'Bagus',created_time:c.timestamp,from:{id:'99'},can_comment:true},'99','ootd.web.id'),null);
 });
+
+test('reply tone follows the exact acknowledgment without expanding auto-send eligibility',()=>{
+ assert.match(commentDecision('Makasih kak ❤️','42').proposal??'',/Sama-sama|Dengan senang hati/);
+ assert.match(commentDecision('Cantik banget','42').proposal??'',/Makasih|Terima kasih|Senang Kakak suka/);
+ assert.equal(commentDecision('Keren','42').proposal,commentDecision('Keren','42').proposal);
+ for(const s of ['Cantik tapi harganya berapa','Keren?','Makasih, stoknya ada?','Makasih kak refund belum masuk'])assert.equal(commentDecision(s,'42').proposal,null);
+});
