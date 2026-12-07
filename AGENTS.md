@@ -39,3 +39,5 @@
 - Centralize social credentials in Pengaturan → Integrasi: one shared Meta connection for Facebook/Instagram and a separate Threads connection on the same screen. Keep credentials out of content and publication scheduling; retain owner verification, masked inputs, and existing authenticated API actions.
 
 - Social Connect OAuth architecture and security gates are defined in [docs/social-connect-oauth.md](docs/social-connect-oauth.md). Use provider consent instead of routine manual token entry; keep the existing manual fallback, fixed account identity checks, Vault, owner gate and publication safety. Do not activate OAuth until actual provider configuration and end-to-end consent are verified.
+
+- The Integrasi screen uses one dedicated SocialIntegrations workspace with aligned Facebook, Instagram and Threads rows, shared Meta status, independent Threads status, a single advanced disclosure for manual credentials, and provider-specific check/reconnect actions. Do not mount publication/queue components in Integrasi. Show OAuth only when available; retain the owner gate and manual recovery.

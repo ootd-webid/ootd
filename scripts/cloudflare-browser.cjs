@@ -576,13 +576,13 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.ok(await page.locator('.studio-page-heading h1').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)<=28),'compact page heading');
  await page.getByRole('button',{name:'Lainnya',exact:true}).click();
  await page.getByRole('dialog',{name:'Lainnya'}).getByRole('button',{name:'Pengaturan',exact:true}).click();await page.getByRole('button',{name:'Integrasi',exact:true}).click();
- await page.getByRole('heading',{name:'Koneksi Meta (Facebook & Instagram)',exact:true}).waitFor();assert.equal(await page.getByLabel('Kode authenticator',{exact:true}).count(),0);
- await page.getByRole('heading',{name:'Koneksi Meta (Facebook & Instagram)',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Integrasi akun',exact:true}).waitFor();assert.equal(await page.getByLabel('Kode authenticator',{exact:true}).count(),0);
+ await page.getByRole('region',{name:'Integrasi media sosial'}).waitFor();
 
- await page.getByRole('button',{name:'Hubungkan',exact:true}).click();await page.getByLabel('Access Token Meta',{exact:true}).waitFor();assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).getAttribute('type'),'password');await page.getByLabel('Access Token Meta',{exact:true}).fill('fixture-token-not-real');await page.getByLabel('Meta App Secret',{exact:true}).fill('00000000000000000000000000000000');await page.getByRole('button',{name:'Validasi & simpan',exact:true}).click();await page.getByRole('alert').filter({hasText:'Izin belum lengkap'}).waitFor();assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).inputValue(),'fixture-token-not-real');await page.getByRole('button',{name:'Batal',exact:true}).click();
+ assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).count(),0);assert.equal(await page.locator('.social-connect-card').count(),1);assert.equal(await page.locator('.social-connect-account').count(),3);await page.getByText('Konfigurasi lanjutan',{exact:true}).click();await page.getByRole('button',{name:'Token manual Meta',exact:true}).click();await page.getByLabel('Access Token Meta',{exact:true}).waitFor();assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).getAttribute('type'),'password');await page.getByLabel('Access Token Meta',{exact:true}).fill('fixture-token-not-real');await page.getByLabel('Meta App Secret',{exact:true}).fill('00000000000000000000000000000000');await page.getByRole('button',{name:'Validasi & simpan',exact:true}).click();await page.getByRole('alert').filter({hasText:'Izin belum lengkap'}).waitFor();assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).inputValue(),'fixture-token-not-real');await page.getByRole('button',{name:'Batal',exact:true}).click();
  await page.getByRole('button',{name:'Cek token Threads',exact:true}).click();
  await page.getByText('Token tidak valid / kedaluwarsa',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Perbarui token Threads',exact:true}).click();
+ await page.getByRole('button',{name:'Token manual Threads',exact:true}).click();
  const threadsToken=page.getByLabel('Threads Access Token',{exact:true});
  await threadsToken.waitFor();assert.equal(await threadsToken.getAttribute('type'),'password');
  await threadsToken.fill('fixture-threads-token');await page.getByLabel('Threads App Secret',{exact:true}).fill('00000000000000000000000000000000');
@@ -595,7 +595,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('button',{name:'Threads',exact:true}).click();
  await page.getByRole('heading',{name:'Strategi konten otomatis',exact:true}).waitFor();
  assert.equal(await page.getByLabel('Threads Access Token',{exact:true}).count(),0);
- assert.equal(await page.getByRole('button',{name:'Perbarui token Threads',exact:true}).count(),0);
+ assert.equal(await page.getByRole('button',{name:'Token manual Threads',exact:true}).count(),0);
   await page.getByRole('heading',{name:'AI Editorial Engine',exact:true}).waitFor();
   await page.getByLabel('Jam terbit WIB',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('Jam terbit WIB',{exact:true}).inputValue(),'08:00');
