@@ -41,3 +41,5 @@
 - Social Connect OAuth architecture and security gates are defined in [docs/social-connect-oauth.md](docs/social-connect-oauth.md). Use provider consent instead of routine manual token entry; keep the existing manual fallback, fixed account identity checks, Vault, owner gate and publication safety. Do not activate OAuth until actual provider configuration and end-to-end consent are verified.
 
 - The Integrasi screen uses one dedicated SocialIntegrations workspace with aligned Facebook, Instagram and Threads rows, shared Meta status, independent Threads status, a single advanced disclosure for manual credentials, and provider-specific check/reconnect actions. Do not mount publication/queue components in Integrasi. Show OAuth only when available; retain the owner gate and manual recovery.
+
+- Keep SocialIntegrations compact: provider check/reconnect actions on group headings, no repeated connection-count subtitles, semantic green/warning/red status with light/dark contrast, and the advanced disclosure reachable without excessive desktop scrolling. A valid label means valid at last check, not proof of a live successful publication.

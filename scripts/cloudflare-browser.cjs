@@ -581,7 +581,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
 
  assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).count(),0);assert.equal(await page.locator('.social-connect-card').count(),1);assert.equal(await page.locator('.social-connect-account').count(),3);await page.getByText('Konfigurasi lanjutan',{exact:true}).click();await page.getByRole('button',{name:'Token manual Meta',exact:true}).click();await page.getByLabel('Access Token Meta',{exact:true}).waitFor();assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).getAttribute('type'),'password');await page.getByLabel('Access Token Meta',{exact:true}).fill('fixture-token-not-real');await page.getByLabel('Meta App Secret',{exact:true}).fill('00000000000000000000000000000000');await page.getByRole('button',{name:'Validasi & simpan',exact:true}).click();await page.getByRole('alert').filter({hasText:'Izin belum lengkap'}).waitFor();assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).inputValue(),'fixture-token-not-real');await page.getByRole('button',{name:'Batal',exact:true}).click();
  await page.getByRole('button',{name:'Cek token Threads',exact:true}).click();
- await page.getByText('Token tidak valid / kedaluwarsa',{exact:true}).waitFor();
+ await page.getByText('Token tidak valid / kedaluwarsa',{exact:true}).waitFor();assert.equal(await page.getByText('Token tidak valid / kedaluwarsa',{exact:true}).getAttribute('data-tone'),'invalid');
  await page.getByRole('button',{name:'Token manual Threads',exact:true}).click();
  const threadsToken=page.getByLabel('Threads Access Token',{exact:true});
  await threadsToken.waitFor();assert.equal(await threadsToken.getAttribute('type'),'password');
@@ -589,7 +589,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('button',{name:'Validasi & simpan Threads',exact:true}).click();
  await page.getByRole('alert').filter({hasText:'Token Threads ditolak'}).waitFor();
  await page.getByRole('button',{name:'Batal',exact:true}).click();
- for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'integration overflow '+width);}
+ await page.getByText('Konfigurasi lanjutan',{exact:true}).click();for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'integration overflow '+width);}assert.ok(await page.locator('.social-connect').evaluate(el=>el.getBoundingClientRect().height<520),'compact integration panel');
  await page.setViewportSize({width:360,height:800});
  await page.getByRole('button',{name:'Publikasi & suara',exact:true}).click();
  await page.getByRole('button',{name:'Threads',exact:true}).click();
