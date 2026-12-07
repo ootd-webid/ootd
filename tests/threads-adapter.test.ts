@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {prepareThreads,threadsText,validateThreadsMetadata,THREADS_APP,type ThreadsTransport} from '../supabase/functions/ootd-social/threads-adapter';
+import {prepareThreads,threadsText,validateThreadsMetadata,threadsContainerRetryable,THREADS_APP,type ThreadsTransport} from '../supabase/functions/ootd-social/threads-adapter';
 test('Threads preparation never sends a public request before explicit send',async()=>{
  const calls:{path:string;params:Record<string,string>}[]=[];let n=10;
  const t:ThreadsTransport={get:async()=>({status:'FINISHED'}),post:async(path,params)=>{calls.push({path,params});return {id:String(n++)};},wait:async()=>{}};
@@ -22,4 +22,29 @@ test('Threads debug metadata without optional Facebook fields is accepted only w
  assert.throws(()=>validateThreadsMetadata({...base,scopes:[]},now),/threads_basic_missing/);
  assert.throws(()=>validateThreadsMetadata({...base,user_id:null},now),/threads_debug_user_missing/);
  assert.throws(()=>validateThreadsMetadata({...base,expires_at:1000},now),/threads_expiry_invalid/);
+});
+
+test('slow video saves container before polling and resumes without another create or premature publish',async()=>{
+ const posts:{path:string;params:Record<string,string>}[]=[];let saved:string|undefined;let polls=0,ready=false;
+ const t:ThreadsTransport={get:async(path)=>{assert.equal(path,'42');assert.equal(saved,'42');polls++;return {status:ready?'FINISHED':'IN_PROGRESS'};},post:async(path,params)=>{posts.push({path,params});return {id:path.endsWith('/threads_publish')?'99':'42'};},wait:async()=>{}};
+ const media=[{url:'https://example.com/video.mp4',type:'video' as const}];
+ await assert.rejects(prepareThreads(t,'1','Caption','OOTD','reels',media,{save:async id=>{saved=id;}}),/threads_container_processing/);
+ assert.equal(polls,12);assert.equal(posts.length,1);assert.equal(saved,'42');
+ ready=true;
+ const send=await prepareThreads(t,'1','Caption','OOTD','reels',media,{container:saved,save:async()=>{throw Error('duplicate container');}});
+ assert.equal(posts.length,1);assert.equal(await send(),'99');assert.equal(posts.length,2);assert.equal(posts[1].params.creation_id,'42');
+});
+test('terminal video status never publishes or creates a replacement',async()=>{
+ for(const status of ['ERROR','EXPIRED','PUBLISHED','UNKNOWN']){
+  const t:ThreadsTransport={get:async()=>({status}),post:async()=>{throw Error('unexpected POST');},wait:async()=>{}};
+  await assert.rejects(prepareThreads(t,'1','Caption','OOTD','reels',[{url:'https://example.com/video.mp4',type:'video'}],{container:'42',save:async()=>{throw Error('unexpected save');}}),/threads_container_rejected/);
+ }
+});
+test('video checkpoint save failure stops before polling and publishing',async()=>{
+ const t:ThreadsTransport={get:async()=>{throw Error('unexpected poll');},post:async()=>({id:'42'}),wait:async()=>{}};
+ await assert.rejects(prepareThreads(t,'1','Caption','OOTD','reels',[{url:'https://example.com/video.mp4',type:'video'}],{save:async()=>{throw Error('checkpoint write failed');}}),/checkpoint write failed/);
+});
+test('only transient pre-send errors can defer the known container',()=>{
+ for(const code of ['threads_container_processing','threads_network_error','threads_response_invalid','threads_http_429','threads_http_503'])assert.equal(threadsContainerRetryable(code),true);
+ for(const code of ['threads_container_rejected','threads_http_401','threads_http_403','threads_container_payload_changed','threads_receipt_missing'])assert.equal(threadsContainerRetryable(code),false);
 });
