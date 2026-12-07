@@ -28,6 +28,7 @@ export function parseThreadsTokenResponse(raw:string){
 export function threadsOAuthStage(path:string,params:Record<string,string>){
  if(path==='oauth/access_token'&&params.grant_type==='authorization_code')return 'code_exchange';
  if(path==='access_token'&&params.grant_type==='th_exchange_token')return 'long_exchange';
+ if(path==='refresh_access_token'&&params.grant_type==='th_refresh_token')return 'refresh';
  if(path==='oauth/access_token'&&params.grant_type==='client_credentials')return 'app_token';
  if(path==='debug_token')return 'debug_token';
  if(path==='me')return 'profile';
@@ -47,7 +48,7 @@ export function threadsRequest(path:string,params:Record<string,string>,token:st
  const u=new URL(path,'https://graph.threads.net/');
  if(u.origin!=='https://graph.threads.net')throw Error('invalid_threads_path');
  const stage=threadsOAuthStage(path,params);
- const long=stage==='long_exchange';
+ const long=stage==='long_exchange'||stage==='refresh';
  if(method==='GET')for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
  if(long){if(method!=='GET'||!token)throw Error('oauth_input_invalid');u.searchParams.set('access_token',token);}
  return {url:u,headers:token&&!long?{Authorization:'Bearer '+token}:{},body:method==='POST'?new URLSearchParams(params):undefined,stage};

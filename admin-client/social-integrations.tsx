@@ -8,8 +8,9 @@ type Provider='meta'|'threads';
 type MetaConnection={state:string;page_name:string|null;instagram_username:string|null;expires_at:string|null;data_expires_at:string|null;checked_at:string|null};
 type ThreadsConnection={state:string;username:string|null;expires_at:string|null;checked_at:string|null;enabled:boolean};
 type OAuthConfig={app_id:string;redirect_uri:string;configured:boolean;revision:number;login_config_id:string|null;verified_at:string|null;ready:boolean};
-type MetaSnapshot={connection:MetaConnection;oauth_config?:OAuthConfig};
-type ThreadsSnapshot={connection:ThreadsConnection;oauth_config?:OAuthConfig};
+type Health={state:string;code:string|null;checked_at:string|null;last_success_at:string|null;running:boolean;expired_lease:boolean};
+type MetaSnapshot={connection:MetaConnection;oauth_config?:OAuthConfig;health?:Health|null};
+type ThreadsSnapshot={connection:ThreadsConnection;oauth_config?:OAuthConfig;health?:Health|null};
 const connectionErrors:Record<string,string>={oauth_not_ready:'OAuth belum diaktifkan. Gunakan koneksi yang sudah tersimpan.',oauth_start_rejected:'Terlalu banyak percobaan atau sesi berubah. Coba lagi nanti.',oauth_state_expired_or_used:'Otorisasi kedaluwarsa atau sudah digunakan. Hubungkan ulang dari Studio.',oauth_app_not_configured:'Konfigurasi App Secret diperlukan terlebih dahulu.',oauth_session_invalid:'Sesi berubah. Masuk kembali dan mulai otorisasi baru.',oauth_account_invalid:'Identitas akun Threads tidak valid.',oauth_token_invalid:'Meta tidak mengembalikan token yang valid.',oauth_input_invalid:'Respons otorisasi tidak valid.',threads_connection_changed:'Koneksi sudah berubah. Mulai otorisasi baru.',threads_debug_missing:'Meta tidak mengembalikan metadata token. Buat token baru melalui Generator Token Pengguna.',threads_token_invalid:'Token Threads ditolak atau sudah tidak valid.',threads_app_mismatch:'Token bukan milik aplikasi OOTD Studio.',threads_basic_missing:'Token belum memiliki izin threads_basic.',threads_publish_scope_missing:'Token belum memiliki izin threads_content_publish. Buat token baru dengan izin ini.',threads_debug_user_missing:'Identitas pengguna tidak tersedia pada metadata token.',threads_account_mismatch:'Token bukan untuk akun @ootd.web.id.',threads_expiry_invalid:'Masa berlaku token tidak valid atau telah habis.',threads_credentials_invalid:'Periksa format token dan Threads App Secret.',threads_app_token_invalid:'Meta tidak mengembalikan token aplikasi. Periksa Threads App Secret.',threads_http_400:'Meta menolak permintaan. Periksa token dan Threads App Secret.',threads_http_401:'Meta menolak autentikasi Threads.',threads_http_403:'Meta menolak izin akses Threads.',threads_network_error:'Koneksi ke Threads API gagal. Coba kembali.'};
 function oauthFailureText(code:string){
  const m=/^threads_(code_exchange|long_exchange|app_token|debug_token|profile)_(?:http_[0-9]{3}|network_error)$/.exec(code);
@@ -31,7 +32,7 @@ function connectionStatus(c:MetaConnection|ThreadsConnection|undefined,busy:bool
  if(c.state==='valid')return 'Valid saat diperiksa';
  return 'Belum terverifikasi';
 }
-function useConnection<T extends {oauth_config?:OAuthConfig}>(provider:Provider){
+function useConnection<T extends {oauth_config?:OAuthConfig;health?:Health|null}>(provider:Provider){
  const [data,setData]=useState<T|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState(''),[manualError,setManualError]=useState('');
  const lock=useRef(false);
  async function run(action:string,body:Record<string,unknown>={},success=''){
@@ -46,6 +47,12 @@ function useConnection<T extends {oauth_config?:OAuthConfig}>(provider:Provider)
   catch(e){setError(e instanceof Error?(connectionErrors[e.message]||'Otorisasi Threads belum tersedia.'):'Otorisasi Threads belum tersedia.');lock.current=false;setBusy(false);}
  }
  return {data,busy,notice,error,manualError,clearManualError:()=>setManualError(''),run,beginOAuth,setNotice};
+}
+function HealthNotice({health,expires,dataExpires}:{health:Health|null|undefined;expires?:string|null;dataExpires?:string|null}){
+ const soon=[expires,dataExpires].filter((x):x is string=>!!x).map(x=>Date.parse(x)).some(x=>x<=Date.now()+7*86400000);
+ const warning=health?.expired_lease?'Pemeriksaan otomatis belum selesai. Cek kembali.':health?.state==='attention'?'Pemeriksaan terakhir mengalami gangguan; koneksi sebelumnya dipertahankan.':health?.state==='invalid'?'Otorisasi ulang diperlukan.':null;
+ // Healthy and invalid checks already update the connection's checked_at; avoid repeating that date.
+ return <>{warning&&<small role="status" className="social-connect-pending social-connect-health-warning">{warning}{health?.code?' ('+health.code+')':''}{health?.state==='attention'&&health.checked_at?' · '+when(health.checked_at):''}</small>}{soon&&health?.state!=='invalid'&&<small role="status" className="social-connect-pending social-connect-health-warning">Token atau akses data akan habis dalam 7 hari atau kurang. Periksa koneksi.</small>}</>;
 }
 function Account({icon,name,account,status,tone}:{icon:'facebook'|'instagram'|'threads';name:string;account:string;status:string;tone:ConnectionTone}){
  return <div className="social-connect-account"><span className="social-connect-icon"><Icon name={icon}/></span><div className="social-connect-identity"><strong>{name}</strong><small>{account}</small></div><span className="social-connect-status" data-tone={tone}>{status}</span></div>;
@@ -74,22 +81,24 @@ export function SocialIntegrations(){
  const activeMeta=!!mc&&mc.state!=='disconnected',activeThreads=!!tc&&tc.state!=='disconnected';
  const selected=disconnect==='meta'?meta:threads;
  return <section className="social-connect" aria-label="Integrasi media sosial">
- <header className="social-connect-heading"><h2>Integrasi akun</h2><button className="btn alt social-connect-check-all" disabled={meta.busy||threads.busy} onClick={()=>{void meta.run(activeMeta?'check':'status');void threads.run(activeThreads?'threads_check':'threads_status');}}><Icon name="refresh"/>Cek semua</button></header>
+ <header className="social-connect-heading"><h2>Integrasi akun</h2><button className="btn alt social-connect-check-all" disabled={meta.busy||threads.busy} onClick={()=>{void meta.run('social_health_check',{provider:'meta'});void threads.run('social_health_check',{provider:'threads'});}}><Icon name="refresh"/>Cek semua</button></header>
  {callbackBusy&&<p role="status">Memvalidasi otorisasi…</p>}{callbackNotice&&<p role="status">{callbackNotice}</p>}
  <div className="panel social-connect-card" aria-label="Koneksi Meta dan Threads">
  <section className="social-connect-group" aria-label="Meta Facebook dan Instagram">
- <div className="social-connect-group-heading"><h3>Meta</h3><div className="social-connect-actions"><button className="btn alt" disabled={meta.busy} onClick={()=>void meta.run(activeMeta?'check':'status')}><Icon name="refresh"/>Cek status Meta</button>{meta.data?.oauth_config?.ready&&<button className="btn" disabled={meta.busy||callbackBusy} onClick={()=>void meta.beginOAuth()}>{activeMeta?'Hubungkan ulang Meta':'Hubungkan Meta'}</button>}</div></div>
+ <div className="social-connect-group-heading"><h3>Meta</h3><div className="social-connect-actions"><button className="btn alt" disabled={meta.busy} onClick={()=>void meta.run('social_health_check',{provider:'meta'})}><Icon name="refresh"/>Cek status Meta</button>{meta.data?.oauth_config?.ready&&<button className="btn" disabled={meta.busy||callbackBusy} onClick={()=>void meta.beginOAuth()}>{activeMeta?'Hubungkan ulang Meta':'Hubungkan Meta'}</button>}</div></div>
  <Account icon="facebook" name="Facebook" account={mc?.page_name||'OOTD'} status={ms} tone={connectionTone(ms,meta.error)}/>
  <Account icon="instagram" name="Instagram" account={mc?.instagram_username?'@'+mc.instagram_username:'@ootd.web.id'} status={ms} tone={connectionTone(ms,meta.error)}/>
  <dl className="social-connect-meta"><div><dt>Token</dt><dd>{mc?.expires_at?when(mc.expires_at):ms==='Valid saat diperiksa'?'Tanpa tanggal tetap':'—'}</dd></div><div><dt>Akses data</dt><dd>{when(mc?.data_expires_at)}</dd></div><div><dt>Terakhir diperiksa</dt><dd>{when(mc?.checked_at)}</dd></div></dl>
  {meta.error&&<p className="automation-notice is-error" role="alert">{meta.error}</p>}{meta.notice&&<p className="automation-notice" role="status">{meta.notice}</p>}
+ <HealthNotice health={meta.data?.health} expires={mc?.expires_at} dataExpires={mc?.data_expires_at}/>
  {!meta.data?.oauth_config?.ready&&<small className="social-connect-pending">OAuth Meta belum diaktifkan</small>}
  </section>
  <section className="social-connect-group" aria-label="Koneksi Threads">
- <div className="social-connect-group-heading"><h3>Threads</h3><div className="social-connect-actions"><button className="btn alt" disabled={threads.busy} onClick={()=>void threads.run(activeThreads?'threads_check':'threads_status')}><Icon name="refresh"/>Cek token Threads</button>{threads.data?.oauth_config?.ready&&<button className="btn" disabled={threads.busy} onClick={()=>void threads.beginOAuth()}>{activeThreads?'Hubungkan ulang Threads':'Hubungkan Threads'}</button>}</div></div>
+ <div className="social-connect-group-heading"><h3>Threads</h3><div className="social-connect-actions"><button className="btn alt" disabled={threads.busy} onClick={()=>void threads.run('social_health_check',{provider:'threads'})}><Icon name="refresh"/>Cek token Threads</button>{threads.data?.oauth_config?.ready&&<button className="btn" disabled={threads.busy} onClick={()=>void threads.beginOAuth()}>{activeThreads?'Hubungkan ulang Threads':'Hubungkan Threads'}</button>}</div></div>
  <Account icon="threads" name="Threads" account={tc?.username?'@'+tc.username:'@ootd.web.id'} status={ts} tone={connectionTone(ts,threads.error)}/>
  <dl className="social-connect-meta"><div><dt>Token hingga</dt><dd>{when(tc?.expires_at)}</dd></div><div><dt>Publikasi otomatis</dt><dd>{tc?tc.enabled?'Aktif':'Nonaktif':'—'}</dd></div><div><dt>Terakhir diperiksa</dt><dd>{when(tc?.checked_at)}</dd></div></dl>
  {threads.error&&<p className="automation-notice is-error" role="alert">{threads.error}</p>}{threads.notice&&<p className="automation-notice" role="status">{threads.notice}</p>}
+ <HealthNotice health={threads.data?.health} expires={tc?.expires_at}/>
  {!threads.data?.oauth_config?.ready&&<small className="social-connect-pending">OAuth Threads belum diaktifkan</small>}
  </section>
  </div>

@@ -207,7 +207,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.equal(login.headers()['x-robots-tag'],'noindex, nofollow');assert.equal(login.headers()['strict-transport-security'],'max-age=15552000');assert.equal(login.headers()['x-frame-options'],'DENY');assert.ok(!login.headers()['content-security-policy'].includes('unsafe-inline'));
  await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  assert.equal(await page.getByLabel('Email',{exact:true}).inputValue(),'');assert.equal(await page.getByLabel('Kata sandi',{exact:true}).getAttribute('type'),'password');
- await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Lewati ke konten utama');await page.keyboard.press('Enter');assert.equal(new URL(page.url()).hash,'#main-content');await page.goto(studio+'/');await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
+ await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Lewati ke konten utama');await page.keyboard.press('Enter');await page.waitForURL(u=>u.hash==='#main-content',{timeout:5000});assert.equal(new URL(page.url()).hash,'#main-content');await page.goto(studio+'/');await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  assert.equal(await page.getByRole('navigation',{name:'Navigasi admin'}).count(),0);
  await page.waitForURL(studio+'/');
  await page.getByRole('button',{name:'Ganti tema'}).click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
@@ -260,7 +260,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   }finally{globalThis.fetch=originalFetch;}
   return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
  });
- let overviewFixture=false;
+ let overviewFixture=false,threadsHealthChecks=0;
  await page.route(authOrigin+'/**',async route=>{
   const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':studio,'access-control-allow-headers':req.headers()['access-control-request-headers']||'authorization, apikey, x-upsert, content-type, x-client-info','access-control-allow-methods':'GET, HEAD, POST, PATCH, OPTIONS','content-type':'application/json'};
   const reply=(status,data)=>route.fulfill({status,headers,body:JSON.stringify(data)});
@@ -297,7 +297,11 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
    if(b.action==='connect')return reply(400,{error:'Izin belum lengkap: instagram_content_publish.'});
    if(b.action==='threads_status')return reply(200,{connection:{state:'valid',username:'ootd.web.id',expires_at:'2099-01-01T00:00:00Z',checked_at:'2026-12-07T00:00:00Z',enabled:true},strategy:{enabled:true,times:['08:00','10:00','16:00','19:30'],revision:1},queue:[]});
    if(b.action==='threads_insights_status'||b.action==='threads_insights_refresh')return reply(200,{sync:{state:'ready',checked_at:null,error_code:null},posts:[],groups:[]});
-   if(b.action==='threads_check')return reply(200,{connection:{state:'invalid',username:'ootd.web.id',expires_at:'2099-01-01T00:00:00Z',checked_at:'2026-12-07T00:00:00Z',enabled:true},strategy:{enabled:true,times:['08:00','10:00','16:00','19:30'],revision:1},queue:[]});
+   if(b.action==='social_health_check'){
+    assert.equal(b.provider,'threads');
+    const transient=++threadsHealthChecks===1;
+    return reply(200,{connection:{state:transient?'valid':'invalid',username:'ootd.web.id',expires_at:'2099-01-01T00:00:00Z',checked_at:'2026-12-07T00:00:00Z',enabled:true},health:{state:transient?'attention':'invalid',code:transient?'provider_unavailable':'token_expired',checked_at:'2026-12-07T00:00:00Z',last_success_at:null,running:false,expired_lease:false},strategy:{enabled:true,times:['08:00','10:00','16:00','19:30'],revision:1},queue:[]});
+   }
    if(b.action==='threads_connect'){assert.equal(b.token,'fixture-threads-token');assert.equal(b.appSecret,'00000000000000000000000000000000');return reply(400,{error:'threads_token_invalid'});}
    if(b.action==='save_calendar'){assert.equal(b.enabled,true);assert.equal(b.calendar.dates[Object.keys(b.calendar.dates)[0]]?.length,5);socialSettings={...socialSettings,enabled:b.enabled,caption_mode:b.caption_mode,calendar:b.calendar,updated_at:'2026-12-01T00:00:01Z'};socialQueue=[{id:'fixture-draft',platform:'facebook_text',slot:Object.keys(b.calendar.dates)[0]+'T15:30:00+07:00',product_name:'Draf terjadwal uji',caption:'Caption fixture\n\n#afiliasi',affiliate_url:'https://s.shopee.co.id/fixture',state:'draft',content_kind:'text',media_paths:[],revision:0}];}
    if(b.action==='edit_draft'){assert.equal(b.id,'fixture-draft');assert.equal(b.revision,0);assert.equal(b.caption,'Caption natural uji');assert.deepEqual(b.media_paths,[]);socialQueue[0]={...socialQueue[0],caption:b.caption+'\n\n#afiliasi',revision:1,edited_at:'2026-12-01T00:00:02Z'};}
@@ -580,6 +584,10 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('region',{name:'Integrasi media sosial'}).waitFor();
 
  assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).count(),0);assert.equal(await page.locator('.social-connect-card').count(),1);assert.equal(await page.locator('.social-connect-account').count(),3);await page.getByText('Konfigurasi lanjutan',{exact:true}).click();await page.getByRole('button',{name:'Token manual Meta',exact:true}).click();await page.getByLabel('Access Token Meta',{exact:true}).waitFor();assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).getAttribute('type'),'password');await page.getByLabel('Access Token Meta',{exact:true}).fill('fixture-token-not-real');await page.getByLabel('Meta App Secret',{exact:true}).fill('00000000000000000000000000000000');await page.getByRole('button',{name:'Validasi & simpan',exact:true}).click();await page.getByRole('alert').filter({hasText:'Izin belum lengkap'}).waitFor();assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).inputValue(),'fixture-token-not-real');await page.getByRole('button',{name:'Batal',exact:true}).click();assert.equal(await page.getByRole('alert').filter({hasText:'Izin belum lengkap'}).count(),0,'dismissed manual error must not pollute connection status');
+ await page.getByRole('button',{name:'Cek token Threads',exact:true}).click();
+ await page.getByRole('status').filter({hasText:'Pemeriksaan terakhir mengalami gangguan'}).waitFor();
+ assert.equal(await page.getByRole('region',{name:'Koneksi Threads',exact:true}).getByText('Valid saat diperiksa',{exact:true}).count(),1,'transient errors retain known good connection');
+ assert.equal(await page.locator('.social-connect-health-warning').first().getAttribute('style'),null,'health warning must comply with Studio CSP');
  await page.getByRole('button',{name:'Cek token Threads',exact:true}).click();
  await page.getByText('Token tidak valid / kedaluwarsa',{exact:true}).waitFor();assert.equal(await page.getByText('Token tidak valid / kedaluwarsa',{exact:true}).getAttribute('data-tone'),'invalid');
  await page.getByRole('button',{name:'Token manual Threads',exact:true}).click();

@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {calendarError,legacyCalendar,isoDate,datePlus} from './calendar.ts';
-import {threadsAction,threadsWorker} from './threads.ts';
+import {threadsAction,threadsWorker,validateThreadsOAuth} from './threads.ts';
 import {socialOAuthAction,oauthPublicConfig} from './social-oauth.ts';
 import {META_APP,META_GRAPH} from './meta-oauth.ts';
 import {scheduledPublication} from './scheduled-publisher.ts';
@@ -15,7 +15,7 @@ const platforms=['facebook_feed','facebook_reels','instagram_feed','instagram_re
 const publicConnection='state,page_name,instagram_username,expires_at,data_expires_at,checked_at';
 type Credentials={token:string;appSecret:string};
 type Connection={state:string;page_name:string|null;instagram_username:string|null;expires_at:string|null;data_expires_at:string|null;checked_at:string};
-class InvalidToken extends Error{}
+class InvalidToken extends Error{constructor(message:string,readonly definitive=false){super(message);}}
 async function graph(path:string,token:string,params:Record<string,string>){
  const u=new URL(path,GRAPH);for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
  const r=await fetch(u,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000),redirect:'error'});
@@ -27,7 +27,7 @@ const date=(n:unknown)=>typeof n==='number'&&n>0&&Number.isFinite(n)?new Date(n*
 async function validate(c:Credentials):Promise<{verified:Connection;credentials:Credentials;scopes:string[]}>{
  const inspect=async(token:string)=>(await graph('debug_token',APP+'|'+c.appSecret,{input_token:token})).data;
  let d=await inspect(c.token),token=c.token;
- if(!d?.is_valid||String(d.app_id)!==APP)throw new InvalidToken('Token tidak valid atau bukan milik aplikasi OOTD Studio.');
+ if(!d?.is_valid||String(d.app_id)!==APP)throw new InvalidToken('Token tidak valid atau bukan milik aplikasi OOTD Studio.',d?.is_valid===false||(d?.is_valid===true&&String(d.app_id)!==APP));
  if(d.type==='USER'){
   let after:string|undefined;let page:any;
   for(let i=0;i<5;i++){
@@ -41,9 +41,9 @@ async function validate(c:Credentials):Promise<{verified:Connection;credentials:
  }
  if(!d?.is_valid||String(d.app_id)!==APP||d.type!=='PAGE'||(d.profile_id&&String(d.profile_id)!==PAGE))throw new InvalidToken('Gunakan token Facebook Page OOTD yang valid.');
  const missing=['pages_manage_posts','pages_read_engagement','instagram_basic','instagram_content_publish'].filter(s=>!Array.isArray(d.scopes)||!d.scopes.includes(s));
- if(missing.length)throw new InvalidToken('Izin belum lengkap: '+missing.join(', ')+'.');
+ if(missing.length)throw new InvalidToken('Izin belum lengkap: '+missing.join(', ')+'.',Array.isArray(d.scopes));
  const [p,ig]=await Promise.all([graph('me',token,{fields:'id,name'}),graph(IG,token,{fields:'id,username'})]);
- if(String(p.id)!==PAGE||String(ig.id)!==IG)throw new InvalidToken('Token tidak sesuai dengan Facebook dan Instagram OOTD.');
+ if(String(p.id)!==PAGE||String(ig.id)!==IG)throw new InvalidToken('Token tidak sesuai dengan Facebook dan Instagram OOTD.',typeof p.id==='string'&&typeof ig.id==='string');
  return {credentials:{token,appSecret:c.appSecret},scopes:(d.scopes as unknown[]).filter((v):v is string=>typeof v==='string'),verified:{state:'valid',page_name:String(p.name||'OOTD').slice(0,100),instagram_username:String(ig.username||'ootd.web.id').slice(0,100),expires_at:date(d.expires_at),data_expires_at:date(d.data_access_expires_at),checked_at:new Date().toISOString()}};
 }
 async function event(name:string){const r=await db.from('ootd_social_events').insert({event:name});if(r.error)throw Error('Riwayat tidak dapat disimpan.');}
@@ -70,6 +70,44 @@ async function snapshot(){
  if(control.error)throw Error('Status publikasi gagal dimuat.');
  return {market:market.data,connection:c.data,settings:{...s.data,calendar:s.data.calendar??legacyCalendar(s.data)},queue:withReceipts,publish_enabled_since:control.data.enabled_since,events:e.data,products:p.data};
 }
+type HealthProvider='meta'|'threads';
+async function healthStatus(p:HealthProvider){const r=await db.rpc('ootd_social_health_status',{p_provider:p});return r.error?null:r.data;}
+async function healthCheck(ticket:string){
+ const claim=await db.rpc('ootd_social_health_claim',{p_ticket:ticket});
+ if(claim.error||!claim.data||!Number.isSafeInteger(claim.data.revision))return false;
+ const p=claim.data.provider as HealthProvider,rev=claim.data.revision;
+ if(p!=='meta'&&p!=='threads')return false;
+ let state='attention',code:string|null='provider_unavailable',metadata:unknown=null;
+ try{
+  const row=await db.from(p==='meta'?'ootd_social_connection':'ootd_threads_connection').select('revision,secret_id,expires_at'+(p==='meta'?',data_expires_at':',account_id')).eq('id',true).single();
+  if(row.error||!row.data)throw Error('health_revision_changed');
+  const current=row.data as unknown as {revision:number;secret_id:string|null;expires_at:string|null;data_expires_at?:string|null;account_id?:string|null};
+  if(current.revision!==rev)throw Error('health_revision_changed');
+  if(!current.secret_id){state='disconnected';code=null;}
+  else if([current.expires_at,current.data_expires_at].some(v=>v&&Date.parse(v)<=Date.now())){state='invalid';code='token_expired';}
+  else{
+   const saved=await db.rpc(p==='meta'?'ootd_social_read_secret':'ootd_threads_secret');
+   if(saved.error||!saved.data?.value||saved.data.revision!==rev)throw Error('health_revision_changed');
+   const credentials=JSON.parse(saved.data.value) as Credentials;
+   if(p==='meta'){
+    const v=await validate(credentials);metadata=v.verified;
+    if(v.credentials.token!==credentials.token)throw Error('health_token_changed');
+   }else{
+    const v=await validateThreadsOAuth(credentials);
+    if(v.account_id!==current.account_id){state='invalid';code='threads_account_mismatch';}
+    else metadata=v;
+   }
+   if(state!=='invalid'){state='healthy';code=null;}
+  }
+ }catch(e){
+  // Generic HTTP rejection, network failure or malformed response is not proof of revocation.
+  if(p==='meta'&&e instanceof InvalidToken&&e.definitive){state='invalid';code='meta_token_or_permission_invalid';}
+  else if(p==='threads'&&e instanceof Error&&['threads_app_mismatch','threads_basic_missing','threads_publish_scope_missing','threads_account_mismatch'].includes(e.message)){state='invalid';code=e.message;}
+  else{state='attention';code=e instanceof Error&&/^(?:health|threads)_[a-z0-9_]{1,70}$/.test(e.message)?e.message:'provider_unavailable';}
+ }
+ const finished=await db.rpc('ootd_social_health_finish',{p_ticket:ticket,p_expected:rev,p_state:state,p_code:code,p_metadata:metadata});
+ return !finished.error&&finished.data===true;
+}
 Deno.serve(async req=>{
  const origin=req.headers.get('origin')||'',headers:Record<string,string>={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
  if(origins.has(origin)){headers['Access-Control-Allow-Origin']=origin;headers['Access-Control-Allow-Methods']='POST, OPTIONS';headers['Access-Control-Allow-Headers']='authorization, apikey, content-type, x-client-info';}
@@ -78,6 +116,11 @@ Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return respond(405,{error:'Metode tidak diizinkan.'});
  try{
+  const healthTicket=req.headers.get('x-ootd-health-ticket');
+  if(healthTicket!==null){
+   if(origin||!uuid(healthTicket))return respond(403,{error:'Tiket tidak valid.'});
+   const accepted=await healthCheck(healthTicket);return respond(accepted?200:403,{accepted});
+  }
   const threadTicket=req.headers.get('x-ootd-threads-ticket');
   if(threadTicket!==null){if(origin||!uuid(threadTicket))return respond(403,{error:'Tiket tidak valid.'});const raw=await req.text();if(raw.length>200)return respond(400,{error:'Permintaan tidak valid.'});let payload;try{payload=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}try{const accepted=await threadsWorker(db,threadTicket,payload?.action);return respond(accepted?200:403,{accepted});}catch{return respond(503,{error:'Threads tidak tersedia.'});}}
   const ticket=req.headers.get('x-ootd-publish-ticket');
@@ -102,7 +145,14 @@ Deno.serve(async req=>{
    if(origin!=='https://studio.ootd.web.id')return respond(403,{error:'oauth_origin_invalid'});
    try{return respond(200,await socialOAuthAction(db,b,user.data.user.id,token,validate));}catch(e){const code=e instanceof Error&&/^(?:oauth_[a-z0-9_]+|threads_[a-z0-9_]+)$/.test(e.message)&&e.message.length<=80?e.message:'oauth_request_failed';console.warn(JSON.stringify({event:'social_oauth_rejected',action:b.action,code}));return respond(400,{error:code});}
   }
-  if(b.action==='threads_status'){const snapshot=await threadsAction(db,b);return respond(200,{...snapshot,oauth_config:await oauthPublicConfig(db,'threads')});}
+  if(b.action==='social_health_check'){
+   if(b.provider!=='meta'&&b.provider!=='threads')return respond(400,{error:'health_provider_invalid'});
+   const p=b.provider as HealthProvider;const started=await db.rpc('ootd_social_health_start',{p_provider:p});
+   if(started.error||!started.data)return respond(409,{error:'health_busy'});
+   if(!await healthCheck(started.data))return respond(409,{error:'health_revision_changed'});
+   return respond(200,{...p==='meta'?await snapshot():await threadsAction(db,{action:'threads_status'}),oauth_config:await oauthPublicConfig(db,p),health:await healthStatus(p)});
+  }
+  if(b.action==='threads_status'){const snapshot=await threadsAction(db,b);return respond(200,{...snapshot,oauth_config:await oauthPublicConfig(db,'threads'),health:await healthStatus('threads')});}
   if(typeof b.action==='string'&&b.action.startsWith('threads_')){try{return respond(200,await threadsAction(db,b));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed'});}}
   if(['facebook_editorial_status','facebook_editorial_save','instagram_editorial_status','instagram_editorial_save'].includes(b.action)){
    const instagram=b.action.startsWith('instagram_');const prefix=instagram?'ootd_instagram_editorial':'ootd_facebook_editorial';
@@ -130,7 +180,7 @@ Deno.serve(async req=>{
    if(!isoDate(b.date))return respond(400,{error:'Tanggal tidak valid.'});
    return respond(200,{queue:await queueForDate(b.date)});
   }
-  if(b.action==='status')return respond(200,{...await snapshot(),oauth_config:await oauthPublicConfig(db,'meta')});
+  if(b.action==='status')return respond(200,{...await snapshot(),oauth_config:await oauthPublicConfig(db,'meta'),health:await healthStatus('meta')});
   if(b.action==='save_publish'){
    if(typeof b.enabled!=='boolean')return respond(400,{error:'Pengaturan publikasi tidak valid.'});
    // Deployment gate is independent from the owner setting. An unverified worker
