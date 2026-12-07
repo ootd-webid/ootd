@@ -4,7 +4,7 @@ import {assets} from './scheduled-publisher.ts';
 import {parseThreadsTokenResponse,threadsRequest,threadsOAuthFailure,threadsOAuthHttpCode} from './threads-oauth.ts';
 import {insightNames,parseThreadInsights} from './threads-insights.ts';
 const connectionFields='state,username,expires_at,checked_at,enabled,revision';
-const queueFields='id,slot,product_name,caption,topic,content_kind,state,remote_id,error_code,style,source,provider';
+const queueFields='id,slot,product_name,caption,topic,content_kind,state,remote_id,error_code,style,source,provider,publish_attempts,publish_retry_at,reconcile_code,reconcile_checked_at';
 const safeError=(e:unknown)=>e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed';
 type Credentials={token:string;appSecret:string};
 export async function threadsOAuthTransport(path:string,params:Record<string,string>,token='',method='GET'){
@@ -151,9 +151,9 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
   sending=true;const id=await send();const r=await db.from('ootd_threads_queue').update({state:'published',remote_id:id,updated_at:new Date().toISOString()}).eq('ticket',ticket).eq('state','sending').select('id').maybeSingle();if(r.error||!r.data)throw Error('threads_receipt_missing');
  }catch(e){
   const code=safeError(e);
-  if(!sending&&savedVideoContainer&&threadsContainerRetryable(code)){
-   // The existing cron claims again within the original 15-minute window. No public call has begun.
-   const deferred=await db.rpc('ootd_threads_defer_video_container',{run_ticket:ticket,container_id:savedVideoContainer});
+  if(!sending&&threadsContainerRetryable(code)){
+   // Bounded pre-send retry only. The same video checkpoint is preserved when present.
+   const deferred=await db.rpc('ootd_threads_retry_pre_send',{run_ticket:ticket,reason:code});
    if(!deferred.error&&deferred.data===true)return true;
   }
   // Once the public send begins, even a timeout is ambiguous. Never replay it.

@@ -7,7 +7,7 @@ export type MetaTransport = {
 };
 export type MediaAsset={url:string;type:'photo'|'video'};
 export type PublishDraft={editorial?:boolean;platform:string;content_kind:string;caption:string;affiliate_url:string;comment_hashtags:string[]};
-export type Prepared={send:()=>Promise<{state:'published'|'submitted';id:string}>};
+export type Prepared={receiptId?:string;send:()=>Promise<{state:'published'|'submitted';id:string}>};
 export class PublishProblem extends Error {
  constructor(public code:string,public retryable=false){super(code);}
 }
@@ -115,7 +115,7 @@ export async function prepareMeta(t:MetaTransport,page:string,ig:string,q:Publis
   const video=id(started.video_id);
   if(typeof started.upload_url!=='string')throw new PublishProblem('invalid_upload_url');
   await t.upload(started.upload_url,media[0].url);
-  return {send:async()=>{
+  return {receiptId:video,send:async()=>{
    const result=await t.post(page+'/video_reels',{upload_phase:'finish',video_id:video,video_state:'PUBLISHED',description:caption});
    if(result.success!==true)throw new PublishProblem('facebook_finish_unconfirmed');
    // Finish acknowledges submission, not necessarily that a Reel is public.
