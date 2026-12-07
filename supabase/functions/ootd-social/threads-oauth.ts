@@ -28,3 +28,11 @@ export async function exchangeThreadsCode(call:OAuthTransport,code:string,appSec
 }
 // Caller must independently run existing Threads debug/me validation and match accountId,
 // then perform the revision-checked Vault write; these primitives do not store credentials.
+
+// Decode only AFTER Auth.getUser(token) and the existing Owner authorization have succeeded.
+// Bind to session_id rather than the rotating access token; refresh must not break consent.
+export async function verifiedSessionHash(token:string,ownerId:string){
+ let claims:Record<string,unknown>;try{const part=token.split('.')[1];if(!part||part.length>16000)throw Error();claims=JSON.parse(atob(part.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(part.length/4)*4,'=')));}catch{throw Error('oauth_session_invalid');}
+ if(claims.sub!==ownerId||typeof claims.session_id!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(claims.session_id))throw Error('oauth_session_invalid');
+ return hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(claims.session_id))));
+}

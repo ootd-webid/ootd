@@ -119,3 +119,5 @@ test('legacy public links use only canonical same-site query routes',async()=>{
   assert.equal(r.status,301);const u=new URL(r.headers.get('location')!);assert.equal(u.origin,'https://ootd.web.id');assert.equal(u.pathname,'/');assert.equal(u.searchParams.get('src'),'wa');assert.equal(u.searchParams.has('halaman'),false);assert.equal(u.searchParams.get(key),route.split('/').at(-1));
  }
 });
+
+test('OAuth callback is a private Studio-only no-store/no-referrer shell',async()=>{const r=await worker.fetch(new Request('https://studio.ootd.web.id/integrasi/oauth/callback?code=fixture&state=fixture'),env);assert.equal(r.status,200);assert.equal(requests.at(-1),'/admin/index.html');assert.equal(r.headers.get('referrer-policy'),'no-referrer');assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');assert.equal((await worker.fetch(new Request('https://ootd.web.id/integrasi/oauth/callback?code=fixture'),env)).status,404);});

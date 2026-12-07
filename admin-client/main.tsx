@@ -1,4 +1,5 @@
 import {brandSymbol} from '../lib/brand-mark';
+import {clearSocialCallback} from './social-oauth-callback';
 import {createRoot} from 'react-dom/client';
 import {Component,lazy,Suspense,useEffect,useState,type ReactNode} from 'react';
 import {localOrigin,onlineMode,sb,signIn,checkAdmin,requireAdmin,clearAdminStorage,publicReviewAllowed} from './auth';
@@ -50,7 +51,7 @@ function Admin(){
  const restore=async()=>{setStage('checking');setError('');try{await sync();}catch(e){setStage('retry');setError(e instanceof Error?e.message:'Sesi belum dapat diperiksa.');}};
  useEffect(()=>{if(activation){history.replaceState(null,'',location.pathname+location.search);return;}if(sb)void restore();},[]);
  useEffect(()=>{if(!sb)return;const {data}=sb.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){setStage('login');setFactor('');setQr('');}});return()=>data.subscription.unsubscribe();},[]);
- const logout=()=>task(async()=>{let failed=false;try{const r=await sb?.auth.signOut({scope:'local'});failed=!!r?.error;}catch{failed=true;}finally{clearAdminStorage();setStage('login');setFactor('');setQr('');}if(failed){alert('Pencabutan sesi server belum terkonfirmasi. Sesi lokal telah dibersihkan.');location.reload();}});
+ const logout=()=>task(async()=>{clearSocialCallback();let failed=false;try{const r=await sb?.auth.signOut({scope:'local'});failed=!!r?.error;}catch{failed=true;}finally{clearAdminStorage();setStage('login');setFactor('');setQr('');}if(failed){alert('Pencabutan sesi server belum terkonfirmasi. Sesi lokal telah dibersihkan.');location.reload();}});
  useEffect(()=>{if(stage!=='ready')return;let active=true,running=false;
  const verify=async()=>{if(running)return;running=true;try{const next=await checkAdmin();if(next!=='ready'&&active){if(next==='mfa'){await sync();}else{setStage('login');setFactor('');setQr('');setError('Sesi tidak lagi sah. Masuk kembali.');}}}catch{if(active){setStage('retry');setError('Koneksi verifikasi sesi terganggu. Coba lagi tanpa memasukkan kata sandi.');}}finally{running=false;}};
  const timer=setInterval(verify,60000);const visible=()=>{if(document.visibilityState==='visible')void verify();};document.addEventListener('visibilitychange',visible);

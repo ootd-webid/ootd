@@ -1,8 +1,10 @@
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {THREADS_APP,THREADS_USER,validId,threadsText,prepareThreads,validateThreadsMetadata,threadsContainerRetryable,threadsErrorDiagnostic,type ThreadsTransport,type ThreadsVideoCheckpoint} from './threads-adapter.ts';
 import {assets} from './scheduled-publisher.ts';
+import {newOAuthState,hashOAuthState,threadsAuthorizeUrl,exchangeThreadsCode,verifiedSessionHash} from './threads-oauth.ts';
 import {insightNames,parseThreadInsights} from './threads-insights.ts';
 const root='https://graph.threads.net/';
+const oauthEnabled=()=>Deno.env.get('OOTD_THREADS_OAUTH_READY')==='true';
 const connectionFields='state,username,expires_at,checked_at,enabled,revision';
 const queueFields='id,slot,product_name,caption,topic,content_kind,state,remote_id,error_code,style,source,provider';
 const safeError=(e:unknown)=>e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed';
@@ -31,10 +33,35 @@ async function validate(c:Credentials){
 }
 async function status(db:SupabaseClient){
  const [c,q,s]=await Promise.all([db.from('ootd_threads_connection').select(connectionFields).eq('id',true).single(),db.from('ootd_threads_queue').select(queueFields).order('slot',{ascending:false}).limit(100),db.from('ootd_threads_strategy').select('enabled,times,revision').eq('id',true).single()]);
- if(c.error||q.error||s.error)throw Error('threads_status_failed');return {connection:c.data,queue:q.data,strategy:s.data};
+ if(c.error||q.error||s.error)throw Error('threads_status_failed');return {connection:c.data,queue:q.data,strategy:s.data,oauth_ready:oauthEnabled()&&c.data.state!=='disconnected'};
 }
 async function secret(db:SupabaseClient){const r=await db.rpc('ootd_threads_secret');if(r.error||!r.data?.value)throw Error('threads_not_connected');return {...r.data,credentials:JSON.parse(r.data.value) as Credentials};}
 async function save(db:SupabaseClient,c:Credentials|null,metadata:unknown,revision:number){const r=await db.rpc('ootd_threads_store',{value:c?JSON.stringify(c):null,metadata,expected:revision});if(r.error||r.data!==true)throw Error('threads_connection_changed');}
+// Caller is already authenticated and authorized as Owner. Never expose credentials.
+export async function threadsOAuthAction(db:SupabaseClient,b:any,ownerId:string,verifiedToken:string){
+ if(!oauthEnabled())throw Error('oauth_not_ready');
+ const sessionHash=await verifiedSessionHash(verifiedToken,ownerId);
+ if(b.action==='threads_oauth_start'){
+  // This rollout reuses the existing Vault app secret; first-time manual setup remains available.
+  const current=await secret(db);
+  if(!/^[a-f0-9]{32}$/i.test(current.credentials.appSecret))throw Error('oauth_app_not_configured');
+  const state=newOAuthState();
+  const r=await db.rpc('ootd_social_oauth_start',{p_provider:'threads',p_owner:ownerId,p_session_hash:sessionHash,p_state_hash:await hashOAuthState(state)});
+  if(r.error||r.data!==true)throw Error('oauth_start_rejected');
+  return {authorize_url:threadsAuthorizeUrl(state)};
+ }
+ if(b.action!=='threads_oauth_complete'||typeof b.state!=='string'||typeof b.code!=='string')throw Error('oauth_input_invalid');
+ const claimed=await db.rpc('ootd_social_oauth_consume',{p_provider:'threads',p_owner:ownerId,p_session_hash:sessionHash,p_state_hash:await hashOAuthState(b.state)});
+ if(claimed.error||!Number.isSafeInteger(claimed.data))throw Error('oauth_state_expired_or_used');
+ const current=await secret(db);
+ if(current.revision!==claimed.data)throw Error('threads_connection_changed');
+ const candidate=await exchangeThreadsCode(call,b.code,current.credentials.appSecret);
+ const next={token:candidate.token,appSecret:current.credentials.appSecret};
+ const metadata=await validate(next);
+ if(metadata.account_id!==candidate.accountId||metadata.account_id!==current.account_id)throw Error('threads_account_mismatch');
+ await save(db,next,metadata,claimed.data);
+ return status(db);
+}
 export async function threadsAction(db:SupabaseClient,b:any){
  if(b.action==='threads_status')return status(db);
  if(b.action==='threads_insights_status'||b.action==='threads_insights_refresh'){
