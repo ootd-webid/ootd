@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {OperationsReadiness} from './operations-readiness';
 import {requireAdmin} from './auth';
 type Counter={views:number;clicks:number};
 type Connection={state:string;checked_at:string|null;expires_at:string|null;data_expires_at?:string|null;enabled?:boolean};
@@ -44,6 +45,7 @@ export function Intelligence({open,content,analytics}:{analytics:()=>void;open:(
  {r.errors.map((e,i)=><div key={e.channel+e.slot+i}><strong>{e.channel}</strong><small>{time(e.slot)} · {e.code}</small></div>)}
  {!r.meta.unfilled&&!r.market.unavailable_checks&&!r.drive.errors&&!r.cover.failed_7d&&!r.errors.length&&!r.jobs.some(j=>j.active&&['failed','failure'].includes(j.last_status??''))&&<p>Tidak ada masalah yang terdeteksi pada laporan ini.</p>}
  </div></details>
+ <OperationsReadiness revision={revision}/>
  <div className="intelligence-detail"><div className="section-head"><h3>Analytics situs</h3><button className="btn alt" type="button" onClick={analytics}>Lihat Analytics</button></div><small className="muted">30 hari · {num(r.traffic.views)} tampilan website · {num(r.traffic.clicks)} klik marketplace. Grafik dan rincian tersedia di menu Analytics.</small></div>
  <details className="intelligence-detail"><summary>Kesehatan sistem</summary>
  <div className="intelligence-lines">
