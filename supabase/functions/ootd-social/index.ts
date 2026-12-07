@@ -171,6 +171,27 @@ Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return respond(405,{error:'Metode tidak diizinkan.'});
  try{
+  const insightTicket=req.headers.get('x-ootd-meta-insights-ticket');
+  if(insightTicket!==null){
+   if(origin||!uuid(insightTicket))return respond(403,{error:'Tiket tidak valid.'});
+   const claim=await db.rpc('ootd_meta_engagement_claim',{run_ticket:insightTicket});if(claim.error||!claim.data)return respond(403,{accepted:false});
+   const finish=async(outcome:string)=>{const r=await db.rpc('ootd_meta_engagement_finish',{run_ticket:insightTicket,outcome});return !r.error&&r.data===true;};
+   let outcome='unavailable';
+   try{
+    const {revision,items}=claim.data;
+    if(!Number.isSafeInteger(revision)||!Array.isArray(items)||items.length>4)throw Error('invalid_claim');
+    const current=await db.from('ootd_social_connection').select('revision').eq('id',true).single();
+    const saved=await db.rpc('ootd_social_read_secret');if(current.error||current.data.revision!==revision||saved.error||!saved.data?.value)throw Error('connection_changed');
+    const v=await validate(JSON.parse(saved.data.value));
+    const results=await Promise.all(items.map(async row=>{
+     const r=await readEngagement(row,v.scopes,(path,params)=>graph(path,v.credentials.token,params));
+     const stored=await db.rpc('ootd_meta_engagement_record',{run_ticket:insightTicket,target:row.queue_id,post_id:row.remote_id,p_reactions:r.reactions,p_comments:r.comments,p_state:r.state});
+     return !stored.error&&stored.data===true?r.state:'unavailable';
+    }));
+    outcome=results.every(s=>s==='measured')?'ready':results.some(s=>s==='measured'||s==='partial')?'partial':'unavailable';
+   }catch{/* Bounded diagnostics only. No provider credentials or payloads in logs. */}
+   const accepted=await finish(outcome);return respond(accepted?200:409,{accepted});
+  }
   const storyTicket=req.headers.get('x-ootd-story-ticket');
   if(storyTicket!==null){
    if(origin||!uuid(storyTicket)||env('OOTD_SOCIAL_PUBLISH_READY')!=='true')return respond(403,{error:'Tiket tidak valid.'});
