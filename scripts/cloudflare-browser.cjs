@@ -606,7 +606,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  for(const name of ['Messenger','Instagram DM']){
   const mode=page.getByLabel('Mode pesan '+name,{exact:true});
   await mode.waitFor();assert.equal(await mode.inputValue(),'review');
-  assert.equal(await mode.locator('option[value="auto"]').isDisabled(),true,'Auto Chat requires verified callback and inbound message');
+  assert.equal(await mode.locator('option[value="auto"]').evaluate(option=>option.disabled&&option.hasAttribute('disabled')),true,'Auto Chat requires verified callback and inbound message');
  }
  await page.getByRole('button',{name:'Threads',exact:true}).click();
  await page.getByRole('heading',{name:'Strategi konten otomatis',exact:true}).waitFor();
