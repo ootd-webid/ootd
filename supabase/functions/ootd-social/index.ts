@@ -3,6 +3,7 @@ import {calendarError,legacyCalendar,isoDate,datePlus} from './calendar.ts';
 import {threadsAction,threadsWorker,validateThreadsOAuth,threadsOAuthTransport} from './threads.ts';
 import {socialOAuthAction,oauthPublicConfig} from './social-oauth.ts';
 import {META_APP,META_GRAPH} from './meta-oauth.ts';
+import {readEngagement} from './meta-engagement.ts';
 import {scheduledPublication} from './scheduled-publisher.ts';
 import {interpretRecovery} from './publication-recovery.ts';
 import {commentWorker,commentStatus} from './comment-worker.ts';
@@ -209,6 +210,19 @@ Deno.serve(async req=>{
   if(['social_oauth_start','social_oauth_complete','social_oauth_config_save'].includes(b.action)){
    if(origin!=='https://studio.ootd.web.id')return respond(403,{error:'oauth_origin_invalid'});
    try{return respond(200,await socialOAuthAction(db,b,user.data.user.id,token,validate));}catch(e){const code=e instanceof Error&&/^(?:oauth_[a-z0-9_]+|threads_[a-z0-9_]+)$/.test(e.message)&&e.message.length<=80?e.message:'oauth_request_failed';console.warn(JSON.stringify({event:'social_oauth_rejected',action:b.action,code}));return respond(400,{error:code});}
+  }
+  if(b.action==='meta_engagement_sample'){
+   if(!isoDate(b.start)||!isoDate(b.end)||b.start>b.end||b.end>new Date(Date.now()+7*3600000).toISOString().slice(0,10)||Date.parse(b.end)-Date.parse(b.start)>89*86400000||Date.parse(b.start)<Date.now()-366*86400000)return respond(400,{error:'Rentang tanggal tidak valid.'});
+   const [fb,ig]=await Promise.all(['facebook_%','instagram_%'].map(pattern=>db.from('ootd_social_publications').select('queue_id,platform,slot,published_at,remote_id').eq('state','published').like('platform',pattern).gte('slot',b.start+'T00:00:00+07:00').lt('slot',datePlus(b.end,1)+'T00:00:00+07:00').not('remote_id','is',null).order('slot',{ascending:false}).limit(5)));
+   if(fb.error||ig.error)return respond(503,{error:'Catatan publikasi belum tersedia.'});
+   const rows=[...(fb.data??[]),...(ig.data??[])];
+   if(!rows.length)return respond(200,{rows:[],as_of:new Date().toISOString()});
+   const saved=await db.rpc('ootd_social_read_secret');if(saved.error||!saved.data?.value)return respond(409,{error:'Koneksi Meta belum tersedia.'});
+   const v=await validate(JSON.parse(saved.data.value));
+   const results=[];
+   // Bounded waves, no automatic polling. Never accept arbitrary remote IDs from the caller.
+   for(let i=0;i<rows.length;i+=3)results.push(...await Promise.all(rows.slice(i,i+3).map(row=>readEngagement(row,v.scopes,(path,params)=>graph(path,v.credentials.token,params)))));
+   return respond(200,{rows:results,as_of:new Date().toISOString()});
   }
   if(b.action==='message_setup')return respond(200,await messageSetup(db,messageCallback));
   if(b.action==='message_status'||b.action==='message_save'){
