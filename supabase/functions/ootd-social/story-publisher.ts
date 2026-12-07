@@ -1,20 +1,8 @@
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
-import {inspectMedia,PublishProblem,type MetaTransport} from './meta-publisher.ts';
+import {inspectMedia,PublishProblem} from './meta-publisher.ts';
 import {transport} from './scheduled-publisher.ts';
 type Credentials={token:string;appSecret:string};
-const id=(v:unknown):v is string=>typeof v==='string'&&/^[0-9]{1,100}$/.test(v);
-export async function prepareInstagramStory(t:MetaTransport,ig:string,imageUrl:string){
- if(!id(ig)||!/^https:\/\//.test(imageUrl))throw new PublishProblem('story_input_invalid');
- const container=(await t.post(ig+'/media',{media_type:'STORIES',image_url:imageUrl})).id;
- if(!id(container))throw new PublishProblem('story_container_invalid');
- for(let i=0;i<4;i++){
-  const r=await t.get(container,{fields:'status_code'});
-  if(r.status_code==='FINISHED')return async()=>{const sent=(await t.post(ig+'/media_publish',{creation_id:container})).id;if(!id(sent))throw new PublishProblem('story_send_unconfirmed');return sent;};
-  if(r.status_code!=='IN_PROGRESS')throw new PublishProblem('story_container_rejected');
-  if(i<3)await t.wait(5000);
- }
- throw new PublishProblem('story_container_processing',true);
-}
+import {prepareInstagramStory} from './story-adapter.ts';
 export async function storyWorker(db:SupabaseClient,ticket:string,ig:string,graphRoot:string,verify:(c:Credentials)=>Promise<Credentials&{scopes:string[]}>){
  const claim=await db.rpc('ootd_story_publish_claim',{run_ticket:ticket});if(claim.error||!claim.data)return false;
  const finish=async(outcome:string,metaId:string|null=null,reason:string|null=null)=>{const r=await db.rpc('ootd_story_publish_finish',{run_ticket:ticket,outcome,meta_id:metaId,reason});return !r.error&&r.data===true;};
