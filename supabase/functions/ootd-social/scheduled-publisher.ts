@@ -124,10 +124,10 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
   const comment=publicationComment(q);
   const canComment=credentials.scopes.includes(q.platform.startsWith('instagram_')?'instagram_manage_comments':'pages_manage_engagement');
   const editorial=q.editorial===true&&q.platform==='facebook_text'&&q.content_kind==='text'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===0;
-  const instagramEditorial=q.editorial===true&&q.platform==='instagram_feed'&&q.content_kind==='photo'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===1&&q.media_paths[0]===q.queue_id+'.jpg';
-  if(q.editorial&&!editorial&&!instagramEditorial)throw new PublishProblem('invalid_editorial_payload');
+  const photoEditorial=q.editorial===true&&['instagram_feed','facebook_feed'].includes(q.platform)&&q.content_kind==='photo'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===1&&q.media_paths[0]===q.queue_id+'.jpg';
+  if(q.editorial&&!editorial&&!photoEditorial)throw new PublishProblem('invalid_editorial_payload');
   let media:MediaAsset[];
-  if(instagramEditorial){
+  if(photoEditorial){
    const signed=await db.storage.from('ootd-instagram-editorial').createSignedUrl(q.queue_id+'.jpg',3600);
    if(signed.error||!signed.data?.signedUrl)throw new PublishProblem('editorial_media_pending',true);
    media=[{url:signed.data.signedUrl,type:'photo'}];
