@@ -4,6 +4,7 @@ import {threadsAction,threadsWorker,validateThreadsOAuth,threadsOAuthTransport} 
 import {socialOAuthAction,oauthPublicConfig} from './social-oauth.ts';
 import {META_APP,META_GRAPH} from './meta-oauth.ts';
 import {scheduledPublication} from './scheduled-publisher.ts';
+import {storyWorker} from './story-publisher.ts';
 import {interpretRecovery} from './publication-recovery.ts';
 import {commentWorker,commentStatus} from './comment-worker.ts';
 import {messageWebhook,messageSetup} from './message-webhook.ts';
@@ -169,6 +170,14 @@ Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return respond(405,{error:'Metode tidak diizinkan.'});
  try{
+  const storyTicket=req.headers.get('x-ootd-story-ticket');
+  if(storyTicket!==null){
+   if(origin||!uuid(storyTicket)||env('OOTD_SOCIAL_PUBLISH_READY')!=='true')return respond(403,{error:'Tiket tidak valid.'});
+   const raw=await req.text();if(raw.length>200)return respond(400,{error:'Permintaan tidak valid.'});let body;try{body=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
+   if(body?.action!=='publish_story')return respond(400,{error:'Permintaan tidak valid.'});
+   const accepted=await storyWorker(db,storyTicket,IG,GRAPH,async c=>{const v=await validate(c);return {...v.credentials,scopes:v.scopes};});
+   return respond(accepted?200:403,{accepted});
+  }
   const messageTicket=req.headers.get('x-ootd-message-ticket');
   if(messageTicket!==null){if(origin||!uuid(messageTicket))return respond(403,{error:'Tiket tidak valid.'});const accepted=await messageWorker(db,messageTicket,authorizeMessages);return respond(accepted?200:403,{accepted});}
   const commentTicket=req.headers.get('x-ootd-comment-ticket');
