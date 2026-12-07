@@ -3,7 +3,7 @@ import {metaCommentTags,prepareMeta,facebookReelState,PublishProblem,type MetaTr
 
 type Credentials={token:string;appSecret:string};
 type VerifiedCredentials=Credentials&{scopes:string[]};
-type Work=PublishDraft&{mode:'publish'|'poll';queue_id:string;remote_id?:string;product_id?:string;media_paths?:string[]};
+type Work=PublishDraft&{mode:'publish'|'poll';queue_id:string;remote_id?:string;product_id?:string;media_paths?:string[];video_rendition_profile?:'reels'|'threads_video'};
 const safeId=(v:unknown):v is string=>typeof v==='string'&&/^[0-9_]{1,100}$/.test(v);
 const safeCode=(e:unknown)=>e instanceof PublishProblem?e.code:'worker_error';
 function transport(graphRoot:string,token:string):MetaTransport{
@@ -65,7 +65,7 @@ export async function assets(db:SupabaseClient,q:Work):Promise<MediaAsset[]>{
 
   }
   const bucket=video?'product-videos':'fashion-images';
-  const rendered=await db.rpc('ootd_social_media_resolve',{bucket,path,kind:video?'reels':'feed'});
+  const rendered=await db.rpc('ootd_social_media_resolve',{bucket,path,kind:video?(q.platform==='threads'&&q.video_rendition_profile==='threads_video'?'threads_video':'reels'):'feed'});
   if(rendered.error)throw new PublishProblem('media_lookup_failed',true);
   if(typeof rendered.data!=='string'||! /^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(mp4|jpg)$/.test(rendered.data))throw new PublishProblem('social_rendition_pending',true);
   const signed=await db.storage.from('ootd-social-media').createSignedUrl(rendered.data,3600);

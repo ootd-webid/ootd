@@ -53,6 +53,22 @@ Deno.serve(async req=>{
    if(deleted.error)return reply(503,{error:'cleanup_storage_failed'});
    return reply(200,{removed:deleted.data?.length??0});
   }
+  if(action==='threads-video-audit'){
+   // Existing main-branch OIDC authorization above also gates short-lived read-only audit URLs.
+   const r=await db.from('ootd_threads_queue').select('media_paths').eq('content_kind','reels').eq('state','uncertain').gt('updated_at',new Date(Date.now()-86400000).toISOString()).order('updated_at',{ascending:false}).limit(1).maybeSingle();
+   if(r.error)return reply(503,{error:'audit_lookup_failed'});
+   const path=r.data?.media_paths?.[0];if(typeof path!=='string'||!/^[a-f0-9-]{36}\/[A-Za-z0-9_.-]{1,180}$/.test(path))return reply(200,{files:[]});
+   const files:{profile:string;url:string}[]=[];
+   for(const profile of ['reels','threads_video']){
+    const resolved=await db.rpc('ootd_social_media_resolve',{bucket:'product-videos',path,kind:profile});
+    if(resolved.error)return reply(503,{error:'audit_lookup_failed'});
+    if(typeof resolved.data!=='string'||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.mp4$/.test(resolved.data))continue;
+    const signed=await db.storage.from('ootd-social-media').createSignedUrl(resolved.data,300);
+    if(signed.error||!signed.data?.signedUrl)return reply(503,{error:'audit_source_unavailable'});
+    files.push({profile,url:signed.data.signedUrl});
+   }
+   return reply(200,{files});
+  }
   if(action==='claim'){
    const r=await db.rpc('ootd_social_media_claim');
    if(r.error)return reply(503,{error:'claim_failed'});
@@ -76,7 +92,7 @@ Deno.serve(async req=>{
   if(action!=='upload')return reply(400,{error:'action'});
   const j=await db.from('ootd_social_media_jobs').select('id,purpose').eq('id',id).eq('lease',lease).eq('state','working').gt('lease_until',new Date().toISOString()).maybeSingle();
   if(j.error||!j.data)return reply(409,{error:'lease'});
-  const video=j.data.purpose==='reels',mime=video?'video/mp4':'image/jpeg';
+  const video=['reels','threads_video'].includes(j.data.purpose),mime=video?'video/mp4':'image/jpeg';
   const size=Number(req.headers.get('content-length'));
   if(req.headers.get('content-type')!==mime||!Number.isInteger(size)||size<12||size>maxBytes||!req.body)return reply(400,{error:'media_limit'});
   const reader=req.body.getReader(),parts:Uint8Array[]=[];let length=0;

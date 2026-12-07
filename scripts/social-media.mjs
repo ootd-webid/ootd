@@ -73,16 +73,17 @@ async function convert(input,output,purpose){
  if(purpose==='feed'){
   if(!['webp','mjpeg','png'].includes(v.codec_name))throw problem('unsupported_source');
   await command('ffmpeg',[...common,'-map','0:v:0','-frames:v','1','-vf',geometry(1080,1350),'-q:v','3','-pix_fmt','yuvj420p','-an','-map_metadata','-1',output]);
- }else if(purpose==='reels'){
+ }else if(purpose==='reels'||purpose==='threads_video'){
   const duration=await videoDuration(input,format,source,v);
   inputDuration=duration;
   if(!Number.isFinite(duration)||duration<3||duration>90)throw problem('duration_invalid');
   const audio=source.streams.some(s=>s.codec_type==='audio');
+  const audioKbps=purpose==='threads_video'?128:96;
   const kbps=Math.min(1400,Math.max(350,Math.floor((3*1024*1024*8)/duration/1000)-128));
   const args=[...common,...(!audio?['-f','lavfi','-i','anullsrc=channel_layout=stereo:sample_rate=48000']:[]),
    '-map','0:v:0','-map',audio?'0:a:0':'1:a:0','-t',String(duration),'-vf',geometry(720,1280)+',fps=30',
    '-c:v','libx264','-preset','fast','-profile:v','high','-pix_fmt','yuv420p','-bf','0','-g','60','-flags','+cgop','-b:v',kbps+'k','-maxrate',kbps+'k','-bufsize',2*kbps+'k','-threads','2',
-   '-c:a','aac','-b:a','96k','-ar','48000','-ac','2','-movflags','+faststart','-use_editlist','0','-avoid_negative_ts','make_zero','-map_metadata','-1','-map_chapters','-1',output];
+   '-c:a','aac','-b:a',audioKbps+'k','-ar','48000','-ac','2','-movflags','+faststart','-use_editlist','0','-avoid_negative_ts','make_zero','-map_metadata','-1','-map_chapters','-1',output];
   await command('ffmpeg',args,180000);
  }else throw problem('unsupported_source');
  const out=await probe(output),ov=out.streams?.find(s=>s.codec_type==='video'),oa=out.streams?.find(s=>s.codec_type==='audio');
@@ -95,6 +96,7 @@ async function convert(input,output,purpose){
   const duration=Number(out.format?.duration);
   const [frameNumerator,frameDenominator]=String(ov?.avg_frame_rate??'').split('/').map(Number);
   const averageFps=frameNumerator/frameDenominator;
+  if(purpose==='threads_video'&&(ov?.profile!=='High'||ov?.has_b_frames!==0||oa?.profile!=='LC'||Number(oa?.sample_rate)!==48000||oa?.channels!==2||!Number.isFinite(Number(oa?.bit_rate))||Number(oa.bit_rate)>160000))throw problem('output_invalid');
   if(ov?.codec_name!=='h264'||ov.width!==720||ov.height!==1280||ov.pix_fmt!=='yuv420p'||ov.r_frame_rate!=='30/1'||!Number.isFinite(averageFps)||Math.abs(averageFps-30)>0.5||oa?.codec_name!=='aac'||!Number.isFinite(duration)||Math.abs(duration-inputDuration)>0.5)throw problem('output_invalid');
  }
  return size;
@@ -195,6 +197,10 @@ async function selfTest(){
   await convert(webp,jpg,'feed');
   await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x240:r=24','-t','4','-c:v','libvpx','-threads','2','-an',webm]);
   await convert(webm,mp4,'reels');
+  await convert(webm,join(dir,'threads.mp4'),'threads_video');
+  const audible=join(dir,'audible.mp4');
+  await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x240:r=24','-f','lavfi','-i','sine=frequency=440:sample_rate=44100','-t','4','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',audible]);
+  await convert(audible,join(dir,'threads-audio.mp4'),'threads_video');
   await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x240:r=24','-t','4','-c:v','libvpx','-threads','2','-an','-live','1',live]);
   const liveProbe=await probe(live,'matroska');
   if(Number.isFinite(Number(liveProbe.format?.duration)))throw problem('live_webm_fixture_has_duration');
@@ -205,6 +211,19 @@ async function selfTest(){
   if(await convertJournal(wave,mp3,'audio/wav')!==2)throw problem('output_invalid');
   console.log('FFmpeg rendition self-test passed.');
  }finally{await rm(dir,{recursive:true,force:true});}
+}
+async function auditThreadsVideo(){
+ const {files}=await call('threads-video-audit');
+ if(!Array.isArray(files)||files.length>2)throw problem('source_invalid');
+ const dir=await mkdtemp(join(tmpdir(),'ootd-threads-audit-'));
+ try{for(const file of files){
+  if(!['reels','threads_video'].includes(file.profile))throw problem('source_invalid');
+  const input=join(dir,file.profile+'.mp4');await writeFile(input,await getSource(file.url));
+  const p=await probe(input,'mov'),v=p.streams?.find(s=>s.codec_type==='video'),a=p.streams?.find(s=>s.codec_type==='audio');
+  verifyMp4Layout(await readFile(input));
+  const fields={profile:file.profile,bytes:(await stat(input)).size,duration:Number(p.format?.duration),width:Number(v?.width),height:Number(v?.height),fps:Number(v?.avg_frame_rate?.split('/')[0])/Number(v?.avg_frame_rate?.split('/')[1]),h264:v?.codec_name==='h264',high:v?.profile==='High',yuv420p:v?.pix_fmt==='yuv420p',b_frames:Number(v?.has_b_frames),aac:a?.codec_name==='aac',aac_lc:a?.profile==='LC',audio_bitrate:Number(a?.bit_rate),audio_rate:Number(a?.sample_rate),channels:Number(a?.channels),faststart_no_editlist:true};
+  console.log('Threads video audit: '+JSON.stringify(fields));
+ }}finally{await rm(dir,{recursive:true,force:true});}
 }
 async function run(){
  let ready=0,failed=0,cleanupFailed=false;
@@ -217,11 +236,11 @@ async function run(){
   const headers={'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease};
   const dir=await mkdtemp(join(tmpdir(),'ootd-social-'));
   try{
-   const input=join(dir,'source'),output=join(dir,job.purpose==='reels'?'output.mp4':'output.jpg');
+   const input=join(dir,'source'),output=join(dir,job.purpose==='feed'?'output.jpg':'output.mp4');
    await writeFile(input,await getSource(job.url));
    await convert(input,output,job.purpose);
    const data=await readFile(output);
-   await call('upload',{...headers,'Content-Type':job.purpose==='reels'?'video/mp4':'image/jpeg','Content-Length':String(data.length)},data);
+   await call('upload',{...headers,'Content-Type':job.purpose==='feed'?'image/jpeg':'video/mp4','Content-Length':String(data.length)},data);
    ready++;
   }catch(e){
    failed++;
@@ -230,6 +249,7 @@ async function run(){
   }finally{await rm(dir,{recursive:true,force:true});}
  }
  console.log('Renditions ready: '+ready+'; deferred: '+failed);
+ try{await auditThreadsVideo();}catch{console.log('Threads video audit deferred (read-only).');}
  if(cleanupFailed)throw problem('cleanup_failed');
 }
 try{if(process.argv.includes('--self-test'))await selfTest();else await run();}
