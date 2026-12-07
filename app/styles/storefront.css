@@ -171,9 +171,9 @@ dialog .details-grid .media-player {max-height:45vh;border-radius:10px}
 .site-header .nav-catalog-link{display:none}.site-header .nav .nav-icon{border-radius:10px}.site-header .nav .theme-toggle{background:var(--surface)}
 /* Warm rose editorial: one continuous page background, never a boxed hero.
    Background artwork fades out before the product grid; original product photography is retained. */
-:root:has(.site-header){--bg:#faf6f3;--surface:#f1e5e2;--ink:#351c29;--mute:#66545e;--line:#ead9d7;--accent:#824053;--on-accent:#fff;--hero-rose:#e8bdc4;--hero-sand:#f3dac6;--hero-blush:#f5e4df;--hero-highlight:#fff9f3}
-:root[data-theme=dark]:has(.site-header){--bg:#211b1e;--surface:#30262b;--ink:#f4e9e4;--mute:#c9b8b6;--line:#493a40;--accent:#e3abb8;--on-accent:#30252b;--hero-rose:#5b3446;--hero-sand:#493831;--hero-blush:#35252e;--hero-highlight:#32252b}
-:root:has(.site-header-home) body{background-color:var(--bg);background-image:radial-gradient(ellipse 68% 90% at 90% 5%,color-mix(in srgb,var(--hero-rose) 78%,transparent) 0%,transparent 100%),radial-gradient(ellipse 80% 62% at 37% 0%,var(--hero-highlight) 0%,transparent 100%),radial-gradient(ellipse 68% 50% at 0% 42%,color-mix(in srgb,var(--hero-sand) 66%,transparent) 0%,transparent 100%),linear-gradient(180deg,var(--hero-blush) 0%,transparent 100%);background-repeat:no-repeat;background-size:100% clamp(340px,34vw,530px)}
+:root:has(.site-header){--hero-rose:#DDE4D8;--hero-sand:#E8DFC9;--hero-blush:#F7F5F0;--hero-highlight:#F7F5F0}
+:root[data-theme=dark]:has(.site-header){--hero-rose:#29332E;--hero-sand:#34382C;--hero-blush:#1D2421;--hero-highlight:#1D2421}
+:root:has(.site-header-home) body{background:var(--bg)}
 .site-header-home{background:color-mix(in srgb,var(--bg) 35%,transparent);border-bottom:1px solid transparent;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
 .site-header-home .header-search{background:color-mix(in srgb,var(--bg) 78%,transparent);border:1px solid color-mix(in srgb,var(--line) 80%,transparent)}
 .fashion-hero{min-height:clamp(174px,15vw,270px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,40%);align-items:stretch;position:relative;overflow:hidden;border:0;border-radius:0;box-shadow:none;background:transparent;margin-bottom:12px}
@@ -445,7 +445,25 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
  .catalog-header-tools .catalog-filter summary { padding-inline:7px; }
 }
 
-/* Connected O lockup: preserve the existing navigation and two-column mobile grid. */
-.site-header .nav .brand svg{width:148px;height:auto}
-@media(max-width:620px){.site-header .nav .brand svg{width:130px}}
-@media(max-width:350px){.site-header .nav .brand svg{width:112px}}
+
+/* Owner-approved brand identity v2. Keep controls and mobile grid intact. */
+.site-header,.site-header-home{background:var(--bg);border-bottom:1px solid var(--line);backdrop-filter:none;-webkit-backdrop-filter:none}
+.site-header .nav{min-height:64px;height:auto;padding-block:6px;gap:12px}
+.site-header .nav .brand svg{width:108px;height:auto}
+.site-header .nav .brand-subtitle{font-size:9px;letter-spacing:.025em}
+.site-header nav{gap:2px;color:var(--ootd-olive)}
+:root[data-theme=dark] .site-header nav{color:var(--ootd-cream)}
+.site-header .nav nav .nav-icon,.site-header .nav .theme-toggle{display:inline-flex;align-items:center;justify-content:center;background:transparent;border:0;border-radius:12px}
+.site-header .nav .header-search,.site-header-home .header-search{background:var(--surface);border:1px solid transparent;border-radius:14px;min-height:48px}
+.site-header .nav .header-search:focus-within{border-color:var(--accent)}
+.site-header .header-search .catalog-search-action{border-radius:10px}
+.catalog-controls .fashion-categories .chip{border-color:transparent;background:transparent}
+.catalog-controls .fashion-categories .chip[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+@media(max-width:620px){
+ .site-header .nav{padding-inline:12px;gap:4px}
+ .site-header .nav nav{gap:0}
+ .site-header .nav .brand svg{width:100px}
+ .site-header-home .catalog-search-row{gap:6px}
+ .site-header-home .catalog-search-row .header-search input[type=search]::placeholder{font-size:13px}
+ .catalog-header-tools .catalog-filter summary{padding-inline:7px}
+}
