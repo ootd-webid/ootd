@@ -63,7 +63,7 @@ export function SocialIntegrations(){
  useEffect(()=>{const callback=takeSocialCallback();
  if(!callback){void meta.run('status');void threads.run('threads_status');return;}
  if('cancelled' in callback){void meta.run('status');void threads.run('threads_status');setCallbackNotice('Otorisasi dibatalkan. Koneksi sebelumnya tidak diubah.');return;}
- setCallbackBusy(true);void requestSocial<{provider:Provider;connected:boolean}>('social_oauth_complete',callback).then(r=>setCallbackNotice(r.connected?'Koneksi '+(r.provider==='meta'?'Facebook dan Instagram':'Threads')+' berhasil diperbarui.':'Koneksi belum diperbarui.')).catch(()=>setCallbackNotice('Otorisasi belum berhasil. Periksa status akun dan mulai ulang jika diperlukan.')).finally(()=>{setCallbackBusy(false);void meta.run('status');void threads.run('threads_status');});
+ setCallbackBusy(true);void requestSocial<{provider:Provider;connected:boolean}>('social_oauth_complete',callback).then(r=>setCallbackNotice(r.connected?'Koneksi '+(r.provider==='meta'?'Facebook dan Instagram':'Threads')+' berhasil diperbarui.':'Koneksi belum diperbarui.')).catch(e=>{const code=e instanceof Error&&/^(?:oauth_[a-z0-9_]+|threads_[a-z0-9_]+)$/.test(e.message)&&e.message.length<=80?e.message:'oauth_request_failed';setCallbackNotice('Otorisasi belum berhasil. '+(connectionErrors[code]||'Periksa status akun dan mulai ulang jika diperlukan.')+' ('+code+')');}).finally(()=>{setCallbackBusy(false);void meta.run('status');void threads.run('threads_status');});
  },[]);
  const mc=meta.data?.connection,tc=threads.data?.connection,ms=connectionStatus(mc,meta.busy),ts=connectionStatus(tc,threads.busy);
  const activeMeta=!!mc&&mc.state!=='disconnected',activeThreads=!!tc&&tc.state!=='disconnected';

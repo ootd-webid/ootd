@@ -1,6 +1,7 @@
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {THREADS_APP,THREADS_USER,validId,threadsText,prepareThreads,validateThreadsMetadata,threadsContainerRetryable,threadsErrorDiagnostic,type ThreadsTransport,type ThreadsVideoCheckpoint} from './threads-adapter.ts';
 import {assets} from './scheduled-publisher.ts';
+import {parseThreadsTokenResponse} from './threads-oauth.ts';
 import {insightNames,parseThreadInsights} from './threads-insights.ts';
 const root='https://graph.threads.net/';
 const connectionFields='state,username,expires_at,checked_at,enabled,revision';
@@ -19,7 +20,7 @@ export async function threadsOAuthTransport(path:string,params:Record<string,str
   }
   throw Error('threads_http_'+r.status);
  }
- try{return await r.json();}catch{throw Error('threads_response_invalid');}
+ try{return path==='oauth/access_token'&&params.grant_type==='authorization_code'?parseThreadsTokenResponse(await r.text()):await r.json();}catch(e){throw Error(e instanceof Error&&e.message==='oauth_account_invalid'?'oauth_account_invalid':'threads_response_invalid');}
 }
 export async function validateThreadsOAuth(c:Credentials){
  const app=await threadsOAuthTransport('oauth/access_token',{grant_type:'client_credentials',client_id:THREADS_APP,client_secret:c.appSecret});

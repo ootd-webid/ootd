@@ -14,6 +14,16 @@ export function threadsAuthorizeUrl(state:string){
  url.search=new URLSearchParams({client_id:THREADS_APP,redirect_uri:THREADS_OAUTH_REDIRECT,scope:scopes.join(','),response_type:'code',state}).toString();
  return url.toString();
 }
+// Preserve integer IDs exactly as sent by the provider, before rounding by JS.
+export function parseThreadsTokenResponse(raw:string){
+ return JSON.parse(raw,(key:string,value:unknown,context?:{source?:string})=>{
+  if(key!=='user_id'||typeof value!=='number')return value;
+  const source=context?.source;
+  if(typeof source==='string'&&/^[0-9]{1,100}$/.test(source))return source;
+  if(Number.isSafeInteger(value)&&value>=0)return String(value);
+  throw Error('oauth_account_invalid');
+ });
+}
 type OAuthTransport=(path:string,params:Record<string,string>,token:string,method:'GET'|'POST')=>Promise<unknown>;
 function record(v:unknown){return v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};}
 function accessToken(v:unknown){if(typeof v!=='string'||v.length<20||v.length>10000||!/^[A-Za-z0-9_|-]+$/.test(v))throw Error('oauth_token_invalid');return v;}
