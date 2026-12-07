@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {publicationComment,inspectMedia,PublishProblem,prepareMeta,facebookReelState,makeCaption,metaCommentTags,facebookNarrativeHashtags,type MetaTransport,type PublishDraft} from '../supabase/functions/ootd-social/meta-publisher';
+import {publicationComments,inspectMedia,PublishProblem,prepareMeta,facebookReelState,makeCaption,metaCommentTags,facebookNarrativeHashtags,type MetaTransport,type PublishDraft} from '../supabase/functions/ootd-social/meta-publisher';
 
 function fixture(){
  const calls:{method:string;path:string;params:Record<string,string>}[]=[];
@@ -133,17 +133,18 @@ test('signed media probe retries network and missing media without sending a pos
  assert.deepEqual(await inspectMedia(url,async(_url,init)=>{assert.equal(init?.method,'HEAD');return new Response(null,{headers:{'content-type':'video/mp4','content-length':'1024'}});}),{mime:'video/mp4',size:1024});
 });
 
-test('tracked publication comments preserve affiliate disclosure and exact URL',()=>{
+test('independent comments preserve exact affiliate URL, disclosure and distinct hashtags',()=>{
  const reel:PublishDraft={platform:'facebook_reels',content_kind:'reels',caption:'Gamis nyaman #afiliasi',affiliate_url:'https://example.invalid/product?a=1',comment_hashtags:['#Gamis','#OOTD']};
- assert.equal(publicationComment(reel),'Klik link di bawah 👇\nhttps://example.invalid/product?a=1\n\n#afiliasi #Gamis #OOTD');
- assert.equal(publicationComment({...reel,affiliate_url:'http://example.invalid'}),'');
- assert.equal(publicationComment({...reel,caption:'No disclosure'}),'');
- assert.equal(publicationComment({...reel,platform:'instagram_reels'}),'#Gamis #OOTD');
+ assert.deepEqual(publicationComments(reel),{link:'Klik link di bawah 👇\nhttps://example.invalid/product?a=1\n\n#afiliasi',hashtags:'#Gamis #OOTD'});
+ assert.equal(publicationComments({...reel,affiliate_url:'http://example.invalid'}).link,'');
+ assert.equal(publicationComments({...reel,caption:'No disclosure'}).link,'');
+ assert.deepEqual(publicationComments({...reel,platform:'instagram_reels'}),{link:'',hashtags:'#Gamis #OOTD'});
  const editorial:PublishDraft={platform:'facebook_text',content_kind:'text',editorial:true,caption:'Padu padan hijab untuk kegiatan sehari-hari',affiliate_url:'',comment_hashtags:[]};
- assert.match(publicationComment(editorial),/#HijabStyle/);
- assert.ok(!publicationComment(editorial).includes('https://'));
+ assert.match(publicationComments(editorial).hashtags,/#HijabStyle/);
+ assert.equal(publicationComments(editorial).link,'');
+ const full={...reel,caption:'Gamis nyaman #afiliasi #A #B #C #D',comment_hashtags:['#E']};
+ assert.equal(publicationComments(full).hashtags,'#A #B #C #D');
 });
-
 test('Facebook photo editorial uses private rendered image and no affiliate URL',async()=>{
  const {t,calls}=fixture();
  const q:PublishDraft={platform:'facebook_feed',content_kind:'photo',editorial:true,caption:'Padu padan warna netral membuat tampilan sehari-hari terasa lebih serasi.',affiliate_url:'',comment_hashtags:[]};
