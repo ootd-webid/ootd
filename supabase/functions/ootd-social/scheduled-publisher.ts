@@ -130,6 +130,8 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
   if(photoEditorial){
    const signed=await db.storage.from('ootd-instagram-editorial').createSignedUrl(q.queue_id+'.jpg',3600);
    if(signed.error||!signed.data?.signedUrl)throw new PublishProblem('editorial_media_pending',true);
+   const {mime}=await inspectMedia(signed.data.signedUrl);
+   if(mime!=='image/jpeg')throw new PublishProblem('media_mime_mismatch');
    media=[{url:signed.data.signedUrl,type:'photo'}];
   }else media=editorial?[]:await assets(db,q);
   let checkpoint:ContainerCheckpoint|undefined;
