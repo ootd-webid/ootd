@@ -100,7 +100,7 @@ Deno.serve(async req=>{
   if(!b||typeof b!=='object')return respond(400,{error:'Permintaan tidak valid.'});
   if(['social_oauth_start','social_oauth_complete','social_oauth_config_save'].includes(b.action)){
    if(origin!=='https://studio.ootd.web.id')return respond(403,{error:'oauth_origin_invalid'});
-   try{return respond(200,await socialOAuthAction(db,b,user.data.user.id,token,validate));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'oauth_request_failed'});}
+   try{return respond(200,await socialOAuthAction(db,b,user.data.user.id,token,validate));}catch(e){const code=e instanceof Error&&/^(?:oauth_[a-z0-9_]+|threads_[a-z0-9_]+)$/.test(e.message)&&e.message.length<=80?e.message:'oauth_request_failed';console.warn(JSON.stringify({event:'social_oauth_rejected',action:b.action,code}));return respond(400,{error:code});}
   }
   if(b.action==='threads_status'){const snapshot=await threadsAction(db,b);return respond(200,{...snapshot,oauth_config:await oauthPublicConfig(db,'threads')});}
   if(typeof b.action==='string'&&b.action.startsWith('threads_')){try{return respond(200,await threadsAction(db,b));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed'});}}
