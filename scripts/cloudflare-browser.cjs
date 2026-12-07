@@ -295,6 +295,9 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
    if(b.action==='queue_date'){assert.match(b.date,/^20\d{2}-\d{2}-\d{2}$/);return reply(200,{queue:socialQueue.filter(q=>new Date(Date.parse(q.slot)+7*3600000).toISOString().slice(0,10)===b.date)});}
    if(b.action==='save_market'){assert.equal(b.settings.min_age_days,45);assert.equal(b.settings.run_time,'03:30');assert.equal(b.settings.revision,0);marketStatus.settings={...b.settings,revision:1};}
    if(b.action==='connect')return reply(400,{error:'Izin belum lengkap: instagram_content_publish.'});
+   if(b.action==='threads_status')return reply(200,{connection:{state:'valid',username:'ootd.web.id',expires_at:'2099-01-01T00:00:00Z',checked_at:'2026-12-07T00:00:00Z',enabled:true},strategy:{enabled:true,times:['08:00','10:00','16:00','19:30'],revision:1},queue:[]});
+   if(b.action==='threads_check')return reply(200,{connection:{state:'invalid',username:'ootd.web.id',expires_at:'2099-01-01T00:00:00Z',checked_at:'2026-12-07T00:00:00Z',enabled:true},strategy:{enabled:true,times:['08:00','10:00','16:00','19:30'],revision:1},queue:[]});
+   if(b.action==='threads_connect'){assert.equal(b.token,'fixture-threads-token');assert.equal(b.appSecret,'00000000000000000000000000000000');return reply(400,{error:'threads_token_invalid'});}
    if(b.action==='save_calendar'){assert.equal(b.enabled,true);assert.equal(b.calendar.dates[Object.keys(b.calendar.dates)[0]]?.length,5);socialSettings={...socialSettings,enabled:b.enabled,caption_mode:b.caption_mode,calendar:b.calendar,updated_at:'2026-12-01T00:00:01Z'};socialQueue=[{id:'fixture-draft',platform:'facebook_text',slot:Object.keys(b.calendar.dates)[0]+'T15:30:00+07:00',product_name:'Draf terjadwal uji',caption:'Caption fixture\n\n#afiliasi',affiliate_url:'https://s.shopee.co.id/fixture',state:'draft',content_kind:'text',media_paths:[],revision:0}];}
    if(b.action==='edit_draft'){assert.equal(b.id,'fixture-draft');assert.equal(b.revision,0);assert.equal(b.caption,'Caption natural uji');assert.deepEqual(b.media_paths,[]);socialQueue[0]={...socialQueue[0],caption:b.caption+'\n\n#afiliasi',revision:1,edited_at:'2026-12-01T00:00:02Z'};}
    if(b.action==='delete_draft'){assert.equal(b.id,'fixture-draft');assert.equal(b.revision,1);socialQueue[0]={...socialQueue[0],state:'deleted',caption:'',affiliate_url:'',product_name:'Draf dihapus',revision:2};}
@@ -571,12 +574,27 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.ok(await page.locator('.studio-page-heading h1').evaluate(el=>getComputedStyle(el).fontFamily).then(font=>!font.includes('Georgia')),'Studio uses sans-serif headings');
  assert.ok(await page.locator('.studio-page-heading h1').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)<=28),'compact page heading');
  await page.getByRole('button',{name:'Lainnya',exact:true}).click();
- await page.getByRole('dialog',{name:'Lainnya'}).getByRole('button',{name:'Pengaturan',exact:true}).click();await page.getByRole('button',{name:'Integrasi',exact:true}).click();await page.getByRole('button',{name:'Koneksi akun',exact:true}).click();
- await page.getByRole('heading',{name:'Koneksi Meta',exact:true}).waitFor();assert.equal(await page.getByLabel('Kode authenticator',{exact:true}).count(),0);
- await page.getByRole('heading',{name:'Koneksi Meta',exact:true}).waitFor();
+ await page.getByRole('dialog',{name:'Lainnya'}).getByRole('button',{name:'Pengaturan',exact:true}).click();await page.getByRole('button',{name:'Integrasi',exact:true}).click();
+ await page.getByRole('heading',{name:'Koneksi Meta (Facebook & Instagram)',exact:true}).waitFor();assert.equal(await page.getByLabel('Kode authenticator',{exact:true}).count(),0);
+ await page.getByRole('heading',{name:'Koneksi Meta (Facebook & Instagram)',exact:true}).waitFor();
 
  await page.getByRole('button',{name:'Hubungkan',exact:true}).click();await page.getByLabel('Access Token Meta',{exact:true}).waitFor();assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).getAttribute('type'),'password');await page.getByLabel('Access Token Meta',{exact:true}).fill('fixture-token-not-real');await page.getByLabel('Meta App Secret',{exact:true}).fill('00000000000000000000000000000000');await page.getByRole('button',{name:'Validasi & simpan',exact:true}).click();await page.getByRole('alert').filter({hasText:'Izin belum lengkap'}).waitFor();assert.equal(await page.getByLabel('Access Token Meta',{exact:true}).inputValue(),'fixture-token-not-real');await page.getByRole('button',{name:'Batal',exact:true}).click();
+ await page.getByRole('button',{name:'Cek token Threads',exact:true}).click();
+ await page.getByText('Token tidak valid / kedaluwarsa',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Perbarui token Threads',exact:true}).click();
+ const threadsToken=page.getByLabel('Threads Access Token',{exact:true});
+ await threadsToken.waitFor();assert.equal(await threadsToken.getAttribute('type'),'password');
+ await threadsToken.fill('fixture-threads-token');await page.getByLabel('Threads App Secret',{exact:true}).fill('00000000000000000000000000000000');
+ await page.getByRole('button',{name:'Validasi & simpan Threads',exact:true}).click();
+ await page.getByRole('alert').filter({hasText:'Token Threads ditolak'}).waitFor();
+ await page.getByRole('button',{name:'Batal',exact:true}).click();
+ for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'integration overflow '+width);}
+ await page.setViewportSize({width:360,height:800});
  await page.getByRole('button',{name:'Publikasi & suara',exact:true}).click();
+ await page.getByRole('button',{name:'Threads',exact:true}).click();
+ await page.getByRole('heading',{name:'Strategi konten otomatis',exact:true}).waitFor();
+ assert.equal(await page.getByLabel('Threads Access Token',{exact:true}).count(),0);
+ assert.equal(await page.getByRole('button',{name:'Perbarui token Threads',exact:true}).count(),0);
   await page.getByRole('heading',{name:'AI Editorial Engine',exact:true}).waitFor();
   await page.getByLabel('Jam terbit WIB',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('Jam terbit WIB',{exact:true}).inputValue(),'08:00');

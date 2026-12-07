@@ -12,6 +12,8 @@ import {Activation} from './activation';
 import {owner} from './auth';
 import {Icon,type IconName} from './studio-icons';
 import {Brand} from '../components/brand';
+import {requestSocial} from './studio-data';
+import {todayWib} from '../supabase/functions/ootd-social/calendar';
 import ThemeToggle from '../components/theme-toggle';
 
 import type {ProductShortcut} from './overview';
@@ -27,6 +29,7 @@ import {StudioModal} from './studio-modal';
 const Products=lazy(()=>import('./products').then(m=>({default:m.Products})));
 const JournalStudio=lazy(()=>import('./journal').then(m=>({default:m.JournalStudio})));
 const Automation=lazy(()=>import('./automation').then(m=>({default:m.Automation})));
+const ThreadsAutomation=lazy(()=>import('./threads-automation').then(m=>({default:m.ThreadsAutomation})));
 const Analytics=lazy(()=>import('./analytics').then(m=>({default:m.Analytics})));
 const Overview=lazy(()=>import('./overview').then(m=>({default:m.Overview})));
 const JournalAutomation=lazy(()=>import('./journal-automation').then(m=>({default:m.JournalAutomation})));
@@ -104,7 +107,7 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
  const [unsaved,setUnsaved]=useState(false),[leave,setLeave]=useState<(()=>void)|null>(null);
  function guard(action:()=>void){if(unsaved)setLeave(()=>action);else action();}
  const [productArea,setProductArea]=useState<'catalog'|'sync'|'cover'>('catalog');
- const [settingsArea,setSettingsArea]=useState<'access'|'publication'|'integration'|'storefront'>('access');
+ const [settingsArea,setSettingsArea]=useState<'access'|'publication'|'integration'|'storefront'>(new URL(location.href).searchParams.get('bagian')==='integrasi'?'integration':'access');
  const [identity,setIdentity]=useState<{id:string;isOwner:boolean}|null>(null);
  useEffect(()=>{let active=true;void requireAdmin().then(c=>c.auth.getUser()).then(r=>{if(active&&r.data.user)setIdentity({id:r.data.user.id,isOwner:r.data.user.email?.toLowerCase()===owner});}).catch(()=>{});return()=>{active=false;};},[]);
  useEffect(()=>{
@@ -185,7 +188,7 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
   ['access','Akses tim','user'],
  ] as const).filter(([key])=>key==='access'||identity?.isOwner).map(([key,label,icon])=><button type="button" key={key} aria-pressed={settingsArea===key} onClick={()=>setSettingsArea(key)}><Icon name={icon}/>{label}</button>)}</div>}
  {tab==='Pengaturan'&&settingsArea==='publication'&&identity?.isOwner&&<><JournalAutomation/><OwnerVerification><Automation area="settings"/></OwnerVerification><p className="muted">Narasi Gemini dibuat dari draf tersimpan. Kelola status dan pratinjau di editor artikel.</p></>}
- {tab==='Pengaturan'&&settingsArea==='integration'&&identity?.isOwner&&<OwnerVerification><Automation area="integration"/></OwnerVerification>}
+ {tab==='Pengaturan'&&settingsArea==='integration'&&identity?.isOwner&&<OwnerVerification><div className="automation automation-modern"><h2>Koneksi media sosial</h2><p className="muted">Kelola token Facebook, Instagram dan Threads di sini. Jadwal konten ada di Publikasi &amp; suara.</p><Automation area="integration"/><ThreadsAutomation view="connection" request={requestSocial} products={[]} selectedDate={todayWib()}/></div></OwnerVerification>}
  {tab==='Pengaturan'&&settingsArea==='access'&&<>{identity?.isOwner&&<LoginModeSetting/>}<AuthenticatorSetting/></>}
  {tab==='Pengaturan'&&settingsArea==='storefront'&&identity?.isOwner&&settings&&<form className="product-form panel" onSubmit={e=>{e.preventDefault();void saveSettings(new FormData(e.currentTarget));}}><h2>Beranda etalase</h2><label>Judul utama<input name="title" defaultValue={settings.title} maxLength={120} required/></label><label>Paragraf pembuka<textarea name="description" defaultValue={settings.description} maxLength={500} required/></label><label className="check"><input type="checkbox" name="disclosure" defaultChecked={settings.disclosure}/> Catatan afiliasi</label><button className="btn" disabled={pending}>Simpan</button></form>}
  </Suspense></WorkspaceBoundary></main></div>;
