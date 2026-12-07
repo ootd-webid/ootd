@@ -35,7 +35,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Scheduled publisher Edge typecheck
-        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-social/scheduled-publisher.ts supabase/functions/ootd-social/threads.ts supabase/functions/ootd-social/threads-oauth.ts supabase/functions/ootd-social/social-oauth.ts supabase/functions/ootd-drive-archive/index.ts
+        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-social/scheduled-publisher.ts supabase/functions/ootd-social/threads.ts supabase/functions/ootd-social/threads-oauth.ts supabase/functions/ootd-social/social-oauth.ts supabase/functions/ootd-social/index.ts supabase/functions/ootd-drive-archive/index.ts
       - name: Catalog search Edge typecheck
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-search/index.ts
       - name: Isolated catalog search index tests
