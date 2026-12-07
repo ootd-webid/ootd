@@ -11,7 +11,7 @@ export async function buildIcons(out){
  for(const size of [192,512])await writeFile(out+'/app-icon-'+size+'.png',await sharp(svg).resize(size,size).png().toBuffer());
  await writeFile(out+'/brand-logo.png',await sharp(await readFile('app/brand-logo.svg')).resize(512,512).png().toBuffer());
  await writeFile(out+'/brand-social.png',await sharp(await readFile('app/brand-social.svg')).png().toBuffer());
- await writeFile(out+'/manifest.webmanifest',JSON.stringify({id:'/',name:'OOTD — Discover Your Everyday Style',short_name:'OOTD',description:'Kurasi fashion dan inspirasi gaya sehari-hari.',lang:'id',start_url:'/',scope:'/',display:'standalone',background_color:'#F7F5F0',theme_color:'#181818',icons:[192,512].map(size=>({src:'app-icon-'+size+'.png',sizes:size+'x'+size,type:'image/png',purpose:'any maskable'}))}));
+ await writeFile(out+'/manifest.webmanifest',JSON.stringify({id:'/',name:'OOTD — Outfit of the Deen',short_name:'OOTD',description:'Kurasi modest fashion dan inspirasi gaya sehari-hari. Wear Your Values.',lang:'id',start_url:'/',scope:'/',display:'standalone',background_color:'#F7F5F0',theme_color:'#2F4A3C',icons:[192,512].map(size=>({src:'app-icon-'+size+'.png',sizes:size+'x'+size,type:'image/png',purpose:'any'}))}));
  const icoPng=await sharp(svg).resize(32,32).png().toBuffer();
  const header=Buffer.alloc(22);
  header.writeUInt16LE(1,2);header.writeUInt16LE(1,4);
