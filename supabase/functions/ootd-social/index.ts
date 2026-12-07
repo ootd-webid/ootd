@@ -6,6 +6,8 @@ import {META_APP,META_GRAPH} from './meta-oauth.ts';
 import {scheduledPublication} from './scheduled-publisher.ts';
 import {interpretRecovery} from './publication-recovery.ts';
 import {commentWorker,commentStatus} from './comment-worker.ts';
+import {messageWebhook,messageSetup} from './message-webhook.ts';
+import {messageWorker,messageStatus,messageScopes} from './message-worker.ts';
 const env=(n:string)=>Deno.env.get(n)||'';
 const named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),key=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
@@ -151,7 +153,15 @@ async function healthCheck(ticket:string){
  const finished=await db.rpc('ootd_social_health_finish',{p_ticket:ticket,p_expected:rev,p_state:state,p_code:code,p_metadata:metadata});
  return !finished.error&&finished.data===true;
 }
+async function authorizeMessages(revision:number,provider:string){
+ const current=await db.from('ootd_social_connection').select('revision').eq('id',true).single();
+ const saved=await db.rpc('ootd_social_read_secret');if(current.error||current.data.revision!==revision||saved.error||!saved.data?.value)throw Error('connection_changed');
+ const verified=await validate(JSON.parse(saved.data.value));
+ return {token:verified.credentials.token,account:provider==='facebook'?PAGE:IG,graph:GRAPH,scopes:verified.scopes};
+}
+const messageCallback='https://iwpnvfoyjxhgaiegnaza.supabase.co/functions/v1/ootd-social/webhook';
 Deno.serve(async req=>{
+ if(new URL(req.url).pathname.endsWith('/ootd-social/webhook'))return messageWebhook(db,req,PAGE,IG);
  const origin=req.headers.get('origin')||'',headers:Record<string,string>={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
  if(origins.has(origin)){headers['Access-Control-Allow-Origin']=origin;headers['Access-Control-Allow-Methods']='POST, OPTIONS';headers['Access-Control-Allow-Headers']='authorization, apikey, content-type, x-client-info';}
  const respond=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers});
@@ -159,6 +169,8 @@ Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return respond(405,{error:'Metode tidak diizinkan.'});
  try{
+  const messageTicket=req.headers.get('x-ootd-message-ticket');
+  if(messageTicket!==null){if(origin||!uuid(messageTicket))return respond(403,{error:'Tiket tidak valid.'});const accepted=await messageWorker(db,messageTicket,authorizeMessages);return respond(accepted?200:403,{accepted});}
   const commentTicket=req.headers.get('x-ootd-comment-ticket');
   if(commentTicket!==null){
    if(origin||!uuid(commentTicket))return respond(403,{error:'Tiket tidak valid.'});
@@ -197,6 +209,18 @@ Deno.serve(async req=>{
   if(['social_oauth_start','social_oauth_complete','social_oauth_config_save'].includes(b.action)){
    if(origin!=='https://studio.ootd.web.id')return respond(403,{error:'oauth_origin_invalid'});
    try{return respond(200,await socialOAuthAction(db,b,user.data.user.id,token,validate));}catch(e){const code=e instanceof Error&&/^(?:oauth_[a-z0-9_]+|threads_[a-z0-9_]+)$/.test(e.message)&&e.message.length<=80?e.message:'oauth_request_failed';console.warn(JSON.stringify({event:'social_oauth_rejected',action:b.action,code}));return respond(400,{error:code});}
+  }
+  if(b.action==='message_setup')return respond(200,await messageSetup(db,messageCallback));
+  if(b.action==='message_status'||b.action==='message_save'){
+   if(b.action==='message_save'){
+    if(!['facebook','instagram'].includes(b.provider)||!['off','review','auto'].includes(b.mode)||!Number.isSafeInteger(b.revision))return respond(400,{error:'Pengaturan pesan tidak valid.'});
+    if(b.mode==='auto'){
+     const current=await db.from('ootd_social_connection').select('revision').eq('id',true).single();if(current.error)return respond(409,{error:'Koneksi belum tersedia.'});
+     const a=await authorizeMessages(current.data.revision,b.provider);if(!messageScopes[b.provider].every(x=>a.scopes.includes(x)))return respond(409,{error:'Izin pesan belum lengkap.'});
+    }
+    const saved=await db.rpc('ootd_message_save',{p_provider:b.provider,p_mode:b.mode,p_expected:b.revision});if(saved.error||saved.data!==true)return respond(409,{error:'Verifikasi webhook dan kirim pesan uji sebelum mengaktifkan Auto Chat.'});
+   }
+   return respond(200,await messageStatus(db));
   }
   if(b.action==='comment_status'||b.action==='comment_save'){
    if(b.action==='comment_save'){

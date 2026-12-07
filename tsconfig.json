@@ -31,6 +31,8 @@
     "supabase/functions/ootd-social/threads.ts",
     "supabase/functions/ootd-social-media/journal-audio.ts",
     "supabase/functions/ootd-social/social-oauth.ts",
-    "supabase/functions/ootd-social/comment-worker.ts"
+    "supabase/functions/ootd-social/comment-worker.ts",
+    "supabase/functions/ootd-social/message-worker.ts",
+    "supabase/functions/ootd-social/message-webhook.ts"
   ]
 }
