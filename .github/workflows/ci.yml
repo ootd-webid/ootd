@@ -180,6 +180,8 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/social-intelligence-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261208050000_ootd_independent_publication_comments.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/independent-publication-comments-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261208060000_ootd_operations_readiness.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/operations-readiness-verify.sql
       - name: Journal Edge typecheck
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-public/index.ts supabase/functions/ootd-caption/journal-editorial.ts
       - name: Public edge live smoke test
