@@ -1,5 +1,5 @@
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
-import {THREADS_APP,THREADS_USER,validId,threadsText,prepareThreads,validateThreadsMetadata,type ThreadsTransport} from './threads-adapter.ts';
+import {THREADS_APP,THREADS_USER,validId,threadsText,prepareThreads,validateThreadsMetadata,threadsContainerRetryable,type ThreadsTransport,type ThreadsVideoCheckpoint} from './threads-adapter.ts';
 import {assets} from './scheduled-publisher.ts';
 import {insightNames,parseThreadInsights} from './threads-insights.ts';
 const root='https://graph.threads.net/';
@@ -103,15 +103,40 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
  }
  if(action!=='publish')return false;
  const claim=await db.rpc('ootd_threads_claim',{run_ticket:ticket});if(claim.error||!claim.data)return false;
- const q=claim.data;let sending=false;
+ const q=claim.data;let sending=false;let savedVideoContainer:string|undefined;
  try{
   const s=await secret(db);const me=await call('me',{fields:'id,username'},s.credentials.token);if(me.id!==s.account_id||String(me.username).toLowerCase()!==THREADS_USER)throw Error('threads_account_mismatch');
   const noncommercial=q.source==='auto'&&['conversation','education','interaction'].includes(q.style)&&q.content_kind==='text'&&!q.product_id&&q.affiliate_url==='';
   const media=noncommercial?[]:await assets(db,{...q,mode:'publish',queue_id:q.id,platform:'threads',comment_hashtags:[]});
   const t:ThreadsTransport={get:(p,v)=>call(p,v,s.credentials.token),post:(p,v)=>call(p,v,s.credentials.token,'POST'),wait:ms=>new Promise(resolve=>setTimeout(resolve,ms))};
-  const send=await prepareThreads(t,s.account_id,q.caption,q.topic,q.content_kind,media);
+  let checkpoint:ThreadsVideoCheckpoint|undefined;
+  if(q.content_kind==='reels'){
+   // Bind the checkpoint to the account, caption, topic and actual rendition (not the expiring URL query).
+   const payload=JSON.stringify([s.account_id,q.caption,q.topic,q.content_kind,q.media_paths,media.map(m=>new URL(m.url).pathname)]);
+   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(payload));
+   const fingerprint=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+   if(q.video_container_id!=null){
+    if(!validId(q.video_container_id)||q.video_container_fingerprint!==fingerprint)throw Error('threads_container_payload_changed');
+    savedVideoContainer=q.video_container_id;
+   }
+   checkpoint={container:savedVideoContainer,save:async container=>{
+    const r=await db.rpc('ootd_threads_save_video_container',{run_ticket:ticket,container_id:container,fingerprint});
+    if(r.error||r.data!==true)throw Error('threads_container_checkpoint_failed');
+    savedVideoContainer=container;
+   }};
+  }
+  const send=await prepareThreads(t,s.account_id,q.caption,q.topic,q.content_kind,media,checkpoint);
   const begin=await db.rpc('ootd_threads_begin',{run_ticket:ticket,expected:s.revision});if(begin.error||begin.data!==true)throw Error('threads_schedule_changed');
   sending=true;const id=await send();const r=await db.from('ootd_threads_queue').update({state:'published',remote_id:id,updated_at:new Date().toISOString()}).eq('ticket',ticket).eq('state','sending').select('id').maybeSingle();if(r.error||!r.data)throw Error('threads_receipt_missing');
- }catch(e){await db.from('ootd_threads_queue').update({state:sending?'uncertain':'failed',error_code:safeError(e),updated_at:new Date().toISOString()}).eq('ticket',ticket).eq('state',sending?'sending':'preparing');}
+ }catch(e){
+  const code=safeError(e);
+  if(!sending&&savedVideoContainer&&threadsContainerRetryable(code)){
+   // The existing cron claims again within the original 15-minute window. No public call has begun.
+   const deferred=await db.rpc('ootd_threads_defer_video_container',{run_ticket:ticket,container_id:savedVideoContainer});
+   if(!deferred.error&&deferred.data===true)return true;
+  }
+  // Once the public send begins, even a timeout is ambiguous. Never replay it.
+  await db.from('ootd_threads_queue').update({state:sending?'uncertain':'failed',error_code:code,updated_at:new Date().toISOString()}).eq('ticket',ticket).eq('state',sending?'sending':'preparing');
+ }
  return true;
 }

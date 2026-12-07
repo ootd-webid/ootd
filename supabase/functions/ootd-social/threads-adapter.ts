@@ -11,22 +11,40 @@ export function threadsText(body:string,link:string){
  if(full.length>500)throw Error('threads_caption_too_long');
  return full;
 }
-export async function prepareThreads(t:ThreadsTransport,account:string,text:string,topic:string,kind:string,media:{url:string;type:'photo'|'video'}[]){
+export type ThreadsVideoCheckpoint={container?:string;save:(container:string)=>Promise<void>};
+export function threadsContainerRetryable(code:string){return code==='threads_container_processing'||code==='threads_network_error'||code==='threads_response_invalid'||code==='threads_http_429'||/^threads_http_5[0-9]{2}$/.test(code);}
+export async function prepareThreads(t:ThreadsTransport,account:string,text:string,topic:string,kind:string,media:{url:string;type:'photo'|'video'}[],checkpoint?:ThreadsVideoCheckpoint){
  const root=id(account)+'/threads';
- const ready=async(container:string)=>{
-  for(let i=0;i<8;i++){const r=await t.get(container,{fields:'status,error_message'});if(r.status==='FINISHED')return;if(r.status!=='IN_PROGRESS')throw Error('threads_container_rejected');if(i<7)await t.wait(3000);}
+ const ready=async(container:string,video=false)=>{
+  // Bound each Edge invocation; a saved video container is polled again by the scheduler.
+  const attempts=video?12:8,deadline=Date.now()+(video?48000:24000),delay=video?4000:3000;
+  for(let i=0;i<attempts;i++){
+   if(i>0&&Date.now()>=deadline)break;
+   const r=await t.get(container,{fields:'status,error_message'});
+   if(r.status==='FINISHED')return;
+   // PUBLISHED, EXPIRED, ERROR and unknown states must never be replayed.
+   if(r.status!=='IN_PROGRESS')throw Error('threads_container_rejected');
+   if(i+1<attempts&&Date.now()+delay<deadline)await t.wait(delay);else break;
+  }
   throw Error('threads_container_processing');
  };
  const fields={text,topic_tag:topic};let container:string;
  if(kind==='text'&&media.length===0)container=id((await t.post(root,{...fields,media_type:'TEXT'})).id);
  else if(kind==='photo'&&media.length===1&&media[0].type==='photo')container=id((await t.post(root,{...fields,media_type:'IMAGE',image_url:media[0].url})).id);
- else if(kind==='reels'&&media.length===1&&media[0].type==='video')container=id((await t.post(root,{...fields,media_type:'VIDEO',video_url:media[0].url})).id);
+ else if(kind==='reels'&&media.length===1&&media[0].type==='video'){
+  if(checkpoint?.container)container=id(checkpoint.container);
+  else{
+   container=id((await t.post(root,{...fields,media_type:'VIDEO',video_url:media[0].url})).id);
+   // Save before any poll or public send. Never recreate a known container.
+   if(checkpoint)await checkpoint.save(container);
+  }
+ }
  else if(kind==='multi'&&media.length>=2&&media.length<=10&&media.every(m=>m.type==='photo')){
   const children:string[]=[];for(const m of media)children.push(id((await t.post(root,{media_type:'IMAGE',image_url:m.url,is_carousel_item:'true'})).id));
   for(const child of children)await ready(child);
   container=id((await t.post(root,{...fields,media_type:'CAROUSEL',children:children.join(',')})).id);
  }else throw Error('invalid_threads_media');
- await ready(container);
+ await ready(container,kind==='reels');
  return async()=>id((await t.post(id(account)+'/threads_publish',{creation_id:container})).id);
 }
 
