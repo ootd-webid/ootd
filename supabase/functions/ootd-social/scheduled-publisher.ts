@@ -136,6 +136,11 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
     saveChildren:ids=>persist({instagram_container_children:ids})};
   }
   const prepared=await prepareMeta(t,page,ig,q,media,checkpoint);
+  if(prepared.receiptId){
+   if(q.platform!=='facebook_reels'||!safeId(prepared.receiptId))throw new PublishProblem('invalid_meta_id');
+   const checkpoint=await db.from('ootd_social_publications').update({facebook_video_checkpoint:prepared.receiptId}).eq('queue_id',q.queue_id).eq('ticket',ticket).eq('state','preparing').is('remote_id',null).select('queue_id').maybeSingle();
+   if(checkpoint.error||!checkpoint.data)throw new PublishProblem('facebook_checkpoint_failed',true);
+  }
   const begin=await db.rpc('ootd_social_publish_begin',{run_ticket:ticket});
   if(begin.error)throw new PublishProblem('begin_failed',true);
   if(begin.data!==true)return {processed:false};

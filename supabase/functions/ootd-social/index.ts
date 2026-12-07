@@ -1,9 +1,10 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {calendarError,legacyCalendar,isoDate,datePlus} from './calendar.ts';
-import {threadsAction,threadsWorker,validateThreadsOAuth} from './threads.ts';
+import {threadsAction,threadsWorker,validateThreadsOAuth,threadsOAuthTransport} from './threads.ts';
 import {socialOAuthAction,oauthPublicConfig} from './social-oauth.ts';
 import {META_APP,META_GRAPH} from './meta-oauth.ts';
 import {scheduledPublication} from './scheduled-publisher.ts';
+import {interpretRecovery} from './publication-recovery.ts';
 const env=(n:string)=>Deno.env.get(n)||'';
 const named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),key=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
@@ -50,7 +51,7 @@ async function event(name:string){const r=await db.from('ootd_social_events').in
 const queueFields='id,platform,slot,product_id,product_name,caption,affiliate_url,state,content_kind,media_paths,revision,edited_at,comment_hashtags,archived_at';
 async function attachReceipts(queue:any[]){
  const ids=queue.map(row=>row.id);
- const r=ids.length?await db.from('ootd_social_publications').select('queue_id,state,attempts,remote_id,published_at,error_code,comment_state').in('queue_id',ids):{data:[],error:null};
+ const r=ids.length?await db.from('ootd_social_publications').select('queue_id,state,attempts,remote_id,published_at,error_code,comment_state,reconcile_code,reconcile_checked_at').in('queue_id',ids):{data:[],error:null};
  if(r.error)throw Error('Status publikasi gagal dimuat.');
  const receipts=new Map((r.data??[]).map(row=>[row.queue_id,row]));
  return queue.map(row=>({...row,publication:receipts.get(row.id)??null}));
@@ -72,6 +73,27 @@ async function snapshot(){
 }
 type HealthProvider='meta'|'threads';
 async function healthStatus(p:HealthProvider){const r=await db.rpc('ootd_social_health_status',{p_provider:p});return r.error?null:r.data;}
+async function publicationRecovery(ticket:string){
+ const claim=await db.rpc('ootd_publication_recovery_claim',{p_ticket:ticket});
+ if(claim.error||!claim.data||!Number.isSafeInteger(claim.data.revision))return false;
+ const job=claim.data,rev=job.revision;
+ let result:{code:string;remote:string|null}={code:'provider_unavailable',remote:null};
+ try{
+  if(typeof job.checkpoint!=='string'||!/^[0-9]{1,100}$/.test(job.checkpoint))result={code:'manual_review',remote:null};
+  else if(job.provider==='threads'&&job.platform==='threads'){
+   const saved=await db.rpc('ootd_threads_secret');if(saved.error||!saved.data?.value||saved.data.revision!==rev)throw Error('connection_changed');
+   const c=JSON.parse(saved.data.value);const account=await validateThreadsOAuth(c);
+   if(account.account_id!==saved.data.account_id)throw Error('account_changed');
+   result=interpretRecovery('threads',job.checkpoint,await threadsOAuthTransport(job.checkpoint,{fields:'id,status'},c.token));
+  }else if(job.provider==='meta'&&['facebook_reels','instagram_feed','instagram_reels'].includes(job.platform)){
+   const saved=await db.rpc('ootd_social_read_secret');if(saved.error||!saved.data?.value)throw Error('connection_changed');
+   const c=await validate(JSON.parse(saved.data.value));
+   result=interpretRecovery(job.platform,job.checkpoint,await graph(job.checkpoint,c.credentials.token,{fields:job.platform==='facebook_reels'?'id,status':'id,status_code'}));
+  }
+ }catch{/* Safe code only; no raw response or credentials. */}
+ const done=await db.rpc('ootd_publication_recovery_finish',{p_ticket:ticket,p_expected:rev,p_code:result.code,p_remote:result.remote});
+ return !done.error&&done.data===true;
+}
 async function healthCheck(ticket:string){
  const claim=await db.rpc('ootd_social_health_claim',{p_ticket:ticket});
  if(claim.error||!claim.data||!Number.isSafeInteger(claim.data.revision))return false;
@@ -116,6 +138,11 @@ Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return respond(405,{error:'Metode tidak diizinkan.'});
  try{
+  const recoveryTicket=req.headers.get('x-ootd-recovery-ticket');
+  if(recoveryTicket!==null){
+   if(origin||!uuid(recoveryTicket))return respond(403,{error:'Tiket tidak valid.'});
+   const accepted=await publicationRecovery(recoveryTicket);return respond(accepted?200:403,{accepted});
+  }
   const healthTicket=req.headers.get('x-ootd-health-ticket');
   if(healthTicket!==null){
    if(origin||!uuid(healthTicket))return respond(403,{error:'Tiket tidak valid.'});
