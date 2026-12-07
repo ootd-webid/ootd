@@ -291,6 +291,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(url.pathname==='/functions/v1/ootd-social'){
    assert.equal(user.email,'ootd.web.id@gmail.com');const b=req.postDataJSON();
    if(overviewFixture&&b.action==='threads_status')return reply(200,{queue:[{id:'overview-finished',slot:new Date().toISOString(),topic:'Konten contoh terbit',product_name:'',state:'published'}]});
+   if(b.action==='message_setup')return reply(200,{callback_url:'https://example.invalid/webhook',verify_token:'fixture-token-not-a-secret'});
    if(b.action==='message_status')return reply(200,{settings:['facebook','instagram'].map(provider=>({provider,mode:'review',revision:0,verified_at:null,last_inbound_at:null})),messages:[]});
    if(b.action==='comment_status')return reply(200,{settings:[],receipts:[]});
    if(b.action==='draft_media')return reply(200,{media:[],link_current:true});
@@ -603,6 +604,23 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.setViewportSize({width:360,height:800});
  await page.getByRole('button',{name:'Publikasi & suara',exact:true}).click();
  await page.getByRole('heading',{name:'Balasan pesan',exact:true}).waitFor();
+ await page.getByText('Konfigurasi Webhook (Owner)',{exact:true}).click();
+ await page.getByRole('button',{name:'Tampilkan konfigurasi',exact:true}).click();
+ const verifyInput=page.getByLabel('Verify token',{exact:true});
+ await verifyInput.waitFor();assert.equal(await verifyInput.getAttribute('type'),'password');
+ await page.getByRole('button',{name:'Salin Callback URL',exact:true}).click();
+ await page.getByText('Callback URL disalin.',{exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'https://example.invalid/webhook');
+ await page.getByRole('button',{name:'Salin Verify Token',exact:true}).click();
+ await page.getByText('Verify Token disalin.',{exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'fixture-token-not-a-secret');
+ await page.getByRole('button',{name:'Tampilkan token',exact:true}).click();
+ assert.equal(await verifyInput.getAttribute('type'),'text');
+ await page.getByRole('button',{name:'Sembunyikan token',exact:true}).click();
+ assert.equal(await verifyInput.getAttribute('type'),'password');
+ await page.getByRole('button',{name:'Sembunyikan konfigurasi',exact:true}).click();
+ assert.equal(await verifyInput.count(),0);
+ await page.getByText('Konfigurasi Webhook (Owner)',{exact:true}).click();
  for(const name of ['Messenger','Instagram DM']){
   const mode=page.getByLabel('Mode pesan '+name,{exact:true});
   await mode.waitFor();assert.equal(await mode.inputValue(),'review');
