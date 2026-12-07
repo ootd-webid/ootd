@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {prepareInstagramStory} from '../supabase/functions/ootd-social/story-publisher';
+import {prepareInstagramStory} from '../supabase/functions/ootd-social/story-adapter';
 import type {MetaTransport} from '../supabase/functions/ootd-social/meta-publisher';
 function fixture(status='FINISHED'){const calls:{path:string;params:Record<string,string>}[]=[];const t:MetaTransport={async get(path,params){calls.push({path,params});return {status_code:status};},async post(path,params){calls.push({path,params});return {id:path.endsWith('media_publish')?'456':'123'};},async wait(){},async upload(){throw Error('unexpected upload');}};return {t,calls};}
 test('Story container is not public until the explicit send boundary',async()=>{
