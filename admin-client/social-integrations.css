@@ -1,5 +1,5 @@
 /* Compact social account workspace; provider controls share the heading row. */
-.social-connect{display:grid;gap:10px;width:100%;max-width:1040px;min-width:0;--social-valid:#256747;--social-warning:#8b580b;--social-invalid:#a92e39}
+.social-connect{display:grid;gap:8px;width:100%;max-width:1040px;min-width:0;--social-valid:#256747;--social-warning:#8b580b;--social-invalid:#a92e39}
 :root[data-theme="dark"] .social-connect{--social-valid:#8bd6ac;--social-warning:#f2c675;--social-invalid:#ff9fa7}
 .admin-workspace .social-connect .panel{width:100%;max-width:none;min-width:0;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;box-shadow:none;background:var(--bg)}
 .social-connect-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
@@ -7,7 +7,7 @@
 .social-connect small,.social-connect dt{font-size:12px;line-height:1.35;color:var(--mute)}
 .admin-workspace .social-connect-heading .btn,.admin-workspace .social-connect-actions .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 10px;font-size:12px;max-width:100%;white-space:normal}
 .social-connect-heading svg,.social-connect-actions svg{width:16px;height:16px;flex:none}
-.social-connect-group{padding:10px 16px;min-width:0}
+.social-connect-group{padding:7px 16px;min-width:0}
 .social-connect-group+.social-connect-group{border-top:1px solid var(--line)}
 .social-connect-group-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:2px}
 .social-connect h3{margin:0;font-size:14px;line-height:1.35}
