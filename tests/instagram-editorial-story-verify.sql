@@ -1,0 +1,30 @@
+begin;
+do $$
+declare q uuid:=gen_random_uuid();due timestamptz:=date_trunc('minute',now())-interval '1 minute';claim jsonb;lease uuid;ticket_id uuid:=gen_random_uuid();asset text;v text:='Perpaduan warna netral dan tekstur yang sederhana membantu menyusun gaya sehari-hari yang serasi.';
+begin
+ if (select enabled from public.ootd_story_control where id) or public.ootd_story_tick() is not null then raise exception 'story enabled by default';end if;
+ if has_table_privilege('anon','public.ootd_story_jobs','SELECT') or has_function_privilege('authenticated','public.ootd_story_publish_begin(uuid)','EXECUTE') or has_function_privilege('anon','public.ootd_story_render_claim()','EXECUTE') then raise exception 'story ledger exposed';end if;
+ if (select public from storage.buckets where id='ootd-story-media') is distinct from false then raise exception 'story storage not private';end if;
+ update public.ootd_story_control set enabled=true,enabled_since=due-interval '1 hour' where id;
+ update public.ootd_instagram_editorial_settings set enabled=true,enabled_since=due-interval '1 hour',times=array[to_char(due at time zone 'Asia/Jakarta','HH24:MI')] where id;
+ insert into public.ootd_social_queue(id,platform,slot,product_name,caption,affiliate_url,content_kind,media_paths,editorial,comment_hashtags) values(q,'instagram_feed',due,'Branding OOTD',v,'','photo',array[q::text||'.jpg'],true,'{}');
+ insert into public.ootd_instagram_editorial_jobs(slot,style,state,queue_id,provider) values(due,'inspiration','ready',q,'template');
+ perform public.ootd_story_tick();
+ if not exists(select 1 from public.ootd_story_jobs where queue_id=q and state='rendering') then raise exception 'story not planned';end if;
+ if public.ootd_story_render_claim() is not null then raise exception 'missing source accepted';end if;
+ insert into storage.objects(id,bucket_id,name,metadata) values(gen_random_uuid(),'ootd-instagram-editorial',q::text||'.jpg',jsonb_build_object('size',1024));
+ claim:=public.ootd_story_render_claim();if claim is null or claim->>'id'<>q::text then raise exception 'story artwork not claimed';end if;
+ lease:=(claim->>'lease')::uuid;asset:=q::text||'/'||lease::text||'.jpg';
+ if not public.ootd_story_render_allowed(q,lease) or public.ootd_story_render_allowed(q,gen_random_uuid()) or public.ootd_story_render_finish(q,lease) then raise exception 'invalid render lease or missing asset accepted';end if;
+ insert into storage.objects(id,bucket_id,name,metadata) values(gen_random_uuid(),'ootd-story-media',asset,jsonb_build_object('size',1024));
+ if not public.ootd_story_render_finish(q,lease) or public.ootd_story_render_finish(q,lease) then raise exception 'story render receipt wrong';end if;
+ update public.ootd_story_jobs set ticket=ticket_id,dispatched_at=now() where queue_id=q;
+ if public.ootd_story_publish_claim(ticket_id) is not null then raise exception 'story could publish before feed';end if;
+ insert into public.ootd_social_publications(queue_id,platform,slot,draft_revision,state,ticket,remote_id,published_at) select id,platform,slot,revision,'published',gen_random_uuid(),'123',now() from public.ootd_social_queue where id=q;
+ if public.ootd_story_publish_claim(ticket_id) is null or public.ootd_story_publish_claim(ticket_id) is not null then raise exception 'story claim not exclusive';end if;
+ if not public.ootd_story_publish_begin(ticket_id) or public.ootd_story_publish_begin(ticket_id) then raise exception 'story send not exclusive';end if;
+ if public.ootd_story_publish_finish(ticket_id,'retry',null,'network') then raise exception 'unsafe story resend accepted';end if;
+ if not public.ootd_story_publish_finish(ticket_id,'uncertain',null,'story_send_unknown') or public.ootd_story_publish_claim(ticket_id) is not null then raise exception 'story uncertain replay accepted';end if;
+ if not exists(select 1 from public.ootd_social_publications where queue_id=q and state='published' and remote_id='123') then raise exception 'primary publication changed';end if;
+end $$;
+rollback;

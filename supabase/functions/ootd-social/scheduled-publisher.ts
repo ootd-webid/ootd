@@ -6,7 +6,7 @@ type VerifiedCredentials=Credentials&{scopes:string[]};
 type Work=PublishDraft&{mode:'publish'|'poll';queue_id:string;remote_id?:string;product_id?:string;media_paths?:string[];video_rendition_profile?:'reels'|'threads_video'};
 const safeId=(v:unknown):v is string=>typeof v==='string'&&/^[0-9_]{1,100}$/.test(v);
 const safeCode=(e:unknown)=>e instanceof PublishProblem?e.code:'worker_error';
-function transport(graphRoot:string,token:string):MetaTransport{
+export function transport(graphRoot:string,token:string):MetaTransport{
  async function call(method:string,path:string,params:Record<string,string>){
   if(!/^[0-9_]+(?:\/[a-z_]+)?$/.test(path))throw new PublishProblem('invalid_graph_path');
   const u=new URL(path,graphRoot);

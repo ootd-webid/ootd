@@ -1,0 +1,33 @@
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {mkdtemp,readFile,writeFile,rm,stat} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const exec=promisify(execFile),origin='https://iwpnvfoyjxhgaiegnaza.supabase.co',endpoint=origin+'/functions/v1/ootd-social-media',max=2*1024*1024;
+const uuid=s=>typeof s==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
+async function command(program,args){return (await exec(program,args,{timeout:30000,maxBuffer:1024*1024,windowsHide:true})).stdout;}
+async function verify(path,w,h){const info=JSON.parse(await command('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-f','mjpeg','-show_streams','-of','json',path])),v=info.streams?.[0];if(v?.codec_name!=='mjpeg'||v.width!==w||v.height!==h||(await stat(path)).size>max)throw Error('story_geometry_invalid');}
+async function render(input,output){
+ await verify(input,1080,1350);
+ // Preserve the exact editorial artwork and add safe vertical margins rather than cropping text.
+ await command('ffmpeg',['-nostdin','-v','error','-y','-protocol_whitelist','file,pipe','-f','mjpeg','-i',input,'-vf','pad=1080:1920:0:285:color=0xF0E6D9','-frames:v','1','-q:v','3','-pix_fmt','yuvj420p',output]);
+ await verify(output,1080,1920);
+}
+async function token(){const u=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL??'');u.searchParams.set('audience','ootd-social-media-renditions-v1');const r=await fetch(u,{headers:{Authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN},signal:AbortSignal.timeout(10000),redirect:'error'});if(!r.ok)throw Error('story_oidc_failed');const v=(await r.json()).value;if(typeof v!=='string')throw Error('story_oidc_failed');return v;}
+async function call(action,headers={},body){const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+await token(),'x-ootd-media-action':action,...headers},body,signal:AbortSignal.timeout(30000),redirect:'error'});if(!r.ok)throw Error('story_http_'+r.status);return await r.json();}
+async function source(job){
+ if(!uuid(job.id)||!uuid(job.lease))throw Error('story_job_invalid');
+ const url=new URL(job.url);if(url.origin!==origin||url.username||url.password||url.pathname!=='/storage/v1/object/sign/ootd-instagram-editorial/'+job.id+'.jpg')throw Error('story_source_invalid');
+ const r=await fetch(url,{signal:AbortSignal.timeout(30000),redirect:'error'});if(!r.ok||!r.body||(r.headers.get('content-type')??'').split(';')[0]!=='image/jpeg')throw Error('story_source_invalid');
+ const reader=r.body.getReader(),parts=[];let total=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>max){await reader.cancel();throw Error('story_source_limit');}parts.push(value);}}finally{reader.releaseLock();}
+ return Buffer.concat(parts);
+}
+async function run(){const {removed}=await call('story-cleanup');console.log('Expired Story assets removed: '+removed);let ready=0,failed=0;for(let i=0;i<8;i++){
+ const {job}=await call('story-claim');if(!job)break;const dir=await mkdtemp(join(tmpdir(),'ootd-story-'));
+ try{const input=join(dir,'source.jpg'),output=join(dir,'story.jpg');await writeFile(input,await source(job));await render(input,output);const data=await readFile(output);await call('story-upload',{'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease,'Content-Type':'image/jpeg','Content-Length':String(data.length)},data);ready++;}
+ catch{failed++;console.log('Story artwork deferred; lease recovery retained.');}finally{await rm(dir,{recursive:true,force:true});}
+ }console.log('Story artwork ready: '+ready+'; deferred: '+failed);if(failed)throw Error('story_batch_deferred');
+}
+async function selfTest(){const dir=await mkdtemp(join(tmpdir(),'ootd-story-test-'));try{const input=join(dir,'source.jpg'),output=join(dir,'story.jpg');await command('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i','color=c=blue:s=1080x1350','-frames:v','1','-q:v','3',input]);await render(input,output);console.log('Story 9:16 artwork self-test passed.');}finally{await rm(dir,{recursive:true,force:true});}}
+try{if(process.argv.includes('--self-test'))await selfTest();else await run();}catch(e){console.error('Story worker stopped: '+(String(e?.message).match(/^story_[a-z0-9_]{1,60}$/)?.[0]??'story_worker_failed'));process.exitCode=1;}
