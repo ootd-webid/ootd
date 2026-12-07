@@ -9,7 +9,7 @@ export function MessageAutomation({request}:{request:<T>(action:string,body?:Rec
  const lock=useRef(false);
  async function run(action='message_status',body:Record<string,unknown>={}){
   if(lock.current)return;lock.current=true;setBusy(true);setError('');
-  try{if(action==='message_setup')setSetup(await request<{callback_url:string;verify_token:string}>(action));else setData(await request<Snapshot>(action,body));}
+  try{if(action==='message_setup'){const d=await request<{callback_url:string;verify_token:string}>(action);if(typeof d?.callback_url!=='string'||typeof d?.verify_token!=='string'||!d.callback_url||!d.verify_token)throw Error('Konfigurasi Webhook belum tersedia.');setSetup(d);}else{const d=await request<Snapshot>(action,body);if(!Array.isArray(d?.settings)||!Array.isArray(d?.messages))throw Error('Pesan belum tersedia.');setData(d);}}
   catch(e){setError(e instanceof Error?e.message:'Pesan belum tersedia.');}finally{lock.current=false;setBusy(false);}
  }
  useEffect(()=>{void run();},[]);
