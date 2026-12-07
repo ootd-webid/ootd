@@ -24,6 +24,13 @@ Deno.serve(async req=>{
  try{
   const action=req.headers.get('x-ootd-media-action');
   if(action?.startsWith('journal-'))return await journalAudio(req,db,action);
+  if(action==='story-cleanup'){
+   const r=await db.rpc('ootd_story_cleanup_paths');
+   if(r.error||!Array.isArray(r.data)||r.data.length>100||r.data.some((p:unknown)=>typeof p!=='string'||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.jpg$/.test(p)))return reply(503,{error:'story_cleanup_failed'});
+   if(!r.data.length)return reply(200,{removed:0});
+   const deleted=await db.storage.from('ootd-story-media').remove(r.data);
+   return deleted.error?reply(503,{error:'story_cleanup_failed'}):reply(200,{removed:deleted.data?.length??0});
+  }
   if(action==='story-claim'){
    const result=await db.rpc('ootd_story_render_claim');if(result.error)return reply(503,{error:'story_claim_failed'});
    const j=result.data;if(!j)return reply(200,{job:null});
