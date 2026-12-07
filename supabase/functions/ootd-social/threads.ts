@@ -1,19 +1,22 @@
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {THREADS_APP,THREADS_USER,validId,threadsText,prepareThreads,validateThreadsMetadata,threadsContainerRetryable,threadsErrorDiagnostic,type ThreadsTransport,type ThreadsVideoCheckpoint} from './threads-adapter.ts';
 import {assets} from './scheduled-publisher.ts';
-import {parseThreadsTokenResponse} from './threads-oauth.ts';
+import {parseThreadsTokenResponse,threadsRequest,threadsOAuthFailure,threadsOAuthHttpCode} from './threads-oauth.ts';
 import {insightNames,parseThreadInsights} from './threads-insights.ts';
-const root='https://graph.threads.net/';
 const connectionFields='state,username,expires_at,checked_at,enabled,revision';
 const queueFields='id,slot,product_name,caption,topic,content_kind,state,remote_id,error_code,style,source,provider';
 const safeError=(e:unknown)=>e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed';
 type Credentials={token:string;appSecret:string};
 export async function threadsOAuthTransport(path:string,params:Record<string,string>,token='',method='GET'){
- const u=new URL(path,root);if(u.origin!==new URL(root).origin)throw Error('invalid_threads_path');
- if(method==='GET')for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
- let r:Response;try{r=await fetch(u,{method,headers:token?{Authorization:'Bearer '+token}:{},body:method==='POST'?new URLSearchParams(params):undefined,signal:AbortSignal.timeout(12000),redirect:'error'});}catch{throw Error('threads_network_error');}
+ const req=threadsRequest(path,params,token,method);
+ let r:Response;try{r=await fetch(req.url,{method,headers:req.headers as Record<string,string>,body:req.body,signal:AbortSignal.timeout(12000),redirect:'error'});}catch{throw Error(req.stage?'threads_'+req.stage+'_network_error':'threads_network_error');}
  if(!r.ok){
-  // Only publication failures need this diagnostic. Never log raw provider responses.
+  // Only bounded status/code/subcode are logged; never URL, raw response, token or code.
+  if(req.stage){
+   let body:unknown=null;try{body=await r.json();}catch{/* non-JSON provider response */}
+   console.warn(JSON.stringify(threadsOAuthFailure(req.stage,r.status,body)));
+   throw Error(threadsOAuthHttpCode(req.stage,r.status));
+  }
   if(method==='POST'&&/^[0-9]{1,100}\/threads_publish$/.test(path)){
    let body:unknown=null;try{body=await r.json();}catch{/* retain HTTP status for non-JSON responses */}
    console.warn(JSON.stringify({event:'threads_publish_rejected',...threadsErrorDiagnostic(r.status,body)}));
