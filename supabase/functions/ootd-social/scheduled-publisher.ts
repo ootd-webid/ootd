@@ -1,5 +1,5 @@
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
-import {metaCommentTags,prepareMeta,facebookReelState,PublishProblem,type MetaTransport,type MediaAsset,type PublishDraft,type ContainerCheckpoint} from './meta-publisher.ts';
+import {inspectMedia,metaCommentTags,prepareMeta,facebookReelState,PublishProblem,type MetaTransport,type MediaAsset,type PublishDraft,type ContainerCheckpoint} from './meta-publisher.ts';
 
 type Credentials={token:string;appSecret:string};
 type VerifiedCredentials=Credentials&{scopes:string[]};
@@ -70,10 +70,7 @@ export async function assets(db:SupabaseClient,q:Work):Promise<MediaAsset[]>{
   if(typeof rendered.data!=='string'||! /^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(mp4|jpg)$/.test(rendered.data))throw new PublishProblem('social_rendition_pending',true);
   const signed=await db.storage.from('ootd-social-media').createSignedUrl(rendered.data,3600);
   if(signed.error||!signed.data?.signedUrl)throw new PublishProblem('media_unavailable',true);
-  const r=await fetch(signed.data.signedUrl,{method:'HEAD',signal:AbortSignal.timeout(8000),redirect:'error'});
-  const mime=(r.headers.get('content-type')??'').split(';')[0].toLowerCase();
-  const size=Number(r.headers.get('content-length'));
-  if(!r.ok||!Number.isFinite(size)||size<=0)throw new PublishProblem('media_unavailable',true);
+  const {mime}=await inspectMedia(signed.data.signedUrl);
   if(video?!['video/mp4','video/quicktime'].includes(mime):q.platform.startsWith('instagram_')?mime!=='image/jpeg':!['image/jpeg','image/png'].includes(mime))throw new PublishProblem('media_mime_mismatch');
   result.push({url:signed.data.signedUrl,type:video?'video':'photo'});
  }

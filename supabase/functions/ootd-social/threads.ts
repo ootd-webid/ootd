@@ -1,5 +1,5 @@
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
-import {THREADS_APP,THREADS_USER,validId,threadsText,prepareThreads,validateThreadsMetadata,threadsContainerRetryable,threadsErrorDiagnostic,type ThreadsTransport,type ThreadsVideoCheckpoint} from './threads-adapter.ts';
+import {THREADS_APP,THREADS_USER,validId,threadsText,prepareThreads,validateThreadsMetadata,threadsContainerRetryable,threadsRetryReason,threadsErrorDiagnostic,type ThreadsTransport,type ThreadsVideoCheckpoint} from './threads-adapter.ts';
 import {assets} from './scheduled-publisher.ts';
 import {parseThreadsTokenResponse,threadsRequest,threadsOAuthFailure,threadsOAuthHttpCode} from './threads-oauth.ts';
 import {insightNames,parseThreadInsights} from './threads-insights.ts';
@@ -154,7 +154,8 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
   const code=safeError(e);
   if(!sending&&threadsContainerRetryable(code)){
    // Bounded pre-send retry only. The same video checkpoint is preserved when present.
-   const deferred=await db.rpc('ootd_threads_retry_pre_send',{run_ticket:ticket,reason:code});
+   const reason=threadsRetryReason(code);if(reason!==code)console.warn('Threads media preparation deferred:',code);
+   const deferred=await db.rpc('ootd_threads_retry_pre_send',{run_ticket:ticket,reason});
    if(!deferred.error&&deferred.data===true)return true;
   }
   // Once the public send begins, even a timeout is ambiguous. Never replay it.

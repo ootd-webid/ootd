@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {prepareThreads,threadsText,validateThreadsMetadata,threadsContainerRetryable,threadsErrorDiagnostic,THREADS_APP,type ThreadsTransport} from '../supabase/functions/ootd-social/threads-adapter';
+import {prepareThreads,threadsText,validateThreadsMetadata,threadsContainerRetryable,threadsRetryReason,threadsErrorDiagnostic,THREADS_APP,type ThreadsTransport} from '../supabase/functions/ootd-social/threads-adapter';
 test('Threads preparation never sends a public request before explicit send',async()=>{
  const calls:{path:string;params:Record<string,string>}[]=[];let n=10;
  const t:ThreadsTransport={get:async()=>({status:'FINISHED'}),post:async(path,params)=>{calls.push({path,params});return {id:String(n++)};},wait:async()=>{}};
@@ -65,5 +65,16 @@ test('video readiness must remain FINISHED before public send',async()=>{
   const t:ThreadsTransport={get:async()=>({status:++polls===1?'FINISHED':second}),post:async()=>{posts++;return {id:'42'};},wait:async ms=>{assert.equal(ms,3000);waits++;}};
   await assert.rejects(prepareThreads(t,'1','Caption','OOTD','reels',[{url:'https://example.com/v.mp4',type:'video'}],{container:'42',save:async()=>{throw Error('duplicate');}}),/threads_container_(processing|rejected)/);
   assert.equal(posts,0);assert.equal(waits,1);
+ }
+});
+
+test('Threads pre-send media failures use supported bounded retry reason',()=>{
+ for(const code of ['media_probe_network','media_unavailable','social_rendition_pending','media_lookup_failed','catalog_lookup_failed']){
+  assert.equal(threadsContainerRetryable(code),true);
+  assert.equal(threadsRetryReason(code),'threads_network_error');
+ }
+ for(const code of ['media_mime_mismatch','product_changed','threads_receipt_missing']){
+  assert.equal(threadsContainerRetryable(code),false);
+  assert.equal(threadsRetryReason(code),code);
  }
 });

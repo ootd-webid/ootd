@@ -11,6 +11,16 @@ export type Prepared={receiptId?:string;send:()=>Promise<{state:'published'|'sub
 export class PublishProblem extends Error {
  constructor(public code:string,public retryable=false){super(code);}
 }
+// Signed-media HEAD is reversible; never classify transport failures as permanent.
+export async function inspectMedia(url:string,fetcher:typeof fetch=fetch):Promise<{mime:string;size:number}>{
+ let response:Response;
+ try{response=await fetcher(url,{method:'HEAD',signal:AbortSignal.timeout(8000),redirect:'error'});}
+ catch{throw new PublishProblem('media_probe_network',true);}
+ const mime=(response.headers.get('content-type')??'').split(';')[0].toLowerCase();
+ const size=Number(response.headers.get('content-length'));
+ if(!response.ok||!Number.isFinite(size)||size<=0)throw new PublishProblem('media_unavailable',true);
+ return {mime,size};
+}
 function id(value:unknown):string{
  if(typeof value!=='string'||!/^[0-9_]{1,100}$/.test(value))throw new PublishProblem('invalid_meta_id');
  return value;
