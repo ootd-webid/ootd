@@ -1,0 +1,9 @@
+# Story publication — phase 1
+Scope: Instagram noncommercial editorial photo only. Feed artwork (1080×1350) is padded to 1080×1920 without cropping. The independent ledger is disabled by default. This is a new Story, not a native reshare sticker. Never reuse a commercial feed asset without visible affiliate disclosure.
+- Deploy database migration and both Edge Functions after CI passes. Verify Instagram account is a Business account (Meta's Facebook Login documentation limits API Stories to Business accounts).
+- Enable repository variable OOTD_STORY_RENDER_ENABLED=true only after the media Edge endpoint is deployed; keep the database story control off until account and capability are verified.
+- Activate the database singleton with enabled=true and enabled_since=now() only after those checks; no backfill of historical feed posts. Existing primary scheduling does not depend on story jobs.
+- A Story can publish only after a matching confirmed feed receipt. Each public send has its own claim and begin transition. Lost response after begin remains uncertain and is never automatically replayed. Preparation attempts are bounded.
+- Private derived JPEGs expire after seven days if no active job references them. The renderer never modifies original feed images.
+- Facebook, product Stories (including video and visible affiliate disclosure), pinning, native share stickers, account capability reporting and Studio Story controls remain pending. Do not claim this phase covers every publication.
+- Sources: Meta Instagram official collection https://www.postman.com/meta/instagram/collection/6yqw8pt/instagram-api ; Graph API IGUser media reference https://developers.facebook.com/docs/graph-api/reference/shadow-ig-user/ ; vertical artwork guidance https://business-auth.facebook.com/business/learn/lessons/instagram-stories .
