@@ -1,5 +1,5 @@
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
-import {inspectMedia,publicationComment,prepareMeta,facebookReelState,PublishProblem,type MetaTransport,type MediaAsset,type PublishDraft,type ContainerCheckpoint} from './meta-publisher.ts';
+import {inspectMedia,publicationComments,prepareMeta,facebookReelState,PublishProblem,type MetaTransport,type MediaAsset,type PublishDraft,type ContainerCheckpoint} from './meta-publisher.ts';
 
 type Credentials={token:string;appSecret:string};
 type VerifiedCredentials=Credentials&{scopes:string[]};
@@ -77,16 +77,24 @@ export async function assets(db:SupabaseClient,q:Work):Promise<MediaAsset[]>{
  return result;
 }
 
-async function publishTrackedComment(db:SupabaseClient,t:MetaTransport,ticket:string,remoteId:string,body:string,allowed:boolean){
+async function publishTrackedComment(db:SupabaseClient,t:MetaTransport,ticket:string,remoteId:string,body:string,allowed:boolean,kind:'link'|'hashtags'){
+ const rpc=kind==='link'?'ootd_social_publish_link_comment':'ootd_social_publish_comment';
  if(!body||!allowed||!safeId(remoteId))return 'not_started';
  try{
-  const mark=await db.rpc('ootd_social_publish_comment',{run_ticket:ticket,outcome:'pending',meta_id:null});
+  const mark=await db.rpc(rpc,{run_ticket:ticket,outcome:'pending',meta_id:null});
   if(mark.error||mark.data!==true)return 'not_started';
   let outcome='uncertain',commentId:string|null=null;
   try{const response=await t.post(remoteId+'/comments',{message:body});if(safeId(response.id)){outcome='published';commentId=response.id;}}catch{/* Never replay an ambiguous comment. */}
-  const recorded=await db.rpc('ootd_social_publish_comment',{run_ticket:ticket,outcome,meta_id:commentId});
+  const recorded=await db.rpc(rpc,{run_ticket:ticket,outcome,meta_id:commentId});
   return recorded.error||recorded.data!==true?'not_recorded':outcome;
  }catch{return 'not_recorded';}
+}
+
+async function publishComments(db:SupabaseClient,t:MetaTransport,ticket:string,remoteId:string,q:PublishDraft,allowed:boolean){
+ const bodies=publicationComments(q);
+ const link=await publishTrackedComment(db,t,ticket,remoteId,bodies.link,allowed,'link');
+ const hashtags=await publishTrackedComment(db,t,ticket,remoteId,bodies.hashtags,allowed,'hashtags');
+ return {link,hashtags};
 }
 
 export async function scheduledPublication(db:SupabaseClient,ticket:string,page:string,ig:string,graphRoot:string,verify:(c:Credentials)=>Promise<VerifiedCredentials>){
@@ -117,11 +125,10 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
      db.from('ootd_social_queue').select('revision,platform,content_kind,caption,affiliate_url,comment_hashtags,editorial').eq('id',q.queue_id).maybeSingle()
     ]);
     if(!receipt.error&&!draft.error&&receipt.data&&draft.data&&receipt.data.remote_id===q.remote_id&&receipt.data.platform==='facebook_reels'&&draft.data.platform==='facebook_reels'&&receipt.data.draft_revision===draft.data.revision)
-     return {processed:true,state,comment:await publishTrackedComment(db,t,ticket,q.remote_id,publicationComment(draft.data),true)};
+     return {processed:true,state,comment:await publishComments(db,t,ticket,q.remote_id,draft.data,true)};
    }
    return {processed:true,state};
   }
-  const comment=publicationComment(q);
   const canComment=credentials.scopes.includes(q.platform.startsWith('instagram_')?'instagram_manage_comments':'pages_manage_engagement');
   const editorial=q.editorial===true&&q.platform==='facebook_text'&&q.content_kind==='text'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===0;
   const photoEditorial=q.editorial===true&&['instagram_feed','facebook_feed'].includes(q.platform)&&q.content_kind==='photo'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===1&&q.media_paths[0]===q.queue_id+'.jpg';
@@ -169,8 +176,8 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
   const sent=await prepared.send();
   await finish(sent.state,sent.id);
   completed=true;
-  if(sent.state==='published'&&comment&&canComment)
-   return {processed:true,state:sent.state,comment:await publishTrackedComment(db,t,ticket,sent.id,comment,true)};
+  if(sent.state==='published'&&canComment)
+   return {processed:true,state:sent.state,comment:await publishComments(db,t,ticket,sent.id,q,true)};
   return {processed:true,state:sent.state};
  }catch(e){
   if(completed)return {processed:true,state:'published',comment:'not_recorded'};
