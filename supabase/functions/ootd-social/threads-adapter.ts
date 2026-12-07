@@ -64,3 +64,21 @@ export function validateThreadsMetadata(value:unknown,now=Date.now()){
  if(typeof expires!=='number'||!Number.isSafeInteger(expires)||expires*1000<=now||expires*1000>8640000000000000)throw Error('threads_expiry_invalid');
  return {accountId:d.user_id,expiresAt:new Date(expires*1000).toISOString()};
 }
+
+// Do not persist raw Meta error text, request URLs, headers, tokens, or response bodies.
+// Classify known phrases into safe diagnostic messages; numeric codes and trace IDs remain useful to Meta support.
+export function threadsErrorDiagnostic(status:number,payload:unknown){
+ const obj=payload&&typeof payload==='object'&&!Array.isArray(payload)?payload as Record<string,unknown>:{};
+ const e=obj.error&&typeof obj.error==='object'&&!Array.isArray(obj.error)?obj.error as Record<string,unknown>:{};
+ const numeric=(x:unknown)=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0&&x<=2147483647?x:null;
+ const message=typeof e.message==='string'?e.message.slice(0,4096):'';
+ const category=/already (?:been )?publish/i.test(message)?'already_published':
+ /not ready|in.progress|still processing/i.test(message)?'container_processing':
+ /expired|expiration/i.test(message)?'expired':
+ /rate limit|too many|quota/i.test(message)?'rate_limit':
+ /permission|not authorized|access denied/i.test(message)?'permission':
+ /aspect ratio|codec|format|duration|resolution|bitrate|video (?:file|size)|unsupported media/i.test(message)?'media_validation':
+ /invalid (?:parameter|argument)|creation.id|container.id/i.test(message)?'invalid_parameter':
+ /temporar|try again|unknown error|internal error|unexpected error/i.test(message)?'temporary_or_internal':'unclassified';
+ return {http_status:status,meta_code:numeric(e.code),meta_subcode:numeric(e.error_subcode),transient:typeof e.is_transient==='boolean'?e.is_transient:null,trace_id:typeof e.fbtrace_id==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(e.fbtrace_id)?e.fbtrace_id:null,category};
+}

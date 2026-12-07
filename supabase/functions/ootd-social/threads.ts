@@ -1,5 +1,5 @@
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
-import {THREADS_APP,THREADS_USER,validId,threadsText,prepareThreads,validateThreadsMetadata,threadsContainerRetryable,type ThreadsTransport,type ThreadsVideoCheckpoint} from './threads-adapter.ts';
+import {THREADS_APP,THREADS_USER,validId,threadsText,prepareThreads,validateThreadsMetadata,threadsContainerRetryable,threadsErrorDiagnostic,type ThreadsTransport,type ThreadsVideoCheckpoint} from './threads-adapter.ts';
 import {assets} from './scheduled-publisher.ts';
 import {insightNames,parseThreadInsights} from './threads-insights.ts';
 const root='https://graph.threads.net/';
@@ -11,7 +11,14 @@ async function call(path:string,params:Record<string,string>,token='',method='GE
  const u=new URL(path,root);if(u.origin!==new URL(root).origin)throw Error('invalid_threads_path');
  if(method==='GET')for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
  let r:Response;try{r=await fetch(u,{method,headers:token?{Authorization:'Bearer '+token}:{},body:method==='POST'?new URLSearchParams(params):undefined,signal:AbortSignal.timeout(12000),redirect:'error'});}catch{throw Error('threads_network_error');}
- if(!r.ok)throw Error('threads_http_'+r.status);
+ if(!r.ok){
+  // Only publication failures need this diagnostic. Never log raw provider responses.
+  if(method==='POST'&&/^[0-9]{1,100}\/threads_publish$/.test(path)){
+   let body:unknown=null;try{body=await r.json();}catch{/* retain HTTP status for non-JSON responses */}
+   console.warn(JSON.stringify({event:'threads_publish_rejected',...threadsErrorDiagnostic(r.status,body)}));
+  }
+  throw Error('threads_http_'+r.status);
+ }
  try{return await r.json();}catch{throw Error('threads_response_invalid');}
 }
 async function validate(c:Credentials){

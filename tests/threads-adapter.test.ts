@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {prepareThreads,threadsText,validateThreadsMetadata,threadsContainerRetryable,THREADS_APP,type ThreadsTransport} from '../supabase/functions/ootd-social/threads-adapter';
+import {prepareThreads,threadsText,validateThreadsMetadata,threadsContainerRetryable,threadsErrorDiagnostic,THREADS_APP,type ThreadsTransport} from '../supabase/functions/ootd-social/threads-adapter';
 test('Threads preparation never sends a public request before explicit send',async()=>{
  const calls:{path:string;params:Record<string,string>}[]=[];let n=10;
  const t:ThreadsTransport={get:async()=>({status:'FINISHED'}),post:async(path,params)=>{calls.push({path,params});return {id:String(n++)};},wait:async()=>{}};
@@ -47,4 +47,14 @@ test('video checkpoint save failure stops before polling and publishing',async()
 test('only transient pre-send errors can defer the known container',()=>{
  for(const code of ['threads_container_processing','threads_network_error','threads_response_invalid','threads_http_429','threads_http_503'])assert.equal(threadsContainerRetryable(code),true);
  for(const code of ['threads_container_rejected','threads_http_401','threads_http_403','threads_container_payload_changed','threads_receipt_missing'])assert.equal(threadsContainerRetryable(code),false);
+});
+
+test('Threads publish error diagnostics retain safe codes and categories, never raw content',()=>{
+ const detail=threadsErrorDiagnostic(500,{error:{code:1,error_subcode:2207026,is_transient:true,fbtrace_id:'AZ_123',message:'Internal error: access_token=SECRET https://example.test/private',extra:'PRIVATE'}});
+ assert.deepEqual(detail,{http_status:500,meta_code:1,meta_subcode:2207026,transient:true,trace_id:'AZ_123',category:'temporary_or_internal'});
+ assert.doesNotMatch(JSON.stringify(detail),/SECRET|PRIVATE|example/);
+ const malformed=threadsErrorDiagnostic(500,{error:{code:'1',error_subcode:{},fbtrace_id:'https://example.test',message:'Unsupported media format'}});
+ assert.equal(malformed.category,'media_validation');assert.equal(malformed.meta_code,null);assert.equal(malformed.trace_id,null);
+ assert.equal(threadsErrorDiagnostic(502,null).category,'unclassified');
+ assert.equal(threadsErrorDiagnostic(400,{error:{message:'Container already published'}}).category,'already_published');
 });
