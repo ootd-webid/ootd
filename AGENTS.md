@@ -37,3 +37,5 @@
 - Studio redesigns must review Ringkasan, Produk and its editor, Konten (Journal, Sosial and Kalender), Lainnya, Kategori, Analitik, Pengaturan, account and sign-in surfaces together. Reuse shared controls and states. Keep urgent work visible and put history behind disclosure when it would crowd the current workflow.
 
 - Centralize social credentials in Pengaturan → Integrasi: one shared Meta connection for Facebook/Instagram and a separate Threads connection on the same screen. Keep credentials out of content and publication scheduling; retain owner verification, masked inputs, and existing authenticated API actions.
+
+- Social Connect OAuth architecture and security gates are defined in [docs/social-connect-oauth.md](docs/social-connect-oauth.md). Use provider consent instead of routine manual token entry; keep the existing manual fallback, fixed account identity checks, Vault, owner gate and publication safety. Do not activate OAuth until actual provider configuration and end-to-end consent are verified.
