@@ -21,7 +21,14 @@ export async function prepareThreads(t:ThreadsTransport,account:string,text:stri
   for(let i=0;i<attempts;i++){
    if(i>0&&Date.now()>=deadline)break;
    const r=await t.get(container,{fields:'status,error_message'});
-   if(r.status==='FINISHED')return;
+   if(r.status==='FINISHED'){
+    if(!video)return;
+    await t.wait(3000);
+    const confirmed=await t.get(container,{fields:'status,error_message'});
+    if(confirmed.status==='FINISHED')return;
+    if(confirmed.status!=='IN_PROGRESS')throw Error('threads_container_rejected');
+    throw Error('threads_container_processing');
+   }
    // PUBLISHED, EXPIRED, ERROR and unknown states must never be replayed.
    if(r.status!=='IN_PROGRESS')throw Error('threads_container_rejected');
    if(i+1<attempts&&Date.now()+delay<deadline)await t.wait(delay);else break;

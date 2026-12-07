@@ -12,6 +12,7 @@ on:
       - 'supabase/functions/ootd-drive-archive/**'
       - 'supabase/migrations/*_ootd_social_media_renditions.sql'
       - 'supabase/migrations/*_ootd_social_three_day_media_buffer.sql'
+      - 'supabase/migrations/*_ootd_threads_video_profile.sql'
       - 'supabase/functions/ootd-social-media/**'
 permissions:
   contents: read

@@ -70,7 +70,13 @@ export async function threadsAction(db:SupabaseClient,b:any){
   }
   if(b.kind==='multi'?paths.length<2:b.kind!=='text'&&paths.length!==1)throw Error('threads_media_missing');
   // Use the existing compatible rendition pipeline rather than another converter.
-  await assets(db,{mode:'publish',queue_id:'',platform:'threads',product_id:p.data.id,caption:text,affiliate_url:p.data.affiliate_url,content_kind:b.kind,media_paths:paths,comment_hashtags:[]});
+  if(b.kind==='reels'){
+   // Queue demand first; require the source, not a pre-existing cache.
+   const source=await db.storage.from('product-videos').createSignedUrl(paths[0],60);
+   if(source.error||!source.data?.signedUrl)throw Error('threads_media_missing');
+   const exists=await fetch(source.data.signedUrl,{method:'HEAD',signal:AbortSignal.timeout(8000),redirect:'error'});
+   if(!exists.ok)throw Error('threads_media_missing');
+  }else await assets(db,{mode:'publish',queue_id:'',platform:'threads',product_id:p.data.id,caption:text,affiliate_url:p.data.affiliate_url,content_kind:b.kind,media_paths:paths,comment_hashtags:[]});
   const r=await db.from('ootd_threads_queue').insert({slot:new Date(b.slot).toISOString(),product_id:p.data.id,product_name:p.data.name,affiliate_url:p.data.affiliate_url,caption:text,topic:b.topic.trim(),content_kind:b.kind,media_paths:paths});
   if(r.error)throw Error(r.error.code==='23505'?'threads_slot_exists':'threads_schedule_failed');
  }else if(b.action==='threads_cancel'){
