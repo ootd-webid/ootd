@@ -291,6 +291,8 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(url.pathname==='/functions/v1/ootd-social'){
    assert.equal(user.email,'ootd.web.id@gmail.com');const b=req.postDataJSON();
    if(overviewFixture&&b.action==='threads_status')return reply(200,{queue:[{id:'overview-finished',slot:new Date().toISOString(),topic:'Konten contoh terbit',product_name:'',state:'published'}]});
+   if(b.action==='message_status')return reply(200,{settings:['facebook','instagram'].map(provider=>({provider,mode:'review',revision:0,verified_at:null,last_inbound_at:null})),messages:[]});
+   if(b.action==='comment_status')return reply(200,{settings:[],receipts:[]});
    if(b.action==='draft_media')return reply(200,{media:[],link_current:true});
    if(b.action==='queue_date'){assert.match(b.date,/^20\d{2}-\d{2}-\d{2}$/);return reply(200,{queue:socialQueue.filter(q=>new Date(Date.parse(q.slot)+7*3600000).toISOString().slice(0,10)===b.date)});}
    if(b.action==='save_market'){assert.equal(b.settings.min_age_days,45);assert.equal(b.settings.run_time,'03:30');assert.equal(b.settings.revision,0);marketStatus.settings={...b.settings,revision:1};}
@@ -600,6 +602,12 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByText('Konfigurasi lanjutan',{exact:true}).click();assert.equal(await page.locator('.social-connect-advanced').evaluate(el=>el.open),false);for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'integration overflow '+width);const padding=await page.locator('.social-connect-card').evaluate(el=>getComputedStyle(el).padding);assert.equal(padding,'0px','integration panel must override global padding '+width);}const integrationHeight=await page.locator('.social-connect').evaluate(el=>el.getBoundingClientRect().height);assert.ok(integrationHeight<520,'compact integration panel: '+integrationHeight+'px');
  await page.setViewportSize({width:360,height:800});
  await page.getByRole('button',{name:'Publikasi & suara',exact:true}).click();
+ await page.getByRole('heading',{name:'Balasan pesan',exact:true}).waitFor();
+ for(const name of ['Messenger','Instagram DM']){
+  const mode=page.getByLabel('Mode pesan '+name,{exact:true});
+  await mode.waitFor();assert.equal(await mode.inputValue(),'review');
+  assert.equal(await mode.locator('option[value="auto"]').isDisabled(),true,'Auto Chat requires verified callback and inbound message');
+ }
  await page.getByRole('button',{name:'Threads',exact:true}).click();
  await page.getByRole('heading',{name:'Strategi konten otomatis',exact:true}).waitFor();
  assert.equal(await page.getByLabel('Threads Access Token',{exact:true}).count(),0);
