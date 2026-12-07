@@ -1,0 +1,17 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {newOAuthState,hashOAuthState,threadsAuthorizeUrl,exchangeThreadsCode,THREADS_OAUTH_REDIRECT} from '../supabase/functions/ootd-social/threads-oauth';
+import {THREADS_APP} from '../supabase/functions/ootd-social/threads-adapter';
+test('state is 256-bit random, hashed and authorization URL is fixed',async()=>{
+ const state=newOAuthState();assert.match(state,/^[a-f0-9]{64}$/);assert.notEqual(state,newOAuthState());assert.notEqual(await hashOAuthState(state),state);
+ const u=new URL(threadsAuthorizeUrl(state));assert.equal(u.origin,'https://threads.net');assert.equal(u.pathname,'/oauth/authorize');assert.equal(u.searchParams.get('client_id'),THREADS_APP);assert.equal(u.searchParams.get('redirect_uri'),THREADS_OAUTH_REDIRECT);assert.equal(u.searchParams.get('state'),state);assert.equal(u.searchParams.get('response_type'),'code');assert.ok(u.searchParams.get('scope')?.includes('threads_manage_insights'));assert.throws(()=>threadsAuthorizeUrl('untrusted'));await assert.rejects(hashOAuthState('untrusted'));
+});
+test('exchange uses fixed endpoints and long-lived result, never returns app secret',async()=>{
+ const requests:{path:string;params:Record<string,string>;token:string;method:string}[]=[];
+ const short='S'.repeat(40),long='L'.repeat(40),secret='a'.repeat(32);
+ const result=await exchangeThreadsCode(async(path,params,token,method)=>{requests.push({path,params,token,method});return path==='oauth/access_token'?{access_token:short,user_id:'123'}:{access_token:long};},'authorization-code',secret);
+ assert.deepEqual(result,{token:long,accountId:'123'});assert.equal(requests[0].method,'POST');assert.equal(requests[0].params.redirect_uri,THREADS_OAUTH_REDIRECT);assert.equal(requests[1].method,'GET');assert.equal(requests[1].params.grant_type,'th_exchange_token');assert.equal(requests[1].token,short);assert.equal(requests.length,2);
+});
+test('invalid exchange response stops before requesting long-lived token',async()=>{
+ let calls=0;await assert.rejects(exchangeThreadsCode(async()=>{calls++;return {access_token:'bad',user_id:'123'};},'code','a'.repeat(32)),/oauth_token_invalid/);assert.equal(calls,1);
+ await assert.rejects(exchangeThreadsCode(async()=>{throw Error('unexpected call');},'bad code','a'.repeat(32)),/oauth_input_invalid/);
+});
