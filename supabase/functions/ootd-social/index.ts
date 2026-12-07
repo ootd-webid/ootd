@@ -63,7 +63,7 @@ async function queueForDate(date:string){
 async function snapshot(){
  const now=new Date().toISOString();
  const [c,s,q,h,e,p]=await Promise.all([db.from('ootd_social_connection').select(publicConnection).eq('id',true).single(),db.from('ootd_social_settings').select('enabled,platforms,days,times,caption_mode,calendar,updated_at').eq('id',true).single(),db.from('ootd_social_queue').select(queueFields).eq('editorial',false).gte('slot',now).order('slot',{ascending:true}).limit(80),db.from('ootd_social_queue').select(queueFields).eq('editorial',false).lt('slot',now).order('slot',{ascending:false}).limit(80),db.from('ootd_social_events').select('id,event,created_at').order('created_at',{ascending:false}).limit(20),db.from('products').select('id,name').eq('status','active').is('deleted_at',null).order('created_at',{ascending:false}).limit(200)]);
- if([c,s,q,h,e,p].some(x=>x.error))throw Error('Data automasi gagal dimuat.');
+ if([c,s,q,h,e,p].some(x=>x.error)||!s.data||!c.data)throw Error('Data automasi gagal dimuat.');
  const market=await db.rpc('ootd_market_status');if(market.error)throw Error('Sinkronisasi produk gagal dimuat.');
  const queue=[...q.data!,...h.data!];
  const [control,withReceipts]=await Promise.all([db.from('ootd_social_publish_control').select('enabled_since').eq('id',true).single(),attachReceipts(queue)]);
