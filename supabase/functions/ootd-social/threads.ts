@@ -108,9 +108,13 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
   const r=await db.from('ootd_threads_connection').update({refresh_ticket:null}).eq('id',true).eq('refresh_ticket',ticket).gt('refresh_dispatched_at',new Date(Date.now()-180000).toISOString()).select('revision').maybeSingle();
   if(r.error||!r.data)return false;
   const s=await secret(db);if(s.revision!==r.data.revision)return false;
-  const renewed=await threadsOAuthTransport('refresh_access_token',{grant_type:'th_refresh_token'},s.credentials.token);
-  if(typeof renewed.access_token!=='string')throw Error('threads_refresh_failed');
-  const next={...s.credentials,token:renewed.access_token};await save(db,next,await validateThreadsOAuth(next),s.revision);return true;
+  try{
+   const renewed=await threadsOAuthTransport('refresh_access_token',{grant_type:'th_refresh_token'},s.credentials.token);
+   if(typeof renewed.access_token!=='string'||!/^[A-Za-z0-9_|-]{20,10000}$/.test(renewed.access_token))throw Error('threads_refresh_failed');
+   const next={...s.credentials,token:renewed.access_token};const verified=await validateThreadsOAuth(next);
+   if(verified.account_id!==s.account_id)throw Error('threads_account_mismatch');
+   await save(db,next,verified,s.revision);return true;
+  }catch(e){console.warn(JSON.stringify({event:'threads_refresh_deferred',code:safeError(e)}));return false;}
  }
  if(action!=='publish')return false;
  const claim=await db.rpc('ootd_threads_claim',{run_ticket:ticket});if(claim.error||!claim.data)return false;
