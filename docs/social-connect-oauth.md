@@ -1,6 +1,6 @@
 # OOTD Social Connect — OAuth architecture and implementation contract
 
-Status: proposed implementation contract; not deployed functionality. Owner-approved product direction: replace routine copy/paste token handling with provider authorization from Studio, preserve manual recovery. Existing connection and publication behavior must remain operational until verified replacement.
+Status: core OAuth, health and recovery functionality deployed as of 7 December 2026; optional comment permissions remain subject to provider consent. Owner-approved product direction: replace routine copy/paste token handling with provider authorization from Studio, preserve manual recovery. Existing connection and publication behavior must remain operational until verified replacement.
 
 ## 1. Existing system and scope
 

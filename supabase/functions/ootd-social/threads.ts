@@ -149,7 +149,7 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
   }
   const send=await prepareThreads(t,s.account_id,q.caption,q.topic,q.content_kind,media,checkpoint);
   const begin=await db.rpc('ootd_threads_begin',{run_ticket:ticket,expected:s.revision});if(begin.error||begin.data!==true)throw Error('threads_schedule_changed');
-  sending=true;const id=await send();const r=await db.from('ootd_threads_queue').update({state:'published',remote_id:id,updated_at:new Date().toISOString()}).eq('ticket',ticket).eq('state','sending').select('id').maybeSingle();if(r.error||!r.data)throw Error('threads_receipt_missing');
+  sending=true;const id=await send();const r=await db.from('ootd_threads_queue').update({state:'published',remote_id:id,error_code:null,publish_retry_at:null,updated_at:new Date().toISOString()}).eq('ticket',ticket).eq('state','sending').select('id').maybeSingle();if(r.error||!r.data)throw Error('threads_receipt_missing');
  }catch(e){
   const code=safeError(e);
   if(!sending&&threadsContainerRetryable(code)){

@@ -1,7 +1,8 @@
 // Backend-only OAuth exchange primitives. No live route until callback/session and app configuration are verified.
 import {THREADS_APP,validId} from './threads-adapter.ts';
+import {commentScopes} from './comment-policy.ts';
 export const THREADS_OAUTH_REDIRECT='https://studio.ootd.web.id/integrasi/oauth/callback';
-const scopes=['threads_basic','threads_content_publish','threads_manage_insights'];
+const scopes=[...new Set(['threads_basic','threads_content_publish','threads_manage_insights',...commentScopes.threads.read,...commentScopes.threads.write])];
 const hex=(v:Uint8Array)=>Array.from(v,x=>x.toString(16).padStart(2,'0')).join('');
 export function newOAuthState(){return hex(crypto.getRandomValues(new Uint8Array(32)));}
 export async function hashOAuthState(state:string){

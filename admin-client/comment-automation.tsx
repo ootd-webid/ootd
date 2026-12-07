@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {commentScopes} from '../supabase/functions/ootd-social/comment-policy';
 type Mode='off'|'review'|'auto';
 type Setting={provider:string;mode:Mode;revision:number;checked_at:string|null;check_code:string|null};
 type Receipt={provider:string;comment_id:string;post_id:string;state:string;reason:string;excerpt:string|null;proposal:string|null;created_at:string};
@@ -22,7 +23,7 @@ export function CommentAutomation({request}:{request:<T>(action:string,body?:Rec
  {data?.settings.map(s=><div className="automation-event" key={s.provider}><strong>{names[s.provider]??s.provider}</strong>
  <label>Mode<select aria-label={'Mode komentar '+names[s.provider]} value={s.mode} disabled={busy} onChange={e=>void run('comment_save',{provider:s.provider,mode:e.target.value,revision:s.revision})}>
  <option value="off">Nonaktif</option><option value="review">Tinjau tanpa kirim</option><option value="auto" disabled={s.mode!=='auto'&&(s.mode!=='review'||s.check_code!=='ready')}>Balas apresiasi otomatis</option></select></label>
- <small>{status[s.check_code??'']??'Belum diperiksa'}{s.checked_at?' · '+new Date(s.checked_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB':''}</small></div>)}
+ <small>{status[s.check_code??'']??'Belum diperiksa'}{s.checked_at?' · '+new Date(s.checked_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB':''}</small>{s.check_code==='permission_missing'&&<small role="status">Izin komentar yang diperlukan: {[...new Set([...(commentScopes[s.provider]?.read??[]),...(commentScopes[s.provider]?.write??[])])].join(', ')}. {s.provider==='facebook'?'Tambahkan izin pada konfigurasi Facebook Login for Business di Meta Developers, lalu hubungkan ulang Meta di Pengaturan → Integrasi.':'Periksa izin aplikasi di Meta Developers, lalu hubungkan ulang akun di Pengaturan → Integrasi.'} Publikasi rutin tidak berubah.</small>}</div>)}
  <details><summary>Riwayat dan komentar yang perlu ditinjau ({data?.receipts.length??0})</summary>
  {data?.receipts.map(r=><div className="automation-event" key={r.provider+':'+r.comment_id}><strong>{names[r.provider]} · {state[r.state]??r.state}</strong><small>{r.excerpt??'Isi komentar tidak disimpan lagi.'}</small>{r.proposal&&<small>Usulan: {r.proposal}</small>}<small>ID komentar: {r.comment_id}</small></div>)}
  </details></section>;
