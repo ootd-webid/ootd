@@ -1,8 +1,9 @@
 // Fixed Facebook Login authorization-code path; no arbitrary URLs or account IDs.
 import {THREADS_OAUTH_REDIRECT} from './threads-oauth.ts';
+import {commentScopes} from './comment-policy.ts';
 export const META_APP='1142690281880683';
 export const META_GRAPH='https://graph.facebook.com/v27.0/';
-export const META_SCOPES=['pages_show_list','pages_read_engagement','pages_manage_posts','instagram_basic','instagram_content_publish','instagram_manage_comments'];
+export const META_SCOPES=[...new Set(['pages_show_list','pages_read_engagement','pages_manage_posts','instagram_basic','instagram_content_publish',...commentScopes.facebook.read,...commentScopes.facebook.write,...commentScopes.instagram.read,...commentScopes.instagram.write])];
 export function metaAuthorizeUrl(state:string,configId:string|null){
  if(!/^[a-f0-9]{64}$/.test(state)||configId!==null&&!/^[0-9]{1,100}$/.test(configId))throw Error('oauth_input_invalid');
  const url=new URL('https://www.facebook.com/v27.0/dialog/oauth');

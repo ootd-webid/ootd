@@ -1,10 +1,11 @@
 import {useEffect,useRef,useState} from 'react';
+import {recoveryLabel} from './publication-recovery-labels';
 import {ThreadsInsights} from './threads-insights';
 type Strategy={enabled:boolean;times:string[];revision:number};
 type Snapshot={strategy:Strategy;connection:{state:string;username:string|null;expires_at:string|null;checked_at:string|null;enabled:boolean};queue:{id:string;slot:string;product_name:string;caption:string;topic:string;content_kind:string;state:string;remote_id:string|null;error_code:string|null;publish_attempts?:number;publish_retry_at?:string|null;reconcile_code?:string|null;reconcile_checked_at?:string|null;style:string;source:string;provider:string|null}[]};
 type Props={view?:'content'|'settings';selectedDate:string;products:{id:string;name:string}[];request:<T>(action:string,body?:Record<string,unknown>)=>Promise<T>};
 const styleNames:Record<string,string>={conversation:'Percakapan',soft:'Soft selling',education:'Edukasi',interaction:'Interaksi',direct:'Direct selling'};
-const recoveryLabel:Record<string,string>={container_finished:'Kontainer siap; penerbitan belum terkonfirmasi',container_processing:'Kontainer masih diproses',container_expired:'Kontainer kedaluwarsa — perlu pemeriksaan admin',container_rejected:'Kontainer ditolak — perlu pemeriksaan admin',provider_published:'Provider mengonfirmasi terbit; ID posting perlu diperiksa',provider_pending:'Provider masih memproses',provider_failed:'Provider melaporkan kegagalan',manual_review:'Perlu pemeriksaan admin',provider_unavailable:'Pemeriksaan provider belum berhasil'};
+
 const label:Record<string,string>={generating:'AI menyiapkan caption',queued:'Terjadwal',preparing:'Menyiapkan',sending:'Mengirim',published:'Terbit',failed:'Gagal',uncertain:'Periksa Threads — jangan kirim ulang',cancelled:'Dibatalkan'};
 export function ThreadsAutomation({products,request,selectedDate,view='content'}:Props){
  const [data,setData]=useState<Snapshot|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[product,setProduct]=useState(''),[kind,setKind]=useState('text'),[slot,setSlot]=useState(''),[caption,setCaption]=useState(''),[topic,setTopic]=useState('OOTDIndonesia');
