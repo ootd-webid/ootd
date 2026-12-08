@@ -27,7 +27,7 @@ import {recordCopy,activityLabels} from './activity';
 import {Icon,type Platform} from './studio-icons';
 import {StudioModal} from './studio-modal';
 import {autoCategoryProductInput,affiliateMarketplace} from '../lib/product-input';
-import {describeProduct,autoCategory,marketQueue,type MarketData} from './auto-category';
+import {describeProduct,importProductInfo,autoCategory,marketQueue,type MarketData} from './auto-category';
 import {MarketReview} from './market-review';
 import {audienceLabels,isAudience,type Audience} from '../supabase/functions/ootd-caption/audience';
 import {PRODUCT_PAGE_SIZE} from '../lib/admin-ui';
@@ -159,13 +159,33 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
  const [link,setLink]=useState(p?.affiliate_url??''),[market,setMarket]=useState(p?.marketplace??'shopee');
  const [name,setName]=useState(p?.name??''),[price,setPrice]=useState(p?.price??0),[note,setNote]=useState(p?.note??'');
  useEffect(()=>{if(p?.name!==undefined)setName(p.name);},[p?.name]);
+ const [rawInfo,setRawInfo]=useState(''),[importBusy,setImportBusy]=useState(false),[importMessage,setImportMessage]=useState(''),[importCategory,setImportCategory]=useState('');
+ const importLock=useRef(false),currentFields=useRef({rawInfo,name,price,note,link,market});
+ currentFields.current={rawInfo,name,price,note,link,market};
+ async function generateInfo(){
+  if(importLock.current||pending||descriptionBusy||!rawInfo.trim())return;
+  const before=currentFields.current;
+  importLock.current=true;setImportBusy(true);setImportMessage('');setImportCategory('');
+  try{
+   const result=await importProductInfo(before.rawInfo);
+   const now=currentFields.current;
+   if(Object.keys(before).some(k=>before[k as keyof typeof before]!==now[k as keyof typeof now])){setImportMessage('Input berubah. Klik Generate kembali agar tidak menimpa perubahan.');return;}
+   setName(result.title);if(result.description)setNote(result.description);
+   if(result.price!==null)setPrice(result.price);
+   const m=affiliateMarketplace(result.link);if(m){setLink(result.link);setMarket(m);}
+   setImportCategory(result.category+' · '+audienceLabels[result.audience]);
+   setImportMessage('Usulan diisikan ke form. '+[result.price===null?'Harga belum jelas; isi atau periksa manual.':'',!m?'Tautan belum jelas; isi atau periksa manual.':'',!result.description?'Deskripsi perlu dilengkapi manual.':''].filter(Boolean).join(' ')+' Periksa sebelum menyimpan.');
+   onDirty();
+  }catch(e){setImportMessage(e instanceof Error?e.message:'Info belum dapat diolah.');}
+  finally{importLock.current=false;setImportBusy(false);}
+ }
  const [descriptionBusy,setDescriptionBusy]=useState(false),[descriptionSuggestion,setDescriptionSuggestion]=useState<{description:string;source:string;name:string;note:string}|null>(null),[descriptionMessage,setDescriptionMessage]=useState('');
  const [photos,setPhotos]=useState<{src:string;alt:string}[]>([]),[selected,select]=useState(0);
  const [videos,setVideos]=useState<{path:string;src:string}[]>([]),[storage,setStorage]=useState<number|null>(null),[message,setMessage]=useState(''),[uploading,setUploading]=useState(false);
  const [galleryBusy,setGalleryBusy]=useState(!!p?.id),[videoProgress,setVideoProgress]=useState<VideoUploadState|null>(null),[removeVideo,setRemoveVideo]=useState<string|null>(null);
  const videoLock=useRef(false);
  const [retryVideo,setRetryVideo]=useState<{file:File;replace?:string}|null>(null);
- useEffect(()=>{onMediaBusy(uploading||galleryBusy);},[uploading,galleryBusy,onMediaBusy]);
+ useEffect(()=>{onMediaBusy(uploading||galleryBusy||importBusy||descriptionBusy);},[uploading,galleryBusy,importBusy,descriptionBusy,onMediaBusy]);
  useEffect(()=>()=>onMediaBusy(false),[onMediaBusy]);
  const [activity,setActivity]=useState<{action:string;actor_email:string|null;created_at:string}[]>([]);
  const [revision,refresh]=useState(0);
@@ -259,15 +279,16 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
  return <div className="studio">
  <div className="studio-fields">
  <form id="studio-product" className="product-form studio-form" onChangeCapture={onDirty} onSubmit={e=>{
-  e.preventDefault();if(descriptionBusy||uploading||galleryBusy)return;const form=new FormData(e.currentTarget,e.nativeEvent instanceof SubmitEvent?e.nativeEvent.submitter:null);
+  e.preventDefault();if(descriptionBusy||importBusy||uploading||galleryBusy)return;const form=new FormData(e.currentTarget,e.nativeEvent instanceof SubmitEvent?e.nativeEvent.submitter:null);
   if(form.has('publish'))form.set('status','active');else if(form.has('draft'))form.set('status','draft');void save(form);
  }}>
+ <section className="studio-panel"><h3>Info produk</h3><div className="studio-inputs"><label className="studio-wide">Tempel info dari Shopee atau tulis manual<textarea aria-label="Info produk" rows={5} maxLength={6000} placeholder="Tempel judul, deskripsi, harga dan link produk di sini" value={rawInfo} onChange={e=>{setRawInfo(e.target.value);setImportMessage('');}}/></label><div className="studio-wide"><button type="button" className="btn" disabled={pending||importBusy||descriptionBusy||rawInfo.trim().length<5} onClick={()=>void generateInfo()}>{importBusy?'Mengolah info…':'Generate'}</button>{importMessage&&<p role="status">{importMessage}</p>}{importCategory&&<small>Rekomendasi kategori: {importCategory}</small>}</div></div></section>
  <section className="studio-panel"><h3>Detail produk</h3><div className="studio-inputs">
  <label>Nama produk<input name="name" required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label>
  <label>Harga (Rp)<input name="price" type="number" required min={1} max={2147483647} value={price||''} onChange={e=>setPrice(Number(e.target.value))}/></label>
  <label className="studio-wide">Deskripsi produk<textarea aria-label="Deskripsi produk" name="note" maxLength={3000} value={note} onChange={e=>setNote(e.target.value)}/></label>
- <div className="studio-wide"><button type="button" className="btn alt" disabled={pending||descriptionBusy||!name.trim()||!note.trim()} onClick={()=>{const inputName=name,inputNote=note;setDescriptionBusy(true);setDescriptionMessage('');setDescriptionSuggestion(null);void describeProduct(inputName,inputNote).then(r=>setDescriptionSuggestion({...r,name:inputName,note:inputNote})).catch(e=>setDescriptionMessage(e instanceof Error?e.message:'Deskripsi gagal dirapikan.')).finally(()=>setDescriptionBusy(false));}}>{descriptionBusy?'Memperluas…':'Perluas deskripsi SEO'}</button>
- {descriptionBusy&&<p role="status">Mengembangkan fakta produk dan penjelasan istilah bahan serta model yang relevan.</p>}
+ <div className="studio-wide"><button type="button" className="btn alt" disabled={pending||importBusy||descriptionBusy||!name.trim()||!note.trim()} onClick={()=>{const inputName=name,inputNote=note;setDescriptionBusy(true);setDescriptionMessage('');setDescriptionSuggestion(null);void describeProduct(inputName,inputNote).then(r=>setDescriptionSuggestion({...r,name:inputName,note:inputNote})).catch(e=>setDescriptionMessage(e instanceof Error?e.message:'Deskripsi gagal dirapikan.')).finally(()=>setDescriptionBusy(false));}}>{descriptionBusy?'Memperluas…':'Rapikan deskripsi'}</button>
+ {descriptionBusy&&<p role="status">Merapikan deskripsi produk untuk pembeli.</p>}
  {descriptionSuggestion&&<section aria-label="Usulan deskripsi"><label>Usulan deskripsi<textarea aria-label="Usulan deskripsi" readOnly value={descriptionSuggestion.description}/></label><small>{descriptionSuggestion.source==='local'?'Deskripsi lokal berdasarkan fakta produk; usulan AI belum tersedia.':'Usulan deskripsi produk berdasarkan fakta admin. Cocokkan kembali seluruh detail dengan informasi penjual.'} Periksa sebelum diterapkan.</small><div className="chips"><button type="button" className="btn" disabled={name!==descriptionSuggestion.name||note!==descriptionSuggestion.note} onClick={()=>{setNote(descriptionSuggestion.description);onDirty();setDescriptionSuggestion(null);setDescriptionMessage('Usulan diterapkan ke form. Simpan produk untuk menyimpannya.');}}>Terapkan deskripsi</button><button type="button" className="btn alt" onClick={()=>setDescriptionSuggestion(null)}>Abaikan usulan</button></div>{(name!==descriptionSuggestion.name||note!==descriptionSuggestion.note)&&<p role="status">Data berubah. Buat usulan baru agar tidak menimpa edit Anda.</p>}</section>}
  {descriptionMessage&&<p role="status">{descriptionMessage}</p>}</div>
  <details className="studio-wide studio-advanced"><summary>Optimasi judul dan kategori</summary><label><span><input type="checkbox" name="optimize_title" defaultChecked/> Optimalkan judul SEO otomatis saat disimpan</span><small>AI mencoba membaca tautan marketplace; bila tidak tersedia memakai data produk. Jangan masukkan informasi pribadi pada deskripsi.</small></label>
