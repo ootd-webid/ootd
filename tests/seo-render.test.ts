@@ -124,3 +124,10 @@ test('home identity is consistent in HTML and structured data, with or without a
   if(loader)assert.ok(html.includes('Outfit Of The Deen · Wear Your Values.'));
  }
 });
+
+test('server catalogue has one width container and detail uses the interactive main layout',async()=>{
+ const home=await publicMetadata(shell(),url(),'GET',undefined,async()=>data);
+ assert.match(await home.text(),/<main id="main-content" data-ootd-prerender="true"><section class="wrap catalog catalog-editorial" data-tablet-columns="2">/);
+ const detail=await publicMetadata(shell(),url('?produk=baju-koko'),'GET',undefined,async()=>data);
+ assert.match(await detail.text(),/<main id="main-content" class="wrap inner-page" data-ootd-prerender="true">/);
+});
