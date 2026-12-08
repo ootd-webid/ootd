@@ -133,8 +133,8 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
    const search=document.querySelector('.catalog-search-row .header-search').getBoundingClientRect();
    const filter=document.querySelector('.catalog-search-row .catalog-filter summary').getBoundingClientRect();
    const footer=document.querySelector('.site-footer .footer-inner>nav');
-   const mark=document.querySelector('.site-header .brand svg'),tagline=mark?.querySelector('.brand-tagline'),nav=document.querySelector('.site-header .nav>nav');
-   const logo=mark?.getBoundingClientRect(),caption=tagline?.getBoundingClientRect(),navRect=nav?.getBoundingClientRect();
+   const mark=document.querySelector('.site-header .brand svg'),tagline=document.querySelector('.site-header .brand-subtitle'),nav=document.querySelector('.site-header .nav>nav');
+   const logo=mark?.closest('.brand')?.getBoundingClientRect(),caption=tagline?.getBoundingClientRect(),navRect=nav?.getBoundingClientRect();
    if(!logo||!caption||!navRect)throw Error('Missing branded header');
    return {aligned:Math.abs(search.top+search.height/2-filter.top-filter.height/2)<3,
     noOverflow:document.documentElement.scrollWidth<=innerWidth+1,
@@ -179,7 +179,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.equal(await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).count(),0);
  await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
  await page.getByRole('heading',{name:'Tentang Kami',exact:true}).waitFor();
-  await page.locator('article.prose').getByText('OOTD — Discover Your Everyday Style.',{exact:true}).waitFor();
+  await page.locator('article.prose').getByText('OOTD — Wear Your Values.',{exact:true}).waitFor();
  await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).waitFor();
  await page.goto(origin+'/?outfit=set-uji');
  await page.getByRole('heading',{name:'Set Uji',exact:true}).waitFor();
