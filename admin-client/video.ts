@@ -2,7 +2,12 @@ import {chooseVideoEncoder} from '../lib/video-encoder';
 import {videoLimit} from '../lib/video-cache';
 import {exportMaxSeconds,videoExportTiming} from '../lib/video-export-timing';
 
-export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seconds:number,duration:number|null)=>void,signal?:AbortSignal,preferWebm=false):Promise<Blob>{
+// Resume during the file-picker event, before async storage/auth work loses activation.
+export function beginVideoAudio(){
+ try{if(typeof AudioContext==='undefined')return undefined;const context=new AudioContext();void context.resume().catch(()=>{});return context;}catch{return undefined;}
+}
+
+export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seconds:number,duration:number|null)=>void,signal?:AbortSignal,preferWebm=false,audioContext?:AudioContext):Promise<Blob>{
  if(mp4Download&&file.type==='video/mp4')return file;
  if(!mp4Download&&file.size<=videoLimit){onProgress?.(1,1);return file;}
  const limit=mp4Download?25*1024*1024:videoLimit;
@@ -15,11 +20,15 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
  if(mp4Download&&!mime)throw Error(noEncoder);
  const format=mime?.startsWith('video/mp4')?'video/mp4':'video/webm';
  const unsupported='Browser ini belum bisa mengompres video. Gunakan Chrome desktop atau pilih MP4/WebM maksimal 5 MB.';
- if(!mime||!context||!video.captureStream||!canvas.captureStream){if(mp4Download)throw Error(noEncoder);if(file.size<=videoLimit)return file;throw Error(unsupported);}
+ if(!mime||!context||!canvas.captureStream||(!video.captureStream&&!audioContext)){if(mp4Download)throw Error(noEncoder);if(file.size<=videoLimit)return file;throw Error(unsupported);}
  if(signal?.aborted)throw Error('Kompresi dibatalkan.');
  const url=URL.createObjectURL(file);
  let source:MediaStream|undefined;
  let output:MediaStream|undefined;
+ let audioSource:MediaElementAudioSourceNode|undefined;
+ let audioDestination:MediaStreamAudioDestinationNode|undefined;
+ let audioTrack:MediaStreamTrack|undefined;
+ let graphAudio=false;
  let timer:number|undefined;
  let deadline:number|undefined;
  let recorder:MediaRecorder|undefined;
@@ -49,7 +58,19 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
   const scale=Math.min(1,(mp4Download?1080:720)/Math.max(video.videoWidth,video.videoHeight));
   canvas.width=Math.max(2,Math.round(video.videoWidth*scale/2)*2);
   canvas.height=Math.max(2,Math.round(video.videoHeight*scale/2)*2);
-  source=video.captureStream();
+  // A Web Audio destination remains stable even when HTMLMediaElement capture
+  // tracks are removed at end of playback. Never connect to device speakers.
+  if(audioContext?.state==='running'){
+   try{
+    audioDestination=audioContext.createMediaStreamDestination();
+    audioSource=audioContext.createMediaElementSource(video);
+    audioSource.connect(audioDestination);
+    audioTrack=audioDestination.stream.getAudioTracks()[0];
+    graphAudio=!!audioTrack;
+    if(graphAudio)video.muted=false;
+   }catch{audioSource?.disconnect();audioDestination?.stream.getTracks().forEach(t=>t.stop());audioTrack=undefined;graphAudio=false;}
+  }
+  if(!graphAudio){if(!video.captureStream)throw Error('Browser tidak dapat mengambil audio video.');source=video.captureStream();}
   await wait(new Promise<void>((resolve,reject)=>{
    deadline=window.setTimeout(()=>reject(Error('Pemutar video tidak dapat memulai kompresi.')),8000);
    video.play().then(resolve,reject);
@@ -58,14 +79,16 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
   video.pause();
   if(video.currentTime>0){await wait(new Promise<void>((resolve,reject)=>{deadline=window.setTimeout(()=>reject(Error('Video tidak dapat kembali ke awal.')),8000);video.onseeked=()=>resolve();video.currentTime=0;}));clearTimeout(deadline);video.onseeked=null;}
   // Capture tracks after playback begins; silent clips legitimately have no audio.
-  if(!source.getVideoTracks().length)throw Error('Browser belum dapat membaca track video.');
   output=canvas.captureStream(24);
-  source.getAudioTracks().forEach(track=>output!.addTrack(track));
+  // Snapshot the actual recorder input, not the transient playback stream.
+  const capturedAudio=graphAudio?(audioTrack?[audioTrack]:[]):source?.getAudioTracks()??[];
+  capturedAudio.forEach(track=>output!.addTrack(track));
+  const recordedAudio=capturedAudio.length>0;
   const audioProbe=video as HTMLVideoElement & {webkitAudioDecodedByteCount?:number;audioTracks?:{length:number}};
-  if(!source.getAudioTracks().length&&(Number(audioProbe.webkitAudioDecodedByteCount)>0||Number(audioProbe.audioTracks?.length)>0))throw Error('Browser tidak dapat mempertahankan audio asli. Gunakan video yang sudah dikompres.');
+  if(!recordedAudio&&(Number(audioProbe.webkitAudioDecodedByteCount)>0||Number(audioProbe.audioTracks?.length)>0))throw Error('Browser tidak dapat mempertahankan audio asli.');
   // If an audio track appears late, fail instead of silently losing it.
   let lateAudio=false;
-  source.addEventListener('addtrack',event=>{if(event.track.kind==='audio'&&!output?.getAudioTracks().includes(event.track)){lateAudio=true;if(recorder?.state==='recording')recorder.stop();}});
+  source?.addEventListener('addtrack',event=>{if(event.track.kind==='audio'&&!capturedAudio.includes(event.track)&&!video.ended){lateAudio=true;if(recorder?.state==='recording')recorder.stop();}});
   const encoder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:timing?.bitrate??Math.min(700000,Math.max(100000,Math.floor((4*1024*1024*8)/(knownDuration??180))-96000)),audioBitsPerSecond:96000});
   recorder=encoder;
   const parts:Blob[]=[];let bytes=0,completed=false;
@@ -89,7 +112,7 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
    void video.play().catch(()=>reject(Error('Pemutaran saat kompresi gagal.')));
    if(video.ended){completed=true;encoder.stop();}
   }));
-  if(lateAudio||(!source.getAudioTracks().length&&(Number(audioProbe.webkitAudioDecodedByteCount)>0||Number(audioProbe.audioTracks?.length)>0)))throw Error('Audio sumber tidak dapat dipertahankan.');
+  if(lateAudio||(graphAudio&&audioContext?.state!=='running')||(!recordedAudio&&(Number(audioProbe.webkitAudioDecodedByteCount)>0||Number(audioProbe.audioTracks?.length)>0)))throw Error('Audio sumber tidak dapat dipertahankan.');
   if(!mp4Download&&file.type===format&&file.size<=videoLimit&&file.size<=result.size)return file;
   if(!result.size||result.size>limit)throw Error(mp4Download?'Hasil konversi MP4 melebihi batas 25 MB.':'Hasil kompresi melebihi 5 MB. Gunakan klip lebih pendek.');
   return result;
@@ -103,7 +126,7 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
   video.onloadedmetadata=null;video.onseeked=null;video.onended=null;video.onerror=null;video.ontimeupdate=null;
   if(recorder){recorder.ondataavailable=null;recorder.onstop=null;recorder.onerror=null;}
   if(recorder&&recorder.state!=='inactive')recorder.stop();
-  video.pause();source?.getTracks().forEach(track=>track.stop());output?.getTracks().forEach(track=>track.stop());
+  video.pause();audioSource?.disconnect();audioDestination?.stream.getTracks().forEach(track=>track.stop());source?.getTracks().forEach(track=>track.stop());output?.getTracks().forEach(track=>track.stop());
   video.removeAttribute('src');video.load();URL.revokeObjectURL(url);
  }
 }
