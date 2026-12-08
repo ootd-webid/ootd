@@ -152,14 +152,24 @@
  const form=document.querySelector('.header-search'),input=form?.querySelector('input');
  if(!input)return;
  const grid=document.querySelector('.grid'),status=document.querySelector('.journal-search-status');
- if(!grid){form.addEventListener('submit',()=>{});return;}
+ const nav=document.querySelector('.journal-saved'),badge=nav?.querySelector('.nav-saved-count');
+ const key='ootd-journal-saved';
+ function readSaved(){try{const value=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(value)?[...new Set(value.filter(x=>typeof x==='string'&&x.length>0))]:[];}catch{return [];}}
+ let saved=readSaved();
+ const savedOnly=location.pathname.replace(/\/$/,'')==='/journal'&&new URL(location.href).searchParams.get('disimpan')==='1';
+ if(savedOnly){nav?.setAttribute('aria-current','page');nav?.setAttribute('href','/journal');}
+ function syncSaved(){
+  if(nav){nav.setAttribute('aria-label','Artikel tersimpan ('+saved.length+')');nav.title=savedOnly?'Kembali ke semua artikel':'Artikel tersimpan';}
+  if(badge){badge.hidden=saved.length===0;badge.textContent=saved.length>99?'99+':String(saved.length);}
+  for(const button of grid?.querySelectorAll('[data-save]')??[]){const on=saved.includes(button.dataset.save);button.setAttribute('aria-pressed',String(on));button.setAttribute('title',on?'Hapus dari tersimpan':'Simpan artikel');const title=button.closest('.story')?.querySelector('h2')?.textContent||'';button.setAttribute('aria-label',(on?'Hapus dari tersimpan ':'Simpan artikel ')+title);}
+ }
+ syncSaved();
+ window.addEventListener('storage',event=>{if(event.key!==key&&event.key!==null)return;saved=readSaved();syncSaved();if(grid&&savedOnly)void search();});
+ window.addEventListener('pageshow',event=>{if(!event.persisted)return;saved=readSaved();syncSaved();if(grid&&savedOnly)void search();});
+ if(!grid){return;}
  let loaded=false,loading,serial=0,topic='';
  const sort=document.querySelector('#journal-sort'),date=document.querySelector('#journal-date');
- let saved=[];try{const value=JSON.parse(localStorage.getItem('ootd-journal-saved')||'[]');if(Array.isArray(value))saved=value.filter(x=>typeof x==='string');}catch{}
- const savedOnly=new URL(location.href).searchParams.get('disimpan')==='1';
- if(savedOnly)document.querySelector('.journal-saved')?.setAttribute('aria-current','page');
- function syncSaved(){for(const button of grid.querySelectorAll('[data-save]')){const on=saved.includes(button.dataset.save);button.setAttribute('aria-pressed',String(on));button.setAttribute('title',on?'Hapus dari tersimpan':'Simpan artikel');}}
- grid.addEventListener('click',event=>{const button=event.target.closest('[data-save]');if(!button)return;const slug=button.dataset.save;saved=saved.includes(slug)?saved.filter(x=>x!==slug):[...saved,slug];try{localStorage.setItem('ootd-journal-saved',JSON.stringify(saved));}catch{}syncSaved();void search();});
+ grid.addEventListener('click',event=>{const button=event.target instanceof Element?event.target.closest('[data-save]'):null;if(!button)return;const slug=button.dataset.save;if(!slug)return;saved=saved.includes(slug)?saved.filter(x=>x!==slug):[...saved,slug];try{localStorage.setItem(key,JSON.stringify(saved));}catch{}syncSaved();if(savedOnly)void search();});
  for(const button of document.querySelectorAll('[data-topic-filter]'))button.addEventListener('click',()=>{topic=button.dataset.topicFilter;for(const item of document.querySelectorAll('[data-topic-filter]'))item.setAttribute('aria-pressed',String(item===button));void search();});
  sort?.addEventListener('change',search);date?.addEventListener('change',search);
  document.querySelector('.journal-reset')?.addEventListener('click',()=>{sort.value='baru';date.value='';void search();});
