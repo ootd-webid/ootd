@@ -42,7 +42,7 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
  if(Object.hasOwn(iconTypes,u.pathname)){
   const icon=await env.ASSETS.fetch(new Request(new URL(u.pathname,u.origin),{method:request.method}));
   if(!icon.ok)return secure(icon,admin,false);
-  const headers=new Headers(icon.headers);headers.set('Content-Type',iconTypes[u.pathname]);headers.set('Cache-Control','public, max-age=3600, must-revalidate');
+  const headers=new Headers(icon.headers);headers.set('Content-Type',iconTypes[u.pathname]);headers.set('Cache-Control',u.pathname==='/manifest.webmanifest'?'no-cache, must-revalidate':'public, max-age=3600, must-revalidate');
   return secure(new Response(icon.body,{status:icon.status,headers}),admin,false,false,true);
  }
  if(u.hostname===apex&&u.pathname==='/api/catalog')return secure(await catalog(request,ctx),false,false);
