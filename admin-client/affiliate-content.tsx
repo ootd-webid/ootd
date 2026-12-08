@@ -2,44 +2,74 @@ import {useState,useRef,useEffect} from 'react';
 import {requireAdmin} from './auth';
 import {recordCopy,type CopyAction} from './activity';
 import {Icon,channels,type Platform} from './studio-icons';
-type Caption={text:string;grounded:boolean;provider?:'openai'|'gemini'|'catalog'};
-export function AffiliateContent({product,affiliateUrl,initialPlatform='facebook'}:{product:string;affiliateUrl:string;initialPlatform?:Platform}){
- const [platform,setPlatform]=useState<Platform>(initialPlatform),[captions,setCaptions]=useState<Partial<Record<Platform,Caption>>>({}),[busy,setBusy]=useState(false),[status,setStatus]=useState(''),[publicLink,setPublicLink]=useState('');
- const active=useRef(true),lock=useRef(false),copyLock=useRef(false);
- useEffect(()=>{active.current=true;void (async()=>{const sb=await requireAdmin();const r=await sb.from('products').select('slug,status').eq('id',product).is('deleted_at',null).single();if(active.current&&r.data?.status==='active')setPublicLink('https://ootd.web.id/?produk='+encodeURIComponent(r.data.slug));})().catch(()=>{});return()=>{active.current=false;};},[product]);
- async function requestCaption(channel:Platform):Promise<Caption>{
-  const sb=await requireAdmin();const {data:session}=await sb.auth.getSession();if(!session.session)throw Error('Sesi berakhir. Masuk kembali.');
-  const endpoint=process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption';
-  const r=await fetch(endpoint,{method:'POST',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+session.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({product_id:product,platform:channel}),signal:AbortSignal.timeout(100000)});
-  const result=await r.json();if(!r.ok||typeof result.text!=='string')throw Error(result.error||'Caption gagal dibuat.');
-  return {text:result.text,grounded:result.grounded===true,provider:result.provider==='openai'?'openai':result.provider==='gemini'?'gemini':result.provider==='catalog'?'catalog':undefined};
+import {instagramComment,type CaptionProduct,type ReadyCaptions} from '../supabase/functions/ootd-caption/ready-captions';
+
+type Rotation=Partial<Record<Platform,number>>;
+type DraftSession={rotation:Rotation;current:Partial<Record<Platform,string>>;refill:Partial<Record<Platform,string>>;pending:Set<Platform>};
+export type CaptionSessions=Map<string,DraftSession>;
+function getSession(sessions:CaptionSessions,product:CaptionProduct){
+ const key=product.id+':'+(product.updated_at??product.name);
+ let s=sessions.get(key);
+ if(!s){s={rotation:{},current:{},refill:{},pending:new Set()};sessions.set(key,s);if(sessions.size>200)sessions.delete(sessions.keys().next().value!);}
+ return s;
+}
+// A request is permitted only after a successful copy, never to open a dialog or switch tabs.
+// Keep one spare per platform, bound concurrent work and use the local ready pack on all failures.
+async function refill(sessions:CaptionSessions,s:DraftSession,product:CaptionProduct,channel:Platform,pack:ReadyCaptions){
+ if(channel==='comment'||s.pending.has(channel)||s.refill[channel]||[...sessions.values()].reduce((n,x)=>n+x.pending.size,0)>=2)return;
+ s.pending.add(channel);
+ try{
+  const sb=await requireAdmin();const {data:session}=await sb.auth.getSession();if(!session.session)return;
+  const response=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption',{method:'POST',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+session.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({product_id:product.id,platform:channel}),signal:AbortSignal.timeout(35000)});
+  if(!response.ok)return;
+  const result=await response.json();
+  if(typeof result.text!=='string')return;
+  const body=result.text.replace(/#[\p{L}\p{N}_]+/gu,'').trim();
+  if(!body||/https?:\/\/|www\.|\b(?:dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d)\b/i.test(body))return;
+  const suffix='\n\n'+(pack[channel][0].match(/#[\p{L}\p{N}_]+/gu)??[]).join(' ');
+  const limit=channel==='shopee'?150:channel==='tiktok'?500:channel==='instagram'?1500:2000;
+  if(body.length+suffix.length>limit)return;
+  const next=body+suffix;if(next!==s.current[channel]&&!pack[channel].includes(next))s.refill[channel]=next;
+ }catch{/* The next local draft is already ready; no blocking or error toast. */}
+ finally{s.pending.delete(channel);}
+}
+export function AffiliateContent({product,prepared,sessions,initialPlatform='shopee'}:{product:CaptionProduct;prepared:ReadyCaptions;sessions:CaptionSessions;initialPlatform?:Platform}){
+ const [session]=useState(()=>getSession(sessions,product));
+ const [platform,setPlatform]=useState<Platform>(initialPlatform),[revision,setRevision]=useState(0),[status,setStatus]=useState('');
+ const active=useRef(true),copyLock=useRef(false);
+ useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
+ const current=(id:Platform)=>session.current[id]??prepared[id][(session.rotation[id]??0)%prepared[id].length];
+ function advance(channel:Platform){
+  const previous=current(channel);
+  const count=prepared[channel].length;
+  let index=(session.rotation[channel]??0)+1;
+  for(let i=0;i<count-1&&prepared[channel][index%count]===previous;i++)index++;
+  session.rotation[channel]=index%count;
+  const next=session.refill[channel];delete session.refill[channel];
+  session.current[channel]=next&&next!==previous?next:prepared[channel][index%count];
+  if(active.current)setRevision(n=>n+1);
  }
- async function generate(channel:Platform){
-  if(lock.current)return;lock.current=true;setBusy(true);setStatus('Membuat caption baru…');
-  
-  try{
-   const result=await requestCaption(channel);
-   if(active.current){setCaptions(old=>({...old,[channel]:result}));setStatus('Versi baru siap disalin.');}
-  }catch(e){if(active.current)setStatus(e instanceof Error?e.message:'Caption gagal dibuat.');}
-  finally{lock.current=false;if(active.current)setBusy(false);}
- }
- async function copy(value:string,action:CopyAction){
+ async function copy(value:string,action:CopyAction,channel?:Platform){
   if(!value||copyLock.current)return;
   copyLock.current=true;
-  try{await navigator.clipboard.writeText(value);void recordCopy(product,action).then(ok=>{if(!ok&&active.current)setStatus('Teks berhasil disalin; riwayat belum tercatat.');});if(!active.current)return;
-   setStatus('Disalin ke clipboard.');
-  }catch{setStatus('Clipboard tidak tersedia. Pilih dan salin teks secara manual.');}finally{copyLock.current=false;}
+  try{
+   await navigator.clipboard.writeText(value);
+   if(channel){advance(channel);void refill(sessions,session,product,channel,prepared);}
+   if(active.current)setStatus(channel?'Tersalin. Versi berikutnya siap.':'Tersalin.');
+   void recordCopy(product.id,action).then(ok=>{if(!ok&&active.current)setStatus('Tersalin; riwayat belum tercatat.');});
+  }catch{if(active.current)setStatus('Clipboard tidak tersedia. Pilih dan salin teks secara manual.');}
+  finally{copyLock.current=false;}
  }
- useEffect(()=>{void generate(initialPlatform);},[]);
- const current=captions[platform];
- const captionText=current?(platform==='facebook'&&affiliateUrl?current.text+'\n\n'+affiliateUrl:current.text):'';
- return <section id="affiliate-content" className="affiliate-content">
- <div className="caption-tabs">{channels.map(([id,label])=><button type="button" className="chip" key={id} aria-pressed={platform===id} disabled={busy} onClick={()=>{setPlatform(id);setStatus('');if(!captions[id])void generate(id);}}><Icon name={id}/>{label}</button>)}</div>
- <div className="caption-label"><strong>{platform==='comment'?'Bank hashtag komentar':platform==='facebook'?'Caption siap pakai (dengan link afiliasi)':'Caption siap pakai'}</strong>{platform==='shopee'&&<small>{captionText.length}/150 karakter</small>}</div>
- <textarea aria-label="Caption siap salin" readOnly rows={platform==='shopee'?3:5} value={captionText} placeholder={busy?'Menyiapkan versi unik…':'Caption belum tersedia. Klik buat ulang.'}/>
- <div className="caption-action-row"><button type="button" className="btn caption-copy" disabled={busy||!current} onClick={()=>current&&void copy(captionText,platform==='facebook'&&affiliateUrl?'copy_caption_link':'copy_caption')}><Icon name="copy"/>Salin {platform==='comment'?'hashtag':'caption'}</button>{platform==='comment'&&<button type="button" className="btn alt" disabled={busy||!current} onClick={()=>current&&void copy(current.text.split(/\s+/).slice(0,3).join(' '),'copy_caption')}>Salin 3 untuk IG</button>}<button type="button" className="btn alt" aria-label="Buat ulang caption" disabled={busy} onClick={()=>void generate(platform)}><Icon name="refresh"/>{platform==='comment'?'Muat ulang':'Buat variasi'}</button></div>
- {platform==='comment'&&<small className="muted">Bank khusus komentar, berbeda dari caption. Instagram: salin 3 untuk IG (2 tag caption + 3 komentar). Gunakan bank lengkap hanya sesuai batas platform.</small>}{platform==='instagram'&&<small className="muted">Pastikan link katalog OOTD sudah ada di bio Instagram.</small>}<div className="caption-meta"><small role="status">{status|| (current?.grounded?'Referensi web ditemukan':(current?.provider==='openai'?'GPT-6 Luna':current?.provider==='gemini'?'Gemini':current?.provider==='catalog'?'Taksonomi produk':'AI')+' · versi unik')}</small></div>
+ const affiliateUrl=product.affiliate_url??'';
+ const publicLink=product.status==='active'&&product.slug?'https://ootd.web.id/?produk='+encodeURIComponent(product.slug):'';
+ const caption=current(platform),captionText=platform==='facebook'&&affiliateUrl?caption+'\n\n'+affiliateUrl:caption;
+ const igTags=instagramComment(current('comment'),current('instagram'));
+ return <section id="affiliate-content" className="affiliate-content" data-caption-revision={revision}>
+ <div className="caption-tabs">{channels.map(([id,label])=><button type="button" className="chip" key={id} aria-pressed={platform===id} onClick={()=>{setPlatform(id);setStatus('');}}><Icon name={id}/>{label}</button>)}</div>
+ <div className="caption-label"><strong>{platform==='comment'?'Hashtag komentar':platform==='facebook'?'Caption + link afiliasi':'Caption siap pakai'}</strong>{platform==='shopee'&&<small>{captionText.length}/150</small>}</div>
+ <textarea aria-label="Caption siap salin" readOnly rows={platform==='shopee'?3:5} value={captionText}/>
+ <div className="caption-action-row"><button type="button" className="btn caption-copy" disabled={!captionText} onClick={()=>void copy(captionText,platform==='facebook'&&affiliateUrl?'copy_caption_link':'copy_caption',platform)}><Icon name="copy"/>Salin {platform==='comment'?'hashtag':'caption'}</button>{platform==='comment'&&<button type="button" className="btn alt" disabled={!igTags} onClick={()=>void copy(igTags,'copy_caption','comment')}>Salin 3 untuk IG</button>}<button type="button" className="btn alt" aria-label="Buat ulang caption" onClick={()=>{advance(platform);setStatus('Variasi berikutnya siap.');}}><Icon name="refresh"/>Variasi lain</button></div>
+ <div className="caption-meta"><small role="status">{status||'Siap disalin'}</small></div>
  <div className="caption-link"><strong>Link afiliasi</strong><div><input aria-label="Link afiliasi" readOnly value={affiliateUrl}/><button type="button" className="btn" disabled={!affiliateUrl} onClick={()=>void copy(affiliateUrl,'copy_link')}><Icon name="copy"/><span className="studio-sr">Salin link afiliasi</span></button></div>{publicLink&&<button type="button" className="caption-public" onClick={()=>void copy(publicLink,'copy_public_link')}>Salin link OOTD</button>}</div>
- <footer className="caption-footer"><button type="button" className="chip" disabled={busy} onClick={()=>{setPlatform('comment');if(!captions.comment)void generate('comment');}}><Icon name="comment"/>Hashtag komentar</button><small>Kata kunci evergreen · tanpa penelusuran tren</small><small>Shopee Video · maks. 150 karakter</small></footer>
  </section>;
 }

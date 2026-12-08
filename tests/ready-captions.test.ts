@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readyCaptions,productKeywords,instagramComment} from '../supabase/functions/ootd-caption/ready-captions';
+import {naturalVoice,editorialPolicy} from '../supabase/functions/ootd-caption/content-policy';
+import {threadsPrompt} from '../supabase/functions/ootd-caption/threads-strategy';
+import {facebookEditorialPrompt} from '../supabase/functions/ootd-caption/facebook-editorial';
+import {journalPrompt} from '../supabase/functions/ootd-caption/journal-editorial';
+const p={id:'p',name:'Gamis wanita DINA model dress',category:'Busana Muslim'};
+test('ready packs cover every channel and contain grounded identity, specific type and brand tags',()=>{
+ const keywords=productKeywords(p);
+ assert.ok(keywords.tags.some(t=>/dina/i.test(t)));
+ assert.ok(keywords.tags.some(t=>/^#gamis$/i.test(t)));
+ assert.ok(keywords.tags.includes('#OutfitOfTheDeen'));
+ const pack=readyCaptions(p);
+ for(const [channel,variants] of Object.entries(pack)){
+  assert.equal(variants.length,6);assert.ok(variants.every(v=>v.trim().length>0));
+  if(channel!=='comment'){assert.equal(new Set(variants).size,6);assert.ok(variants.every(v=>v.includes('#afiliasi')));}
+  else assert.ok(variants.every(v=>/#Gamis\b/i.test(v)&&/Dina/i.test(v)&&!/#FYP\b/i.test(v)));
+ }
+ assert.ok(pack.shopee.every(v=>v.length<=150));
+ assert.ok(pack.instagram.every(v=>v.includes('link di bio')&&(v.match(/#[\p{L}\p{N}_]+/gu)||[]).length===2));
+ const ig=instagramComment(pack.comment[0],pack.instagram[0]).split(' ');
+ assert.equal(ig.length,3);assert.ok(ig.every(t=>!pack.instagram[0].toLowerCase().includes(t.toLowerCase())||!(pack.instagram[0].match(/#[\p{L}\p{N}_]+/gu)||[]).some(x=>x.toLowerCase()===t.toLowerCase())));
+});
+test('long names and thin product data remain bounded without invented material or promo claims',()=>{
+ for(const name of ['Pashmina Kaos Rayon Viscose '+('Motif '.repeat(80)),'Mahreen Abaya','Jam tangan Zora','###','Gamis dijamin viral gratis ongkir diskon 80']){
+  const pack=readyCaptions({id:'x',name,category:'Fashion'});
+  assert.ok(pack.shopee.every(v=>v.length<=150&&v.includes('#afiliasi')));
+  assert.ok(!Object.values(pack).flat().some(t=>/#undefined|dijamin viral|gratis ongkir|diskon 80/i.test(t)));
+ }
+});
+test('shared voice reaches social, Threads and Journal prompts',()=>{
+ assert.ok(editorialPolicy.includes(naturalVoice));
+ assert.ok(threadsPrompt('conversation',null,[],'08:00').includes(naturalVoice));
+ assert.ok(facebookEditorialPrompt('education',[],'12:00').includes(naturalVoice));
+ assert.ok(journalPrompt([],[],'').includes(naturalVoice));
+});

@@ -1,6 +1,6 @@
 import type {ReactNode} from 'react';
 export type Platform='facebook'|'instagram'|'tiktok'|'shopee'|'comment';
-export const channels:[Platform,string][]=[['facebook','Facebook'],['instagram','Instagram'],['tiktok','TikTok'],['shopee','Shopee Video'],['comment','Komentar']];
+export const channels:[Platform,string][]=[['shopee','Shopee Video'],['comment','Komentar'],['facebook','Facebook'],['instagram','Instagram'],['tiktok','TikTok']];
 export type IconName=Platform|'threads'|'link'|'download'|'more'|'edit'|'image'|'status'|'archive'|'external'|'search'|'home'|'plus'|'layers'|'chart'|'settings'|'category'|'close'|'copy'|'refresh'|'hanger'|'menu'|'user'|'trash';
 export function Icon({name}:{name:IconName}){
  const paths:Partial<Record<IconName,ReactNode>>={
