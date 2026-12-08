@@ -46,3 +46,22 @@ test('primary type follows title identity and does not tag styling items or gene
  assert.equal(skirt.type,'Skirt');
  assert.ok(skirt.tags.every(t=>!/hijab/i.test(t)));
 });
+
+import {acceptableContent,repeatedContent,containsUnsupportedPromotion,variationGuidance} from '../supabase/functions/ootd-caption/content-quality';
+test('quality guard detects punctuation, hashtag, link and near-word-set repeats without conflating distinct ideas',()=>{
+ const old='Atasan polos bisa dipadukan dengan bawahan bermotif supaya detail outfit tetap kelihatan.';
+ assert.equal(repeatedContent(old+' #Fashion https://example.invalid/a',[old]),true);
+ assert.equal(repeatedContent('Atasan polos bisa dipadukan dengan bawahan bermotif supaya detail outfit tetap kelihatan ya!',[{caption:old}]),true);
+ assert.equal(repeatedContent('Coba pilih tas kecil yang warnanya senada dengan sepatu untuk acara santai.',[old]),false);
+ assert.equal(repeatedContent('Gamis biru',[{body:'Gamis biru! #afiliasi'}]),true);
+ assert.equal(repeatedContent('Gamis merah',['Gamis biru']),false);
+ assert.equal(acceptableContent(old,[]),true);
+ assert.equal(acceptableContent(old,[old]),false);
+ assert.equal(containsUnsupportedPromotion('Dijamin viral dan gratis ongkir'),true);
+ assert.equal(acceptableContent('Coba cek detail dan ukuran sebelum memilih.',null),true);
+ assert.equal(acceptableContent('Stok terbatas, auto checkout!',[]),false);
+});
+test('editorial prompts ask for a genuinely different angle',()=>{
+ assert.ok(threadsPrompt('conversation',null,[],'08:00').includes(variationGuidance));
+ assert.ok(facebookEditorialPrompt('education',[],'12:00').includes(variationGuidance));
+});
