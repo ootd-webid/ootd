@@ -14,7 +14,7 @@ test('brand shares the approved tagline and geometry across surfaces',()=>{
  assert.ok(brandWordmark.includes('cx="106"'));
  assert.ok(brandSeoTitle.includes('Outfit of the Deen'));
  const paths=[...brandSymbol.matchAll(/<path d="([^"]+)"/g)].map(m=>m[1]);assert.equal(paths.length,2);
- for(const file of ['app/icon.svg','app/icon-maskable.svg','app/brand-logo.svg','app/brand-social.svg']){
+ for(const file of ['app/icon.svg','app/icon-maskable.svg','app/studio-icon.svg','app/studio-icon-maskable.svg','app/brand-logo.svg','app/brand-social.svg']){
   const svg=readFileSync(file,'utf8');for(const path of paths)assert.ok(svg.includes(path),file+' preserves monogram');assert.ok(svg.includes('#C4A26B'));
  }
  const social=readFileSync('app/brand-social.svg','utf8');
@@ -27,4 +27,14 @@ test('brand shares the approved tagline and geometry across surfaces',()=>{
 test('shared icons retain consistent stroke and favorite state',()=>{
  assert.ok(brandIcon('heart').includes('fill="none"'));assert.ok(brandIcon('heart',true).includes('fill="currentColor"'));
  for(const name of ['search','journal','moon','home','camera','sun'] as const){assert.ok(brandIcon(name).includes('viewBox="0 0 24 24"'));assert.ok(brandIcon(name).includes('stroke="currentColor"'));}
+});
+
+test('installed public and Studio icons differ only by approved palette',()=>{
+ for(const suffix of ['.svg','-maskable.svg']){
+  const publicIcon=readFileSync('app/icon'+suffix,'utf8'),studioIcon=readFileSync('app/studio-icon'+suffix,'utf8');
+  assert.ok(publicIcon.includes('fill="#F7F5F0"')&&publicIcon.includes('stroke="#2F4A3C"'));
+  assert.ok(studioIcon.includes('fill="#1D2421"')&&studioIcon.includes('stroke="#F7F5F0"'));
+  assert.equal(publicIcon.replace('fill="#F7F5F0"','fill="#1D2421"').replace('stroke="#2F4A3C"','stroke="#F7F5F0"'),studioIcon);
+ }
+ assert.equal(readFileSync('app/brand-logo.svg','utf8'),readFileSync('app/icon.svg','utf8'));
 });
