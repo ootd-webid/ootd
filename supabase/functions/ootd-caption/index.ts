@@ -366,7 +366,7 @@ Deno.serve(async(req:Request)=>{
    if(platform==='comment'){
     const bank=await admin.rpc('ootd_comment_tags',{target:product.id});
     if(bank.error||!Array.isArray(bank.data))return json(503,{error:'Bank hashtag belum tersedia.'});
-    const output=formatCaption('comment',{hashtags:bank.data},tags);
+    const output=formatCaption('comment',{hashtags:bank.data},tags,true);
     const saved=await admin.from('ootd_caption_history').insert({product_id:product.id,platform,fingerprint:await digest(output.fingerprint),caption:output.text});
     if(saved.error&&saved.error.code!=='23505')return json(503,{error:'Hashtag tidak dapat dicatat.'});
     return json(200,{text:output.text,platform:platformNames[platform],grounded:false,provider:'catalog'});
