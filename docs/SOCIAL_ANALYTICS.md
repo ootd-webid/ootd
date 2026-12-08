@@ -11,3 +11,9 @@ Native metrics cover confirmed publications with matching provider receipt IDs i
 The panel uses the shared Studio palette and compact responsive cards; existing detailed tables remain accessible via disclosure controls. All recommendations remain advisory; do not change schedules, posting modes, credentials, business verification or automation activation from analytics.
 
 Deploy the checked-in SQL migration only after isolated authorization, rollup and browser tests pass. Verify live report data and security after migration, and confirm the production Studio separately.
+
+## P2-A content intelligence advisory
+
+Use existing age-matched Meta history groups only (24–28 hours, complete reactions and comments, minimum five posts per group). Compare hours within one platform and format, or formats within one platform and hour; do not rank across platforms. Require two distinct groups with a unique leading mean. Show the comparison, sample sizes and experimental framing; no causal or statistically significant claim. Existing Threads and website product candidates remain separate. No hashtag-level attribution is available.
+
+Delivery alerts compare the last two complete seven-day WIB windows within the selected range, excluding the current day. Require all 14 daily records and at least five terminal recorded outcomes in each window, and a drop of at least 10 percentage points in successful delivery. This measures publishing reliability, not audience engagement; missing or insufficient evidence produces no alert. No new provider calls, schema changes, schedule edits, or automatic publishing actions.

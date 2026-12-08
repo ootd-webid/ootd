@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {deliveryRate,eligibleEvidence,productCandidates,socialTrend,type SocialDay,type DeliveryRow,type Evidence} from '../lib/social-intelligence';
+import {deliveryRate,eligibleEvidence,productCandidates,socialTrend,metaExperiments,deliveryAlerts,type MetaEvidenceGroup,type SocialReport,type SocialDay,type DeliveryRow,type Evidence} from '../lib/social-intelligence';
 import type {AnalyticsProduct} from '../lib/studio-analytics';
 test('delivery rate excludes pending and cancelled but includes uncertain',()=>{
  const d:DeliveryRow={platform:'facebook',published:8,failed:1,uncertain:1,cancelled:3,pending:4};
@@ -22,4 +22,25 @@ test('daily social trends preserve date ordering and isolate platform and metric
  assert.deepEqual(socialTrend(rows,'published','all'),[{day:'2026-12-07',value:0},{day:'2026-12-08',value:7}]);
  assert.deepEqual(socialTrend(rows,'clicks','threads'),[{day:'2026-12-08',value:0}]);
  assert.deepEqual(socialTrend(rows,'views','all').map(x=>x.value),[0,18]);
+});
+
+test('Meta experiments hold platform and format or hour fixed; reject sparse and tied comparisons',()=>{
+ const g:MetaEvidenceGroup={channel:'facebook',content_kind:'reels',hour:9,samples:5,mean_interactions:8};
+ const rows=[g,{...g,hour:18,mean_interactions:3},{...g,content_kind:'photo',mean_interactions:2},{...g,hour:10,samples:4,mean_interactions:100},{...g,channel:'instagram',hour:18,mean_interactions:100}];
+ const results=metaExperiments(rows);
+ assert.equal(results.length,2);
+ assert.equal(results.find(x=>x.dimension==='hour')?.best.hour,9);
+ assert.equal(results.find(x=>x.dimension==='format')?.best.content_kind,'reels');
+ assert.deepEqual(metaExperiments([g,{...g,hour:18}]),[]);
+ assert.deepEqual(metaExperiments([g,{...g,hour:18,mean_interactions:1},g]),[]);
+ assert.deepEqual(metaExperiments([g,{...g,hour:18,mean_interactions:NaN}]),[]);
+});
+test('delivery alerts require full consecutive weeks and exclude partial today',()=>{
+ const daily:SocialDay[]=Array.from({length:15},(_,i)=>({channel:'facebook',day:'2026-12-'+String(i+1).padStart(2,'0'),published:i<7?1:0,failed:i>=7?1:0,uncertain:0,views:0,clicks:0}));
+ const r:SocialReport={as_of:'2026-12-15T08:00:00Z',start_on:'2026-12-01',end_on:'2026-12-15',delivery:[],formats:[],referrals:[],threads_evidence:[],overview:{native:[],daily,sync:{meta:null,threads:null}}};
+ assert.deepEqual(deliveryAlerts(r),[{channel:'facebook',previous:100,recent:0,previousCount:7,recentCount:7}]);
+ assert.deepEqual(deliveryAlerts({...r,start_on:'2026-12-02'}),[]);
+ assert.deepEqual(deliveryAlerts({...r,overview:{...r.overview!,daily:daily.slice(1)}}),[]);
+ assert.deepEqual(deliveryAlerts({...r,overview:{...r.overview!,daily:daily.map(x=>({...x,published:1,failed:0}))}}),[]);
+ assert.deepEqual(deliveryAlerts({...r,overview:{...r.overview!,daily:daily.map((x,i)=>i<3?{...x,published:0}:x)}}),[]);
 });

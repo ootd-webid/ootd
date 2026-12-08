@@ -3,7 +3,7 @@ import {MetaEngagement} from './meta-engagement';
 import {SocialOverviewPanel} from './social-overview';
 import {requireAdmin} from './auth';
 import {number as nf,percentage,sourceLabels,type AnalyticsProduct} from '../lib/studio-analytics';
-import {deliveryRate,eligibleEvidence,productCandidates,type SocialReport} from '../lib/social-intelligence';
+import {deliveryRate,deliveryAlerts,eligibleEvidence,productCandidates,type SocialReport} from '../lib/social-intelligence';
 const labels:Record<string,string>={text:'Narasi',photo:'Foto',multi:'Carousel',reels:'Video/Reels',unknown:'Tidak diketahui',conversation:'Percakapan',education:'Edukasi',interaction:'Interaksi',soft:'Rekomendasi halus',direct:'Rekomendasi langsung'};
 const name=(s:string)=>sourceLabels[s]??s;
 const fmt=(n:number|null)=>n===null?'—':nf.format(n);
@@ -15,11 +15,14 @@ export function SocialIntelligence({start,end,revision,products,source,open}:{st
  if(alive){setReport(d);setError(false);}}catch{if(alive)setError(true);}finally{inFlight=false;if(alive)setBusy(false);}};
  void load();const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void load();},60000);return()=>{alive=false;window.clearInterval(timer);};},[start,end,revision]);
  const current=r?.start_on===start&&r.end_on===end?r:null;
- const candidates=productCandidates(products),evidence=current?.threads_evidence??[],hours=eligibleEvidence(evidence,'hour'),styles=eligibleEvidence(evidence,'style'),topics=eligibleEvidence(evidence,'topic');
+ const alerts=current?deliveryAlerts(current):[],candidates=productCandidates(products),evidence=current?.threads_evidence??[],hours=eligibleEvidence(evidence,'hour'),styles=eligibleEvidence(evidence,'style'),topics=eligibleEvidence(evidence,'topic');
  return <section className="panel" aria-label="Social Intelligence"><div className="analytics-heading"><div><h2>Social Intelligence</h2><p>Performa Facebook, Instagram, Threads dan trafik situs dalam satu laporan.</p></div></div>
  {busy&&<p role="status">Memuat performa sosial…</p>}{error&&<p role="status">Data sosial belum dapat dimuat. {current?'Menampilkan data terakhir.':'Gunakan Muat ulang.'}</p>}
  {current&&<><p className="analytics-footnote">Seluruh kanal sosial · periode sesuai filter tanggal. Filter kanal situs tidak membatasi tabel sosial. Data publikasi dihitung berdasarkan jadwal WIB; bukan jangkauan atau impresi.</p>
  <SocialOverviewPanel report={current}/>
+ <section className="intelligence-detail" aria-label="Content Intelligence"><h3>Content Intelligence</h3><p className="analytics-footnote">Saran eksperimen, bukan pengaturan otomatis. Peringatan membandingkan keberhasilan publikasi dua pekan lengkap dalam rentang terpilih (WIB), minimal 5 hasil per pekan; hari berjalan tidak dihitung.</p>
+ {alerts.length?<div className="intelligence-lines">{alerts.map(a=><div key={a.channel}><strong>{name(a.channel)} · Perlu cek publikasi</strong><small>{percentage(a.previous)} → {percentage(a.recent)} · {a.previousCount} vs {a.recentCount} hasil. Tinjau kegagalan dan status belum pasti sebelum mengubah strategi.</small></div>)}</div>:<p className="muted">Tidak ada penurunan keberhasilan yang memenuhi ambang 10 poin persentase, atau data pembanding belum cukup.</p>}
+ <small className="muted">Uji jam dan format Meta tersedia di riwayat usia setara di bawah. Kandidat Threads dan produk tetap terpisah. Hashtag belum dapat diatribusikan ke hasil per postingan; jangan mengklaim efektivitas hashtag atau penjualan dari klik.</small></section>
  <details className="analytics-daily"><summary>Rincian publikasi dan trafik</summary><div className="analytics-table-scroll" tabIndex={0} role="region" aria-label="Performa publikasi lintas platform"><table><thead><tr><th>Platform</th><th>Terbit</th><th>Gagal</th><th>Belum pasti</th><th>Dibatalkan</th><th>Proses</th><th>Keberhasilan</th></tr></thead><tbody>{current.delivery.map(d=><tr key={d.platform}><th scope="row">{name(d.platform)}</th><td>{fmt(d.published)}</td><td>{fmt(d.failed)}</td><td>{fmt(d.uncertain)}</td><td>{fmt(d.cancelled)}</td><td>{fmt(d.pending)}</td><td>{deliveryRate(d)===null?'—':percentage(deliveryRate(d)!)}</td></tr>)}</tbody></table></div>
  <p className="analytics-footnote">Keberhasilan = terbit / (terbit + gagal + belum pasti). Tidak termasuk pembatalan, proses atau jadwal tanpa catatan publikasi.</p>
  <div className="analytics-table-scroll" tabIndex={0} role="region" aria-label="Trafik dari media sosial"><table><thead><tr><th>Rujukan situs</th><th>Tampilan</th><th>Tampilan produk</th><th>Klik marketplace</th></tr></thead><tbody>{current.referrals.map(d=><tr key={d.platform}><th scope="row">{name(d.platform)}</th><td>{fmt(d.views)}</td><td>{fmt(d.product_views)}</td><td>{fmt(d.clicks)}</td></tr>)}</tbody></table></div><p className="analytics-footnote">Trafik teragregasi menurut sumber; bukan atribusi per postingan, transaksi, atau komisi.</p></details>

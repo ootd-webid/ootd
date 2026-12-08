@@ -1,13 +1,14 @@
 import {useEffect,useRef,useState} from 'react';
 import {requireAdmin} from './auth';
-import {number as nf} from '../lib/studio-analytics';
+import {number as nf,sourceLabels} from '../lib/studio-analytics';
+import {metaExperiments,type MetaEvidenceGroup} from '../lib/social-intelligence';
 type Row={queue_id:string;platform:string;slot:string;published_at:string|null;observed_at:string;reactions:number|null;comments:number|null;state:string};
 type Sample={rows:Row[];as_of:string};
 const labels:Record<string,string>={facebook_feed:'Facebook · Foto/feed',facebook_reels:'Facebook · Reels',facebook_text:'Facebook · Narasi',instagram_feed:'Instagram · Foto/feed',instagram_reels:'Instagram · Reels'};
 const states:Record<string,string>={measured:'Tercatat',partial:'Sebagian',unavailable:'Tidak tersedia',permission_missing:'Izin belum tersedia'};
 const time=(s:string)=>new Date(s).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'});
 const number=(n:number|null)=>n===null?'—':nf.format(n);
-type History={as_of:string;sync:{state:string;finished_at:string|null};coverage:{channel:string;published:number;observed:number;comparable:number}[];groups:{channel:string;content_kind:string;hour:number;samples:number;mean_interactions:number}[];rows:(Row&{day_one_at:string|null;day_one_reactions:number|null;day_one_comments:number|null})[]};
+type History={as_of:string;sync:{state:string;finished_at:string|null};coverage:{channel:string;published:number;observed:number;comparable:number}[];groups:MetaEvidenceGroup[];rows:(Row&{day_one_at:string|null;day_one_reactions:number|null;day_one_comments:number|null})[]};
 function MetaHistory({start,end}:{start:string;end:string}){
  const [report,setReport]=useState<History|null>(null),[error,setError]=useState(false);
  useEffect(()=>{let alive=true;setReport(null);setError(false);void (async()=>{try{const c=await requireAdmin(),r=await c.rpc('ootd_meta_engagement_history',{start_on:start,end_on:end});const d=r.data as History|null;if(r.error||!d||!Array.isArray(d.coverage)||!Array.isArray(d.groups)||!Array.isArray(d.rows))throw Error('invalid');if(alive)setReport(d);}catch{if(alive)setError(true);}})();return()=>{alive=false;};},[start,end]);
@@ -16,6 +17,10 @@ function MetaHistory({start,end}:{start:string;end:string}){
  {report&&<><small className="muted">Sinkronisasi: {report.sync?.finished_at?time(report.sync.finished_at)+' WIB · '+report.sync.state:'belum ada hasil'}. Koleksi otomatis hanya untuk publikasi 30 hari terakhir.</small>
  <div className="intelligence-lines">{report.coverage.map(c=><div key={c.channel}><strong>{c.channel==='facebook'?'Facebook':'Instagram'}</strong><small>{c.observed}/{c.published} diobservasi · {c.comparable} sampel usia 24–28 jam</small></div>)}</div>
  <p className="analytics-footnote">Perbandingan hanya berdasarkan sampel lengkap 24–28 jam, minimal 5 per grup platform, format, dan jam jadwal. Tidak mengubah jadwal otomatis; jumlah interaksi bukan tingkat engagement atau konversi.</p>
+ <section aria-label="Eksperimen konten Meta"><h4>Rekomendasi eksperimen Meta</h4>
+ <p className="analytics-footnote">Format dibandingkan pada jam yang sama; jam dibandingkan untuk format yang sama. Minimal 5 sampel lengkap per kelompok. Tidak mengukur sebab-akibat.</p>
+ {metaExperiments(report.groups).length?<ul>{metaExperiments(report.groups).map(e=><li key={[e.channel,e.dimension,e.context].join(':')}><strong>{sourceLabels[e.channel]} · {e.dimension==='hour'?'Uji jam '+String(e.best.hour).padStart(2,'0')+':00 WIB ('+e.context+')':'Uji format '+e.best.content_kind+' pada '+e.context.padStart(2,'0')+':00 WIB'}</strong> — {nf.format(e.best.mean_interactions)} vs {nf.format(e.comparison.mean_interactions)} interaksi rata-rata ({e.best.samples} vs {e.comparison.samples} sampel). Pembanding: {e.dimension==='hour'?String(e.comparison.hour).padStart(2,'0')+':00 WIB':e.comparison.content_kind}.</li>)}</ul>:<p className="muted">Belum cukup sampel pembanding dengan usia, platform dan format atau jam yang setara.</p>}
+ </section>
  {report.groups.length>0?<div className="analytics-table-scroll" role="region" aria-label="Grup interaksi" tabIndex={0}><table><thead><tr><th>Platform</th><th>Format</th><th>Jam WIB</th><th>Sampel</th><th>Rata-rata interaksi</th></tr></thead><tbody>{report.groups.map(g=><tr key={[g.channel,g.content_kind,g.hour].join(':')}><th scope="row">{g.channel}</th><td>{g.content_kind}</td><td>{String(g.hour).padStart(2,'0')}:00</td><td>{g.samples}</td><td>{nf.format(g.mean_interactions)}</td></tr>)}</tbody></table></div>:<p>Belum cukup sampel untuk perbandingan.</p>}
  <div className="analytics-table-scroll" role="region" aria-label="Riwayat pengukuran" tabIndex={0}><table><thead><tr><th>Konten</th><th>Jadwal WIB</th><th>Reaksi/suka terakhir</th><th>Komentar terakhir</th><th>Interaksi hari pertama</th></tr></thead><tbody>{report.rows.map(r=><tr key={r.queue_id}><th scope="row">{labels[r.platform]??r.platform}</th><td>{time(r.slot)}</td><td>{number(r.reactions)}</td><td>{number(r.comments)}</td><td>{r.day_one_reactions===null||r.day_one_comments===null?'—':nf.format(r.day_one_reactions+r.day_one_comments)}</td></tr>)}</tbody></table></div>
  <small className="muted">Maksimal 100 publikasi terbaru dalam tabel. — berarti belum terukur.</small></>}
