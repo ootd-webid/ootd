@@ -11,6 +11,7 @@ const socialImage=site+'/brand-social.png';
 const price=(n:number)=>'Rp'+n.toLocaleString('id-ID');
 const organization={'@type':'Organization','@id':site+'/#organization',name:brand,alternateName:'OOTD',url:site+'/',logo,slogan:brandTagline,description:brandDescription};
 const website={'@type':'WebSite','@id':site+'/#website',url:site+'/',name:brand,alternateName:['OOTD','ootd.web.id'],inLanguage:'id',publisher:{'@id':organization['@id']}};
+export function brandIdentitySchema(){return jsonScript({'@context':'https://schema.org','@graph':[organization,website]});}
 function images(p:SeoCatalog['products'][number]){return [...p.product_images].sort((a,b)=>a.position-b.position).map((item,index)=>({url:photoUrl(item.id),alt:photoAlt(p,item.alt,index)})).filter(x=>x.url);}
 function photo(p:SeoCatalog['products'][number],priority=false,card=false,eager=priority){const image=images(p)[0];if(!image)return '';
  const url=esc(card?image.url:image.url+'?size=full');
