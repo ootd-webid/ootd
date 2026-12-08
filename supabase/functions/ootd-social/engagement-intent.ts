@@ -6,7 +6,7 @@ export function reviewIntent(raw:unknown):ReviewIntent{
  if(/\b(?:refund|komplain|keluhan|penipuan|penipu|scam|kecewa|rusak|barang salah|belum sampai|retur|pengembalian)\b/i.test(text))return 'complaint';
  if(/\b(?:link|tautan)\b/i.test(text))return 'product_link';
  if(/\b(?:harga|berapa|ukuran|size|stok|ready|bahan|warna|tersedia|ongkir|muat)\b/i.test(text))return 'product_detail';
- if(/\b(?:beli|order|pesan|checkout|kiriman|pengiriman|res i|resi|paket)\b/i.test(text))return 'order';
+ if(/\b(?:beli|order|pesan|checkout|kiriman|pengiriman|resi|paket)\b/i.test(text))return 'order';
  return 'other';
 }
 export const intentLabels:Record<ReviewIntent,string>={sensitive:'Konten perlu ditinjau di platform',complaint:'Keluhan atau pengembalian',product_link:'Permintaan link produk',product_detail:'Pertanyaan detail produk',order:'Pembelian atau pengiriman',other:'Perlu tinjauan admin'};
