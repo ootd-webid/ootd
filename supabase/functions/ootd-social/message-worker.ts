@@ -14,9 +14,12 @@ export async function messageWorker(db:SupabaseClient,ticket:string,authorize:Au
   if(decision.query){
    const p=await db.from('products').select('name,affiliate_url').eq('status','active').is('deleted_at',null).ilike('name','%'+decision.query+'%').limit(2);
    if(p.error)return await finish('review','catalog_unavailable');
-   if(p.data?.length===1)reply=productReply(p.data[0].name,p.data[0].affiliate_url);
+   if(!p.data?.length)return await finish('review','product_not_found');
+   if(p.data.length!==1)return await finish('review','product_ambiguous');
+   reply=productReply(p.data[0].name,p.data[0].affiliate_url);
+   if(!reply)return await finish('review','product_link_invalid');
   }
-  if(!reply)return await finish('review','manual_review');
+  if(!reply)return await finish('review',decision.reason.startsWith('review_')?decision.reason:'manual_review');
   if(typeof j.sender!=='string'||!/^\d{1,100}$/.test(j.sender)||!/^\d{1,100}$/.test(a.account))return await finish('review','identity_invalid');
   const gate=await db.rpc('ootd_message_begin',{p_ticket:ticket});if(gate.error||gate.data!==true)return await finish('review','send_blocked');
   began=true;
