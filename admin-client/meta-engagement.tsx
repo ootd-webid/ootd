@@ -21,6 +21,32 @@ function MetaHistory({start,end}:{start:string;end:string}){
  <small className="muted">Maksimal 100 publikasi terbaru dalam tabel. — berarti belum terukur.</small></>}
  </details>;
 }
+const capabilityLabels:Record<string,string>={fb_post_reactions:'Facebook · Reaksi postingan',fb_reel_reactions:'Facebook · Reaksi Reels',fb_page_views:'Facebook · Tayangan halaman',fb_reel_likes_insight:'Facebook · Reaksi menurut jenis',fb_reel_retention:'Facebook · Retensi Reels',ig_account_reach:'Instagram · Jangkauan akun',ig_media_reach:'Instagram · Jangkauan konten',ig_media_views:'Instagram · Views konten'};
+const capabilityStates:Record<string,string>={available:'Terukur',scope_missing:'Izin token kurang',no_sample:'Belum ada sampel',no_data:'Data belum tersedia',permission_denied:'Akses ditolak',rate_limited:'Batas API',request_rejected:'Permintaan ditolak',unavailable:'Gangguan / belum tersedia'};
+type CapabilityReport={as_of:string;rows:{key:string;state:string;missing_scopes:string[]}[]};
+function MetaCapabilities(){
+ const [report,setReport]=useState<CapabilityReport|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(false);
+ const request=useRef(0);
+ useEffect(()=>()=>{request.current++;},[]);
+ async function inspect(){
+  const seq=++request.current;setBusy(true);setError(false);
+  try{
+   const c=await requireAdmin(),r=await c.functions.invoke('ootd-social',{body:{action:'meta_capability_probe'}});
+   const d=r.data as CapabilityReport|null;
+   if(r.error||!d||typeof d.as_of!=='string'||!Array.isArray(d.rows)||d.rows.some(x=>!Object.hasOwn(capabilityLabels,x.key)||!Object.hasOwn(capabilityStates,x.state)||!Array.isArray(x.missing_scopes)))throw Error('invalid');
+   if(request.current===seq)setReport(d);
+  }catch{if(request.current===seq)setError(true);}finally{if(request.current===seq)setBusy(false);}
+ }
+ return <details className="intelligence-detail"><summary>Kemampuan API Meta</summary>
+ <p className="analytics-footnote">Uji baca saja menggunakan koneksi saat ini dan konten OOTD yang telah terbit. Tidak meminta izin baru, mengirim konten, atau mengubah mode aplikasi. Hasil berlaku untuk sampel yang diuji, bukan seluruh akun atau jenis konten.</p>
+ <button className="btn alt" type="button" disabled={busy} onClick={()=>void inspect()}>{busy?'Memeriksa…':'Periksa kemampuan Meta'}</button>
+ {error&&<p role="status">Pemeriksaan belum berhasil. {report?'Hasil terakhir tetap ditampilkan.':''}</p>}
+ {report&&<><small className="muted">Diperiksa {time(report.as_of)} WIB</small>
+ <div className="intelligence-lines">{report.rows.map(r=><div key={r.key}><strong>{capabilityLabels[r.key]}</strong><small>{capabilityStates[r.state]}{r.missing_scopes.length?' · '+r.missing_scopes.join(', '):''}</small></div>)}</div>
+ <p className="analytics-footnote">Permintaan ditolak tidak otomatis berarti perlu verifikasi bisnis. Data kosong berbeda dengan nilai nol; hasil uji tidak mengaktifkan fitur apa pun.</p></>}
+ </details>;
+}
+
 export function MetaEngagement({start,end}:{start:string;end:string}){
  const [sample,setSample]=useState<Sample|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(false);
  const request=useRef(0);
@@ -40,5 +66,6 @@ export function MetaEngagement({start,end}:{start:string;end:string}){
  <div className="analytics-table-scroll" role="region" aria-label="Engagement per publikasi" tabIndex={0}><table><thead><tr><th>Konten</th><th>Jadwal WIB</th><th>Reaksi/suka</th><th>Komentar</th><th>Status</th></tr></thead><tbody>{sample.rows.map(r=><tr key={r.queue_id}><th scope="row">{labels[r.platform]??r.platform}</th><td>{time(r.slot)}</td><td>{number(r.reactions)}</td><td>{number(r.comments)}</td><td>{states[r.state]??'Tidak tersedia'}</td></tr>)}</tbody></table></div>
  {!sample.rows.length&&<p>Belum ada publikasi terkonfirmasi pada rentang ini.</p>}</>}
  <MetaHistory start={start} end={end}/>
+ <MetaCapabilities/>
  </div>;
 }
