@@ -80,6 +80,8 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.equal(await page.locator('#looks').count(),0);
  assert.equal(await page.locator('.site-header a').filter({hasText:/Outfit set|Tentang/i}).count(),0);
  const footerNav=page.getByRole('navigation',{name:'Informasi'});
+ assert.equal(await page.locator('.site-footer .footer-brand svg').getAttribute('viewBox'),'-4 -4 72 72');
+ assert.equal(await page.locator('.site-footer .footer-brand svg circle[cx="50"][cy="14"][fill="#C4A26B"]').count(),1);
  assert.equal(await footerNav.getByRole('link').count(),5,'footer has five information links');
  assert.equal(await footerNav.getByRole('link',{name:'Journal'}).getAttribute('href'),'/journal');
  assert.equal(await footerNav.getByRole('link',{name:'Kontak',exact:true}).getAttribute('href'),'/?halaman=kontak');

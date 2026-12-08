@@ -1,6 +1,6 @@
 import {readFile,writeFile} from 'node:fs/promises';
 import sharp from 'sharp';
-// Connected O symbol and identity assets shared by both hosts.
+// Primary OO/TD monogram and identity assets shared by both hosts.
 export async function buildIcons(out){
  const svg=await readFile('app/icon.svg');
  await writeFile(out+'/favicon.svg',svg);
@@ -12,7 +12,7 @@ export async function buildIcons(out){
  await writeFile(out+'/brand-logo.png',await sharp(await readFile('app/brand-logo.svg')).resize(512,512).png().toBuffer());
  await writeFile(out+'/brand-social.png',await sharp(await readFile('app/brand-social.svg')).png().toBuffer());
  await writeFile(out+'/icon-maskable-512.png',await sharp(await readFile('app/icon-maskable.svg')).resize(512,512).png().toBuffer());
- await writeFile(out+'/manifest.webmanifest',JSON.stringify({id:'/',name:'OOTD — Outfit of the Deen',short_name:'OOTD',description:'Kurasi modest fashion dan inspirasi gaya sehari-hari. Wear Your Values.',lang:'id',start_url:'/',scope:'/',display:'standalone',background_color:'#F7F5F0',theme_color:'#2F4A3C',icons:[...[192,512].map(size=>({src:'app-icon-'+size+'.png',sizes:size+'x'+size,type:'image/png',purpose:'any'})),{src:'icon-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}]}));
+ await writeFile(out+'/manifest.webmanifest',JSON.stringify({id:'/',name:'OOTD — Outfit of the Deen',short_name:'OOTD',description:'Kurasi modest fashion dan inspirasi gaya sehari-hari. Wear Your Values.',lang:'id',start_url:'/',scope:'/',display:'standalone',display_override:['standalone'],background_color:'#F7F5F0',theme_color:'#F7F5F0',icons:[...[192,512].map(size=>({src:'app-icon-'+size+'.png',sizes:size+'x'+size,type:'image/png',purpose:'any'})),{src:'icon-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}]}));
  const icoPng=await sharp(svg).resize(32,32).png().toBuffer();
  const header=Buffer.alloc(22);
  header.writeUInt16LE(1,2);header.writeUInt16LE(1,4);
