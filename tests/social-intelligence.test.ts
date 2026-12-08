@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {deliveryRate,eligibleEvidence,productCandidates,productOpportunities,socialTrend,metaExperiments,deliveryAlerts,type MetaEvidenceGroup,type SocialReport,type SocialDay,type DeliveryRow,type Evidence} from '../lib/social-intelligence';
+import {deliveryRate,eligibleEvidence,productCandidates,productOpportunities,dailyContentBrief,socialTrend,metaExperiments,deliveryAlerts,type MetaEvidenceGroup,type SocialReport,type SocialDay,type DeliveryRow,type Evidence} from '../lib/social-intelligence';
 import type {AnalyticsProduct} from '../lib/studio-analytics';
 test('delivery rate excludes pending and cancelled but includes uncertain',()=>{
  const d:DeliveryRow={platform:'facebook',published:8,failed:1,uncertain:1,cancelled:3,pending:4};
@@ -49,4 +49,24 @@ test('product opportunities separate demand experiments and catalog review witho
  const p:AnalyticsProduct={id:'a',name:'A',slug:'a',category:'Fashion',marketplace:'shopee',status:'active',views:20,clicks:3};
  const rows=productOpportunities([p,{...p,id:'b',views:50,clicks:0},{...p,id:'c',views:49,clicks:2},{...p,id:'d',views:100,clicks:2},{...p,id:'e',views:100,clicks:0,status:'deleted'},{...p,id:'f',views:0,clicks:30},{...p,id:'g',views:100,clicks:-1}]);
  assert.deepEqual(rows.map(r=>[r.product.id,r.action,r.clicksPer100Views]),[['a','test',15],['d','review',2],['b','review',0]]);
+});
+
+test('daily briefing prioritizes uncertain delivery and fresh comparable evidence, keeps product actions separate',()=>{
+ const as_of='2026-12-15T08:00:00Z',checked_at='2026-12-15T07:00:00Z';
+ const e:Evidence={dimension:'style',label:'education',samples:5,avg_views:20,avg_interactions:2,interactions_per_100_views:10};
+ const r:SocialReport={as_of,start_on:'2026-12-01',end_on:'2026-12-15',delivery:[{platform:'facebook',published:4,failed:0,uncertain:1,cancelled:0,pending:0}],formats:[],referrals:[],threads_evidence:[e,{...e,label:'conversation',avg_views:10}],overview:{native:(['facebook','instagram','threads'] as const).map(channel=>({channel,eligible:10,observed:8,comparable:channel==='instagram'?1:6,last_observed:checked_at,metrics:[]})),daily:[],sync:{meta:{state:'partial',checked_at},threads:{state:'ready',checked_at}}}};
+ const p:AnalyticsProduct={id:'a',name:'A',slug:'a',category:'Fashion',marketplace:'shopee',status:'active',views:20,clicks:3};
+ const b=dailyContentBrief(r,[p,{...p,id:'b',views:50,clicks:1}]);
+ assert.deepEqual(b.channels.map(x=>x.action),['reconcile','collect','experiment']);
+ assert.equal(b.channels[2].evidence?.best.label,'education');
+ assert.equal(b.productTest?.id,'a');assert.equal(b.productReview?.id,'b');
+ assert.equal(dailyContentBrief({...r,threads_evidence:[e,{...e,label:'conversation'}]},[]).channels[2].action,'review_history');
+ assert.equal(dailyContentBrief({...r,overview:{...r.overview!,sync:{...r.overview!.sync,threads:{state:'ready',checked_at:'2026-12-13T07:00:00Z'}}}},[]).channels[2].action,'collect');
+ assert.equal(dailyContentBrief({...r,overview:undefined},[]).channels[2].action,'collect');
+ assert.equal(dailyContentBrief({...r,threads_evidence:[e,{...e,label:'conversation',samples:4,avg_views:10}]},[]).channels[2].action,'review_history');
+});
+test('daily briefing puts measured delivery deterioration before a content experiment',()=>{
+ const daily:SocialDay[]=Array.from({length:14},(_,i)=>({channel:'threads',day:'2026-12-'+String(i+1).padStart(2,'0'),published:i<7?1:0,failed:i>=7?1:0,uncertain:0,views:0,clicks:0}));
+ const r:SocialReport={as_of:'2026-12-15T08:00:00Z',start_on:'2026-12-01',end_on:'2026-12-15',delivery:[],formats:[],referrals:[],threads_evidence:[],overview:{native:[],daily,sync:{meta:null,threads:null}}};
+ assert.equal(dailyContentBrief(r,[]).channels[2].action,'delivery');
 });

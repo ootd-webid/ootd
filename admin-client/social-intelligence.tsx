@@ -3,11 +3,29 @@ import {MetaEngagement} from './meta-engagement';
 import {SocialOverviewPanel} from './social-overview';
 import {requireAdmin} from './auth';
 import {number as nf,percentage,sourceLabels,type AnalyticsProduct} from '../lib/studio-analytics';
-import {deliveryRate,deliveryAlerts,eligibleEvidence,productOpportunities,type SocialReport} from '../lib/social-intelligence';
+import {deliveryRate,deliveryAlerts,eligibleEvidence,productOpportunities,dailyContentBrief,type SocialReport,type ChannelBrief} from '../lib/social-intelligence';
 import {productKeywords} from '../supabase/functions/ootd-caption/ready-captions';
 const labels:Record<string,string>={text:'Narasi',photo:'Foto',multi:'Carousel',reels:'Video/Reels',unknown:'Tidak diketahui',conversation:'Percakapan',education:'Edukasi',interaction:'Interaksi',soft:'Rekomendasi halus',direct:'Rekomendasi langsung'};
 const name=(s:string)=>sourceLabels[s]??s;
 const fmt=(n:number|null)=>n===null?'—':nf.format(n);
+function briefText(b:ChannelBrief){
+ if(b.action==='reconcile')return 'Periksa status publikasi belum pasti di riwayat. Jangan kirim ulang sebelum status terkonfirmasi.';
+ if(b.action==='delivery')return 'Tinjau penurunan keberhasilan penerbitan ('+percentage(b.alert!.previous)+' → '+percentage(b.alert!.recent)+'). Utamakan stabilitas sebelum eksperimen.';
+ if(b.action==='collect')return 'Lanjutkan jadwal yang ada dan kumpulkan pengukuran usia setara. Data atau sinkronisasi belum memadai untuk menyarankan perubahan.';
+ if(b.evidence){const e=b.evidence;return 'Uji '+(e.dimension==='hour'?'jam ':e.dimension==='style'?'gaya ':'topik ')+(labels[e.best.label]??e.best.label)+' dibanding '+(labels[e.comparison.label]??e.comparison.label)+'; '+fmt(e.best.avg_views)+' vs '+fmt(e.comparison.avg_views)+' rata-rata views ('+e.best.samples+' vs '+e.comparison.samples+' sampel).';}
+ return b.channel==='threads'?'Tinjau kelompok eksperimen Threads; belum ada pembanding unggul yang memenuhi syarat.':'Tinjau eksperimen di riwayat usia setara. Jangan pilih jam atau format sebelum ada pembanding yang memenuhi syarat.';
+}
+function DailyContentBrief({report,products,source,open}:{report:SocialReport;products:AnalyticsProduct[];source:string;open:(id:string)=>void}){
+ const brief=dailyContentBrief(report,products);
+ return <section className="intelligence-detail" aria-label="Rekomendasi tindakan harian"><h3>Rekomendasi tindakan harian</h3>
+ <p className="analytics-footnote">Ringkasan berdasarkan periode {report.start_on} – {report.end_on}, diperbarui {new Date(report.as_of).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})} WIB. Saran manual, bukan antrean atau jadwal baru.</p>
+ <div className="intelligence-lines">{brief.channels.map(b=><div key={b.channel}><strong>{name(b.channel)}</strong><small>{briefText(b)}</small><small>{b.coverage?fmt(b.coverage.comparable)+' sampel usia setara · '+fmt(b.coverage.observed)+'/'+fmt(b.coverage.eligible)+' publikasi terukur':'Cakupan pengukuran belum tersedia'}</small></div>)}</div>
+ <h4>Tindakan katalog</h4><p className="analytics-footnote">Sumber trafik: {source?name(source):'semua kanal'}. Tidak mengatribusikan produk ke posting tertentu.</p>
+ <div className="intelligence-lines">{brief.productTest&&<div><strong>Siapkan satu ide konten produk</strong><button className="btn alt" type="button" onClick={()=>open(brief.productTest!.id)}>{brief.productTest.name}</button><small>{fmt(brief.productTest.views)} tampilan · {fmt(brief.productTest.clicks)} klik. Gunakan detail yang tercatat atau saran padu padan.</small></div>}{brief.productReview&&<div><strong>Evaluasi satu halaman produk</strong><button className="btn alt" type="button" onClick={()=>open(brief.productReview!.id)}>{brief.productReview.name}</button><small>{fmt(brief.productReview.views)} tampilan · {fmt(brief.productReview.clicks)} klik. Cek foto, deskripsi dan tautan.</small></div>}</div>
+ {!brief.productTest&&!brief.productReview&&<p className="muted">Belum ada kandidat yang memenuhi ambang; lanjutkan rotasi katalog.</p>}
+ <small className="muted">Jangan mengubah kalender dari ringkasan ini. Perbandingan Threads bersifat deskriptif dan berasal dari jendela pengukuran 30 hari.</small></section>;
+}
+
 export function SocialIntelligence({start,end,revision,products,source,open}:{start:string;end:string;revision:number;products:AnalyticsProduct[];source:string;open:(id:string)=>void}){
  const [r,setReport]=useState<SocialReport|null>(null),[error,setError]=useState(false),[busy,setBusy]=useState(true);
  useEffect(()=>{let alive=true,inFlight=false;setReport(null);setError(false);setBusy(true);
@@ -20,6 +38,7 @@ export function SocialIntelligence({start,end,revision,products,source,open}:{st
  return <section className="panel" aria-label="Social Intelligence"><div className="analytics-heading"><div><h2>Social Intelligence</h2><p>Performa Facebook, Instagram, Threads dan trafik situs dalam satu laporan.</p></div></div>
  {busy&&<p role="status">Memuat performa sosial…</p>}{error&&<p role="status">Data sosial belum dapat dimuat. {current?'Menampilkan data terakhir.':'Gunakan Muat ulang.'}</p>}
  {current&&<><p className="analytics-footnote">Seluruh kanal sosial · periode sesuai filter tanggal. Filter kanal situs tidak membatasi tabel sosial. Data publikasi dihitung berdasarkan jadwal WIB; bukan jangkauan atau impresi.</p>
+ {!error&&<DailyContentBrief report={current} products={products} source={source} open={open}/>}
  <SocialOverviewPanel report={current}/>
  <section className="intelligence-detail" aria-label="Content Intelligence"><h3>Content Intelligence</h3><p className="analytics-footnote">Saran eksperimen, bukan pengaturan otomatis. Peringatan membandingkan keberhasilan publikasi dua pekan lengkap dalam rentang terpilih (WIB), minimal 5 hasil per pekan; hari berjalan tidak dihitung.</p>
  {alerts.length?<div className="intelligence-lines">{alerts.map(a=><div key={a.channel}><strong>{name(a.channel)} · Perlu cek publikasi</strong><small>{percentage(a.previous)} → {percentage(a.recent)} · {a.previousCount} vs {a.recentCount} hasil. Tinjau kegagalan dan status belum pasti sebelum mengubah strategi.</small></div>)}</div>:<p className="muted">Tidak ada penurunan keberhasilan yang memenuhi ambang 10 poin persentase, atau data pembanding belum cukup.</p>}
