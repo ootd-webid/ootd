@@ -40,7 +40,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $body$
  max(p.observed_at) FILTER(WHERE o.measured>0) last_observed
  FROM channels c LEFT JOIN native_posts p ON p.channel=c.channel LEFT JOIN observed_posts o ON o.channel=p.channel AND o.queue_id=p.queue_id GROUP BY c.channel
  ), delivery_daily AS (
- SELECT channel,(slot AT TIME ZONE 'Asia/Jakarta')::date day,count(*) FILTER(WHERE state='published') published,count(*) FILTER(WHERE state='failed') failed,count(*) FILTER(WHERE state='uncertain') uncertain FROM receipts GROUP BY 1,2
+ SELECT channel,(slot AT TIME ZONE 'Asia/Jakarta')::date AS day,count(*) FILTER(WHERE state='published') published,count(*) FILTER(WHERE state='failed') failed,count(*) FILTER(WHERE state='uncertain') uncertain FROM receipts GROUP BY 1,2
  ), traffic_daily AS (
  SELECT source channel,day,sum(views) views,sum(purchase_clicks) clicks FROM public.ootd_traffic_daily WHERE source IN ('facebook','instagram','threads') AND day BETWEEN start_on AND end_on GROUP BY 1,2
  ), daily AS (
