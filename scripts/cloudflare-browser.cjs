@@ -140,8 +140,25 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   assert.equal(await page.locator('.story:visible').count(),0);
   await journalSearch.fill('');await page.getByRole('search').evaluate(form=>form.requestSubmit());
   await page.getByRole('link',{name:/Dengarkan/}).waitFor();
-  await page.locator('.journal-save').first().click();
-  assert.equal(await page.locator('.journal-save').first().getAttribute('aria-pressed'),'true');
+  const favorite=page.locator('.journal-save').first(),badge=page.locator('.journal-saved .nav-saved-count');
+  assert.equal(await badge.isVisible(),false,'zero favorites hides badge');
+  await favorite.click();
+  assert.equal(await favorite.getAttribute('aria-pressed'),'true');
+  assert.equal(await badge.textContent(),'1');
+  assert.equal(await badge.isVisible(),true);
+  assert.equal(await page.getByRole('link',{name:'Artikel tersimpan (1)',exact:true}).count(),1);
+  const checkHeart=async()=>{assert.equal(await favorite.evaluate(el=>{const svg=getComputedStyle(el.querySelector('svg'));return getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)'&&svg.fill===svg.color&&svg.fill!=='none';}),true,'saved heart remains visible, not a solid circle');};
+  await checkHeart();
+  await favorite.click();assert.equal(await badge.isVisible(),false);assert.equal(await favorite.getAttribute('aria-pressed'),'false');
+  await favorite.click();
+  await page.reload();await badge.waitFor({state:'visible'});assert.equal(await badge.textContent(),'1');await checkHeart();
+  await page.getByRole('link',{name:'Artikel tersimpan (1)',exact:true}).click();
+  await page.waitForURL('**/journal?disimpan=1');
+  await badge.waitFor({state:'visible'});assert.equal(await badge.textContent(),'1');assert.equal(await page.locator('.journal-saved').getAttribute('aria-current'),'page');
+  await favorite.click();await page.getByRole('status').filter({hasText:'Belum ada artikel tersimpan.'}).waitFor();assert.equal(await badge.isVisible(),false);
+  await page.getByRole('link',{name:'Artikel tersimpan (0)',exact:true}).click();await page.waitForURL('**/journal');
+  await favorite.click();assert.equal(await badge.textContent(),'1');
+  assert.equal(await favorite.getAttribute('aria-pressed'),'true');
   await page.locator('[data-topic-filter="Panduan"]').click();
   assert.equal(await page.locator('#journal-sort').count(),1);
   assert.equal(await page.locator('#journal-date').count(),1);
@@ -156,7 +173,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#F7F5F0');
   const toggle=page.getByRole('button',{name:'Ganti tema'});await toggle.click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#1D2421');
-  await page.goto(origin+'/journal/panduan-hijab');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await page.getByRole('button',{name:'Ganti tema'}).click();assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-theme')),'light');
+  await page.goto(origin+'/journal/panduan-hijab');await badge.waitFor({state:'visible'});assert.equal(await badge.textContent(),'1');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await page.getByRole('button',{name:'Ganti tema'}).click();assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-theme')),'light');
   for(const width of [320,360,768,1280]){
    await page.setViewportSize({width,height:800});
    await page.goto(origin+'/journal/panduan-hijab');
