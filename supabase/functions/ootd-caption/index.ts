@@ -1,4 +1,5 @@
 import {naturalVoice,editorialPolicy,platformGuidance,titleInstruction,contentAngles} from './content-policy.ts';
+import {acceptableContent,variationGuidance} from './content-quality.ts';
 import {cleanDescription} from './clean-description.ts';
 import {journalPrompt,parseJournal} from './journal-editorial.ts';
 import {expandProductDescription,stripLegacyDescription,contextualDraft} from './catalog-description.ts';
@@ -64,7 +65,7 @@ async function dailyTrend(ticket:string){
 }
 async function generate(platform:Platform,product:unknown,recent:string[],hint=''){
  const selected=await model(),thinkingConfig=fastThinking(selected);
- const prompt=editorialPolicy+' '+platformGuidance[platform]+
+ const prompt=editorialPolicy+' '+platformGuidance[platform]+' '+variationGuidance+
  '\nGunakan istilah jenis produk yang spesifik dan lazim dicari calon pembeli, letakkan secara natural pada kalimat pertama. Jangan klaim tren terkini tanpa bukti. Harga dapat berubah: jangan tulis harga. Server menambahkan hashtag niche, produk dan #afiliasi. Untuk selain komentar, hashtags harus [].'+hint+
  '\nSudut pembahasan: '+contentAngles[crypto.getRandomValues(new Uint32Array(1))[0]%contentAngles.length]+
  '\nJangan mengulang pembuka atau susunan contoh berikut. Keluarkan hanya JSON {"caption":"teks atau kosong untuk komentar","hashtags":[]}.\nData produk: '+JSON.stringify(product)+'\nContoh terdahulu: '+JSON.stringify(recent.slice(0,3).map(x=>x.slice(0,180)));
@@ -123,6 +124,7 @@ async function generateThreads(ticket:string){
   if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
   const result=await response.json(),raw=result.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
   reason='threads_caption_invalid';const output=formatThreadsDraft(parseOutput(raw),q.style,q.affiliate_url);
+  if(!acceptableContent(output.caption,q.recent)){reason='threads_quality_rejected';throw Error(reason);}
   const provider=response.headers.get('x-ootd-ai-provider');
   if(provider!=='openai'&&provider!=='gemini')throw Error('provider_missing');
   const finished=await admin.rpc('ootd_threads_generation_finish',{run_ticket:ticket,body:output.caption,topic_value:output.topic,ai_provider:provider,reason:null});
@@ -145,7 +147,9 @@ async function generateFacebookEditorial(ticket:string,instagram=false){
   if(data.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','RECITATION'].includes(candidate?.finishReason)){allowFallback=false;reason='editorial_provider_blocked';throw Error(reason);}
   const raw=candidate?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
   reason='editorial_caption_invalid';
-  body=parseFacebookEditorial(raw);provider=response.headers.get('x-ootd-ai-provider');
+  const parsed=parseFacebookEditorial(raw);
+  if(!acceptableContent(parsed,q.recent)){reason='editorial_quality_rejected';throw Error(reason);}
+  body=parsed;provider=response.headers.get('x-ootd-ai-provider');
   if(provider!=='openai'&&provider!=='gemini'){body=null;reason='provider_missing';throw Error(reason);}
  }catch{console.warn('ootd-caption: facebook_editorial '+reason);}
  if(!body&&allowFallback){body=editorialFallback(q.style,q.slot,q.recent,seasonal?.occasion?.id);if(body){provider='template';console.info('ootd-caption: facebook_editorial template_fallback');}}
@@ -375,6 +379,7 @@ Deno.serve(async(req:Request)=>{
   for(let attempt=0;attempt<2;attempt++){
    let generated;try{generated=await generate(platform,context,recent,seasonalHint(seasonal,categorySlug||'unclassified'));}catch(e){if(e instanceof SyntaxError)continue;return json(e instanceof AIQuotaError?429:503,{error:e instanceof Error?e.message:'Penyedia AI tidak tersedia.'});}
    let output;try{output=formatCaption(platform,generated.value,tags);}catch{continue;}
+   if(!acceptableContent(output.text,recent)){recent.unshift(output.text);continue;}
    const fingerprint=await digest(output.fingerprint);
    const saved=await admin.from('ootd_caption_history').insert({product_id:product.id,platform,fingerprint,caption:output.text});
    if(saved.error?.code==='23505'){recent.unshift(output.text);continue;}
