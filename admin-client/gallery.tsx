@@ -5,6 +5,7 @@ import {photoPaths,editedPhotoAlt} from '../lib/media-edit';
 import {z} from 'zod';
 import {requireAdmin} from './auth';
 import {encodePhoto,gallerySlot} from './photo';
+import {maxProductPhotos} from '../lib/media-library';
 import {ensureStorageSpace} from './storage-budget';
 import {moveItem} from '../lib/admin-ui';
 import {saveFile,zipFiles} from './download-photos';
@@ -17,24 +18,19 @@ export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange,
  const [progress,setProgress]=useState<MediaProgressState|null>(null),[confirm,setConfirm]=useState<Photo[]|null>(null),[editing,setEditing]=useState<{photo:Photo;alt:string}|null>(null);
  useEffect(()=>{onBusy?.(busy||downloading);},[busy,downloading,onBusy]);
  useEffect(()=>()=>onBusy?.(false),[onBusy]);
- useEffect(()=>{let active=true;const urls:string[]=[];setBusy(true);setReady(false);setPhotos([]);
+ useEffect(()=>{let active=true;setBusy(true);setReady(false);setPhotos([]);
  (async()=>{if(!z.uuid().safeParse(id).success)throw Error('Produk tidak valid.');
  const sb=await requireAdmin();
  const r=await sb.from('product_images').select('id,position,url,alt').eq('product_id',id).order('position');
  if(r.error)throw Error('Galeri gagal dimuat.');
- const next:Photo[]=[];
- for(const p of r.data){
-  let src='';
-  if(z.uuid().safeParse(p.id).success&&p.url===id+'/'+p.id+'-1080.webp'){
-   const image=await sb.storage.from('fashion-images').download(p.url.replace(/-1080\.webp$/,'-360.webp'));
-   if(image.data&&active){src=URL.createObjectURL(image.data);urls.push(src);}
-  }
-  if(!active)return;
-  next.push({...p,src});
- }
+ const valid=r.data.filter(p=>z.uuid().safeParse(p.id).success&&p.url===id+'/'+p.id+'-1080.webp');
+ const signed=valid.length?await sb.storage.from('fashion-images').createSignedUrls(valid.map(p=>p.url.replace(/-1080\.webp$/,'-360.webp')),3600):null;
+ if(!active)return;
+ const thumbnails=new Map(valid.map((p,i)=>[p.id,signed?.data?.[i]?.signedUrl??'']));
+ const next:Photo[]=r.data.map(p=>({...p,src:thumbnails.get(p.id)??''}));
  if(active){setPhotos(next);setSelected(old=>old.filter(id=>next.some(p=>p.id===id)));onPhotos?.(next);setReady(true);}
  })().catch(()=>{if(active)setMsg('Galeri gagal dimuat. Periksa koneksi dan sesi.');}).finally(()=>{if(active)setBusy(false);});
- return()=>{active=false;urls.forEach(u=>URL.revokeObjectURL(u));};
+ return()=>{active=false;};
  },[id,revision]);
  async function move(from:number,to:number){
   if(busy||disabled||!ready)return;const previous=photos.map(p=>p.id),ordered=moveItem(previous,from,to);if(ordered===previous)return;
@@ -44,7 +40,7 @@ export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange,
  }
  async function upload(files:File[]){
   if(busy||disabled||!ready||!files.length)return;
-  if(files.length+photos.length>10){setMsg('Maksimal sepuluh foto per produk.');return;}
+  if(files.length+photos.length>maxProductPhotos){setMsg('Maksimal 60 foto per produk.');return;}
   setBusy(true);setMsg('');let saved=0;
   const phase=(label:string,working=true)=>setProgress({label,done:saved,total:files.length,working});
   try{
@@ -52,7 +48,7 @@ export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange,
     const sb=await requireAdmin();
     const [product,slots]=await Promise.all([sb.from('products').select('name').eq('id',id).is('deleted_at',null).maybeSingle(),sb.from('product_images').select('position').eq('product_id',id)]);
     if(product.error||!product.data||slots.error)throw Error('Produk atau galeri tidak tersedia.');
-    const slot=gallerySlot(slots.data.map(p=>p.position));if(slot===undefined)throw Error('Maksimal sepuluh foto.');
+    const slot=gallerySlot(slots.data.map(p=>p.position));if(slot===undefined)throw Error('Maksimal 60 foto.');
     phase('Mengompres foto '+(saved+1)+' dari '+files.length+'…');
     const blobs=await encodePhoto(file),imageId=crypto.randomUUID(),prefix=id+'/'+imageId;
     await ensureStorageSpace(file.size+blobs.reduce((sum,b)=>sum+b.size,0));
@@ -98,14 +94,14 @@ export function Gallery({id,disabled=false,downloadOnly=false,onPhotos,onChange,
 
   }catch(e){setMsg(e instanceof Error?e.message:'Foto gagal diunduh.');}finally{setDownloading(false);}
  }
- return <section className="panel"><div className="section-head"><h2>Foto produk</h2><span>{photos.length}/10 foto</span></div>
+ return <section className="panel"><div className="section-head"><h2>Foto produk</h2><span>{photos.length}/{maxProductPhotos} foto</span></div>
  <MediaProgress value={progress}/>{busy&&!progress&&<p role="status">Memproses galeri…</p>}{msg&&<p role="status">{msg}</p>}
  {confirm&&<div className="media-confirm" role="group" aria-label="Konfirmasi hapus foto"><strong>Hapus {confirm.length} foto?</strong><p>Foto akan dihapus dari galeri dan penyimpanan. Jadwal konten yang memakai foto ini mungkin perlu ditinjau.</p><div className="chips"><button type="button" className="btn media-danger" disabled={busy||disabled} onClick={()=>void remove(confirm)}>Ya, hapus foto</button><button type="button" className="btn alt" onClick={()=>setConfirm(null)}>Batal</button></div></div>}
  {editing&&<div className="media-confirm" role="group" aria-label="Edit teks foto"><label>Teks alternatif foto<input aria-label="Teks alternatif foto" maxLength={200} value={editing.alt} onChange={e=>setEditing({...editing,alt:e.target.value})}/></label><div className="chips"><button type="button" className="btn" disabled={busy||disabled||!editing.alt.trim()} onClick={()=>void saveAlt()}>Simpan teks foto</button><button type="button" className="btn alt" onClick={()=>setEditing(null)}>Batal edit</button></div></div>}
  <ol className="product-gallery">{photos.map((p,i)=><li key={p.id} draggable={!busy&&!disabled&&!downloadOnly&&!downloading&&!confirm&&!editing} onDragStart={()=>setDrag(p.id)} onDragEnd={()=>setDrag('')} onDragOver={e=>e.preventDefault()} onDrop={()=>{if(!downloadOnly)void move(photos.findIndex(p=>p.id===drag),i);}}>
- {p.src?<img src={p.src} alt={p.alt} width={108} height={144}/>:<span>Foto tidak tersedia</span>}<span>{i===0?'Sampul':'Foto '+(i+1)}</span><label className="check gallery-select"><input type="checkbox" aria-label={'Pilih foto '+(i+1)} checked={selected.includes(p.id)} disabled={busy||downloading} onChange={e=>setSelected(old=>e.target.checked?[...old,p.id]:old.filter(x=>x!==p.id))}/>Pilih</label>
+ {p.src?<img src={p.src} alt={p.alt} width={108} height={144} loading="lazy" decoding="async"/>:<span>Foto tidak tersedia</span>}<span>{i===0?'Sampul':'Foto '+(i+1)}</span><label className="check gallery-select"><input type="checkbox" aria-label={'Pilih foto '+(i+1)} checked={selected.includes(p.id)} disabled={busy||downloading} onChange={e=>setSelected(old=>e.target.checked?[...old,p.id]:old.filter(x=>x!==p.id))}/>Pilih</label>
  {!downloadOnly&&<><button type="button" disabled={busy||disabled||i===0} onClick={()=>void move(i,i-1)} aria-label={'Majukan foto '+(i+1)}>←</button><button type="button" disabled={busy||disabled||i===photos.length-1} onClick={()=>void move(i,i+1)} aria-label={'Mundurkan foto '+(i+1)}>→</button><button type="button" className="studio-icon" title="Edit teks foto" aria-label={'Edit foto '+(i+1)} disabled={busy||disabled||downloading} onClick={()=>{setConfirm(null);setEditing({photo:p,alt:p.alt.replace(/^Visual AI:\\s*/, '')});}}><Icon name="edit"/></button><button type="button" className="studio-icon media-delete" title="Hapus foto" aria-label={'Hapus foto '+(i+1)} disabled={busy||disabled||downloading} onClick={()=>{setEditing(null);setConfirm([p]);}}><Icon name="trash"/></button></>}</li>)}</ol>
  {photos.length>0&&<div className="chips"><label className="check"><input type="checkbox" checked={selected.length===photos.length} disabled={busy||downloading} onChange={e=>setSelected(e.target.checked?photos.map(p=>p.id):[])}/>Pilih semua</label><button type="button" className="btn alt" disabled={busy||downloading||!selected.length} onClick={()=>void download()}>{downloading?'Menyiapkan…':'Unduh '+selected.length+' foto'}</button>{!downloadOnly&&<button type="button" className="btn alt media-delete" disabled={busy||disabled||downloading||!selected.length} onClick={()=>{setEditing(null);setConfirm(photos.filter(p=>selected.includes(p.id)));}}>Hapus pilihan</button>}</div>}
- {!downloadOnly&&ready&&photos.length<10&&<form className="product-form" onSubmit={e=>{e.preventDefault();const files=new FormData(e.currentTarget).getAll('photos').filter((f):f is File=>f instanceof File&&f.size>0);e.currentTarget.reset();void upload(files);}}><label>Foto JPG, PNG, WebP · maksimal 5 MB per foto<input name="photos" type="file" multiple required accept="image/jpeg,image/png,image/webp" disabled={busy||disabled}/></label><button className="btn" disabled={busy||disabled}>Unggah foto</button></form>}
+ {!downloadOnly&&ready&&photos.length<maxProductPhotos&&<form className="product-form" onSubmit={e=>{e.preventDefault();const files=new FormData(e.currentTarget).getAll('photos').filter((f):f is File=>f instanceof File&&f.size>0);e.currentTarget.reset();void upload(files);}}><label>Foto JPG, PNG, WebP · maksimal 5 MB per foto<input name="photos" type="file" multiple required accept="image/jpeg,image/png,image/webp" disabled={busy||disabled}/></label><button className="btn" disabled={busy||disabled}>Unggah foto</button></form>}
  <button className="btn alt" disabled={busy||disabled} onClick={()=>reload(n=>n+1)}>Muat ulang galeri</button></section>;
 }
