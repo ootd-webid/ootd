@@ -25,3 +25,17 @@ test('import evidence is a bounded source quotation, not invented specifications
  assert.equal(importedProduct(raw,{title:'Rok panjang wanita',description:'Rok panjang berbahan katun.',facts:['katun']}).description,'');
  assert.ok(importPrompt(raw).includes('slug adalah kode kategori resmi'));
 });
+
+test('actual Shopee share text: single line, price followed by period, exact URL, sarung classification',()=>{
+ const raw='Cek Wadimor - Sarung Bordir Pintu Aceh Motif Timbul Keren Sarung Sholat Pria Dewasa Terbaru Lebaran dengan harga Rp137.496. Dapatkan di Shopee sekarang! https://s.shopee.co.id/1Lhx9IlNir';
+ const result=importedProduct(raw,{facts:['Wadimor','Sarung Bordir Pintu Aceh Motif Timbul','Sarung Sholat Pria Dewasa'],title:'Sarung Bordir Wadimor Pintu Aceh Motif Timbul Pria Dewasa',description:'Sarung Wadimor untuk pria dewasa dengan motif timbul dan detail bordir Pintu Aceh. Bisa dipadukan dengan baju koko untuk salat.',slug:'busana-muslim',audience:'men'});
+ assert.equal(result.price,137496);assert.equal(result.link,'https://s.shopee.co.id/1Lhx9IlNir');assert.equal(result.title,'Sarung Bordir Wadimor Pintu Aceh Motif Timbul Pria Dewasa');assert.match(result.description,/motif timbul/);assert.equal(result.category,'Busana Muslim');assert.equal(result.audience,'men');
+ const local=importedProduct(raw,null);assert.equal(local.price,137496);assert.equal(local.link,result.link);assert.equal(local.category,'Busana Muslim');assert.equal(local.audience,'men');assert.ok(!/Cek |Rp|Shopee|https|Terbaru Lebaran/i.test(local.title));
+ assert.ok(!importPrompt(raw).includes(result.link));
+});
+test('price parser allows terminal punctuation but not malformed decimals',()=>{
+ assert.equal(importFacts('Sarung Rp137.496. Dapatkan di Shopee').price,137496);
+ assert.equal(importFacts('Sarung Rp137.496, ukuran dewasa').price,137496);
+ assert.equal(importFacts('Sarung Rp137.496,50').price,null);
+ assert.equal(importFacts('Sarung Rp137.496. - Rp150.000').price,null);
+});
