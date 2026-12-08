@@ -85,7 +85,7 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
   capturedAudio.forEach(track=>output!.addTrack(track));
   const recordedAudio=capturedAudio.length>0;
   const audioProbe=video as HTMLVideoElement & {webkitAudioDecodedByteCount?:number;audioTracks?:{length:number}};
-  if(!recordedAudio&&(Number(audioProbe.webkitAudioDecodedByteCount)>0||Number(audioProbe.audioTracks?.length)>0))throw Error('Browser tidak dapat mempertahankan audio asli. Gunakan video yang sudah dikompres.');
+  if(!recordedAudio&&(Number(audioProbe.webkitAudioDecodedByteCount)>0||Number(audioProbe.audioTracks?.length)>0))throw Error('Browser tidak dapat mempertahankan audio asli.');
   // If an audio track appears late, fail instead of silently losing it.
   let lateAudio=false;
   source?.addEventListener('addtrack',event=>{if(event.track.kind==='audio'&&!capturedAudio.includes(event.track)&&!video.ended){lateAudio=true;if(recorder?.state==='recording')recorder.stop();}});
@@ -112,7 +112,7 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
    void video.play().catch(()=>reject(Error('Pemutaran saat kompresi gagal.')));
    if(video.ended){completed=true;encoder.stop();}
   }));
-  if(lateAudio||(!recordedAudio&&(Number(audioProbe.webkitAudioDecodedByteCount)>0||Number(audioProbe.audioTracks?.length)>0)))throw Error('Audio sumber tidak dapat dipertahankan.');
+  if(lateAudio||(graphAudio&&audioContext?.state!=='running')||(!recordedAudio&&(Number(audioProbe.webkitAudioDecodedByteCount)>0||Number(audioProbe.audioTracks?.length)>0)))throw Error('Audio sumber tidak dapat dipertahankan.');
   if(!mp4Download&&file.type===format&&file.size<=videoLimit&&file.size<=result.size)return file;
   if(!result.size||result.size>limit)throw Error(mp4Download?'Hasil konversi MP4 melebihi batas 25 MB.':'Hasil kompresi melebihi 5 MB. Gunakan klip lebih pendek.');
   return result;
