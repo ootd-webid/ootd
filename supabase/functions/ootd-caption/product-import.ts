@@ -7,8 +7,8 @@ export function importFacts(raw:string){
  const text=raw.normalize('NFC').trim();
  const links=[...new Set((text.match(/https:\/\/[^\s<>"']+/gi)??[]).map(x=>x.replace(/[.,;!?]+$/,'')).filter(x=>!!affiliateMarketplace(x)))];
  // Select one explicit price only. A range or several different prices needs review.
- const priceMatches=[...text.matchAll(/\b(?:Rp\s*|harga\s*:\s*)(\d{1,3}(?:\.\d{3})+|\d{1,10})(?![\d.,])/gi)];
- const values=[...new Set(priceMatches.map(m=>Number(m[1].replace(/\./g,''))).filter(n=>Number.isSafeInteger(n)&&n>0&&n<=2147483647))];
+ const priceMatches=[...text.matchAll(/\b(?:Rp\s*|harga\s*:\s*)(\d{1,3}(?:\.\d{3})+|\d{1,10})(?![\d.,])(?:\s*(ribu|rb|juta|jt))?/gi)];
+ const values=[...new Set(priceMatches.map(m=>Number(m[1].replace(/\./g,''))*(m[2]?/^(juta|jt)$/i.test(m[2])?1000000:1000:1)).filter(n=>Number.isSafeInteger(n)&&n>0&&n<=2147483647))];
  const range=/\d\s*(?:ribu|rb|jt|juta)?\s*[-–—]\s*(?:Rp\s*)?\d/i.test(text);
  return {links,price:!range&&values.length===1?values[0]:null};
 }
