@@ -22,3 +22,11 @@ export async function describeProduct(name:string,note:string){
  const result=await r.json();if(!r.ok)throw Error(result.error||'Deskripsi belum dapat dirapikan.');
  return z.object({description:z.string().min(1).max(3000),source:z.string()}).parse(result);
 }
+
+export async function importProductInfo(raw:string){
+ const sb=await requireAdmin(),session=await sb.auth.getSession();
+ if(!session.data.session)throw Error('Sesi berakhir. Masuk kembali.');
+ const r=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption',{method:'POST',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+session.data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'import_product',raw}),signal:AbortSignal.timeout(35000)});
+ const value=await r.json();if(!r.ok)throw Error(typeof value.error==='string'?value.error:'Info produk belum dapat diolah.');
+ return z.object({title:z.string().min(1).max(200),description:z.string().max(2400),price:z.number().int().positive().max(2147483647).nullable(),link:z.string().max(4096),category:z.string().max(80),audience:z.enum(['men','women','kids','unisex','unknown'])}).parse(value);
+}
