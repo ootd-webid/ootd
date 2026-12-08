@@ -64,11 +64,16 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.ok(await page.locator('.shelf-heading').evaluate(el=>el.getBoundingClientRect().height<=180),'compact desktop hero');
  assert.equal(await page.locator('.catalog-controls>.fashion-audiences').count(),0,'audience choices live within Filter');
  assert.equal(await page.locator('.shelf-heading img').count(),0,'catalog title does not download a banner photo');
- assert.ok(await page.evaluate(()=>getComputedStyle(document.body).backgroundImage.includes('gradient')),'continuous page-level gradient is present');
+ // The approved v2 identity deliberately uses solid brand surfaces, not the old rose gradient.
+ const surface=await page.evaluate(()=>{const body=getComputedStyle(document.body),header=getComputedStyle(document.querySelector('.site-header'));return {image:body.backgroundImage,body:body.backgroundColor,header:header.backgroundColor};});
+ assert.deepEqual(surface,{image:'none',body:'rgb(247, 245, 240)',header:'rgb(247, 245, 240)'},'continuous cream surface without gradient or header seam');
+ assert.equal(await page.getByRole('navigation',{name:'Navigasi utama'}).getByRole('link',{name:'Journal',exact:true}).getAttribute('href'),'/journal');
  assert.ok(await page.locator('.product-grid article').first().evaluate(el=>{const s=getComputedStyle(el);return s.borderTopWidth==='0px'&&s.boxShadow==='none';}),'editorial cards are borderless');
  assert.ok(await page.locator('.shelf-heading').evaluate(el=>['::before','::after'].every(p=>{const s=getComputedStyle(el,p);return s.content==='none'||s.content==='normal';})),'no background panel or decorative overlay can create a horizontal seam');
  fs.mkdirSync('browser-evidence',{recursive:true});await page.screenshot({path:'browser-evidence/hero-seamless-desktop.png'});
- await page.getByRole('button',{name:'Ganti tema'}).click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await page.screenshot({path:'browser-evidence/hero-seamless-dark.png'});await page.getByRole('button',{name:'Ganti tema'}).click();
+ await page.getByRole('button',{name:'Ganti tema'}).click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+ assert.deepEqual(await page.evaluate(()=>{const body=getComputedStyle(document.body),header=getComputedStyle(document.querySelector('.site-header'));return {image:body.backgroundImage,body:body.backgroundColor,header:header.backgroundColor};}),{image:'none',body:'rgb(29, 36, 33)',header:'rgb(29, 36, 33)'},'continuous ink surface in dark mode');
+ await page.screenshot({path:'browser-evidence/hero-seamless-dark.png'});await page.getByRole('button',{name:'Ganti tema'}).click();
  await page.setViewportSize({width:360,height:900});
  assert.equal(await page.locator('.shelf-heading').evaluate(el=>el.getBoundingClientRect().height<=1),true);await page.screenshot({path:'browser-evidence/hero-seamless-mobile.png'});
  assert.ok(await page.locator('.site-header .nav-saved').isVisible());
@@ -133,8 +138,8 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
    const search=document.querySelector('.catalog-search-row .header-search').getBoundingClientRect();
    const filter=document.querySelector('.catalog-search-row .catalog-filter summary').getBoundingClientRect();
    const footer=document.querySelector('.site-footer .footer-inner>nav');
-   const mark=document.querySelector('.site-header .brand svg'),tagline=mark?.querySelector('.brand-tagline'),nav=document.querySelector('.site-header .nav>nav');
-   const logo=mark?.getBoundingClientRect(),caption=tagline?.getBoundingClientRect(),navRect=nav?.getBoundingClientRect();
+   const mark=document.querySelector('.site-header .brand svg'),tagline=document.querySelector('.site-header .brand-subtitle'),nav=document.querySelector('.site-header .nav>nav');
+   const logo=mark?.closest('.brand')?.getBoundingClientRect(),caption=tagline?.getBoundingClientRect(),navRect=nav?.getBoundingClientRect();
    if(!logo||!caption||!navRect)throw Error('Missing branded header');
    return {aligned:Math.abs(search.top+search.height/2-filter.top-filter.height/2)<3,
     noOverflow:document.documentElement.scrollWidth<=innerWidth+1,
@@ -179,7 +184,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  assert.equal(await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).count(),0);
  await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
  await page.getByRole('heading',{name:'Tentang Kami',exact:true}).waitFor();
-  await page.locator('article.prose').getByText('OOTD — Discover Your Everyday Style.',{exact:true}).waitFor();
+  await page.locator('article.prose').getByText('OOTD — Wear Your Values.',{exact:true}).waitFor();
  await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).waitFor();
  await page.goto(origin+'/?outfit=set-uji');
  await page.getByRole('heading',{name:'Set Uji',exact:true}).waitFor();

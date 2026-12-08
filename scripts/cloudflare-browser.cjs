@@ -146,13 +146,13 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   assert.equal(await page.locator('#journal-sort').count(),1);
   assert.equal(await page.locator('#journal-date').count(),1);
   await page.locator('[data-topic-filter=""]').click();
-  assert.equal(await page.locator('.site-header .brand-tagline').textContent(),'Discover Your Everyday Style.');
+  assert.equal(await page.locator('.site-header .brand-subtitle').textContent(),'OUTFIT OF THE DEEN');
   assert.equal(await page.getByRole('navigation',{name:'Navigasi utama'}).getByRole('link').count(),2);
   assert.equal(await page.getByRole('link',{name:/Dengarkan/}).getAttribute('href'),'/journal/panduan-hijab?dengarkan=1#narasi');
   assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
-  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#faf6f3');
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#F7F5F0');
   const toggle=page.getByRole('button',{name:'Ganti tema'});await toggle.click();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
-  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#211b1e');
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()),'#1D2421');
   await page.goto(origin+'/journal/panduan-hijab');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');await page.getByRole('button',{name:'Ganti tema'}).click();assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-theme')),'light');
   for(const width of [320,360,768,1280]){
    await page.setViewportSize({width,height:800});

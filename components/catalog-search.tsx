@@ -1,4 +1,5 @@
 'use client';
+import {BrandIcon} from './brand-icon';
 import {useEffect,useRef,useState} from 'react';
 
 const project=process.env.NEXT_PUBLIC_SUPABASE_URL||'';
@@ -112,11 +113,11 @@ export function CatalogSearch({query,change}:{query:string;change(value:string):
 
  return <><form className="header-search" data-enhanced={features.text||features.photo} onSubmit={e=>{e.preventDefault();void run();}}>
   <button className="catalog-search-action" type="submit" aria-label="Cari" title="Cari">
-   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+   <BrandIcon name="search"/>
   </button>
-  <input ref={input} type="search" aria-label="Cari produk" placeholder={features.text?'Cari nama atau deskripsikan produk…':'Cari produk…'} value={query} onChange={e=>{reset();change(e.target.value);}}/>
+  <input ref={input} type="search" aria-label="Cari produk" placeholder="Temukan gaya pilihanmu" value={query} onChange={e=>{reset();change(e.target.value);}}/>
   {features.photo&&<button type="button" className="catalog-search-action" aria-label="Cari lewat foto" title="Ambil atau pilih foto" onClick={()=>photoPicker.current?.click()}>
-   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 6l2-3h4l2 3h4a2 2 0 012 2v11a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2z"/><circle cx="12" cy="13" r="4"/></svg>
+   <BrandIcon name="camera"/>
   </button>}
   {features.photo&&<input ref={photoPicker} type="file" accept="image/*" hidden onChange={e=>pickPhoto(e.currentTarget)}/>}
   {(busy||message||hasResults)&&<div className="catalog-search-notice">

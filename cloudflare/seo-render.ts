@@ -5,12 +5,12 @@ import type {Product} from '../lib/catalog-types';
 import {parseStorefrontSettings} from '../lib/storefront-config';
 import {site,validSlug,htmlEscape as esc,productUrl,photoUrl,photoAlt,productDescription,productDetailParagraphs,jsonScript} from '../lib/seo-content';
 export type SeoCatalog={categories:{id:string;name:string;slug:string}[];products:Omit<Product,'popularity'>[];settings:{key:string;value:unknown}[];received:number};
-const brand='OOTD';
+const brand='OOTD — Outfit of the Deen';
 const logo=site+'/brand-logo.png';
 const socialImage=site+'/brand-social.png';
 const price=(n:number)=>'Rp'+n.toLocaleString('id-ID');
-const organization={'@type':'Organization','@id':site+'/#organization',name:brand,url:site+'/',logo,slogan:brandTagline,description:brandDescription};
-const website={'@type':'WebSite','@id':site+'/#website',url:site+'/',name:brand,inLanguage:'id',publisher:{'@id':organization['@id']}};
+const organization={'@type':'Organization','@id':site+'/#organization',name:brand,alternateName:'OOTD',url:site+'/',logo,slogan:brandTagline,description:brandDescription};
+const website={'@type':'WebSite','@id':site+'/#website',url:site+'/',name:brand,alternateName:'OOTD',inLanguage:'id',publisher:{'@id':organization['@id']}};
 function images(p:SeoCatalog['products'][number]){return [...p.product_images].sort((a,b)=>a.position-b.position).map((item,index)=>({url:photoUrl(item.id),alt:photoAlt(p,item.alt,index)})).filter(x=>x.url);}
 function photo(p:SeoCatalog['products'][number],priority=false,card=false,eager=priority){const image=images(p)[0];if(!image)return '';
  const url=esc(card?image.url:image.url+'?size=full');
