@@ -1,4 +1,4 @@
-import {prepareVideo} from './video';
+import {prepareVideo,beginVideoAudio} from './video';
 import {snapshotVideoFile} from '../lib/video-file-snapshot';
 import {prepareUploadVideo,uploadVideoMime,videoUploadLimit} from '../lib/prepare-upload-video';
 import {mp4Download} from '../lib/mp4-download';
@@ -215,6 +215,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
   if(!replace&&existing.length>=maxProductVideos){report('prepare',0,'Maksimal 10 video per produk.','failed');return;}
   if(!file.size||file.size>videoUploadLimit||!['video/mp4','video/webm'].includes(type)){report('prepare',0,'Pilih MP4 atau WebM, maksimal 25 MB per file.','failed');return;}
   videoLock.current=true;setUploading(true);
+  const audioContext=file.size>5*1024*1024?beginVideoAudio():undefined;
   let attemptedLink=false;let retrySource=input;
   try{
    report('prepare',null,'Membaca isi video dari perangkat');
@@ -228,11 +229,11 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
    const prepared=await prepareUploadVideo(original,async signal=>{
     let elapsed=0;
     const progress=(seconds:number,duration:number|null)=>{elapsed=seconds;if(!signal.aborted)report('prepare',duration?Math.min(99,Math.floor(seconds/duration*100)):null,duration?'Mengompres video · '+Math.floor(seconds)+'/'+Math.ceil(duration)+' detik':'Mengompres video · '+Math.floor(seconds)+' detik');};
-    try{return await prepareVideo(original,false,progress,signal,preferWebm);}
+    try{return await prepareVideo(original,false,progress,signal,preferWebm,audioContext);}
     catch(error){
      if(signal.aborted||elapsed>1||preferWebm||!globalThis.MediaRecorder?.isTypeSupported('video/webm'))throw error;
      report('prepare',0,'Encoder MP4 gagal, mencoba WebM','retrying');
-     return await prepareVideo(original,false,progress,signal,true);
+     return await prepareVideo(original,false,progress,signal,true,audioContext);
     }
    });
    const media=prepared.media;
@@ -276,7 +277,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
   }catch(e){
    report(stage,percent,(e instanceof Error?e.message:'Video gagal diunggah.'),'failed');
    if(!attemptedLink)setRetryVideo({file:retrySource,replace});
-  }finally{videoLock.current=false;setUploading(false);}
+  }finally{if(audioContext&&audioContext.state!=='closed')void audioContext.close().catch(()=>{});videoLock.current=false;setUploading(false);}
  }
  async function deleteVideo(path:string){
   if(!p||uploading||galleryBusy||pending||!validOwnedVideo(p.id,path))return;
