@@ -1,7 +1,7 @@
 import {videoLimit} from '../lib/video-cache';
 import {exportMaxSeconds,videoExportTiming} from '../lib/video-export-timing';
 
-export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seconds:number,duration:number|null)=>void,signal?:AbortSignal):Promise<Blob>{
+export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seconds:number,duration:number|null)=>void,signal?:AbortSignal,preferWebm=false):Promise<Blob>{
  if(mp4Download&&file.type==='video/mp4')return file;
  if(!mp4Download&&file.size<=videoLimit){onProgress?.(1,1);return file;}
  const limit=mp4Download?25*1024*1024:videoLimit;
@@ -11,12 +11,10 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
  const canvas=document.createElement('canvas');
  const context=canvas.getContext('2d');
  const mp4Mime=['video/mp4;codecs=avc1.42001E,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4'].find(type=>globalThis.MediaRecorder?.isTypeSupported(type));
- // Never replace an MP4 source with WebM just to save space. Existing WebM is
- // still supported for the catalog on browsers without an MP4 encoder.
+ // Web derivatives may use WebM when MP4 encoding is unavailable; the original master is preserved separately.
  if(mp4Download&&!mp4Mime)throw Error(noEncoder);
- if(!mp4Mime&&file.type==='video/mp4'){if(file.size<=videoLimit)return file;throw Error('Browser tidak mendukung kompresi MP4. Gunakan MP4 H.264/AAC maksimal 5 MB.');}
- if(!mp4Mime&&file.size<=2*1024*1024)return file;
- const mime=mp4Mime??['video/webm;codecs=vp8,opus','video/webm'].find(type=>globalThis.MediaRecorder?.isTypeSupported(type));
+ const webmMime=['video/webm;codecs=vp8,opus','video/webm'].find(type=>globalThis.MediaRecorder?.isTypeSupported(type));
+ const mime=mp4Download?mp4Mime:preferWebm?(webmMime??mp4Mime):(mp4Mime??webmMime);
  const format=mime?.startsWith('video/mp4')?'video/mp4':'video/webm';
  const unsupported='Browser ini belum bisa mengompres video. Gunakan Chrome desktop atau pilih MP4/WebM maksimal 5 MB.';
  if(!mime||!context||!video.captureStream||!canvas.captureStream){if(mp4Download)throw Error(noEncoder);if(file.size<=videoLimit)return file;throw Error(unsupported);}
@@ -44,7 +42,7 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
   }));
   clearTimeout(deadline);
   if(!video.videoWidth||!video.videoHeight)throw Error('Dimensi video tidak dapat dibaca.');
-  if(!mp4Download&&Number.isFinite(video.duration)&&video.duration>60)throw Error('Video lebih dari 60 detik dan melebihi 5 MB. Kompresi otomatis membutuhkan klip yang lebih pendek.');
+  if(!mp4Download&&Number.isFinite(video.duration)&&video.duration>180)throw Error('Video lebih dari 180 detik; gunakan klip yang lebih pendek.');
   // Live WebM may have no duration metadata. Export until the actual ended
   // event rather than assuming an infinite/unknown duration is too long.
   const timing=mp4Download?videoExportTiming(video.duration,file.size):null;
@@ -59,6 +57,8 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
    video.play().then(resolve,reject);
   }));
   clearTimeout(deadline);
+  video.pause();
+  if(video.currentTime>0){await wait(new Promise<void>((resolve,reject)=>{deadline=window.setTimeout(()=>reject(Error('Video tidak dapat kembali ke awal.')),8000);video.onseeked=()=>resolve();video.currentTime=0;}));clearTimeout(deadline);video.onseeked=null;}
   // Capture tracks after playback begins; silent clips legitimately have no audio.
   if(!source.getVideoTracks().length)throw Error('Browser belum dapat membaca track video.');
   output=canvas.captureStream(24);
@@ -68,7 +68,7 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
   // If an audio track appears late, fail instead of silently losing it.
   let lateAudio=false;
   source.addEventListener('addtrack',event=>{if(event.track.kind==='audio'&&!output?.getAudioTracks().includes(event.track)){lateAudio=true;if(recorder?.state==='recording')recorder.stop();}});
-  const encoder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:timing?.bitrate??Math.min(700000,Math.max(250000,Math.floor((2.5*1024*1024*8)/(knownDuration??60))-96000)),audioBitsPerSecond:96000});
+  const encoder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:timing?.bitrate??Math.min(700000,Math.max(100000,Math.floor((4*1024*1024*8)/(knownDuration??180))-96000)),audioBitsPerSecond:96000});
   recorder=encoder;
   const parts:Blob[]=[];let bytes=0,completed=false;
   const result=await wait(new Promise<Blob>((resolve,reject)=>{
@@ -82,12 +82,13 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
    encoder.onerror=()=>reject(Error('Kompresi video gagal.'));
    video.onended=()=>{completed=true;if(encoder.state!=='inactive')encoder.stop();};
    video.onerror=()=>reject(Error('Video tidak dapat dibaca sampai selesai.'));
-   video.ontimeupdate=()=>{onProgress?.(video.currentTime,Number.isFinite(video.duration)&&video.duration>0?video.duration:null);if(video.currentTime>(mp4Download?exportMaxSeconds:60)){reject(Error(mp4Download?'Durasi video melebihi batas konversi 10 menit.':'Kompresi video melewati batas 60 detik.'));if(encoder.state!=='inactive')encoder.stop();}};
-   deadline=window.setTimeout(()=>reject(Error('Kompresi terlalu lama. Biarkan tab aktif dan coba lagi.')),timing?.timeout??75000);
+   video.ontimeupdate=()=>{onProgress?.(video.currentTime,Number.isFinite(video.duration)&&video.duration>0?video.duration:null);if(video.currentTime>(mp4Download?exportMaxSeconds:180)){reject(Error(mp4Download?'Durasi video melebihi batas konversi 10 menit.':'Kompresi video melewati batas 180 detik.'));if(encoder.state!=='inactive')encoder.stop();}};
+   deadline=window.setTimeout(()=>reject(Error('Kompresi terlalu lama. Biarkan tab aktif dan coba lagi.')),timing?.timeout??Math.min(205000,Math.max(30000,(knownDuration??180)*1000+20000)));
    const draw=()=>context.drawImage(video,0,0,canvas.width,canvas.height);
    draw();
    encoder.start(1000);
    timer=window.setInterval(draw,1000/24);
+   void video.play().catch(()=>reject(Error('Pemutaran saat kompresi gagal.')));
    if(video.ended){completed=true;encoder.stop();}
   }));
   if(lateAudio||(!source.getAudioTracks().length&&(Number(audioProbe.webkitAudioDecodedByteCount)>0||Number(audioProbe.audioTracks?.length)>0)))throw Error('Audio sumber tidak dapat dipertahankan.');
@@ -101,7 +102,7 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
  }finally{
   signal?.removeEventListener('abort',cancel);
   clearInterval(timer);clearTimeout(deadline);
-  video.onloadedmetadata=null;video.onended=null;video.onerror=null;video.ontimeupdate=null;
+  video.onloadedmetadata=null;video.onseeked=null;video.onended=null;video.onerror=null;video.ontimeupdate=null;
   if(recorder){recorder.ondataavailable=null;recorder.onstop=null;recorder.onerror=null;}
   if(recorder&&recorder.state!=='inactive')recorder.stop();
   video.pause();source?.getTracks().forEach(track=>track.stop());output?.getTracks().forEach(track=>track.stop());
