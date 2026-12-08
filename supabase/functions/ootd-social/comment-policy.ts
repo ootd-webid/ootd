@@ -1,8 +1,10 @@
+import {reviewIntent} from './engagement-intent.ts';
 // Conservative local policy: no model prompts, no unverified commercial claims or personal advice.
 export const replies=['Terima kasih, Kak! Senang bisa berbagi inspirasi.','Makasih, Kak! Semoga inspirasinya bermanfaat.','Terima kasih sudah mampir, Kak!'] as const;
 export function commentDecision(raw:unknown,id:string){
  const text=typeof raw==='string'?raw.normalize('NFKC').trim():'';
- const sensitive=/https?:\/\/|www\.|(?:\d[\s-]*){7,}|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:tolong|refund|komplain|penipuan|penipu|scam|benci|bodoh|bangsat|anjing|kontak|alamat|wa|whatsapp|transfer|rekening|bunuh|sakit|obat|hamil)\b/i.test(text);
+ const intent=reviewIntent(text);
+ const sensitive=intent==='sensitive'||intent==='complaint'||/https?:\/\/|www\.|(?:\d[\s-]*){7,}|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:tolong|refund|komplain|penipuan|penipu|scam|benci|bodoh|bangsat|anjing|kontak|alamat|wa|whatsapp|transfer|rekening|bunuh|sakit|obat|hamil)\b/i.test(text);
  const excerpt=sensitive?'[Komentar perlu diperiksa di platform]':text.slice(0,240);
  if(sensitive)return {reason:'sensitive',excerpt,proposal:null};
  if(/[?]|\b(?:harga|berapa|ukuran|size|stok|link|beli|ready|ongkir|bahan|warna|tersedia|order|pesan|checkout|dimana|mana)\b/i.test(text))return {reason:'question',excerpt,proposal:null};
