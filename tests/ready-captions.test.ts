@@ -35,3 +35,14 @@ test('shared voice reaches social, Threads and Journal prompts',()=>{
  assert.ok(facebookEditorialPrompt('education',[],'12:00').includes(naturalVoice));
  assert.ok(journalPrompt([],[],'').includes(naturalVoice));
 });
+
+test('primary type follows title identity and does not tag styling items or generic trends',()=>{
+ const keywords=productKeywords({id:'x',name:'Tas Nara trending untuk Gamis',category:'Tas'});
+ assert.equal(keywords.type,'Tas');
+ assert.ok(keywords.tags.some(t=>/nara/i.test(t)));
+ assert.ok(keywords.tags.some(t=>/^#tas$/i.test(t)));
+ assert.ok(keywords.tags.every(t=>!/gamis|trending/i.test(t)));
+ const skirt=productKeywords({id:'y',name:'Luna Skirt Rok panjang cocok dengan Hijab',category:'Rok'});
+ assert.equal(skirt.type,'Skirt');
+ assert.ok(skirt.tags.every(t=>!/hijab/i.test(t)));
+});
