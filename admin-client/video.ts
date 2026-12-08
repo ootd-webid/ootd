@@ -1,3 +1,4 @@
+import {chooseVideoEncoder} from '../lib/video-encoder';
 import {videoLimit} from '../lib/video-cache';
 import {exportMaxSeconds,videoExportTiming} from '../lib/video-export-timing';
 
@@ -10,11 +11,8 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
  const video=document.createElement('video') as HTMLVideoElement & {captureStream?:()=>MediaStream};
  const canvas=document.createElement('canvas');
  const context=canvas.getContext('2d');
- const mp4Mime=['video/mp4;codecs=avc1.42001E,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4'].find(type=>globalThis.MediaRecorder?.isTypeSupported(type));
- // Web derivatives may use WebM when MP4 encoding is unavailable; the original master is preserved separately.
- if(mp4Download&&!mp4Mime)throw Error(noEncoder);
- const webmMime=['video/webm;codecs=vp8,opus','video/webm'].find(type=>globalThis.MediaRecorder?.isTypeSupported(type));
- const mime=mp4Download?mp4Mime:preferWebm?(webmMime??mp4Mime):(mp4Mime??webmMime);
+ const mime=chooseVideoEncoder(type=>globalThis.MediaRecorder?.isTypeSupported(type)===true,mp4Download,preferWebm);
+ if(mp4Download&&!mime)throw Error(noEncoder);
  const format=mime?.startsWith('video/mp4')?'video/mp4':'video/webm';
  const unsupported='Browser ini belum bisa mengompres video. Gunakan Chrome desktop atau pilih MP4/WebM maksimal 5 MB.';
  if(!mime||!context||!video.captureStream||!canvas.captureStream){if(mp4Download)throw Error(noEncoder);if(file.size<=videoLimit)return file;throw Error(unsupported);}
