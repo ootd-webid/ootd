@@ -70,3 +70,28 @@ test('daily briefing puts measured delivery deterioration before a content exper
  const r:SocialReport={as_of:'2026-12-15T08:00:00Z',start_on:'2026-12-01',end_on:'2026-12-15',delivery:[],formats:[],referrals:[],threads_evidence:[],overview:{native:[],daily,sync:{meta:null,threads:null}}};
  assert.equal(dailyContentBrief(r,[]).channels[2].action,'delivery');
 });
+
+import {adaptiveProposals,type AdaptiveHistory} from '../lib/adaptive-publishing';
+import type {Calendar,Slot} from '../supabase/functions/ootd-social/calendar';
+test('adaptive preview requires matched baseline, fresh evidence and safe single-date calendar',()=>{
+ const day='2026-12-15',date='2026-12-17',at='2026-12-15T07:00:00Z';
+ const slot:Slot={channel:'facebook',kind:'reels',time:'09:30',photo_count:0,product_id:null};
+ const cal:Calendar={weekly:Object.fromEntries(Array.from({length:7},(_,i)=>[String(i+1),[slot]])),dates:{},cooldown:3};
+ const r:SocialReport={as_of:at,start_on:'2026-11-16',end_on:day,delivery:[],formats:[],referrals:[],threads_evidence:[],overview:{native:[{channel:'facebook',eligible:12,observed:12,comparable:12,last_observed:at,metrics:[]}],daily:[],sync:{meta:{state:'ready',checked_at:at},threads:null}}};
+ const g:MetaEvidenceGroup={channel:'facebook',content_kind:'reels',hour:9,samples:5,mean_interactions:5};
+ const h:AdaptiveHistory={as_of:at,sync:{state:'ready',finished_at:at},groups:[g,{...g,hour:18,mean_interactions:8}]};
+ const result=adaptiveProposals(cal,date,day,r,h);
+ assert.equal(result.length,1);
+ assert.equal(result[0].after.time,'18:30');
+ assert.deepEqual(result[0].calendar.weekly,cal.weekly);
+ assert.deepEqual(cal.dates,{});
+ assert.equal(result[0].calendar.dates[date][0].time,'18:30');
+ assert.deepEqual(adaptiveProposals(cal,'2026-12-16',day,r,h),[]);
+ assert.deepEqual(adaptiveProposals(cal,date,day,r,{...h,groups:[g,{...g,hour:18,samples:4,mean_interactions:8}]}),[]);
+ assert.deepEqual(adaptiveProposals(cal,date,day,r,{...h,groups:[g,{...g,hour:18,mean_interactions:5.5}]}),[]);
+ assert.deepEqual(adaptiveProposals(cal,date,day,r,{...h,groups:[g,{...g,hour:18,mean_interactions:8},{...g,hour:19,mean_interactions:8}]}),[]);
+ assert.deepEqual(adaptiveProposals(cal,date,day,r,{...h,sync:{state:'ready',finished_at:'2026-12-13T07:00:00Z'}}),[]);
+ assert.deepEqual(adaptiveProposals({...cal,dates:{[date]:[slot,{...slot,time:'18:30',kind:'photo'}]}},date,day,r,h),[]);
+ assert.deepEqual(adaptiveProposals(cal,date,day,{...r,delivery:[{platform:'facebook',published:5,failed:0,uncertain:1,cancelled:0,pending:0}]},h),[]);
+ assert.deepEqual(adaptiveProposals({...cal,dates:{[date]:[{...slot,channel:'both'}]}},date,day,r,h),[]);
+});
