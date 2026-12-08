@@ -1,3 +1,5 @@
+-- Initialize pgvector in this migration connection before setting its user GUC.
+select '[1,2]'::extensions.vector operator(extensions.<=>) '[1,2]'::extensions.vector;
 -- Keep existing RPC signatures for rolling deployment; photo input fails closed.
 create or replace function public.ootd_search_features() returns jsonb language sql stable
 security definer set search_path = '' as $$
