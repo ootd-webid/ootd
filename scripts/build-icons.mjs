@@ -10,7 +10,7 @@ export async function buildIcons(out,{studio=false}={}){
  await writeFile(out+'/favicon-96.png',await sharp(svg).resize(96,96).png().toBuffer());
  await writeFile(out+'/apple-touch-icon.png',await sharp(svg).resize(180,180).png().toBuffer());
  for(const size of [192,512])await writeFile(out+'/app-icon-'+size+'.png',await sharp(svg).resize(size,size).png().toBuffer());
- await writeFile(out+'/brand-logo.png',await sharp(studio?svg:await readFile('app/brand-logo.svg')).resize(512,512).png().toBuffer());
+ await writeFile(out+'/brand-logo.png',await sharp(svg).resize(512,512).png().toBuffer());
  await writeFile(out+'/brand-social.png',await sharp(await readFile('app/brand-social.svg')).png().toBuffer());
  await writeFile(out+'/icon-maskable-512.png',await sharp(await readFile(studio?'app/studio-icon-maskable.svg':'app/icon-maskable.svg')).resize(512,512).png().toBuffer());
  await writeFile(out+'/manifest.webmanifest',JSON.stringify({id:'/',name:studio?'OOTD Studio':'OOTD',short_name:studio?'Studio':'OOTD',description:studio?'Studio pengelolaan OOTD.':'Kurasi modest fashion dan inspirasi gaya sehari-hari. Wear Your Values.',lang:'id',start_url:'/',scope:'/',display:'standalone',display_override:['standalone'],background_color:background,theme_color:background,icons:[...[192,512].map(size=>({src:'app-icon-'+size+'.png?v=2',sizes:size+'x'+size,type:'image/png',purpose:'any'})),{src:'icon-maskable-512.png?v=2',sizes:'512x512',type:'image/png',purpose:'maskable'}]}));

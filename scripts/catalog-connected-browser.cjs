@@ -13,6 +13,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
  const page=await browser.newPage({viewport:{width:390,height:900}});
  let edgeRequests=0,fullPhotoRequests=0,buyRequests=0,unexpectedVisits=0,relatedRequests=0,videoFixture=null;
  let releaseCategories,releaseLooks;const productsRequested=new Promise(resolve=>{releaseCategories=resolve;});const catalogRendered=new Promise(resolve=>{releaseLooks=resolve;});
+ let failLaterPage=false;
  let initialCatalog=true;let warmGate=null;let latency=0;
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route(origin+'/**',async route=>{
@@ -44,6 +45,7 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
   if(initialCatalog&&table==='categories')await productsRequested;
   if(initialCatalog&&table==='products')releaseCategories();
   if(initialCatalog&&table==='outfit_sets')await catalogRendered;
+  if(failLaterPage&&table==='products'&&Number(u.searchParams.get('offset'))>0)return route.fulfill({status:503,headers,json:{error:'fixture'}});
   const all={settings:[{key:'hero_title',value:'Pilihan fashion hari ini'},{key:'hero_description',value:'Kurasi produk pilihan fixture'}],categories:[{id:category,name:'Atasan',slug:'atasan'}],products,outfit_sets:looks}[table];
   if(table==='products'&&Number(u.searchParams.get('offset'))>0&&initialCatalog)await catalogRendered;
   const data=table==='products'?all.filter(p=>(!u.searchParams.has('slug')||'eq.'+p.slug===u.searchParams.get('slug'))&&(!u.searchParams.has('category_id')||'eq.'+p.category_id===u.searchParams.get('category_id'))&&(!u.searchParams.has('id')||'neq.'+p.id!==u.searchParams.get('id'))&&(!u.searchParams.has('status')||u.searchParams.get('status')!=='eq.active'||p.status==='active')).slice(Number(u.searchParams.get('offset')||0),Number(u.searchParams.get('offset')||0)+Number(u.searchParams.get('limit')||100)):all;
@@ -51,11 +53,26 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
   return route.fulfill({status:200,headers,json:data});
  });
  await page.route('https://shopee.co.id/item-uji',route=>route.fulfill({body:'Marketplace fixture',contentType:'text/plain'}));
+ await page.addInitScript(()=>{
+  const inspect=()=>{
+   if(document.querySelectorAll('input[type=search]').length>1)window.duplicateCatalogSearch=true;
+  };
+  new MutationObserver(inspect).observe(document,{childList:true,subtree:true});
+ });
  await page.goto(origin+'/');
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
  assert.equal(await page.locator('.product-grid article').count(),12);
  initialCatalog=false;releaseLooks();
  await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v3')); // proves the first catalog render cannot depend on the optional outfit response
+ await page.evaluate(()=>localStorage.removeItem('ootd-public-catalog-v3'));
+ failLaterPage=true;
+ await page.reload();
+ await page.getByText('Etalase belum dapat dimuat.',{exact:true}).waitFor();
+ assert.equal(await page.locator('.product-grid article').count(),12,'a failed later page must preserve the first page');
+ assert.equal(await page.evaluate(()=>!!window.duplicateCatalogSearch),false,'reload must never mount duplicate search inputs');
+ failLaterPage=false;
+ await page.reload();
+ await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v3'));
  assert.equal(await page.locator('.shelf-heading').evaluate(el=>el.getBoundingClientRect().height<=1),true,'mobile opens directly on catalog');
 
  

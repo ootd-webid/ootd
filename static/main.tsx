@@ -45,7 +45,14 @@ function App(){
     setData(catalog);setPartial(false);setLoading(false);hasData=!catalog.failed;if(hasData)lastRefresh=Date.now();
 
    }catch{
-    if(active){const cached=!slug&&!outfit?readCatalogCache():null;setData(current=>cached??(firstSeed?{...current,failed:true}:{...emptyCatalog,failed:true}));hasData=!!cached||!!firstSeed;setPartial(false);setLoading(false);}
+    if(active){
+     const cached=!hasData&&!slug&&!outfit?readCatalogCache():null;
+     const retainCurrent=hasData;
+     setData(current=>cached??{...(retainCurrent?current:emptyCatalog),failed:true});
+     hasData=retainCurrent||!!cached;
+     setPartial(false);
+     setLoading(false);
+    }
    }finally{busy=false;}
   };
   void refresh();
