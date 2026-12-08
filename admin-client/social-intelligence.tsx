@@ -3,7 +3,8 @@ import {MetaEngagement} from './meta-engagement';
 import {SocialOverviewPanel} from './social-overview';
 import {requireAdmin} from './auth';
 import {number as nf,percentage,sourceLabels,type AnalyticsProduct} from '../lib/studio-analytics';
-import {deliveryRate,deliveryAlerts,eligibleEvidence,productCandidates,type SocialReport} from '../lib/social-intelligence';
+import {deliveryRate,deliveryAlerts,eligibleEvidence,productOpportunities,type SocialReport} from '../lib/social-intelligence';
+import {productKeywords} from '../supabase/functions/ootd-caption/ready-captions';
 const labels:Record<string,string>={text:'Narasi',photo:'Foto',multi:'Carousel',reels:'Video/Reels',unknown:'Tidak diketahui',conversation:'Percakapan',education:'Edukasi',interaction:'Interaksi',soft:'Rekomendasi halus',direct:'Rekomendasi langsung'};
 const name=(s:string)=>sourceLabels[s]??s;
 const fmt=(n:number|null)=>n===null?'—':nf.format(n);
@@ -15,7 +16,7 @@ export function SocialIntelligence({start,end,revision,products,source,open}:{st
  if(alive){setReport(d);setError(false);}}catch{if(alive)setError(true);}finally{inFlight=false;if(alive)setBusy(false);}};
  void load();const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void load();},60000);return()=>{alive=false;window.clearInterval(timer);};},[start,end,revision]);
  const current=r?.start_on===start&&r.end_on===end?r:null;
- const alerts=current?deliveryAlerts(current):[],candidates=productCandidates(products),evidence=current?.threads_evidence??[],hours=eligibleEvidence(evidence,'hour'),styles=eligibleEvidence(evidence,'style'),topics=eligibleEvidence(evidence,'topic');
+ const alerts=current?deliveryAlerts(current):[],opportunities=productOpportunities(products),evidence=current?.threads_evidence??[],hours=eligibleEvidence(evidence,'hour'),styles=eligibleEvidence(evidence,'style'),topics=eligibleEvidence(evidence,'topic');
  return <section className="panel" aria-label="Social Intelligence"><div className="analytics-heading"><div><h2>Social Intelligence</h2><p>Performa Facebook, Instagram, Threads dan trafik situs dalam satu laporan.</p></div></div>
  {busy&&<p role="status">Memuat performa sosial…</p>}{error&&<p role="status">Data sosial belum dapat dimuat. {current?'Menampilkan data terakhir.':'Gunakan Muat ulang.'}</p>}
  {current&&<><p className="analytics-footnote">Seluruh kanal sosial · periode sesuai filter tanggal. Filter kanal situs tidak membatasi tabel sosial. Data publikasi dihitung berdasarkan jadwal WIB; bukan jangkauan atau impresi.</p>
@@ -32,8 +33,14 @@ export function SocialIntelligence({start,end,revision,products,source,open}:{st
  <ul><li>{hours.length>=2?'Uji jam '+hours[0].label+' (rata-rata '+fmt(hours[0].avg_views)+' tampilan, '+hours[0].samples+' sampel).':'Belum cukup sampel pembanding untuk menyarankan perubahan jam.'}</li><li>{styles.length>=2?'Uji gaya '+(labels[styles[0].label]??styles[0].label)+' ('+styles[0].samples+' sampel).':'Belum cukup sampel pembanding untuk mengubah gaya narasi.'}</li><li>{topics.length>=2?'Eksplorasi topik '+topics[0].label+'.':'Belum cukup bukti untuk memprioritaskan topik atau hashtag tertentu.'}</li></ul>
  <details className="analytics-daily"><summary>Lihat sampel jam dan gaya</summary><div className="analytics-table-scroll" tabIndex={0} role="region" aria-label="Sampel Threads"><table><thead><tr><th>Kelompok</th><th>Sampel</th><th>Rerata tampilan</th><th>Interaksi/100 tampilan</th></tr></thead><tbody>{evidence.filter(x=>x.dimension==='hour'||x.dimension==='style').map(x=><tr key={x.dimension+':'+x.label}><th scope="row">{labels[x.label]??x.label}</th><td>{fmt(x.samples)}</td><td>{fmt(x.avg_views)}</td><td>{fmt(x.interactions_per_100_views)}</td></tr>)}</tbody></table></div></details>
  <p className="analytics-footnote">Sampel engagement Meta di atas tidak setara dengan tayangan situs atau pengukuran hari pertama Threads; jangan membandingkan keduanya secara langsung.</p></>}
- <h3>Kandidat produk untuk eksperimen</h3><p className="analytics-footnote">Trafik situs pada periode terpilih · {source?name(source):'semua kanal'}. Minimal 20 tampilan detail dan 3 klik, produk aktif saja. Bukan bukti penjualan; rotasi katalog tetap berjalan.</p>
- {candidates.length?<ul>{candidates.map(p=><li key={p.id}><button className="btn alt" type="button" onClick={()=>open(p.id)}>{p.name}</button> · {fmt(p.views)} tampilan · {fmt(p.clicks)} klik</li>)}</ul>:<p className="muted">Belum cukup bukti untuk memilih produk unggulan.</p>}
+ <h3>Kandidat produk untuk eksperimen</h3><p className="analytics-footnote">Trafik situs pada periode terpilih · {source?name(source):'semua kanal'}. Produk aktif saja. Bukan bukti penjualan; rotasi katalog tetap berjalan.</p>
+ <div className="intelligence-detail" aria-label="Peluang produk"><h4>Prioritas eksperimen</h4><p className="analytics-footnote">Minimal 20 tampilan detail dan 3 klik; urut berdasarkan jumlah klik.</p>
+ {opportunities.some(o=>o.action==='test')?<div className="intelligence-lines">{opportunities.filter(o=>o.action==='test').map(o=><div key={o.product.id}><button className="btn alt" type="button" onClick={()=>open(o.product.id)}>{o.product.name}</button><small>{fmt(o.product.views)} tampilan · {fmt(o.product.clicks)} klik · {nf.format(Math.round(o.clicksPer100Views*10)/10)} klik per 100 tampilan</small></div>)}</div>:<p className="muted">Belum cukup bukti untuk memilih produk unggulan.</p>}
+ <h4>Tinjau halaman produk</h4><p className="analytics-footnote">Minimal 50 tampilan detail dengan paling banyak 2 klik. Cek foto, deskripsi dan link pembelian; penyebab belum diketahui.</p>
+ {opportunities.some(o=>o.action==='review')?<div className="intelligence-lines">{opportunities.filter(o=>o.action==='review').map(o=><div key={o.product.id}><button className="btn alt" type="button" onClick={()=>open(o.product.id)}>{o.product.name}</button><small>{fmt(o.product.views)} tampilan · {fmt(o.product.clicks)} klik</small></div>)}</div>:<p className="muted">Belum ada produk yang memenuhi ambang tinjauan.</p>}
+ <small className="muted">Klik per 100 tampilan adalah rasio peristiwa, bukan persentase pembeli unik atau konversi.</small></div>
+ <details className="intelligence-detail"><summary>Ide hashtag kandidat produk</summary><p className="analytics-footnote">Diambil dari nama, jenis dan kategori katalog dengan aturan caption siap salin. Bukan hashtag yang terbukti meningkatkan hasil.</p>
+ {opportunities.some(o=>o.action==='test')?<div className="intelligence-lines">{opportunities.filter(o=>o.action==='test').map(({product:p})=><div key={p.id}><strong>{p.name}</strong><small>{productKeywords({id:p.id,name:p.name,category:p.category}).tags.slice(0,10).join(' ')}</small></div>)}</div>:<p className="muted">Belum ada kandidat dengan data memadai.</p>}</details>
  <small>Rekomendasi bersifat tinjauan pemilik, tidak mengubah jadwal atau antrean secara otomatis.</small>
  </section>;
 }

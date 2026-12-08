@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {deliveryRate,eligibleEvidence,productCandidates,socialTrend,metaExperiments,deliveryAlerts,type MetaEvidenceGroup,type SocialReport,type SocialDay,type DeliveryRow,type Evidence} from '../lib/social-intelligence';
+import {deliveryRate,eligibleEvidence,productCandidates,productOpportunities,socialTrend,metaExperiments,deliveryAlerts,type MetaEvidenceGroup,type SocialReport,type SocialDay,type DeliveryRow,type Evidence} from '../lib/social-intelligence';
 import type {AnalyticsProduct} from '../lib/studio-analytics';
 test('delivery rate excludes pending and cancelled but includes uncertain',()=>{
  const d:DeliveryRow={platform:'facebook',published:8,failed:1,uncertain:1,cancelled:3,pending:4};
@@ -43,4 +43,10 @@ test('delivery alerts require full consecutive weeks and exclude partial today',
  assert.deepEqual(deliveryAlerts({...r,overview:{...r.overview!,daily:daily.slice(1)}}),[]);
  assert.deepEqual(deliveryAlerts({...r,overview:{...r.overview!,daily:daily.map(x=>({...x,published:1,failed:0}))}}),[]);
  assert.deepEqual(deliveryAlerts({...r,overview:{...r.overview!,daily:daily.map((x,i)=>i<3?{...x,published:0}:x)}}),[]);
+});
+
+test('product opportunities separate demand experiments and catalog review without treating clicks as sales',()=>{
+ const p:AnalyticsProduct={id:'a',name:'A',slug:'a',category:'Fashion',marketplace:'shopee',status:'active',views:20,clicks:3};
+ const rows=productOpportunities([p,{...p,id:'b',views:50,clicks:0},{...p,id:'c',views:49,clicks:2},{...p,id:'d',views:100,clicks:2},{...p,id:'e',views:100,clicks:0,status:'deleted'},{...p,id:'f',views:0,clicks:30},{...p,id:'g',views:100,clicks:-1}]);
+ assert.deepEqual(rows.map(r=>[r.product.id,r.action,r.clicksPer100Views]),[['a','test',15],['d','review',2],['b','review',0]]);
 });

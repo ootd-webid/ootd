@@ -61,3 +61,13 @@ export function deliveryAlerts(report:SocialReport):DeliveryAlert[]{
  }
  return alerts;
 }
+
+export type ProductOpportunity={product:AnalyticsProduct;clicksPer100Views:number;action:'test'|'review'};
+/** Website event counts, not unique people, purchases, or post attribution. */
+export function productOpportunities(products:AnalyticsProduct[]):ProductOpportunity[]{
+ const valid=products.filter(p=>p.status==='active'&&Number.isSafeInteger(p.views)&&p.views>=20&&Number.isSafeInteger(p.clicks)&&p.clicks>=0);
+ const to=(product:AnalyticsProduct,action:ProductOpportunity['action']):ProductOpportunity=>({product,action,clicksPer100Views:product.clicks/product.views*100});
+ const tests=valid.filter(p=>p.clicks>=3).sort((a,b)=>b.clicks-a.clicks||b.views-a.views||a.id.localeCompare(b.id)).slice(0,5).map(p=>to(p,'test'));
+ const reviews=valid.filter(p=>p.views>=50&&p.clicks<=2).sort((a,b)=>b.views-a.views||a.clicks-b.clicks||a.id.localeCompare(b.id)).slice(0,5).map(p=>to(p,'review'));
+ return [...tests,...reviews];
+}
