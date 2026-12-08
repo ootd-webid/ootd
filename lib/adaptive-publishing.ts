@@ -19,7 +19,7 @@ export function adaptiveProposals(calendar:Calendar,date:string,today:string,rep
   if(!baseline||baseline.mean_interactions<=0)continue;
   const ranked=[...groups].sort((a,b)=>b.mean_interactions-a.mean_interactions||a.hour-b.hour);
   const best=ranked[0];
-  if(!best||best.hour===hour||best.mean_interactions<=ranked[1]?.mean_interactions||best.mean_interactions-baseline.mean_interactions<1||best.mean_interactions<baseline.mean_interactions*1.2)continue;
+  if(ranked.length<2||!best||best.hour===hour||best.mean_interactions<=ranked[1].mean_interactions||best.mean_interactions-baseline.mean_interactions<1||best.mean_interactions<baseline.mean_interactions*1.2)continue;
   const after:Slot={...before,time:String(best.hour).padStart(2,'0')+':'+before.time.slice(3)};
   // Do not introduce same-channel time collisions even for different formats.
   if(rows.some((s,i)=>i!==index&&s.time===after.time&&platformChannels(s).includes(before.channel as 'facebook'|'instagram')))continue;
