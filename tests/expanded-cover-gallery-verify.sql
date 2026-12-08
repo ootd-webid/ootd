@@ -1,5 +1,12 @@
 begin;
-do $$
+-- The isolated fixture does not apply the original gallery-slot migration.
+-- Match the deferrable production constraint before testing atomic cover apply.
+do $ begin
+ if not exists(select 1 from pg_constraint where conrelid='public.product_images'::regclass and conname='product_images_unique_slot') then
+  alter table public.product_images add constraint product_images_unique_slot unique(product_id,position) deferrable initially immediate;
+ end if;
+end $;
+do $
 declare p uuid;j uuid:=gen_random_uuid();photo uuid;n integer;originals uuid[];
 begin
  select pr.id into p from public.products pr where pr.status='active' and pr.deleted_at is null and exists(select 1 from public.product_images i where i.product_id=pr.id) limit 1;
