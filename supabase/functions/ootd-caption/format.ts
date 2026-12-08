@@ -6,14 +6,14 @@ const validTag=(v:unknown):v is string=>typeof v==='string'&&/^#[\p{L}\p{N}_]{1,
 const unique=(tags:string[])=>[...new Map(tags.map(tag=>[tag.toLowerCase(),tag])).values()];
 export const instagramCTA='Cek produknya melalui link di bio.';
 export function instagramBody(body:string){const clean=body.trim();return /\blink\s+(?:yang\s+ada\s+)?di\s+bio\b/i.test(clean)?clean:clean+'\n\n'+instagramCTA;}
-export function formatCaption(platform:Platform,value:unknown,required:string[]){
+export function formatCaption(platform:Platform,value:unknown,required:string[],includeProductTags=false){
  if(!value||typeof value!=='object')throw Error('Format caption tidak valid.');
  if(!Array.isArray(required)||required.length!==4||!required.every(validTag)||unique(required).length!==4)throw Error('Aturan hashtag belum tersedia.');
  const v=value as {caption?:unknown;hashtags?:unknown};
  const base=required.filter(x=>x.toLowerCase()!=='#afiliasi');
  if(platform==='comment'){
   const extra=Array.isArray(v.hashtags)?v.hashtags.filter(validTag).filter(tag=>!/^#(?:afiliasi|fyp|foryou|viral|followforfollow|likeforlike)$/i.test(tag)):[];
-  const tags=unique(extra.filter(tag=>!base.some(x=>x.toLowerCase()===tag.toLowerCase()))).slice(0,20);
+  const tags=unique(includeProductTags?[required[3],required[2],...extra,...base].filter(tag=>tag.toLowerCase()!=='#afiliasi'):extra.filter(tag=>!base.some(x=>x.toLowerCase()===tag.toLowerCase()))).slice(0,includeProductTags?10:20);
   if(!tags.length)throw Error('Bank hashtag komentar belum tersedia.');
   return {text:tags.join(' '),fingerprint:tags.map(x=>x.toLowerCase()).sort().join(' ')};
  }
