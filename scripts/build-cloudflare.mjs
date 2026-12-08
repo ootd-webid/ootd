@@ -9,7 +9,7 @@ for(const name of ['assets','index.html','theme-init.js']){
  await cp('out/catalog-cloudflare/'+name,out+'/'+name,{recursive:true});
  await cp('out/admin-online/'+name,out+'/admin/'+name,{recursive:true});
 }
-for(const name of ['favicon.svg','favicon.ico','favicon-48.png','favicon-96.png','apple-touch-icon.png','app-icon-192.png','app-icon-512.png','icon-maskable-512.png','brand-logo.png','brand-social.png','manifest.webmanifest'])await cp('out/catalog-cloudflare/'+name,out+'/'+name);
+for(const name of ['favicon.svg','favicon.ico','favicon-48.png','favicon-96.png','apple-touch-icon.png','app-icon-192.png','app-icon-512.png','icon-maskable-512.png','brand-logo.png','brand-social.png','manifest.webmanifest']){await cp('out/catalog-cloudflare/'+name,out+'/'+name);await cp('out/admin-online/'+name,out+'/admin/'+name);}
 await writeFile(out+'/journal-theme.css',(await Promise.all(['app/styles/tokens.css','app/styles/base.css','app/styles/storefront.css'].map(path=>readFile(path,'utf8')))).join('\n'));
 await cp('static/journal-theme.js',out+'/journal-theme.js');
 const publicHtml=await readFile(out+'/index.html','utf8');

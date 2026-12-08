@@ -13,8 +13,8 @@ if(Object.keys(result.metafile.inputs).some(path=>/(?:^|\/)node_modules\/next\//
 const outputs=Object.keys(result.metafile.outputs),js=outputs.find(x=>x.endsWith('.js')&&result.metafile.outputs[x].entryPoint==='admin-client/main.tsx'),css=js&&result.metafile.outputs[js].cssBundle;
 if(!js||!css)throw Error('Invalid browser bundle');
 for(const output of outputs.filter(x=>x.endsWith('.js')))if(/sb_secret_[A-Za-z0-9_-]+/.test(await readFile(output,'utf8')))throw Error('Invalid browser bundle');
-await buildIcons(out);
-await writeFile(out+'/index.html','<!doctype html><html lang="id" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">'+iconLinks(online?'/':'./')+'<title>OOTD — '+(online?'Studio':'Studio privat')+'</title><script src="'+prefix+'theme-init.js"></script><link rel="stylesheet" href="'+prefix+css.slice(out.length+1)+'"></head><body><a href="#main-content" class="skip-link">Lewati ke konten utama</a><div id="root"></div><script type="module" src="'+prefix+js.slice(out.length+1)+'"></script></body></html>');
+await buildIcons(out,{studio:true});
+await writeFile(out+'/index.html','<!doctype html><html lang="id" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">'+iconLinks(online?'/':'./')+(online?'<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#1D2421"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Studio">':'')+'<title>OOTD — '+(online?'Studio':'Studio privat')+'</title><script src="'+prefix+'theme-init.js"></script><link rel="stylesheet" href="'+prefix+css.slice(out.length+1)+'"></head><body><a href="#main-content" class="skip-link">Lewati ke konten utama</a><div id="root"></div><script type="module" src="'+prefix+js.slice(out.length+1)+'"></script></body></html>');
 await writeFile(out+'/theme-init.js',themeInit);
 if(!online){
 await cp('scripts/serve-admin.cjs',out+'/server.cjs');
