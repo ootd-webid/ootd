@@ -31,7 +31,7 @@ const server=http.createServer((req,res)=>{
   const manifestResponse=await page.request.get(origin+'/manifest.webmanifest');assert.equal(manifestResponse.status(),200);
   const manifest=await manifestResponse.json();assert.equal(manifest.short_name,'OOTD');
   for(const size of [192,512]){const icon=manifest.icons.find(i=>i.sizes===size+'x'+size);assert.ok(icon);const result=await page.request.get(origin+'/'+icon.src);assert.equal(result.status(),200);assert.equal((await result.body()).readUInt32BE(16),size);}
-  assert.equal(await page.locator('.site-header .brand-tagline').textContent(),'Discover Your Everyday Style.');
+  assert.equal(await page.locator('.site-header .brand-subtitle').textContent(),'OUTFIT OF THE DEEN');
   await page.getByText('Etalase sementara tidak tersedia',{exact:true}).waitFor();
   assert.equal(await page.locator('meta[name=robots]').getAttribute('content'),'noindex,nofollow');
   await page.getByRole('button',{name:'Ganti tema'}).click();
@@ -47,7 +47,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.getByRole('link',{name:'Kirim email',exact:true}).getAttribute('href'),'mailto:ootd.web.id@gmail.com');
   await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
   await page.getByRole('heading',{name:'Tentang Kami',exact:true}).waitFor();
-  await page.locator('article.prose').getByText('OOTD — Discover Your Everyday Style.',{exact:true}).waitFor();
+  await page.locator('article.prose').getByText('OOTD — Wear Your Values.',{exact:true}).waitFor();
   await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).waitFor();
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
   await page.getByRole('contentinfo').getByRole('link',{name:'Kebijakan Privasi'}).click();
