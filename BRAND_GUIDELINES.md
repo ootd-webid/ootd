@@ -1,7 +1,7 @@
 # OOTD brand identity
 
-- Master brand: OOTD (Outfit of the Day), fashion discovery and daily style inspiration, not a direct seller.
-- Approved tagline: **Discover Your Everyday Style.**
+- Master brand: OOTD (Outfit Of The Deen), kurasi fashion Muslim dan Muslimah dengan tautan marketplace.
+- Approved tagline: **Wear Your Values.**
 - Philosophy: Discover, Express, Confidence.
 - Connected O: linked forms represent fashion and individual identity. Source geometry is a vector reconstruction of the approved raster design. 
 - Brand colors: Carbon Black #181818, Warm Ivory #F7F5F0, Soft Taupe #B4A79A, Muted Rose #B78482, Stone Grey #77736F. Existing storefront and Studio theme tokens remain in place; no wholesale recoloring.

@@ -19,7 +19,6 @@ export function CatalogSearch({query,change}:{query:string;change(value:string):
  const [message,setMessage]=useState('');
  const [hasResults,setHasResults]=useState(false);
  const current=useRef<AbortController|null>(null);
- const input=useRef<HTMLInputElement>(null);
 
  useEffect(()=>{
   if(!project||!key||location.hostname!=='ootd.web.id')return;
@@ -80,7 +79,7 @@ export function CatalogSearch({query,change}:{query:string;change(value:string):
   <button className="catalog-search-action" type="submit" aria-label="Cari" title="Cari">
    <BrandIcon name="search"/>
   </button>
-  <input ref={input} type="search" aria-label="Cari produk" placeholder="Temukan gaya pilihanmu" value={query} onChange={e=>{reset();change(e.target.value);}}/>
+  <input type="search" aria-label="Cari produk" placeholder="Temukan gaya pilihanmu" value={query} onChange={e=>{reset();change(e.target.value);}}/>
   {(busy||message||hasResults)&&<div className="catalog-search-notice">
    <span role="status">{busy?'Mencari produk…':message||'Hasil pencarian berdasarkan deskripsi.'}</span>
    {(hasResults||busy)&&<button type="button" className="text-link" onClick={()=>{reset();change('');}}>Kembali ke etalase</button>}
