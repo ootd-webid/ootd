@@ -1,7 +1,7 @@
 import {videoLimit} from './video-cache';
 import {videoUploadLimit} from './video-policy';
 export {videoUploadLimit} from './video-policy';
-export const compressionBudgetMs=20000;
+export const compressionBudgetMs=85000;
 export function uploadVideoMime(name:string,mime:string){
  const declared=mime.trim().toLowerCase().split(';')[0].trim();
  if(declared==='video/mp4'||declared==='video/webm')return declared;
@@ -15,7 +15,7 @@ export async function prepareUploadVideo(file:Blob,compress:Compression,budgetMs
  // Restore the original upload contract: nonempty supported MIME, bounded size.
  // The strict MP4 *download* validator is not an upload parser; valid MP4 may
  // contain leading boxes or metadata beyond its 4 KiB inspection window.
- // Compression remains optional, and storage still enforces MIME and authorization.
+ // Never publish an oversized original when the web encoder fails.
  if(file.size<=videoLimit)return {media:file,fallback:false};
  const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
  const timeout=new Promise<never>((_,reject)=>{
@@ -26,6 +26,6 @@ export async function prepareUploadVideo(file:Blob,compress:Compression,budgetMs
   if(!media.size||media.size>videoLimit||!['video/mp4','video/webm'].includes(media.type))throw Error('Hasil kompresi tidak sesuai');
   return {media,fallback:false};
  }catch(e){
-  return {media:file,fallback:true,reason:e instanceof Error?e.message:'Kompresi tidak tersedia'};
+  throw Error('Video etalase maksimal 5 MB. Kompresi belum berhasil; coba lagi atau pilih video yang sudah diperkecil.',{cause:e});
  }finally{clearTimeout(timer);controller.abort();}
 }
