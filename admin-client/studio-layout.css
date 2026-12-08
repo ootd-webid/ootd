@@ -215,8 +215,9 @@
 }
 .studio-redesign .studio-brand {display:flex;align-items:center;gap:8px;text-decoration:none}
 .studio-redesign .studio-brand b {font-size:18px;letter-spacing:-.025em}
-.studio-redesign .studio-brand-icon {display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:12px;background:var(--studio-selection);color:var(--studio-selected-ink)}
-.studio-redesign .studio-brand-icon svg,.studio-more-links svg {width:20px;height:20px;flex:none}
+.studio-redesign .studio-brand-icon {display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:12px;background:var(--ootd-olive);color:var(--ootd-cream)}
+.studio-redesign .studio-brand-icon svg {width:26px;height:26px;flex:none}
+.studio-redesign .studio-more-links svg {width:20px;height:20px;flex:none}
 .studio-redesign .admin-nav .chip[aria-current=page] {background:var(--studio-selection);color:var(--studio-selected-ink);font-weight:650}
 .studio-redesign .admin-nav .chip {min-height:48px;border-radius:14px}
 .studio-redesign .studio-page-heading h1 {font-size:clamp(1.5rem,2.5vw,2rem);font-weight:750}
