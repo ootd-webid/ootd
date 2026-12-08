@@ -21,5 +21,5 @@ export function importedProduct(raw:string,value:unknown){
  const desc=typeof o.description==='string'?contextualDraft(cleanDescription(o.description),raw):null;
  const slug=isCategorySlug(o.slug)?o.slug:fallbackCategory(title,desc??'');
  const audience=isAudience(o.audience)?o.audience:fallbackAudience(title,desc??'',slug);
- return {title,description:desc??'',price:facts.price,link:facts.links.length===1?facts.links[0]:'',category:categoryTaxonomy.find(([s])=>s===slug)![1],audience};
+ return {title,description:desc?(/[.!?]$/.test(desc)?desc:desc+'.'):'',price:facts.price,link:facts.links.length===1?facts.links[0]:'',category:categoryTaxonomy.find(([s])=>s===slug)![1],audience};
 }
