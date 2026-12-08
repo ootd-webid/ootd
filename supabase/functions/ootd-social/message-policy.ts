@@ -1,3 +1,4 @@
+import {reviewIntent} from './engagement-intent.ts';
 // Meta webhook input is untrusted, even after authenticating the sender.
 const encoder=new TextEncoder();
 const hex=(v:Uint8Array)=>Array.from(v,n=>n.toString(16).padStart(2,'0')).join('');
@@ -33,7 +34,7 @@ export function inboundMessages(payload:unknown,page:string,ig:string,now=Date.n
    if(recipient!==own||sender===own||sender===page||sender===ig||msg.is_deleted===true||msg.is_unsupported===true)continue;
    const body=typeof msg.text==='string'&&msg.text.trim()?msg.text.normalize('NFKC').trim():null;
    const kind=body&&body.length<=1000&&!msg.attachments&&!msg.reply_to?'text':'attachment';
-   const redact=body&&(/https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\d[\s-]*){7,}|\b(?:alamat|rekening|password|otp|pin|nomor hp|nik|ktp|refund|komplain|penipuan)\b/i.test(body));
+   const redact=body&&(reviewIntent(body)==='sensitive'||reviewIntent(body)==='complaint'||/https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\d[\s-]*){7,}|\b(?:alamat|rekening|password|otp|pin|nomor hp|nik|ktp|refund|komplain|penipuan)\b/i.test(body));
    result.push({provider,mid,sender,created:new Date(m.timestamp).toISOString(),kind:redact?'attachment':kind,body:kind==='text'&&!redact?body:null});
   }
  }
@@ -46,10 +47,10 @@ export function messageDecision(body:string|null):MessageDecision{
  if(/^(?:terima kasih|terimakasih|makasih|thanks|thank you)(?:\s+kak)?[!.\s]*$/i.test(text))return {reply:'Sama-sama, Kak! Semoga membantu 😊',query:null,reason:'thanks'};
  const q=text.match(/^(?:minta |boleh minta |kirim |cek )?link(?: produk)?\s+([\p{L}\p{N}][\p{L}\p{N} .-]{4,79})[?]?$/iu)?.[1]?.trim();
  if(q&&q.length>=5&&!/\b(?:ini|itu|tadi|yang mana|harga|stok|ukuran|warna|refund)\b/i.test(q))return {reply:null,query:q,reason:'product'};
- return {reply:null,query:null,reason:'review'};
+ return {reply:null,query:null,reason:'review_'+reviewIntent(text)};
 }
 export function productReply(name:unknown,link:unknown){
  if(typeof name!=='string'||!name.trim()||typeof link!=='string'||link.length>512)return null;
- try{const u=new URL(link);if(u.protocol!=='https:'||u.username||u.password||u.port||!['shopee.co.id','s.shopee.co.id','www.shopee.co.id','id.shp.ee'].includes(u.hostname))return null;}catch{return null;}
+ try{const u=new URL(link);if(u.protocol!=='https:'||u.pathname==='/'||u.username||u.password||u.port||!['shopee.co.id','s.shopee.co.id','www.shopee.co.id','id.shp.ee'].includes(u.hostname))return null;}catch{return null;}
  return 'Ini link '+name.trim().slice(0,100)+' yang Kakak cari 👇\n'+link+'\nLink komisi. Detail, harga, dan stok terbaru bisa dicek di halaman produk, ya.';
 }
