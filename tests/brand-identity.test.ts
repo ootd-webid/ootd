@@ -8,7 +8,7 @@ test('brand shares the approved tagline and geometry across surfaces',()=>{
  assert.equal(brandSiteName,'Outfit Of The Deen');
  assert.equal(brandName,'OOTD — Outfit Of The Deen');
  assert.equal(brandTagline,'Wear Your Values.');
- assert.equal(brandMark,brandSymbol+'<span class="brand-subtitle">OUTFIT OF THE DEEN</span>');
+ assert.equal(brandMark,brandSymbol+'<span class="brand-lockup"><span class="brand-subtitle">OUTFIT OF THE DEEN</span><span class="brand-slogan">'+brandTagline+'</span></span>');
  assert.ok(brandSymbol.includes('viewBox="-4 -4 72 72"'));
  assert.ok(brandSymbol.includes('<circle cx="50" cy="14" r="3.5" fill="#C4A26B"/>'));
  assert.ok(!brandMark.includes('cx="106"'));

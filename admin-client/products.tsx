@@ -27,7 +27,7 @@ import {recordCopy,activityLabels} from './activity';
 import {Icon,type Platform} from './studio-icons';
 import {StudioModal} from './studio-modal';
 import {autoCategoryProductInput,affiliateMarketplace} from '../lib/product-input';
-import {describeProduct,autoCategory,marketQueue,type MarketData} from './auto-category';
+import {describeProduct,importProductInfo,autoCategory,marketQueue,type MarketData} from './auto-category';
 import {MarketReview} from './market-review';
 import {audienceLabels,isAudience,type Audience} from '../supabase/functions/ootd-caption/audience';
 import {PRODUCT_PAGE_SIZE} from '../lib/admin-ui';
@@ -159,13 +159,33 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
  const [link,setLink]=useState(p?.affiliate_url??''),[market,setMarket]=useState(p?.marketplace??'shopee');
  const [name,setName]=useState(p?.name??''),[price,setPrice]=useState(p?.price??0),[note,setNote]=useState(p?.note??'');
  useEffect(()=>{if(p?.name!==undefined)setName(p.name);},[p?.name]);
+ const [rawInfo,setRawInfo]=useState(''),[importBusy,setImportBusy]=useState(false),[importMessage,setImportMessage]=useState(''),[importCategory,setImportCategory]=useState('');
+ const importLock=useRef(false),currentFields=useRef({rawInfo,name,price,note,link,market});
+ currentFields.current={rawInfo,name,price,note,link,market};
+ async function generateInfo(){
+  if(importLock.current||pending||descriptionBusy||!rawInfo.trim())return;
+  const before=currentFields.current;
+  importLock.current=true;setImportBusy(true);setImportMessage('');setImportCategory('');
+  try{
+   const result=await importProductInfo(before.rawInfo);
+   const now=currentFields.current;
+   if(Object.keys(before).some(k=>before[k as keyof typeof before]!==now[k as keyof typeof now])){setImportMessage('Input berubah. Klik Generate kembali agar tidak menimpa perubahan.');return;}
+   setName(result.title);if(result.description)setNote(result.description);
+   if(result.price!==null)setPrice(result.price);
+   const m=affiliateMarketplace(result.link);if(m){setLink(result.link);setMarket(m);}
+   setImportCategory(result.category+' · '+audienceLabels[result.audience]);
+   setImportMessage('Usulan diisikan ke form. '+[result.price===null?'Harga belum jelas; isi atau periksa manual.':'',!m?'Tautan belum jelas; isi atau periksa manual.':'',!result.description?'Deskripsi perlu dilengkapi manual.':''].filter(Boolean).join(' ')+' Periksa sebelum menyimpan.');
+   onDirty();
+  }catch(e){setImportMessage(e instanceof Error?e.message:'Info belum dapat diolah.');}
+  finally{importLock.current=false;setImportBusy(false);}
+ }
  const [descriptionBusy,setDescriptionBusy]=useState(false),[descriptionSuggestion,setDescriptionSuggestion]=useState<{description:string;source:string;name:string;note:string}|null>(null),[descriptionMessage,setDescriptionMessage]=useState('');
  const [photos,setPhotos]=useState<{src:string;alt:string}[]>([]),[selected,select]=useState(0);
  const [videos,setVideos]=useState<{path:string;src:string}[]>([]),[storage,setStorage]=useState<number|null>(null),[message,setMessage]=useState(''),[uploading,setUploading]=useState(false);
  const [galleryBusy,setGalleryBusy]=useState(!!p?.id),[videoProgress,setVideoProgress]=useState<VideoUploadState|null>(null),[removeVideo,setRemoveVideo]=useState<string|null>(null);
  const videoLock=useRef(false);
  const [retryVideo,setRetryVideo]=useState<{file:File;replace?:string}|null>(null);
- useEffect(()=>{onMediaBusy(uploading||galleryBusy);},[uploading,galleryBusy,onMediaBusy]);
+ useEffect(()=>{onMediaBusy(uploading||galleryBusy||importBusy||descriptionBusy);},[uploading,galleryBusy,importBusy,descriptionBusy,onMediaBusy]);
  useEffect(()=>()=>onMediaBusy(false),[onMediaBusy]);
  const [activity,setActivity]=useState<{action:string;actor_email:string|null;created_at:string}[]>([]);
  const [revision,refresh]=useState(0);
@@ -192,7 +212,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
   const report=(s:VideoUploadState['stage'],n:number|null,d:string,status:VideoUploadState['status']='running')=>{stage=s;percent=n;setVideoProgress({file:file.name,fileInfo:(file.size/1048576).toFixed(2)+' MB · '+(type||'format tidak dikenal'),stage:s,percent:n,detail:d,status});};
   setRetryVideo(null);setMessage('');
   if(replace&&(!existing.includes(replace)||!validOwnedVideo(p.id,replace))){report('prepare',0,'Video sudah berubah. Muat ulang produk.','failed');return;}
-  if(!replace&&existing.length>=maxProductVideos){report('prepare',0,'Maksimal tiga video per produk.','failed');return;}
+  if(!replace&&existing.length>=maxProductVideos){report('prepare',0,'Maksimal 10 video per produk.','failed');return;}
   if(!file.size||file.size>videoUploadLimit||!['video/mp4','video/webm'].includes(type)){report('prepare',0,'Pilih MP4 atau WebM, maksimal 25 MB per file.','failed');return;}
   videoLock.current=true;setUploading(true);
   let attemptedLink=false;let retrySource=input;
@@ -202,12 +222,12 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
    retrySource=new File([original],input.name,{type,lastModified:input.lastModified});
    report('prepare',null,'Memeriksa sesi dan kapasitas penyimpanan');
    const sb=await requireAdmin();const version=requireVersion(p.updated_at);
-   // Reserve enough capacity even when an encoder fails and the original is used.
-   await ensureStorageSpace(file.size*2);
-   report('prepare',0,file.size<=5*1024*1024?'Memeriksa video':'Mengompres video (opsional)');
+   // Reserve capacity for both the private master and web derivative.
+   await ensureStorageSpace(file.size+Math.min(file.size,5*1024*1024));
+   report('prepare',0,file.size<=5*1024*1024?'Memeriksa video':'Mengompres video etalase');
    const prepared=await prepareUploadVideo(original,signal=>prepareVideo(original,false,(seconds,duration)=>{if(!signal.aborted)report('prepare',duration?Math.min(99,Math.floor(seconds/duration*100)):null,duration?'Mengompres video · '+Math.floor(seconds)+'/'+Math.ceil(duration)+' detik':'Mengompres video · '+Math.floor(seconds)+' detik');},signal));
    const media=prepared.media;
-   report('prepare',100,prepared.fallback?'Kompresi dilewati. Mengunggah file asli.':'Video siap diunggah');
+   report('prepare',100,'Video etalase siap diunggah');
    const path=p.id+'/'+crypto.randomUUID()+(media.type==='video/mp4'?'.mp4':'.webm');
    const bucket=sb.storage.from('product-videos'),master=sb.storage.from(masterBucket),masterPath=videoMasterPath(p.id,path);
    const transfer=async(bucketName:VideoBucket,objectPath:string,blob:Blob,s:VideoUploadState['stage'])=>{
@@ -241,7 +261,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
    if(!savedVersion)throw Error('Versi produk belum terkonfirmasi. Muat ulang.');
    onVideoVersion(savedVersion,paths);
    setVideos(old=>paths.map(v=>({path:v,src:old.find(item=>item.path===v)?.src??''})));
-   report('save',100,(replace?'Video berhasil diganti.':'Video berhasil tersimpan.')+(prepared.fallback?' File asli digunakan karena kompresi tidak tersedia.':''),'success');
+   report('save',100,(replace?'Video berhasil diganti.':'Video berhasil tersimpan.'),'success');
    refresh(n=>n+1);
    if(replace){try{const web=await bucket.remove([replace]);if(web.error)setMessage('Video baru tersimpan. File lama belum berhasil dibersihkan.');}catch{setMessage('Video baru tersimpan. File lama belum berhasil dibersihkan.');}}
   }catch(e){
@@ -259,15 +279,16 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
  return <div className="studio">
  <div className="studio-fields">
  <form id="studio-product" className="product-form studio-form" onChangeCapture={onDirty} onSubmit={e=>{
-  e.preventDefault();if(descriptionBusy||uploading||galleryBusy)return;const form=new FormData(e.currentTarget,e.nativeEvent instanceof SubmitEvent?e.nativeEvent.submitter:null);
+  e.preventDefault();if(descriptionBusy||importBusy||uploading||galleryBusy)return;const form=new FormData(e.currentTarget,e.nativeEvent instanceof SubmitEvent?e.nativeEvent.submitter:null);
   if(form.has('publish'))form.set('status','active');else if(form.has('draft'))form.set('status','draft');void save(form);
  }}>
+ <section className="studio-panel"><h3>Info produk</h3><div className="studio-inputs"><label className="studio-wide">Tempel info dari Shopee atau tulis manual<textarea aria-label="Info produk" rows={5} maxLength={6000} placeholder="Tempel judul, deskripsi, harga dan link produk di sini" value={rawInfo} onChange={e=>{setRawInfo(e.target.value);setImportMessage('');}}/></label><div className="studio-wide"><button type="button" className="btn" disabled={pending||importBusy||descriptionBusy||rawInfo.trim().length<5} onClick={()=>void generateInfo()}>{importBusy?'Mengolah info…':'Generate'}</button>{importMessage&&<p role="status">{importMessage}</p>}{importCategory&&<small>Rekomendasi kategori: {importCategory}</small>}</div></div></section>
  <section className="studio-panel"><h3>Detail produk</h3><div className="studio-inputs">
  <label>Nama produk<input name="name" required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label>
  <label>Harga (Rp)<input name="price" type="number" required min={1} max={2147483647} value={price||''} onChange={e=>setPrice(Number(e.target.value))}/></label>
  <label className="studio-wide">Deskripsi produk<textarea aria-label="Deskripsi produk" name="note" maxLength={3000} value={note} onChange={e=>setNote(e.target.value)}/></label>
- <div className="studio-wide"><button type="button" className="btn alt" disabled={pending||descriptionBusy||!name.trim()||!note.trim()} onClick={()=>{const inputName=name,inputNote=note;setDescriptionBusy(true);setDescriptionMessage('');setDescriptionSuggestion(null);void describeProduct(inputName,inputNote).then(r=>setDescriptionSuggestion({...r,name:inputName,note:inputNote})).catch(e=>setDescriptionMessage(e instanceof Error?e.message:'Deskripsi gagal dirapikan.')).finally(()=>setDescriptionBusy(false));}}>{descriptionBusy?'Memperluas…':'Perluas deskripsi SEO'}</button>
- {descriptionBusy&&<p role="status">Mengembangkan fakta produk dan penjelasan istilah bahan serta model yang relevan.</p>}
+ <div className="studio-wide"><button type="button" className="btn alt" disabled={pending||importBusy||descriptionBusy||!name.trim()||!note.trim()} onClick={()=>{const inputName=name,inputNote=note;setDescriptionBusy(true);setDescriptionMessage('');setDescriptionSuggestion(null);void describeProduct(inputName,inputNote).then(r=>setDescriptionSuggestion({...r,name:inputName,note:inputNote})).catch(e=>setDescriptionMessage(e instanceof Error?e.message:'Deskripsi gagal dirapikan.')).finally(()=>setDescriptionBusy(false));}}>{descriptionBusy?'Memperluas…':'Rapikan deskripsi'}</button>
+ {descriptionBusy&&<p role="status">Merapikan deskripsi produk untuk pembeli.</p>}
  {descriptionSuggestion&&<section aria-label="Usulan deskripsi"><label>Usulan deskripsi<textarea aria-label="Usulan deskripsi" readOnly value={descriptionSuggestion.description}/></label><small>{descriptionSuggestion.source==='local'?'Deskripsi lokal berdasarkan fakta produk; usulan AI belum tersedia.':'Usulan deskripsi produk berdasarkan fakta admin. Cocokkan kembali seluruh detail dengan informasi penjual.'} Periksa sebelum diterapkan.</small><div className="chips"><button type="button" className="btn" disabled={name!==descriptionSuggestion.name||note!==descriptionSuggestion.note} onClick={()=>{setNote(descriptionSuggestion.description);onDirty();setDescriptionSuggestion(null);setDescriptionMessage('Usulan diterapkan ke form. Simpan produk untuk menyimpannya.');}}>Terapkan deskripsi</button><button type="button" className="btn alt" onClick={()=>setDescriptionSuggestion(null)}>Abaikan usulan</button></div>{(name!==descriptionSuggestion.name||note!==descriptionSuggestion.note)&&<p role="status">Data berubah. Buat usulan baru agar tidak menimpa edit Anda.</p>}</section>}
  {descriptionMessage&&<p role="status">{descriptionMessage}</p>}</div>
  <details className="studio-wide studio-advanced"><summary>Optimasi judul dan kategori</summary><label><span><input type="checkbox" name="optimize_title" defaultChecked/> Optimalkan judul SEO otomatis saat disimpan</span><small>AI mencoba membaca tautan marketplace; bila tidak tersedia memakai data produk. Jangan masukkan informasi pribadi pada deskripsi.</small></label>
@@ -281,14 +302,14 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
  </form>
  <section className="studio-panel"><h3>Foto &amp; video</h3>
  {p?<><Gallery id={p.id} disabled={pending||uploading} onBusy={setGalleryBusy} onPhotos={setPhotos} onChange={()=>refresh(n=>n+1)}/>
- <section className="panel"><div className="section-head"><h2>Video produk</h2><span>{videos.length}/3</span></div><VideoUploadProgress value={videoProgress} retry={retryVideo?()=>void upload(retryVideo.file,retryVideo.replace):undefined} disabled={uploading||pending||galleryBusy}/>{removeVideo&&<div className="media-confirm" role="group" aria-label="Konfirmasi hapus video"><strong>Hapus video ini?</strong><p>Video akan dihapus dari galeri dan storage. Jadwal konten terkait mungkin perlu ditinjau.</p><div className="chips"><button type="button" className="btn media-danger" disabled={uploading||galleryBusy||pending} onClick={()=>void deleteVideo(removeVideo)}>Ya, hapus video</button><button type="button" className="btn alt" onClick={()=>setRemoveVideo(null)}>Batal</button></div></div>}{videos.map((v,i)=><div className="studio-video-row" key={v.path}><strong>Video {i+1}</strong><div className="chips"><button type="button" className="btn alt" disabled={uploading||pending||galleryBusy||i===0} onClick={()=>void reorderVideos(i,i-1)}>←</button><button type="button" className="btn alt" disabled={uploading||pending||galleryBusy||i===videos.length-1} onClick={()=>void reorderVideos(i,i+1)}>→</button><button type="button" className="btn alt" disabled={uploading} onClick={()=>void downloadVideos([v.path])}>Unduh</button><label className="btn alt media-replace"><Icon name="edit"/>Ganti<input type="file" aria-label={'Ganti video '+(i+1)} accept="video/mp4,video/webm" disabled={uploading||pending||galleryBusy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file,v.path);}}/></label><button type="button" className="studio-icon media-delete" aria-label={'Hapus video '+(i+1)} title="Hapus video" disabled={uploading||pending||galleryBusy} onClick={()=>setRemoveVideo(v.path)}><Icon name="trash"/></button></div></div>)}{videos.length>1&&<button type="button" className="btn alt" disabled={uploading} onClick={()=>void downloadVideos(videos.map(v=>v.path))}>Unduh semua video</button>}{videos.length<3&&<label className="studio-video">Unggah video (MP4/WebM)<input type="file" aria-label="Unggah video (MP4/WebM)" accept="video/mp4,video/webm" disabled={uploading||pending||galleryBusy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file);}}/></label>}</section>{storage!==null&&<p className="muted" role="status">Storage: {(storage/1e6).toFixed(1)} MB / 1.000 MB{storage>=950e6?' · hampir penuh':storage>=850e6?' · kapasitas tinggi':storage>=700e6?' · peringatan kapasitas':''}</p>}
+ <section className="panel"><div className="section-head"><h2>Video produk</h2><span>{videos.length}/{maxProductVideos}</span></div><VideoUploadProgress value={videoProgress} retry={retryVideo?()=>void upload(retryVideo.file,retryVideo.replace):undefined} disabled={uploading||pending||galleryBusy}/>{removeVideo&&<div className="media-confirm" role="group" aria-label="Konfirmasi hapus video"><strong>Hapus video ini?</strong><p>Video akan dihapus dari galeri dan storage. Jadwal konten terkait mungkin perlu ditinjau.</p><div className="chips"><button type="button" className="btn media-danger" disabled={uploading||galleryBusy||pending} onClick={()=>void deleteVideo(removeVideo)}>Ya, hapus video</button><button type="button" className="btn alt" onClick={()=>setRemoveVideo(null)}>Batal</button></div></div>}{videos.map((v,i)=><div className="studio-video-row" key={v.path}><strong>Video {i+1}</strong><div className="chips"><button type="button" className="btn alt" disabled={uploading||pending||galleryBusy||i===0} onClick={()=>void reorderVideos(i,i-1)}>←</button><button type="button" className="btn alt" disabled={uploading||pending||galleryBusy||i===videos.length-1} onClick={()=>void reorderVideos(i,i+1)}>→</button><button type="button" className="btn alt" disabled={uploading} onClick={()=>void downloadVideos([v.path])}>Unduh</button><label className="btn alt media-replace"><Icon name="edit"/>Ganti<input type="file" aria-label={'Ganti video '+(i+1)} accept="video/mp4,video/webm" disabled={uploading||pending||galleryBusy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file,v.path);}}/></label><button type="button" className="studio-icon media-delete" aria-label={'Hapus video '+(i+1)} title="Hapus video" disabled={uploading||pending||galleryBusy} onClick={()=>setRemoveVideo(v.path)}><Icon name="trash"/></button></div></div>)}{videos.length>1&&<button type="button" className="btn alt" disabled={uploading} onClick={()=>void downloadVideos(videos.map(v=>v.path))}>Unduh semua video</button>}{videos.length<maxProductVideos&&<label className="studio-video">Unggah video (MP4/WebM)<input type="file" aria-label="Unggah video (MP4/WebM)" accept="video/mp4,video/webm" disabled={uploading||pending||galleryBusy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file);}}/></label>}</section>{storage!==null&&<p className="muted" role="status">Storage: {(storage/1e6).toFixed(1)} MB / 1.000 MB{storage>=950e6?' · hampir penuh':storage>=850e6?' · kapasitas tinggi':storage>=700e6?' · peringatan kapasitas':''}</p>}
  <VisualAnalysis id={p.id} revision={revision} affiliateUrl={p.affiliate_url}/>{message&&<p role="status">{message}</p>}</>:<p>Simpan draf untuk mulai mengunggah foto dan video.</p>}
  </section>
  {p&&<details className="studio-panel"><summary>Riwayat produk dan unggahan</summary>{activity.length?<ul>{activity.map((event,index)=><li key={index}>{activityLabels[event.action]??event.action} · {event.actor_email??'Akun tidak tercatat'} · {new Date(event.created_at).toLocaleString('id-ID')}</li>)}</ul>:<p>Belum ada riwayat yang tercatat.</p>}</details>}
  </div>
  <aside id="buyer-preview" className="studio-panel studio-preview" tabIndex={-1}><h3>Pratinjau pembeli</h3><div className="studio-preview-content">
  {photos[selected]?.src?<img className="studio-cover" src={photos[selected].src} alt={photos[selected].alt}/>:<div className="studio-cover studio-placeholder">Foto produk</div>}
- <div className="chips">{photos.map((photo,i)=><button className="studio-thumb" key={i} aria-label={'Lihat foto '+(i+1)} aria-pressed={selected===i} onClick={()=>select(i)}>{photo.src&&<img src={photo.src} alt=""/>}</button>)}</div>
+ <div className="chips">{photos.map((photo,i)=><button className="studio-thumb" key={i} aria-label={'Lihat foto '+(i+1)} aria-pressed={selected===i} onClick={()=>select(i)}>{photo.src&&<img src={photo.src} alt="" loading="lazy" decoding="async"/>}</button>)}</div>
  {videos.map((v,i)=><video key={v.path} aria-label={'Video '+(i+1)} controls playsInline preload="none" src={v.src||undefined}/>)}
  <h4>{name||'Nama produk'}</h4><strong>{price?format(price):'Harga produk'}</strong>
  <p>{note}</p>

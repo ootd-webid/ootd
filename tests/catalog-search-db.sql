@@ -38,3 +38,13 @@ begin
  if exists(select 1 from public.ootd_search_matches(vector,false,null)) then raise exception 'deleted product leaked'; end if;
 end;
 $$;
+
+\ir ../supabase/migrations/20261208180500_ootd_retire_photo_search.sql
+update public.products set deleted_at=null;
+do $$ declare v extensions.vector := (array[1::real]||array_fill(0::real,array[767]))::extensions.vector;
+begin
+ if public.ootd_search_reserve('photo') or (public.ootd_search_features()->>'photo')::boolean then raise exception 'Photo search remains enabled';end if;
+ if exists(select 1 from public.ootd_search_matches(v,true,null)) then raise exception 'Photo match remains enabled';end if;
+ if (select count(*) from public.ootd_search_matches(v,false,150000))<>1 then raise exception 'Existing text embedding lost';end if;
+ if exists(select 1 from information_schema.columns where table_schema='ootd_search_private' and table_name='vectors' and column_name in ('photo_id','photo_embedding')) then raise exception 'Photo embeddings remain';end if;
+end $$;

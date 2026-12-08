@@ -63,7 +63,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   useEffect(()=>{setToolbarHost(home?document.getElementById('catalog-header-tools'):null);},[home]);
   const [filters,setFilters]=useState(()=>readCatalogFilters(new URLSearchParams(typeof location==='undefined'?'':location.search),categories.map(c=>c.slug)));
   const [query,setQuery]=useState(filters.q);const [limit,setLimit]=useState(12);
-  const [ranked,setRanked]=useState<{ids:string[];photo:boolean}|null>(null);
+  const [ranked,setRanked]=useState<{ids:string[]}|null>(null);
   useEffect(()=>{
     const update=(event:Event)=>{setRanked((event as CustomEvent).detail);setLimit(12);};
     const clear=()=>setRanked(null);

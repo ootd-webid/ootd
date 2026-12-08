@@ -1,3 +1,4 @@
+import {maxProductPhotos} from '../lib/media-library';
 export const maxBytes=5*1024*1024;
 export const maxPixels=32_000_000;
 export function photoKind(b:Uint8Array){
@@ -12,7 +13,7 @@ export function photoSize(w:number,h:number,width:number){
  const scale=Math.min(1,width/w,Math.round(width*1.5)/h);
  return {width:Math.max(1,Math.round(w*scale)),height:Math.max(1,Math.round(h*scale))};
 }
-export function gallerySlot(positions:number[]){return Array.from({length:10},(_,i)=>i).find(i=>!positions.includes(i));}
+export function gallerySlot(positions:number[]){return Array.from({length:maxProductPhotos},(_,i)=>i).find(i=>!positions.includes(i));}
 async function encodeVariants(file:File,widths:number[],ratio:number,limit:number){
  if(!file.size||file.size>maxBytes)throw Error('Ukuran foto maksimal 5 MB.');
  const bytes=new Uint8Array(await file.arrayBuffer());
