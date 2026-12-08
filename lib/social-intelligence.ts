@@ -71,3 +71,31 @@ export function productOpportunities(products:AnalyticsProduct[]):ProductOpportu
  const reviews=valid.filter(p=>p.views>=50&&p.clicks<=2).sort((a,b)=>b.views-a.views||a.clicks-b.clicks||a.id.localeCompare(b.id)).slice(0,5).map(p=>to(p,'review'));
  return [...tests,...reviews];
 }
+
+export type ChannelBrief={channel:SocialChannel;action:'reconcile'|'delivery'|'collect'|'experiment'|'review_history';coverage:NativeCoverage|null;alert?:DeliveryAlert;evidence?:{dimension:'hour'|'style'|'topic';best:Evidence;comparison:Evidence}};
+export type ContentBrief={channels:ChannelBrief[];productTest:AnalyticsProduct|null;productReview:AnalyticsProduct|null};
+/** Read-only briefing from the selected report. Never schedules, publishes, or predicts sales. */
+export function dailyContentBrief(report:SocialReport,products:AnalyticsProduct[]):ContentBrief{
+ const alerts=deliveryAlerts(report),opportunities=productOpportunities(products);
+ const asOf=Date.parse(report.as_of);
+ const channels=socialChannels.map((channel):ChannelBrief=>{
+  const coverage=report.overview?.native.find(n=>n.channel===channel)??null;
+  const receipt=report.delivery.find(d=>d.platform===channel);
+  const alert=alerts.find(a=>a.channel===channel);
+  if(receipt&&receipt.uncertain>0)return {channel,action:'reconcile',coverage};
+  if(alert)return {channel,action:'delivery',coverage,alert};
+  const sync=channel==='threads'?report.overview?.sync.threads:report.overview?.sync.meta;
+  const observed=Date.parse(coverage?.last_observed??''),checked=Date.parse(sync?.checked_at??'');
+  const fresh=(t:number)=>Number.isFinite(asOf)&&Number.isFinite(t)&&t<=asOf&&asOf-t<=24*3600000;
+  if(!coverage||coverage.observed<1||coverage.comparable<5||!fresh(observed)||!fresh(checked)||!['ready','partial'].includes(sync?.state??''))return {channel,action:'collect',coverage};
+  if(channel==='threads'){
+   for(const dimension of ['style','hour','topic'] as const){
+    const ranked=eligibleEvidence(report.threads_evidence,dimension).filter(e=>Number.isSafeInteger(e.samples)&&e.avg_views!>=0&&e.label.trim().length>0);
+    if(ranked.length<2||new Set(ranked.map(e=>e.label)).size!==ranked.length||ranked[0].avg_views!<=ranked[1].avg_views!)continue;
+    return {channel,action:'experiment',coverage,evidence:{dimension,best:ranked[0],comparison:ranked[1]}};
+   }
+  }
+  return {channel,action:'review_history',coverage};
+ });
+ return {channels,productTest:opportunities.find(x=>x.action==='test')?.product??null,productReview:opportunities.find(x=>x.action==='review')?.product??null};
+}
