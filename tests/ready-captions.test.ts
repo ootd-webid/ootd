@@ -47,7 +47,7 @@ test('primary type follows title identity and does not tag styling items or gene
  assert.ok(skirt.tags.every(t=>!/hijab/i.test(t)));
 });
 
-import {acceptableContent,repeatedContent,containsUnsupportedPromotion,variationGuidance} from '../supabase/functions/ootd-caption/content-quality';
+import {acceptableContent,repeatedContent,containsUnsupportedPromotion,variationGuidance,repeatedOpening,nextContentAngle} from '../supabase/functions/ootd-caption/content-quality';
 test('quality guard detects punctuation, hashtag, link and near-word-set repeats without conflating distinct ideas',()=>{
  const old='Atasan polos bisa dipadukan dengan bawahan bermotif supaya detail outfit tetap kelihatan.';
  assert.equal(repeatedContent(old+' #Fashion https://example.invalid/a',[old]),true);
@@ -64,4 +64,17 @@ test('quality guard detects punctuation, hashtag, link and near-word-set repeats
 test('editorial prompts ask for a genuinely different angle',()=>{
  assert.ok(threadsPrompt('conversation',null,[],'08:00').includes(variationGuidance));
  assert.ok(facebookEditorialPrompt('education',[],'12:00').includes(variationGuidance));
+});
+
+test('opening comparison and rotation use bounded history',()=>{
+ assert.ok(repeatedOpening('Lagi cari rok panjang buat harian? Coba model ini.',['Lagi cari rok panjang buat harian? Pilih yang lain.']));
+ assert.equal(repeatedOpening('Coba padukan rok panjang dengan blouse polos.',['Lagi cari rok panjang buat harian?']),false);
+ const angles=['daily','detail','style','choice','use','comparison'] as const;
+ assert.notEqual(nextContentAngle(angles,['Lagi cari rok panjang?']),'daily');
+ assert.notEqual(nextContentAngle(angles,[],0),nextContentAngle(angles,[],1));
+});
+test('context tags preserve whole phrases instead of isolated material fragments',()=>{
+ const tags=productKeywords({id:'r',name:'Luna Skirt Rok panjang wanita bengalin semi A-Line',category:'Bawahan'}).tags;
+ assert.ok(tags.includes('#RokSemiALine'));assert.ok(tags.includes('#RokBengalin'));assert.ok(tags.includes('#RokPanjang'));
+ assert.ok(!tags.includes('#RokSemi'));
 });
