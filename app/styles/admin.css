@@ -193,7 +193,7 @@
 :root[data-theme=dark] .admin-workspace{--bg:#201d20;--surface:#2a2428;--ink:#f9edf0;--mute:#c7b8be;--line:#45383e;--accent:#e0a6b1;--on-accent:#301b22;background:#191619}
 .admin-workspace .admin-sidebar{background:var(--surface);position:sticky;top:0;height:100dvh;padding:20px 12px;gap:18px}
 .studio-brand{display:flex;align-items:center;gap:9px;min-height:44px;color:var(--ink);white-space:nowrap}
-.studio-brand>span{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:#ad897c;color:white;flex:none}.studio-brand svg{width:23px;height:23px}.studio-brand b{font:700 22px Georgia,serif;letter-spacing:-.8px}.studio-brand i{font-style:normal;font-weight:400;font-size:19px}
+.studio-brand>span{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--ootd-olive);color:var(--ootd-cream);flex:none}.studio-brand svg{width:23px;height:23px}.studio-brand b{font:700 22px Georgia,serif;letter-spacing:-.8px}.studio-brand i{font-style:normal;font-weight:400;font-size:19px}
 .admin-workspace .admin-nav{gap:5px}.admin-workspace .admin-nav .chip[aria-current=page]{background:#ead6d8;color:#532d36}
 :root[data-theme=dark] .admin-workspace .admin-nav .chip[aria-current=page]{background:#4c333e;color:#f5d7df}
 .admin-workspace .admin-nav .chip,.admin-workspace .admin-nav a{font-size:13px;min-height:42px;font-weight:500;justify-content:flex-start;padding:8px 10px;text-align:start;white-space:normal}
