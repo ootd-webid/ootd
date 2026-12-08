@@ -354,7 +354,7 @@ Deno.serve(async(req:Request)=>{
   }
   if(input?.platform!=='comment'&&!aiConfigured){console.warn('ootd-caption: ai_secret_missing');return json(503,{error:'API key OpenAI atau Gemini belum tersedia di Supabase Edge Function Secrets.'});}
   if(!input||typeof input.product_id!=='string'||!/^[-a-f0-9]{36}$/i.test(input.product_id)||!isPlatform(input.platform))return json(400,{error:'Produk atau platform tidak valid.'});
-  const platform=input.platform;
+  const platform:Platform=input.platform;
   const {data:product,error:productError}=await client.from('products').select('id,name,note,sizes,colors,status,marketplace,category_id,audience').eq('id',input.product_id).is('deleted_at',null).maybeSingle();
   if(productError||!product)return json(404,{error:'Produk tidak tersedia.'});
   const [categoryResult,history]=await Promise.all([client.from('categories').select('name,slug').eq('id',product.category_id).maybeSingle(),admin.from('ootd_caption_history').select('caption').eq('product_id',product.id).eq('platform',platform).order('created_at',{ascending:false}).limit(6)]);
