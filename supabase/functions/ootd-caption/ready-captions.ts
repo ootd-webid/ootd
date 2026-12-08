@@ -37,11 +37,11 @@ export function productKeywords(p:CaptionProduct){
  const context=identityName.toLowerCase();
  const canonicalType=/^(rok|skirt)$/i.test(type)?'Rok':type;
  const phrases:[RegExp,string][]=[[/\b(?:semi[ -]+a[ -]?line)\b/i,'Semi A Line'],[/\b(?:rayon viscose|viscose rayon)\b/i,'Rayon Viscose'],[/\b(?:bengalin|bangalin)\b/i,'Bengalin'],[/\b(?:long skirt|rok panjang)\b/i,'Panjang'],[/\b(?:high[ -]?waist)\b/i,'High Waist'],[/\b(?:lengan panjang)\b/i,'Lengan Panjang'],[/\b(?:katun|cotton)\b/i,'Katun'],[/\b(?:wanita)\b/i,'Wanita'],[/\b(?:pria)\b/i,'Pria']];
- const phraseTags=phrases.filter(([pattern])=>pattern.test(context)).map(([,label])=>tag(canonicalType+' '+label));
+ const phraseTags=/\b(?:bukan|tanpa|tidak)\b/i.test(context)?[]:phrases.filter(([pattern])=>pattern.test(context)).map(([,label])=>tag(canonicalType+' '+label));
  const related=uniq([specific,tag(canonicalType),...phraseTags,tag(p.category||type),match?'#'+match[3]:'',identity,'#OutfitOfTheDeen']);
  const tags=uniq([identity,specific,...related]);
  const tip=match?match[2]:'cek detail produk dan sesuaikan dengan kebutuhanmu';
- return {label,type,identity:tags[0]||'#OutfitOfTheDeen',tags,tip};
+ return {label,type,identity:tags[0]||'#OutfitOfTheDeen',tags,tip,phraseTags};
 }
 export function readyCaptions(p:CaptionProduct):ReadyCaptions{
  const {label,type,identity,tags,tip}=productKeywords(p);
@@ -66,4 +66,17 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
 export function instagramComment(bank:string,caption:string){
  const used=new Set((caption.match(/#[\p{L}\p{N}_]+/gu)||[]).map(t=>t.toLowerCase()));
  return bank.split(/\s+/).filter(t=>!used.has(t.toLowerCase())).slice(0,3).join(' ');
+}
+
+ // The AI may select one grounded attribute tag, but cannot introduce arbitrary tags.
+export function selectContextTag(required:string[],allowed:readonly string[],value:unknown):string[]{
+ if(!Array.isArray(value)||required.length!==4)return required;
+ const used=new Set(required.map(t=>t.toLowerCase()));
+ const eligible=new Map(allowed.filter(t=>!used.has(t.toLowerCase())).map(t=>[t.toLowerCase(),t]));
+ for(const candidate of value.slice(0,8)){
+  if(typeof candidate!=='string')continue;
+  const chosen=eligible.get(candidate.toLowerCase());
+  if(chosen)return [required[0],chosen,required[2],required[3]];
+ }
+ return required;
 }
