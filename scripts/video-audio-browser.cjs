@@ -9,15 +9,26 @@ const run=(program,args)=>execFileSync(program,args,{encoding:'utf8',stdio:['ign
   const input=path.join(dir,'source.mp4');
   run('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x240:r=24','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','3','-c:v','libx264','-pix_fmt','yuv420p','-threads','1','-c:a','aac','-movflags','+faststart',input]);
   const free=Buffer.alloc(6*1024*1024);free.writeUInt32BE(free.length,0);free.write('free',4);
-  const source=Buffer.concat([fs.readFileSync(input),free]);
+  const mp4Source=Buffer.concat([fs.readFileSync(input),free]);
+  // Playwright's Chromium build may lack the licensed AAC decoder. Use an
+  // actual large VP8/Opus video for mandatory audio coverage on all builds.
+  const webm=path.join(dir,'source.webm');
+  run('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','nullsrc=s=960x540:r=24,noise=alls=100:allf=t+u','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','3','-c:v','libvpx','-deadline','realtime','-cpu-used','8','-threads','2','-b:v','30M','-crf','4','-c:a','libopus',webm]);
+  const webmSource=fs.readFileSync(webm);
+  assert.ok(webmSource.length>5*1024*1024&&webmSource.length<=25*1024*1024,'fixture must exercise actual compression');
   const js=require('esbuild').buildSync({entryPoints:['admin-client/video.ts'],bundle:true,platform:'browser',format:'iife',globalName:'OotdVideo',write:false}).outputFiles[0].text;
   browser=await chromium.launch();
-  for(const graph of [true,false]){
+  const capability=await browser.newPage();
+  const mp4Supported=await capability.evaluate(()=>!!document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"'));
+  await capability.close();
+  const fixtures=[{mime:'video/webm',source:webmSource},...(mp4Supported?[{mime:'video/mp4',source:mp4Source}]:[])];
+  if(!mp4Supported)console.log('MP4/AAC decode unavailable in CI Chromium; mandatory VP8/Opus audio coverage remains.');
+  for(const {mime,source} of fixtures)for(const graph of [true,false]){
    const page=await browser.newPage();
    try{
     await page.setContent('<button id="start">Start</button>');
     await page.addScriptTag({content:js});
-    await page.evaluate(({graph,base64})=>{
+    await page.evaluate(({graph,base64,mime})=>{
      const native=HTMLMediaElement.prototype.captureStream;
      if(!graph){
       // Real recorder and real audio; simulate mobile end-of-playback track removal.
@@ -33,12 +44,12 @@ const run=(program,args)=>execFileSync(program,args,{encoding:'utf8',stdio:['ign
        const context=graph?OotdVideo.beginVideoAudio():undefined;
        try{
         if(graph){if(!context)throw Error('AudioContext unavailable');await context.resume();if(context.state!=='running')throw Error('AudioContext not running');}
-        const out=await OotdVideo.prepareVideo(new Blob([bytes],{type:'video/mp4'}),false,undefined,undefined,true,context);
+        const out=await OotdVideo.prepareVideo(new Blob([bytes],{type:mime}),false,undefined,undefined,true,context);
         resolve({type:out.type,bytes:Array.from(new Uint8Array(await out.arrayBuffer()))});
        }catch(e){reject(e);}finally{if(context)await context.close();}
       };
      });
-    },{graph,base64:source.toString('base64')});
+    },{graph,mime,base64:source.toString('base64')});
     await page.click('#start');
     const result=await page.evaluate(()=>window.result);
     const bytes=Buffer.from(result.bytes);
@@ -57,7 +68,7 @@ const run=(program,args)=>execFileSync(program,args,{encoding:'utf8',stdio:['ign
     const samples=execFileSync('ffmpeg',['-nostdin','-v','error','-i',output,'-map','0:a:0','-ac','1','-ar','16000','-f','s16le','-']);
     assert.ok(samples.length>=2*16000*2,'audio truncated');
     if(Number.isFinite(duration))assert.ok(duration>=2.5&&duration<=4.5,'duration changed');
-    console.log('Video audio regression passed: '+(graph?'stable audio graph':'capture stream end removal'));
+    console.log('Video audio regression passed: '+mime+' '+(graph?'stable audio graph':'capture stream end removal'));
    }finally{await page.close();}
   }
  }finally{await browser?.close();fs.rmSync(dir,{recursive:true,force:true});}
