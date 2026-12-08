@@ -45,41 +45,19 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   await searchPage.route('https://search-fixture.supabase.co/**',route=>{
    const req=route.request(),headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'apikey, content-type'};
    if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
-   if(req.url().endsWith('/status'))return route.fulfill({json:{text:true,photo:true},headers});
+   if(req.url().endsWith('/status'))return route.fulfill({json:{text:true},headers});
    const payload=req.postDataJSON();requests.push(payload);
-   return route.fulfill({status:payload.image?429:200,json:payload.image?{error:'busy'}:{ids:['fixture-id']},headers});
+   return route.fulfill({status:200,json:{ids:['fixture-id']},headers});
   });
   await searchPage.goto(origin+'/search-fixture');
   await searchPage.addScriptTag({content:searchBundle});
-  await searchPage.getByRole('button',{name:'Cari lewat foto'}).waitFor();
-  const chooserEvent=searchPage.waitForEvent('filechooser');
-  await searchPage.getByRole('button',{name:'Cari lewat foto'}).click();
-  const chooser=await chooserEvent;
-  assert.equal(await chooser.element().getAttribute('capture'),null,'native picker must not force camera capture');
-  assert.equal(await chooser.element().getAttribute('accept'),'image/*');
-  assert.equal(await searchPage.locator('input[type=file]').count(),1);
-  assert.equal(await searchPage.getByRole('button',{name:'Pilih foto dari galeri'}).count(),0);
-  assert.equal(await searchPage.getByRole('dialog').count(),0);
-  const image=await searchPage.evaluate(()=>{
-   const canvas=document.createElement('canvas');canvas.width=8;canvas.height=8;canvas.getContext('2d').fillRect(0,0,8,8);
-   return canvas.toDataURL().split(',')[1];
-  });
-  const fixture={name:'fixture.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')};
-  await chooser.setFiles(fixture);
-  const busyMessage=searchPage.getByText('Pencarian foto sedang ramai digunakan. Silakan ketik atau deskripsikan produk yang Anda cari.',{exact:true});
-  await busyMessage.waitFor();
-  assert.ok(requests[0].image.startsWith('/9j/'));
   const textInput=searchPage.getByRole('searchbox',{name:'Cari produk'});
+  await searchPage.locator('form[data-enhanced=true]').waitFor();
+  assert.equal(await searchPage.locator('input[type=file]').count(),0);
+  assert.equal(await searchPage.getByRole('button',{name:'Cari lewat foto'}).count(),0);
   await textInput.fill('abaya hitam');await textInput.press('Enter');
   await searchPage.getByText('Hasil pencarian berdasarkan deskripsi.',{exact:true}).waitFor();
-  assert.deepEqual(requests[1],{query:'abaya hitam'});
-  const galleryEvent=searchPage.waitForEvent('filechooser');
-  await searchPage.getByRole('button',{name:'Cari lewat foto'}).click();
-  const gallery=await galleryEvent;
-  assert.equal(await gallery.element().getAttribute('capture'),null);
-  await gallery.setFiles(fixture);
-  await busyMessage.waitFor();
-  assert.ok(requests[2].image.startsWith('/9j/'));
+  assert.deepEqual(requests,[{query:'abaya hitam'}]);
  }finally{await searchPage.close();}
 
  // Exercise a real MediaRecorder WebM export, which can report Infinity duration.
@@ -164,6 +142,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   assert.equal(await page.locator('#journal-date').count(),1);
   await page.locator('[data-topic-filter=""]').click();
   assert.equal(await page.locator('.site-header .brand-subtitle').textContent(),'OUTFIT OF THE DEEN');
+  assert.equal(await page.locator('.site-header .brand-slogan').textContent(),'Wear Your Values.');
   assert.equal(await page.locator('footer .footer-brand svg').getAttribute('viewBox'),'-4 -4 72 72');
   assert.equal(await page.locator('footer .footer-brand svg circle[cx="50"][cy="14"][fill="#C4A26B"]').count(),1);
   assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'),'/manifest.webmanifest');
