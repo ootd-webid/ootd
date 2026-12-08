@@ -1,5 +1,5 @@
 import {naturalVoice,editorialPolicy,platformGuidance,titleInstruction,contentAngles,factBoundary,descriptionInstruction} from './content-policy.ts';
-import {acceptableContent,variationGuidance} from './content-quality.ts';
+import {acceptableContent,variationGuidance,nextContentAngle,repeatedOpening} from './content-quality.ts';
 import {cleanDescription} from './clean-description.ts';
 import {importedProduct,importPrompt} from './product-import.ts';
 import {journalPrompt,parseJournal} from './journal-editorial.ts';
@@ -64,11 +64,11 @@ async function dailyTrend(ticket:string){
  if(evidence&&finish.data!==true){await admin.rpc('ootd_trend_finish',{run_ticket:ticket,theme:null,source:null,published:null});}
  return !finish.error&&finish.data===true;
 }
-async function generate(platform:Platform,product:unknown,recent:string[],hint=''){
+async function generate(platform:Platform,product:unknown,recent:string[],hint='',attempt=0){
  const selected=await model(),thinkingConfig=fastThinking(selected);
  const prompt=editorialPolicy+' '+platformGuidance[platform]+' '+variationGuidance+
  '\nGunakan istilah jenis produk yang spesifik dan lazim dicari calon pembeli, sebut secara natural di bagian awal caption, tidak harus kata pertama. Jangan klaim tren terkini tanpa bukti. Harga dapat berubah: jangan tulis harga. Server menambahkan hashtag niche, produk dan #afiliasi. Untuk selain komentar, hashtags harus [].'+hint+
- '\nSudut pembahasan: '+contentAngles[crypto.getRandomValues(new Uint32Array(1))[0]%contentAngles.length]+
+ '\nSudut pembahasan: '+nextContentAngle(contentAngles,recent,attempt)+
  '\nJangan mengulang pembuka atau susunan contoh berikut. Keluarkan hanya JSON {"caption":"teks atau kosong untuk komentar","hashtags":[]}.\nData produk: '+JSON.stringify(product)+'\nContoh terdahulu: '+JSON.stringify(recent.slice(0,8).map(x=>x.slice(0,180)));
  const res=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.65,maxOutputTokens:platform==='comment'?750:platform==='shopee'?350:850,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
  if(res.status===429)throw new AIQuotaError();
@@ -392,9 +392,9 @@ Deno.serve(async(req:Request)=>{
    }
   const context={nama:product.name,deskripsi:String(product.note??'').slice(0,1600),ukuran:product.sizes,warna:product.colors,kategori:category?.name??'',segmen:isAudience(product.audience)?audienceLabels[product.audience]:'Belum terklasifikasi',status:product.status,marketplace:product.marketplace};
   for(let attempt=0;attempt<2;attempt++){
-   let generated;try{generated=await generate(platform,context,recent,seasonalHint(seasonal,categorySlug||'unclassified'));}catch(e){if(e instanceof SyntaxError)continue;return json(e instanceof AIQuotaError?429:503,{error:e instanceof Error?e.message:'Penyedia AI tidak tersedia.'});}
+   let generated;try{generated=await generate(platform,context,recent,seasonalHint(seasonal,categorySlug||'unclassified'),attempt);}catch(e){if(e instanceof SyntaxError)continue;return json(e instanceof AIQuotaError?429:503,{error:e instanceof Error?e.message:'Penyedia AI tidak tersedia.'});}
    let output;try{output=formatCaption(platform,generated.value,tags);}catch{continue;}
-   if(!acceptableContent(output.text,recent)){recent.unshift(output.text);continue;}
+   if(!acceptableContent(output.text,recent)||(platform!=='shopee'&&repeatedOpening(output.text,recent))){recent.unshift(output.text);continue;}
    const fingerprint=await digest(output.fingerprint);
    const saved=await admin.from('ootd_caption_history').insert({product_id:product.id,platform,fingerprint,caption:output.text});
    if(saved.error?.code==='23505'){recent.unshift(output.text);continue;}
