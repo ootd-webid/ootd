@@ -222,12 +222,12 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
    retrySource=new File([original],input.name,{type,lastModified:input.lastModified});
    report('prepare',null,'Memeriksa sesi dan kapasitas penyimpanan');
    const sb=await requireAdmin();const version=requireVersion(p.updated_at);
-   // Reserve enough capacity even when an encoder fails and the original is used.
-   await ensureStorageSpace(file.size*2);
-   report('prepare',0,file.size<=5*1024*1024?'Memeriksa video':'Mengompres video (opsional)');
+   // Reserve capacity for both the private master and web derivative.
+   await ensureStorageSpace(file.size+Math.min(file.size,5*1024*1024));
+   report('prepare',0,file.size<=5*1024*1024?'Memeriksa video':'Mengompres video etalase');
    const prepared=await prepareUploadVideo(original,signal=>prepareVideo(original,false,(seconds,duration)=>{if(!signal.aborted)report('prepare',duration?Math.min(99,Math.floor(seconds/duration*100)):null,duration?'Mengompres video · '+Math.floor(seconds)+'/'+Math.ceil(duration)+' detik':'Mengompres video · '+Math.floor(seconds)+' detik');},signal));
    const media=prepared.media;
-   report('prepare',100,prepared.fallback?'Kompresi dilewati. Mengunggah file asli.':'Video siap diunggah');
+   report('prepare',100,'Video etalase siap diunggah');
    const path=p.id+'/'+crypto.randomUUID()+(media.type==='video/mp4'?'.mp4':'.webm');
    const bucket=sb.storage.from('product-videos'),master=sb.storage.from(masterBucket),masterPath=videoMasterPath(p.id,path);
    const transfer=async(bucketName:VideoBucket,objectPath:string,blob:Blob,s:VideoUploadState['stage'])=>{
@@ -261,7 +261,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
    if(!savedVersion)throw Error('Versi produk belum terkonfirmasi. Muat ulang.');
    onVideoVersion(savedVersion,paths);
    setVideos(old=>paths.map(v=>({path:v,src:old.find(item=>item.path===v)?.src??''})));
-   report('save',100,(replace?'Video berhasil diganti.':'Video berhasil tersimpan.')+(prepared.fallback?' File asli digunakan karena kompresi tidak tersedia.':''),'success');
+   report('save',100,(replace?'Video berhasil diganti.':'Video berhasil tersimpan.'),'success');
    refresh(n=>n+1);
    if(replace){try{const web=await bucket.remove([replace]);if(web.error)setMessage('Video baru tersimpan. File lama belum berhasil dibersihkan.');}catch{setMessage('Video baru tersimpan. File lama belum berhasil dibersihkan.');}}
   }catch(e){
