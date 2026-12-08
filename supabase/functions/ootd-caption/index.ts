@@ -1,4 +1,4 @@
-import {naturalVoice,editorialPolicy,platformGuidance,titleInstruction,contentAngles} from './content-policy.ts';
+import {naturalVoice,editorialPolicy,platformGuidance,titleInstruction,contentAngles,factBoundary,descriptionInstruction} from './content-policy.ts';
 import {acceptableContent,variationGuidance} from './content-quality.ts';
 import {cleanDescription} from './clean-description.ts';
 import {importedProduct,importPrompt} from './product-import.ts';
@@ -67,10 +67,10 @@ async function dailyTrend(ticket:string){
 async function generate(platform:Platform,product:unknown,recent:string[],hint=''){
  const selected=await model(),thinkingConfig=fastThinking(selected);
  const prompt=editorialPolicy+' '+platformGuidance[platform]+' '+variationGuidance+
- '\nGunakan istilah jenis produk yang spesifik dan lazim dicari calon pembeli, letakkan secara natural pada kalimat pertama. Jangan klaim tren terkini tanpa bukti. Harga dapat berubah: jangan tulis harga. Server menambahkan hashtag niche, produk dan #afiliasi. Untuk selain komentar, hashtags harus [].'+hint+
+ '\nGunakan istilah jenis produk yang spesifik dan lazim dicari calon pembeli, sebut secara natural di bagian awal caption, tidak harus kata pertama. Jangan klaim tren terkini tanpa bukti. Harga dapat berubah: jangan tulis harga. Server menambahkan hashtag niche, produk dan #afiliasi. Untuk selain komentar, hashtags harus [].'+hint+
  '\nSudut pembahasan: '+contentAngles[crypto.getRandomValues(new Uint32Array(1))[0]%contentAngles.length]+
- '\nJangan mengulang pembuka atau susunan contoh berikut. Keluarkan hanya JSON {"caption":"teks atau kosong untuk komentar","hashtags":[]}.\nData produk: '+JSON.stringify(product)+'\nContoh terdahulu: '+JSON.stringify(recent.slice(0,3).map(x=>x.slice(0,180)));
- const res=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.8,maxOutputTokens:platform==='comment'?750:platform==='shopee'?350:850,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
+ '\nJangan mengulang pembuka atau susunan contoh berikut. Keluarkan hanya JSON {"caption":"teks atau kosong untuk komentar","hashtags":[]}.\nData produk: '+JSON.stringify(product)+'\nContoh terdahulu: '+JSON.stringify(recent.slice(0,8).map(x=>x.slice(0,180)));
+ const res=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.65,maxOutputTokens:platform==='comment'?750:platform==='shopee'?350:850,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
  if(res.status===429)throw new AIQuotaError();
  if(!res.ok)throw Error('AI belum dapat membuat caption. Coba lagi.');
  const data=await res.json(),candidate=data.candidates?.[0];
@@ -303,7 +303,7 @@ Deno.serve(async(req:Request)=>{
    if(!gemini)return json(503,{error:'Gemini belum tersedia. Gunakan input manual.'});
    try{
     const selected=await model(),thinkingConfig=fastThinking(selected);
-    const response=await geminiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,signal:AbortSignal.timeout(25000),body:JSON.stringify({contents:[{parts:[{text:importPrompt(input.raw)}]}],generationConfig:{temperature:0.2,maxOutputTokens:1000,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
+    const response=await geminiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,signal:AbortSignal.timeout(25000),body:JSON.stringify({contents:[{parts:[{text:importPrompt(input.raw)}]}],generationConfig:{temperature:0.2,maxOutputTokens:1600,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
     if(!response.ok)return json(response.status===429?429:503,{error:'Gemini belum dapat mengolah info produk.'});
     const data=await response.json(),raw=data.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
     const result=importedProduct(input.raw,parseOutput(raw));
@@ -376,7 +376,7 @@ Deno.serve(async(req:Request)=>{
   const platform:Platform=input.platform;
   const {data:product,error:productError}=await client.from('products').select('id,name,note,sizes,colors,status,marketplace,category_id,audience').eq('id',input.product_id).is('deleted_at',null).maybeSingle();
   if(productError||!product)return json(404,{error:'Produk tidak tersedia.'});
-  const [categoryResult,history]=await Promise.all([client.from('categories').select('name,slug').eq('id',product.category_id).maybeSingle(),admin.from('ootd_caption_history').select('caption').eq('product_id',product.id).eq('platform',platform).order('created_at',{ascending:false}).limit(6)]);
+  const [categoryResult,history]=await Promise.all([client.from('categories').select('name,slug').eq('id',product.category_id).maybeSingle(),admin.from('ootd_caption_history').select('caption').eq('product_id',product.id).eq('platform',platform).order('created_at',{ascending:false}).limit(8)]);
   const category=categoryResult.data;
   if(history.error)return json(503,{error:'Riwayat caption belum tersedia.'});
   const recent=(history.data??[]).map(row=>row.caption),tags=await requiredTags(product.id);
