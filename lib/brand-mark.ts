@@ -9,5 +9,5 @@ const word='<g fill="none" stroke="currentColor" stroke-width="7"><circle cx="10
 // Expand the monogram viewport slightly: the source T extends beyond the 64px canvas by half a stroke.
 export const brandSymbol='<svg viewBox="-4 -4 72 72" width="32" height="32" aria-hidden="true">'+mono+'</svg>';
 // The stacked OO/TD monogram is the primary mark. The lowercase wordmark is secondary only.
-export const brandMark=brandSymbol+'<span class="brand-subtitle">OUTFIT OF THE DEEN</span>';
+export const brandMark=brandSymbol+'<span class="brand-lockup"><span class="brand-subtitle">OUTFIT OF THE DEEN</span><span class="brand-slogan">'+brandTagline+'</span></span>';
 export const brandWordmark='<svg viewBox="84 -4 142 58" width="78" height="32" aria-hidden="true">'+word+'</svg>';
