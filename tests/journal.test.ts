@@ -65,3 +65,13 @@ test('custom audio player sits above the full-size article cover',async()=>{
  assert.match(html,/class="narration-auto"[^>]+aria-pressed="false"/);
  assert.doesNotMatch(html,/class="narration-title"|class="narration-note"|<audio[^>]+\bcontrols\b|\bdownload=/);
 });
+
+test('journal article exposes the official publisher and stable search icon',async()=>{
+ const r=await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),mock([article]));const html=await r.text();
+ assert.equal(r.status,200);
+ assert.ok(html.includes('property="og:site_name" content="Outfit Of The Deen"'));
+ assert.ok(html.includes('rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png"'));
+ assert.equal((html.match(/rel="icon"/g)||[]).length,1);
+ assert.ok(html.includes('Outfit Of The Deen · Wear Your Values.'));
+ assert.ok(html.includes('"publisher":{"@type":"Organization","name":"Outfit Of The Deen"'));
+});
