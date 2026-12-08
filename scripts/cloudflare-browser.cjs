@@ -322,6 +322,16 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
    const daily=Array.from({length:days},(_,i)=>({day:new Date(first+i*86400000).toISOString().slice(0,10),...(i===days-1?totals:{views:0,catalog_views:0,product_views:0,clicks:0})}));
    return reply(200,{as_of:new Date().toISOString(),timezone:'Asia/Jakarta',start_on:b.start_on,end_on:b.end_on,previous_start:new Date(first-days*86400000).toISOString().slice(0,10),previous_end:new Date(first-86400000).toISOString().slice(0,10),available_since:'2026-01-01',last_recorded_day:b.end_on,source:b.selected_source,totals,previous:{views:55,catalog_views:15,product_views:40,clicks:5},daily,sources:empty?[]:google?[{source:'google',...totals}]:[{source:'direct',views:56,catalog_views:8,product_views:48,clicks:4},{source:'google',views:32,catalog_views:8,product_views:24,clicks:6}],products:empty?[]:[{id:item.id,name:'Gamis Analytics fixture',slug:item.slug,status:'active',category:'Busana Muslim',marketplace:'shopee',views:totals.product_views,clicks:totals.clicks}],product_count:empty?0:1,categories:empty?[]:[{name:'Busana Muslim',views:totals.product_views,clicks:totals.clicks}],marketplaces:empty?[]:[{name:'shopee',views:totals.product_views,clicks:totals.clicks}]});
   }
+  if(url.pathname==='/rest/v1/rpc/ootd_social_intelligence_report'){
+   const b=req.postDataJSON(),channels=['facebook','instagram','threads'],days=Math.round((Date.parse(b.end_on)-Date.parse(b.start_on))/86400000)+1;
+   assert.ok(days>=1&&days<=90);assert.equal(user.email,'ootd.web.id@gmail.com');
+   const delivery=channels.map((platform,i)=>({platform,published:[2,3,5][i],failed:i===0?1:0,uncertain:0,cancelled:0,pending:0}));
+   const referrals=channels.map((platform,i)=>({platform,views:[14,5,4][i],product_views:[8,3,2][i],clicks:[3,0,1][i]}));
+   const native=channels.map((channel,i)=>({channel,eligible:delivery[i].published,observed:i===0?1:delivery[i].published,comparable:i===0?0:1,last_observed:new Date().toISOString(),metrics:channel==='threads'?[{key:'views',covered:5,total:110},{key:'likes',covered:5,total:0},{key:'replies',covered:5,total:2},{key:'reposts',covered:5,total:0},{key:'quotes',covered:5,total:0},{key:'shares',covered:0,total:null}]:[{key:'reactions',covered:i===0?0:3,total:i===0?null:0},{key:'comments',covered:i===0?1:3,total:2}]}));
+   const daily=Array.from({length:days},(_,i)=>channels.map((channel,j)=>({channel,day:new Date(Date.parse(b.start_on)+i*86400000).toISOString().slice(0,10),published:i===days-1?delivery[j].published:0,failed:i===days-1?delivery[j].failed:0,uncertain:0,views:i===days-1?referrals[j].views:0,clicks:i===days-1?referrals[j].clicks:0}))).flat();
+   return reply(200,{as_of:new Date().toISOString(),start_on:b.start_on,end_on:b.end_on,delivery,formats:[],referrals,threads_evidence:[],overview:{native,daily,sync:{meta:{state:'ready',checked_at:new Date().toISOString()},threads:{state:'ready',checked_at:new Date().toISOString()}}}});
+  }
+  if(url.pathname==='/rest/v1/rpc/ootd_meta_engagement_history')return reply(200,{as_of:new Date().toISOString(),sync:{state:'ready',finished_at:new Date().toISOString()},coverage:[],groups:[],rows:[]});
   if(url.pathname==='/rest/v1/ootd_journal_settings')return reply(200,{enabled:false,auto_publish:false,publish_time:'08:00:00',revision:0});
   if(url.pathname==='/rest/v1/ootd_journal_jobs')return reply(200,[]);
   if(url.pathname==='/rest/v1/rpc/ootd_team_owner')return reply(200,user.email==='ootd.web.id@gmail.com');
@@ -606,6 +616,20 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('heading',{name:'Tren harian',exact:true}).waitFor();
  assert.ok(analyticsRequests>0);assert.equal(await page.locator('.analytics-stat').count(),4);
  assert.equal(await page.locator('.analytics-stat').first().locator('strong').textContent(),'88');
+ const social=page.getByRole('region',{name:'Social Intelligence',exact:true});
+ const socialCards=page.locator('.social-platform-card');
+ await socialCards.first().waitFor();assert.equal(await socialCards.count(),3);
+ const fbSocial=page.getByRole('article',{name:'Facebook ringkasan'}),igSocial=page.getByRole('article',{name:'Instagram ringkasan'});
+ assert.equal(await fbSocial.locator('.social-native-metric').filter({has:page.getByText('Reaksi',{exact:true})}).locator('strong').textContent(),'—');
+ assert.equal(await igSocial.locator('.social-native-metric').filter({has:page.getByText('Suka',{exact:true})}).locator('strong').textContent(),'0');
+ await page.getByLabel('Platform tren sosial',{exact:true}).selectOption('threads');
+ await social.getByRole('button',{name:'Klik marketplace',exact:true}).click();
+ assert.match(await social.locator('.analytics-day-detail').textContent(),/1 Klik marketplace/);
+ await social.getByRole('slider',{name:'Hari tren sosial',exact:true}).fill('0');
+ assert.match(await social.locator('.analytics-day-detail').textContent(),/0 Klik marketplace/);
+ await page.getByLabel('Platform tren sosial',{exact:true}).selectOption('all');
+ await social.getByRole('button',{name:'Terbit',exact:true}).click();
+
  await page.getByRole('button',{name:'7 hari',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.analytics-period strong')&&document.querySelector('.analytics-period small')?.textContent.includes('7 hari'));
  await page.getByRole('slider',{name:'Detail tanggal',exact:true}).fill('0');assert.match(await page.locator('.analytics-day-detail').textContent(),/0 tampilan/);
  await page.getByLabel('Kanal',{exact:true}).selectOption('google');await page.waitForFunction(()=>document.querySelector('.analytics-stat strong')?.textContent==='32');

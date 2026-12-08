@@ -486,3 +486,27 @@
 .studio-redesign .affiliate-content .caption-action-row:has(>button:nth-child(3)) {grid-template-columns:minmax(0,1fr) auto auto}
 .studio-redesign .affiliate-content .caption-action-row .btn {min-height:44px;padding-inline:9px}
 @media(max-width:360px){.studio-redesign .affiliate-content .caption-action-row:has(>button:nth-child(3)){grid-template-columns:1fr 1fr}.studio-redesign .affiliate-content .caption-action-row:has(>button:nth-child(3)) .caption-copy{grid-column:1/-1}}
+
+/* Social Intelligence: compact metrics, native coverage and responsive trends. */
+.social-overview,.social-daily{min-width:0}
+.social-platform-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.social-platform-card{min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--surface)}
+.social-platform-heading{display:flex;align-items:center;gap:7px;min-width:0}
+.social-platform-heading svg{width:20px;height:20px;flex:none}
+.social-platform-heading h3{font:650 14px/1.3 system-ui;margin:0;min-width:0;overflow-wrap:anywhere}
+.social-platform-heading>span{margin-left:auto;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.social-native-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.social-native-metric{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+.social-native-metric span,.social-native-metric small,.social-platform-card>small,.social-sync small{font-size:11px;color:var(--mute)}
+.social-native-metric strong{font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums}
+.social-coverage{height:5px;background:var(--line);border-radius:5px;overflow:hidden}
+.social-coverage>span{display:block;height:100%;background:var(--accent);border-radius:inherit}
+.social-referral-grid{margin-top:auto;padding-top:9px;border-top:1px solid var(--line)}
+.social-sync{display:flex;flex-wrap:wrap;gap:4px 14px}
+.social-daily{border-top:1px solid var(--line);padding:14px 0 4px}
+.social-daily .analytics-heading label{font-size:12px;max-width:100%}
+.social-daily .analytics-toggle{flex-wrap:wrap;margin:8px 0}
+.social-trend-bar{fill:var(--accent);opacity:.55}
+.social-trend-bar.selected{opacity:1}
+@media(max-width:900px){.social-platform-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.social-platform-grid{grid-template-columns:minmax(0,1fr)}.social-platform-card{padding:10px}.social-native-metric strong{font-size:18px}.social-daily .analytics-heading{flex-wrap:wrap}.social-daily .analytics-toggle button{white-space:normal}}
