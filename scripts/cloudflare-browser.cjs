@@ -164,6 +164,9 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   assert.equal(await page.locator('#journal-date').count(),1);
   await page.locator('[data-topic-filter=""]').click();
   assert.equal(await page.locator('.site-header .brand-subtitle').textContent(),'OUTFIT OF THE DEEN');
+  assert.equal(await page.locator('footer .footer-brand svg').getAttribute('viewBox'),'-4 -4 72 72');
+  assert.equal(await page.locator('footer .footer-brand svg circle[cx="50"][cy="14"][fill="#C4A26B"]').count(),1);
+  assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'),'/manifest.webmanifest');
   assert.equal(await page.locator('.site-header .brand>svg').getAttribute('viewBox'),'-4 -4 72 72');
   assert.equal(await page.locator('.site-header .brand>svg circle[cx="50"][cy="14"][fill="#C4A26B"]').count(),1);
   assert.ok(await page.locator('.site-header .brand>svg').evaluate(el=>{const r=el.getBoundingClientRect();return Math.abs(r.width-r.height)<1&&r.width>=32;}));
@@ -237,6 +240,14 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.screenshot({path:'browser-evidence/cloudflare-admin.png',fullPage:true});
  const retired=await page.goto(origin+'/admin-demo');assert.equal(retired.status(),404);
  await page.goto(studio+'/');await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
+ const manifestResponse=await worker.fetch(new Request(origin+'/manifest.webmanifest'),env);
+ assert.equal(manifestResponse.status,200);
+ assert.match(manifestResponse.headers.get('content-type'),/application\/manifest\+json/);
+ assert.match(manifestResponse.headers.get('cache-control'),/no-cache/);
+ const manifest=await manifestResponse.json();
+ assert.equal(manifest.id,'/');assert.equal(manifest.start_url,'/');assert.equal(manifest.scope,'/');
+ assert.equal(manifest.display,'standalone');assert.deepEqual(manifest.display_override,['standalone']);
+ for(const icon of manifest.icons){const url=new URL(icon.src,origin+'/manifest.webmanifest');const response=await worker.fetch(new Request(url),env);assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/image\/png/);}
  for(const host of [origin,studio]){
   const ico=await worker.fetch(new Request(host+'/favicon.ico'),env);assert.equal(ico.status,200);assert.match(ico.headers.get('content-type'),/image\/x-icon/);assert.equal(Buffer.from(await ico.arrayBuffer()).readUInt16LE(2),1);
   const png=await worker.fetch(new Request(host+'/favicon-48.png'),env);assert.equal(png.status,200);assert.equal(Buffer.from(await png.arrayBuffer()).readUInt32BE(16),48);
