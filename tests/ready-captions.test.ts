@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readyCaptions,productKeywords,instagramComment} from '../supabase/functions/ootd-caption/ready-captions';
+import {readyCaptions,productKeywords,instagramComment,selectContextTag} from '../supabase/functions/ootd-caption/ready-captions';
 import {naturalVoice,editorialPolicy} from '../supabase/functions/ootd-caption/content-policy';
 import {threadsPrompt} from '../supabase/functions/ootd-caption/threads-strategy';
 import {facebookEditorialPrompt} from '../supabase/functions/ootd-caption/facebook-editorial';
@@ -77,4 +77,10 @@ test('context tags preserve whole phrases instead of isolated material fragments
  const tags=productKeywords({id:'r',name:'Luna Skirt Rok panjang wanita bengalin semi A-Line',category:'Bawahan'}).tags;
  assert.ok(tags.includes('#RokSemiALine'));assert.ok(tags.includes('#RokBengalin'));assert.ok(tags.includes('#RokPanjang'));
  assert.ok(!tags.includes('#RokSemi'));
+});
+
+test('AI tag selection cannot invent tags or replace brand, type and identity',()=>{
+ const base=['#OutfitOfTheDeen','#Bawahan','#Rok','#LunaSkirt'];
+ assert.deepEqual(selectContextTag(base,['#RokBengalin'],['#Gamis',' #RokBengalin','#rokbengalin']),['#OutfitOfTheDeen','#RokBengalin','#Rok','#LunaSkirt']);
+ assert.deepEqual(selectContextTag(base,['#RokBengalin'],['#viral','#Gamis']),base);
 });
