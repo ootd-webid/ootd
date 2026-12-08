@@ -301,16 +301,17 @@ Deno.serve(async(req:Request)=>{
   if(input?.action==='import_product'){
    if(typeof input.raw!=='string'||input.raw.trim().length<5||input.raw.length>6000)return json(400,{error:'Tempel info satu produk, maksimal 6000 karakter.'});
    if(/[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:\+?62|08)\d{8,13}\b/.test(input.raw))return json(400,{error:'Hapus email atau nomor telepon dari info produk.'});
-   if(!gemini)return json(503,{error:'Gemini belum tersedia. Gunakan input manual.'});
+   const local=()=>{const result=importedProduct(input.raw,null);return result.title.length>=5?json(200,{...result,source:'local'}):json(422,{error:'Nama produk belum jelas. Lengkapi info atau isi manual.'});};
+   if(!gemini)return local();
    try{
     const selected=await model(),thinkingConfig=fastThinking(selected);
     const response=await geminiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,signal:AbortSignal.timeout(25000),body:JSON.stringify({contents:[{parts:[{text:importPrompt(input.raw)}]}],generationConfig:{temperature:0.2,maxOutputTokens:1600,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
-    if(!response.ok)return json(response.status===429?429:503,{error:'Gemini belum dapat mengolah info produk.'});
+    if(!response.ok)return local();
     const data=await response.json(),raw=data.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
     const result=importedProduct(input.raw,parseOutput(raw));
     if(!result.title)return json(422,{error:'Nama produk belum jelas. Lengkapi info atau isi manual.'});
-    return json(200,result);
-   }catch{return json(503,{error:'Info produk belum berhasil diolah. Teks tetap dapat diedit.'});}
+    return json(200,{...result,source:'gemini'});
+   }catch{return local();}
   }
   if(input?.action==='describe'){
    if(typeof input.name!=='string'||!input.name.trim()||input.name.length>200||typeof input.note!=='string'||!input.note.trim()||input.note.length>3000)return json(400,{error:'Isi nama dan fakta deskripsi terlebih dahulu.'});
