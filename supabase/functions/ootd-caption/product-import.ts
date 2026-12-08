@@ -17,6 +17,8 @@ export function importFacts(raw:string){
 export function verifiedImportFacts(raw:string,value:unknown):string[]{
  if(!Array.isArray(value))return [];
  const source=' '+factTokens(raw).join(' ')+' ';
+ // Do not let a truncated quote turn a negated attribute into a positive one.
+ if(/\b(?:bukan|tidak|tanpa)\b/i.test(raw))return [raw.slice(0,6000)];
  return [...new Set(value.slice(0,20).filter((x):x is string=>typeof x==='string'&&x.trim().length>=2&&x.length<=240&&!/https?:|www\.|#|\b(?:Rp\s*\d|voucher|gratis ongkir|best seller|ready stock|diskon|rating|terjual)\b/i.test(x)).map(x=>x.trim()).filter(x=>{const phrase=factTokens(x).join(' ');return !!phrase&&source.includes(' '+phrase+' ');}))];
 }
 export const importPrompt=(raw:string)=>naturalVoice+' '+factBoundary+' Ekstrak SATU produk dari teks admin. Langkah 1: facts adalah daftar maksimal 20 kutipan fakta eksplisit persis dari data, setiap kutipan maksimal 240 karakter; pertahankan negasi dan kondisi lengkap. Abaikan rating, penjualan, voucher dan promosi. Langkah 2: '+titleInstruction+' Langkah 3: '+descriptionInstruction+' Gunakan facts saja untuk detail produk. Kategori '+JSON.stringify(categoryTaxonomy)+'; slug adalah kode kategori resmi, bukan URL produk. Segmen men, women, kids, unisex, unknown. JSON saja {"facts":[],"title":"","description":"","slug":"","audience":""}. Data: '+JSON.stringify(raw);
