@@ -4,7 +4,7 @@ import {infoHref} from '../lib/site-paths';
 import ThemeToggle from './theme-toggle';
 import {SavedNav} from './shopping';
 import {CatalogSearch} from './catalog-search';
-import {brandSymbol} from '../lib/brand-mark';
+import {brandSymbol,brandSiteName,brandTagline} from '../lib/brand-mark';
 import {BrandIcon} from './brand-icon';
 import { Brand } from './brand';
 export function StoreHeader({home=false}:{home?:boolean}={}) {
@@ -21,6 +21,6 @@ export function StoreHeader({home=false}:{home?:boolean}={}) {
 }
 export function StoreFooter() {
   return <footer id="tentang" className="site-footer"><div className="wrap footer-inner">
-    <div className="footer-brand" role="img" aria-label="OOTD" dangerouslySetInnerHTML={{__html:brandSymbol}}/><nav className="chips" aria-label="Informasi"><a href="/journal">Journal</a><a href={infoHref("tentang")} aria-label="Tentang Kami"><span className="footer-label-full">Tentang Kami</span><span className="footer-label-short" aria-hidden="true">Tentang</span></a><a href={infoHref("kebijakan-privasi")} aria-label="Kebijakan Privasi"><span className="footer-label-full">Kebijakan Privasi</span><span className="footer-label-short" aria-hidden="true">Privasi</span></a><a href={infoHref("syarat-penggunaan")} aria-label="Syarat Penggunaan"><span className="footer-label-full">Syarat Penggunaan</span><span className="footer-label-short" aria-hidden="true">Syarat</span></a><a href={infoHref("kontak")}>Kontak</a></nav><span className="footer-contact"><small>© {new Date().getFullYear()} ootd.web.id</small></span>
+    <div className="footer-brand" role="img" aria-label="OOTD" dangerouslySetInnerHTML={{__html:brandSymbol}}/><nav className="chips" aria-label="Informasi"><a href="/journal">Journal</a><a href={infoHref("tentang")} aria-label="Tentang Kami"><span className="footer-label-full">Tentang Kami</span><span className="footer-label-short" aria-hidden="true">Tentang</span></a><a href={infoHref("kebijakan-privasi")} aria-label="Kebijakan Privasi"><span className="footer-label-full">Kebijakan Privasi</span><span className="footer-label-short" aria-hidden="true">Privasi</span></a><a href={infoHref("syarat-penggunaan")} aria-label="Syarat Penggunaan"><span className="footer-label-full">Syarat Penggunaan</span><span className="footer-label-short" aria-hidden="true">Syarat</span></a><a href={infoHref("kontak")}>Kontak</a></nav><span className="footer-contact"><small>{brandSiteName} · {brandTagline}</small><small>© {new Date().getFullYear()} ootd.web.id</small></span>
   </div></footer>;
 }

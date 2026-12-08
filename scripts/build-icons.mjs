@@ -21,6 +21,7 @@ export async function buildIcons(out,{studio=false}={}){
  header.writeUInt32LE(icoPng.length,14);header.writeUInt32LE(22,18);
  await writeFile(out+'/favicon.ico',Buffer.concat([header,icoPng]));
 }
-export function iconLinks(prefix='./'){
+export function iconLinks(prefix='./',{studio=false}={}){
+ if(!studio)return '<link rel="icon" type="image/png" sizes="96x96" href="'+prefix+'favicon-96.png"><link rel="apple-touch-icon" sizes="180x180" href="'+prefix+'apple-touch-icon.png">';
  return '<link rel="icon" type="image/png" sizes="96x96" href="'+prefix+'favicon-96.png"><link rel="icon" href="'+prefix+'favicon.ico" sizes="32x32"><link rel="icon" type="image/png" sizes="48x48" href="'+prefix+'favicon-48.png"><link rel="icon" type="image/svg+xml" sizes="any" href="'+prefix+'favicon.svg"><link rel="apple-touch-icon" sizes="180x180" href="'+prefix+'apple-touch-icon.png">';
 }

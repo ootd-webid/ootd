@@ -107,3 +107,20 @@ test('prerender footer keeps the five aligned information links without duplicat
  assert.match(footer,/href="\/\?halaman=kontak"/);
  assert.doesNotMatch(footer,/mailto:|ootd\.web\.id@gmail\.com/);
 });
+
+test('home identity is consistent in HTML and structured data, with or without a catalog renderer',async()=>{
+ for(const loader of [undefined,async()=>data]){
+  const r=await publicMetadata(shell(),url(),'GET',undefined,loader);
+  const html=await r.text();
+  assert.match(html,/<title>Outfit Of The Deen \| Fashion Muslim &amp; Muslimah<\/title>/);
+  assert.ok(html.includes('property="og:site_name" content="Outfit Of The Deen"'));
+  assert.ok(html.includes('name="description" content="Outfit Of The Deen — Wear Your Values.'));
+  const graph=JSON.parse(html.match(/<script type="application\/ld\+json">([^]*?)<\/script>/)![1])['@graph'];
+  const website=graph.find((x:{'@type':string})=>x['@type']==='WebSite');
+  const org=graph.find((x:{'@type':string})=>x['@type']==='Organization');
+  assert.equal(website.name,'Outfit Of The Deen');assert.deepEqual(website.alternateName,['OOTD','ootd.web.id']);
+  assert.equal(org.name,website.name);assert.equal(org.slogan,'Wear Your Values.');
+  assert.equal(org.logo,'https://ootd.web.id/brand-logo.png');
+  if(loader)assert.ok(html.includes('Outfit Of The Deen · Wear Your Values.'));
+ }
+});

@@ -19,7 +19,7 @@ const server=http.createServer((req,res)=>{
   const page=await browser.newPage({viewport:{width:360,height:800}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin);
-  assert.equal(await page.locator('link[rel=icon][type="image/svg+xml"]').getAttribute('href'),'./favicon.svg');
+  assert.equal(await page.locator('link[rel=icon]').count(),1,'public site advertises one canonical PNG favicon');
   const preloads=await page.locator('link[rel=modulepreload]').evaluateAll(links=>links.map(link=>link.href));
   assert.ok(preloads.length>0,'static dependency chunks should be discoverable from HTML');
   assert.equal(new Set(preloads).size,preloads.length,'no duplicate module preloads');
