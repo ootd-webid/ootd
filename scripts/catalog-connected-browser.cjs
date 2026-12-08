@@ -139,11 +139,11 @@ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect 
    const filter=document.querySelector('.catalog-search-row .catalog-filter summary').getBoundingClientRect();
    const footer=document.querySelector('.site-footer .footer-inner>nav');
    const mark=document.querySelector('.site-header .brand svg'),tagline=document.querySelector('.site-header .brand-subtitle'),nav=document.querySelector('.site-header .nav>nav');
-   const logo=mark?.closest('.brand')?.getBoundingClientRect(),caption=tagline?.getBoundingClientRect(),navRect=nav?.getBoundingClientRect();
-   if(!logo||!caption||!navRect)throw Error('Missing branded header');
+   const logo=mark?.closest('.brand')?.getBoundingClientRect(),caption=tagline?.getBoundingClientRect(),navRect=nav?.getBoundingClientRect(),symbol=mark?.getBoundingClientRect();
+   if(!logo||!caption||!navRect||!symbol)throw Error('Missing branded header');
    return {aligned:Math.abs(search.top+search.height/2-filter.top-filter.height/2)<3,
     noOverflow:document.documentElement.scrollWidth<=innerWidth+1,
-    brandFits:caption.right<=logo.right+1&&logo.right<=navRect.left+1&&caption.width>0,footerAligned:getComputedStyle(footer).alignItems==='center',footerOverflow:footer.scrollWidth>footer.clientWidth+1};
+    brandFits:caption.right<=logo.right+1&&logo.right<=navRect.left+1&&caption.width>0&&caption.left>=symbol.right-1&&Math.abs(symbol.width-symbol.height)<1&&symbol.width>30&&mark.getAttribute('viewBox')==='-4 -4 72 72'&&!!mark.querySelector('circle[cx="50"][cy="14"][fill="#C4A26B"]'),footerAligned:getComputedStyle(footer).alignItems==='center',footerOverflow:footer.scrollWidth>footer.clientWidth+1};
   });
   assert.ok(layout.brandFits,'brand caption fits and does not overlap navigation at '+width+'px');
   assert.ok(layout.aligned&&layout.noOverflow,'search and filter alignment at '+width+'px');
