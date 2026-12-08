@@ -1,7 +1,7 @@
 import {videoLimit} from './video-cache';
 import {videoUploadLimit} from './video-policy';
 export {videoUploadLimit} from './video-policy';
-export const compressionBudgetMs=85000;
+export const compressionBudgetMs=240000;
 export function uploadVideoMime(name:string,mime:string){
  const declared=mime.trim().toLowerCase().split(';')[0].trim();
  if(declared==='video/mp4'||declared==='video/webm')return declared;
@@ -26,6 +26,7 @@ export async function prepareUploadVideo(file:Blob,compress:Compression,budgetMs
   if(!media.size||media.size>videoLimit||!['video/mp4','video/webm'].includes(media.type))throw Error('Hasil kompresi tidak sesuai');
   return {media,fallback:false};
  }catch(e){
-  throw Error('Video etalase maksimal 5 MB. Kompresi belum berhasil; coba lagi atau pilih video yang sudah diperkecil.',{cause:e});
+  const detail=e instanceof Error?e.message:'';
+  throw Error('Video etalase maksimal 5 MB. '+(detail||'Kompresi belum berhasil.')+' File asli tidak dipublikasikan. Coba lagi atau pilih video yang sudah diperkecil.',{cause:e});
  }finally{clearTimeout(timer);controller.abort();}
 }
