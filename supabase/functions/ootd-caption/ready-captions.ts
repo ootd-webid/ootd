@@ -1,15 +1,15 @@
 // Local, deterministic ready-to-copy drafts. Never wait for a provider on open/copy.
-import type {Platform} from './format';
+import type {Platform} from './format.ts';
 export type CaptionProduct={id:string;name:string;note?:string;category?:string;slug?:string;status?:string;updated_at?:string;affiliate_url?:string};
 export type ReadyCaptions=Record<Platform,string[]>;
 const kinds:[RegExp,string,string,string][]=[
  [/\b(gamis|abaya|kaftan|jubah)\b/i,'Gamis','hijab polos dan tas simpel','BusanaMuslim'],
  [/\b(pashmina|bergo|khimar|hijab|jilbab|kerudung)\b/i,'Hijab','atasan polos dan warna senada','HijabStyle'],
  [/\b(mukena)\b/i,'Mukena','cek ukuran dan detailnya dulu','PerlengkapanIbadah'],
- [/\b(baju koko|koko|kurta)\b/i,'Baju Koko','celana polos dan sandal simpel','BusanaMuslimPria'],
+ [/\b(baju koko|koko|kurta)\b/i,'Baju Koko','celana polos dan sandal simpel','BusanaMuslim'],
  [/\b(blouse|blus|kemeja|tunik|kaos|shirt|atasan|sweater)\b/i,'Atasan','bawahan polos dan tas simpel','PaduPadanAtasan'],
  [/\b(celana|kulot|rok|jeans|skirt|pants)\b/i,'Bawahan','atasan polos dan sepatu simpel','PaduPadanBawahan'],
- [/\b(dress|gaun)\b/i,'Dress','tas kecil dan aksesori simpel','DressWanita'],
+ [/\b(dress|gaun)\b/i,'Dress','tas kecil dan aksesori simpel','DressStyle'],
  [/\b(outer|cardigan|jaket|blazer|vest)\b/i,'Outer','inner polos dan bawahan senada','PaduPadanOuter'],
  [/\b(sepatu|sneakers|sandal|loafers|heels)\b/i,'Sepatu','outfit dengan warna senada','AlasKaki'],
  [/\b(tas|handbag|tote|sling bag|backpack)\b/i,'Tas','outfit polos atau warna senada','TasFashion'],
@@ -18,7 +18,7 @@ const kinds:[RegExp,string,string,string][]=[
 ];
 const clean=(s:string)=>s.normalize('NFKC').replace(/https?:\/\/\S+|www\.\S+|#[\p{L}\p{N}_]+|[<>\u0000-\u001f]/gu,' ').replace(/\s+/g,' ').trim();
 const clip=(s:string,n:number)=>s.length<=n?s:s.slice(0,n).replace(/\s+\S*$/,'').trim()||s.slice(0,n);
-const tag=(s:string)=>'#'+s.match(/[\p{L}\p{N}]+/gu)?.map(x=>x[0].toUpperCase()+x.slice(1).toLowerCase()).join('').slice(0,42);
+const tag=(s:string)=>'#'+(s.match(/[\p{L}\p{N}]+/gu)??[]).map(x=>x[0].toUpperCase()+x.slice(1).toLowerCase()).join('').slice(0,42);
 const uniq=(a:string[])=>[...new Map(a.filter(x=>/^#[\p{L}\p{N}_]{2,50}$/u.test(x)).map(x=>[x.toLowerCase(),x])).values()];
 const stop=/^(?:terbaru|kekinian|premium|viral|best|seller|original|mewah|murah|promo|diskon|super|ready|stock|fashion|model|baju)$/i;
 export function productKeywords(p:CaptionProduct){
@@ -39,7 +39,6 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
  const {label,type,identity,tags,tip}=productKeywords(p);
  const next=tags.filter(t=>t.toLowerCase()!==identity.toLowerCase());
  const brand='#OutfitOfTheDeen';
- const common=uniq([identity,...next,brand]);
  const intro=[label+'.','Lagi cari '+type.toLowerCase()+'? Coba lihat '+label+'.',label+' bisa jadi salah satu pilihan.', 'Kalau lagi pilih '+type.toLowerCase()+', simpan dulu '+label+'.', 'Ada '+label+'.','Buat yang lagi cari '+type.toLowerCase()+', ini '+label+'.'];
  const suggestion=tip.startsWith('cek ')?tip:'coba padukan dengan '+tip;
  const endings=['Cek detailnya dulu, ya.','Lihat modelnya dulu, siapa tahu cocok.','Simpan buat referensi outfit nanti.','Boleh cek dulu sebelum pilih.','Kalau suka modelnya, lihat detail produknya.','Pilih yang paling pas buat kebutuhanmu.'];
@@ -52,7 +51,8 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
  const facebook=intro.map((x,i)=>x+' '+(i%2===0?suggestion[0].toUpperCase()+suggestion.slice(1)+'. ': '')+endings[i]+suffix([identity,...next.slice(0,2),brand]));
  const tiktok=intro.map((x,i)=>x+' '+endings[i]+suffix([identity,...next.slice(0,1),brand]));
  // Keep specific tags first; rotate only the remaining relevant tags.
- const comment=Array.from({length:6},(_,i)=>uniq([identity,...next.filter(t=>t!==brand).slice(i%Math.max(1,next.length-1)).concat(next.filter(t=>t!==brand).slice(0,i%Math.max(1,next.length-1))),brand]).slice(0,10).join(' '));
+ const typeTag=tag(type),extras=next.filter(t=>t.toLowerCase()!==typeTag.toLowerCase()&&t!==brand);
+ const comment=Array.from({length:6},(_,i)=>{const offset=i%Math.max(1,extras.length);return uniq([identity,typeTag,...extras.slice(offset),...extras.slice(0,offset),brand]).slice(0,10).join(' ');});
  return {shopee,comment,facebook,instagram,tiktok};
 }
 export function instagramComment(bank:string,caption:string){
