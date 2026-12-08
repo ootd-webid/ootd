@@ -43,11 +43,13 @@ export function inboundMessages(payload:unknown,page:string,ig:string,now=Date.n
 export type MessageDecision={reply:string|null;query:string|null;reason:string};
 export function messageDecision(body:string|null):MessageDecision{
  const text=(body??'').trim();
+ const intent=reviewIntent(text);
+ if(intent==='sensitive'||intent==='complaint')return {reply:null,query:null,reason:'review_'+intent};
  if(/^(?:halo|hai|hi|hello|assalamualaikum|assalamu'alaikum|selamat (?:pagi|siang|sore|malam))(?:\s+kak)?[!.\s]*$/i.test(text))return {reply:'Halo, Kak! 😊 Lagi cari inspirasi outfit atau link produk tertentu? Sebutkan nama produknya, ya.',query:null,reason:'greeting'};
  if(/^(?:terima kasih|terimakasih|makasih|thanks|thank you)(?:\s+kak)?[!.\s]*$/i.test(text))return {reply:'Sama-sama, Kak! Semoga membantu 😊',query:null,reason:'thanks'};
  const q=text.match(/^(?:minta |boleh minta |kirim |cek )?link(?: produk)?\s+([\p{L}\p{N}][\p{L}\p{N} .-]{4,79})[?]?$/iu)?.[1]?.trim();
  if(q&&q.length>=5&&!/\b(?:ini|itu|tadi|yang mana|harga|stok|ukuran|warna|refund)\b/i.test(q))return {reply:null,query:q,reason:'product'};
- return {reply:null,query:null,reason:'review_'+reviewIntent(text)};
+ return {reply:null,query:null,reason:'review_'+intent};
 }
 export function productReply(name:unknown,link:unknown){
  if(typeof name!=='string'||!name.trim()||typeof link!=='string'||link.length>512)return null;
