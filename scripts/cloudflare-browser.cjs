@@ -240,14 +240,29 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.screenshot({path:'browser-evidence/cloudflare-admin.png',fullPage:true});
  const retired=await page.goto(origin+'/admin-demo');assert.equal(retired.status(),404);
  await page.goto(studio+'/');await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
- const manifestResponse=await worker.fetch(new Request(origin+'/manifest.webmanifest'),env);
- assert.equal(manifestResponse.status,200);
- assert.match(manifestResponse.headers.get('content-type'),/application\/manifest\+json/);
- assert.match(manifestResponse.headers.get('cache-control'),/no-cache/);
- const manifest=await manifestResponse.json();
- assert.equal(manifest.id,'/');assert.equal(manifest.start_url,'/');assert.equal(manifest.scope,'/');
- assert.equal(manifest.display,'standalone');assert.deepEqual(manifest.display_override,['standalone']);
- for(const icon of manifest.icons){const url=new URL(icon.src,origin+'/manifest.webmanifest');const response=await worker.fetch(new Request(url),env);assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/image\/png/);}
+ const sharp=require('sharp');
+ for(const [host,name,shortName,background,rgb] of [[origin,'OOTD','OOTD','#F7F5F0',[247,245,240]],[studio,'OOTD Studio','Studio','#1D2421',[29,36,33]]]){
+  const manifestResponse=await worker.fetch(new Request(host+'/manifest.webmanifest'),env);
+  assert.equal(manifestResponse.status,200);
+  assert.match(manifestResponse.headers.get('content-type'),/application\/manifest\+json/);
+  assert.match(manifestResponse.headers.get('cache-control'),/no-cache/);
+  const manifest=await manifestResponse.json();
+  assert.equal(manifest.name,name);assert.equal(manifest.short_name,shortName);
+  assert.equal(manifest.id,'/');assert.equal(manifest.start_url,'/');assert.equal(manifest.scope,'/');
+  assert.equal(manifest.display,'standalone');assert.deepEqual(manifest.display_override,['standalone']);
+  assert.equal(manifest.background_color,background);assert.equal(manifest.theme_color,background);
+  assert.equal(manifest.icons.length,3);assert.equal(manifest.icons.filter(x=>x.purpose==='maskable').length,1);
+  for(const icon of manifest.icons){
+   const url=new URL(icon.src,host+'/manifest.webmanifest');
+   assert.equal(url.origin,host);assert.equal(url.search,'?v=2');
+   const response=await worker.fetch(new Request(url),env);assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/image\/png/);
+   const {data,info}=await sharp(Buffer.from(await response.arrayBuffer())).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+   assert.equal(info.width,Number(icon.sizes.split('x')[0]));assert.equal(info.height,info.width);
+   const i=(3*info.width+Math.floor(info.width/2))*4;
+   assert.deepEqual([...data.subarray(i,i+4)],[...rgb,255],host+' icon must use its approved background');
+  }
+ }
+ assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'),'/manifest.webmanifest');
  for(const host of [origin,studio]){
   const ico=await worker.fetch(new Request(host+'/favicon.ico'),env);assert.equal(ico.status,200);assert.match(ico.headers.get('content-type'),/image\/x-icon/);assert.equal(Buffer.from(await ico.arrayBuffer()).readUInt16LE(2),1);
   const png=await worker.fetch(new Request(host+'/favicon-48.png'),env);assert.equal(png.status,200);assert.equal(Buffer.from(await png.arrayBuffer()).readUInt32BE(16),48);
