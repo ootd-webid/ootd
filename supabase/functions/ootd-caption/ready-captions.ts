@@ -33,8 +33,12 @@ export function productKeywords(p:CaptionProduct){
  const terms=(identityName.match(/[\p{L}\p{N}]+/gu)||[]).filter(x=>!stop.test(x));
  const identity=tag(terms.slice(0,5).join(' '));
  const specific=tag(type);
- const attrs=terms.filter(x=>!type.toLowerCase().split(' ').includes(x.toLowerCase())&&!/^(wanita|pria|muslim|muslimah|anak|dewasa|dress|fashion)$/i.test(x)).slice(0,4);
- const related=uniq([specific,...attrs.map(x=>tag(type+' '+x)),tag(p.category||type),match?'#'+match[3]:'',identity,'#OutfitOfTheDeen']);
+ // Whole attribute phrases, not arbitrary fragments of the supplier title.
+ const context=identityName.toLowerCase();
+ const canonicalType=/^(rok|skirt)$/i.test(type)?'Rok':type;
+ const phrases:[RegExp,string][]=[[/\b(?:semi[ -]+a[ -]?line)\b/i,'Semi A Line'],[/\b(?:rayon viscose|viscose rayon)\b/i,'Rayon Viscose'],[/\b(?:bengalin|bangalin)\b/i,'Bengalin'],[/\b(?:long skirt|rok panjang)\b/i,'Panjang'],[/\b(?:high[ -]?waist)\b/i,'High Waist'],[/\b(?:lengan panjang)\b/i,'Lengan Panjang'],[/\b(?:katun|cotton)\b/i,'Katun'],[/\b(?:wanita)\b/i,'Wanita'],[/\b(?:pria)\b/i,'Pria']];
+ const phraseTags=phrases.filter(([pattern])=>pattern.test(context)).map(([,label])=>tag(canonicalType+' '+label));
+ const related=uniq([specific,tag(canonicalType),...phraseTags,tag(p.category||type),match?'#'+match[3]:'',identity,'#OutfitOfTheDeen']);
  const tags=uniq([identity,specific,...related]);
  const tip=match?match[2]:'cek detail produk dan sesuaikan dengan kebutuhanmu';
  return {label,type,identity:tags[0]||'#OutfitOfTheDeen',tags,tip};
@@ -43,7 +47,7 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
  const {label,type,identity,tags,tip}=productKeywords(p);
  const next=tags.filter(t=>t.toLowerCase()!==identity.toLowerCase());
  const brand='#OutfitOfTheDeen';
- const intro=[label+'.','Lagi cari '+type.toLowerCase()+'? Coba lihat '+label+'.',label+' bisa jadi salah satu pilihan.', 'Kalau lagi pilih '+type.toLowerCase()+', simpan dulu '+label+'.', 'Ada '+label+'.','Buat yang lagi cari '+type.toLowerCase()+', ini '+label+'.'];
+ const intro=[label+'.','Lagi cari referensi '+type.toLowerCase()+'? Lihat '+label+'.','Salah satu pilihan buat koleksi outfit: '+label+'.','Sebelum pilih '+type.toLowerCase()+', cek model '+label+'.','Untuk referensi padu padan, ada '+label+'.','Simpan '+label+' kalau lagi menyusun ide outfit.'];
  const suggestion=tip.startsWith('cek ')?tip:'coba padukan dengan '+tip;
  const endings=['Cek detailnya dulu, ya.','Lihat modelnya dulu, siapa tahu cocok.','Simpan buat referensi outfit nanti.','Boleh cek dulu sebelum pilih.','Kalau suka modelnya, lihat detail produknya.','Pilih yang paling pas buat kebutuhanmu.'];
  const suffix=(a:string[])=>'\n\n'+uniq([...a,'#afiliasi']).join(' ');
