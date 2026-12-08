@@ -14,13 +14,17 @@ export function affiliateMarketplace(value:string) {
 }
 
 export type LinkStatus='not_requested'|'unavailable'|'retrieved';
+// Only unambiguous whole-phrase aliases, for title validation, not general factual claims.
+function titleFacts(s:string){
+ return s.toLowerCase().replace(/\b(?:long skirt|rok panjang)\b/g,'rok panjang').replace(/\b(?:tote bag|tas tote)\b/g,'tas tote').replace(/\b(?:bengalin|bangalin)\b/g,'bengalin');
+}
 export function safeTitle(value:unknown,original:string,facts?:string):string{
  if(typeof value!=='string')return original;
  const title=value.normalize('NFC').replace(/\s+/g,' ').trim();
  if(title.length<5||title.length>120||/[<>\u0000-\u001f\u007f]/.test(title)||/https?:|www\.|#[\p{L}\p{N}]|\b(?:termurah|terlaris|viral|diskon|gratis ongkir|100% original|dijamin|best seller)\b/iu.test(title))return original;
  const tokens=factTokens(title),frequency=new Map<string,number>();for(const token of tokens)frequency.set(token,(frequency.get(token)??0)+1);
  if([...frequency].some(([token,n])=>token.length>2&&n>2)||/\b(?:fyp|for you|trending|hot sale|flash sale|paling murah)\b/i.test(title))return original;
- if(facts!==undefined&&!usesSupportedFacts(title,facts))return original;
+ if(facts!==undefined&&!usesSupportedFacts(titleFacts(title),titleFacts(facts)))return original;
  return title;
 }
 // Match the requested URL or an independently identifiable canonical product.
