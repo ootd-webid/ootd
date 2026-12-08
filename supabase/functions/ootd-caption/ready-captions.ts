@@ -20,13 +20,17 @@ const clean=(s:string)=>s.normalize('NFKC').replace(/https?:\/\/\S+|www\.\S+|#[\
 const clip=(s:string,n:number)=>s.length<=n?s:s.slice(0,n).replace(/\s+\S*$/,'').trim()||s.slice(0,n);
 const tag=(s:string)=>'#'+(s.match(/[\p{L}\p{N}]+/gu)??[]).map(x=>x[0].toUpperCase()+x.slice(1).toLowerCase()).join('').slice(0,42);
 const uniq=(a:string[])=>[...new Map(a.filter(x=>/^#[\p{L}\p{N}_]{2,50}$/u.test(x)).map(x=>[x.toLowerCase(),x])).values()];
-const stop=/^(?:terbaru|kekinian|premium|viral|best|seller|original|mewah|murah|promo|diskon|super|ready|stock|fashion|model|baju)$/i;
+const stop=/^(?:terbaru|kekinian|premium|viral|best|seller|original|mewah|murah|promo|diskon|super|ready|stock|fashion|model|baju|fyp|foryou|trending|hits|terlaris|termurah|recommended|rekomendasi)$/i;
 export function productKeywords(p:CaptionProduct){
  const name=clean(p.name).replace(/\b(?:auto checkout|dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d+)\b/gi,'').replace(/\s+/g,' ').trim();
- const match=kinds.find(([r])=>r.test(name));
- const type=match?name.match(match[0])![0]:clean(p.category||'Fashion');
+ // A title may mention another item as a styling suggestion; prefer the first
+ // recognized type in its identity segment, not the order of the type dictionary.
+ const identityName=name.split(/\s+(?:untuk|dipadukan dengan|cocok dengan|padu padan dengan)\s+/i)[0];
+ const matches=kinds.map(k=>({kind:k,found:identityName.match(k[0])})).filter(x=>x.found!==null).sort((a,b)=>(a.found!.index??0)-(b.found!.index??0));
+ const match=matches[0]?.kind;
+ const type=matches[0]?.found?.[0]??clean(p.category||'Fashion');
  const label=clip(name||type,65);
- const terms=(name.match(/[\p{L}\p{N}]+/gu)||[]).filter(x=>!stop.test(x));
+ const terms=(identityName.match(/[\p{L}\p{N}]+/gu)||[]).filter(x=>!stop.test(x));
  const identity=tag(terms.slice(0,5).join(' '));
  const specific=tag(type);
  const attrs=terms.filter(x=>!type.toLowerCase().split(' ').includes(x.toLowerCase())&&!/^(wanita|pria|muslim|muslimah|anak|dewasa|dress|fashion)$/i.test(x)).slice(0,4);
