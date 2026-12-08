@@ -366,7 +366,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   }
   if(downloadFixture&&url.pathname.includes('/storage/v1/object/')&&url.pathname.includes(photoId))return route.fulfill({status:200,headers:{...headers,'content-type':'image/webp'},body:Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA','base64')});
   if(url.pathname==='/rest/v1/categories'){const c={id:item.category_id,name:'Busana Muslim',slug:'busana-muslim',is_visible:true};return reply(200,url.searchParams.has('slug')?c:[c]);}
-  if(url.pathname==='/functions/v1/ootd-caption'){if(req.postDataJSON()?.action==='describe')return reply(200,{description:'Deskripsi rapi dari fakta admin',source:'openai'});if(req.postDataJSON()?.action==='market_queue')return reply(200,{items:[]});if(req.postDataJSON()?.action==='inspect_market'){marketCount++;return reply(200,marketCount===1?{link_status:'unavailable',market_data:{price:null,sizes:[],colors:[],description:null}}:{link_status:'retrieved',market_data:{price:90000,sizes:['M','L'],colors:['Hitam'],description:'Deskripsi fixture'}});}if(req.postDataJSON()?.action==='classify')return reply(429,{error:'Kuota AI tercapai'});captionCount++;return reply(200,{text:'Caption fixture '+captionCount+' #afiliasi',grounded:false});}
+  if(url.pathname==='/functions/v1/ootd-caption'){if(req.postDataJSON()?.action==='import_product')return reply(200,{title:'Gamis wanita fixture',description:'Gamis berpotongan longgar.',price:90000,link:item.affiliate_url,category:'Busana Muslim',audience:'women'});if(req.postDataJSON()?.action==='describe')return reply(200,{description:'Deskripsi rapi dari fakta admin',source:'openai'});if(req.postDataJSON()?.action==='market_queue')return reply(200,{items:[]});if(req.postDataJSON()?.action==='inspect_market'){marketCount++;return reply(200,marketCount===1?{link_status:'unavailable',market_data:{price:null,sizes:[],colors:[],description:null}}:{link_status:'retrieved',market_data:{price:90000,sizes:['M','L'],colors:['Hitam'],description:'Deskripsi fixture'}});}if(req.postDataJSON()?.action==='classify')return reply(429,{error:'Kuota AI tercapai'});captionCount++;return reply(200,{text:'Caption fixture '+captionCount+' #afiliasi',grounded:false});}
   return reply(200,[]);
  });
  await page.goto(studio+'/?halaman=produk');
@@ -503,8 +503,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.equal(uploadWrites,1);assert.equal(uploadedObjects.size,2);assert.equal(await page.locator('.video-upload-progress progress').getAttribute('value'),'100');
  assert.match(item.video_path,/\.mp4$/);assert.equal(item.video_paths.length,1);
  await page.screenshot({path:'browser-evidence/studio-video-upload-success.png',fullPage:true});
- // The browser encoder may be absent or fail. A large MP4 source must still
- // reach storage and replace the previous video without a compression error.
+ // A failed encoder must not replace the existing web video with a heavy original.
  const oldVideoPath=item.video_path;
  await page.setViewportSize({width:1440,height:900});
  const largeSource=mediaFixtures.large;
@@ -513,11 +512,8 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   const replaceInput=page.locator('.studio-video-row input[type=file]:enabled').first();
   await replaceInput.waitFor({state:'attached'});
   await replaceInput.setInputFiles({name:'uji-video-besar.mp4',mimeType:'video/mp4',buffer:largeSource});
-  await page.getByText('Video berhasil diganti. File asli digunakan karena kompresi tidak tersedia.',{exact:true}).waitFor();
-  assert.equal(uploadWrites,2);assert.notEqual(item.video_path,oldVideoPath);
-  assert.ok(uploadedObjects.get('/storage/v1/object/product-videos/'+item.video_path)===largeSource.length,'original web fallback bytes were transferred');
-  assert.ok(uploadedObjects.get('/storage/v1/object/ootd-media-masters/'+item.video_path.replace(/\.mp4$/,'-video-master'))===largeSource.length,'original master was transferred');
-  assert.equal(await page.locator('.video-upload-progress progress').getAttribute('value'),'100');
+  await page.getByText(/Video etalase maksimal 5 MB/).waitFor();
+  assert.equal(uploadWrites,1);assert.equal(item.video_path,oldVideoPath);assert.equal(uploadedObjects.size,2);
  }finally{await page.evaluate(()=>{MediaRecorder.isTypeSupported=window.__oldEncoderSupport;delete window.__oldEncoderSupport;});}
  // Both direct cross-origin transfers fail; same-origin Studio relay must recover.
  uploadNetworkFailures=2;
@@ -525,12 +521,19 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await webmInput.waitFor({state:'attached'});
  await webmInput.setInputFiles({name:'uji-video.webm',mimeType:'video/webm',buffer:mediaFixtures.webm});
  await page.getByText('Video berhasil diganti.',{exact:true}).waitFor();
- assert.equal(uploadNetworkFailures,0);assert.equal(relayWrites,2);assert.equal(uploadWrites,3);assert.match(item.video_path,/\.webm$/);
+ assert.equal(uploadNetworkFailures,0);assert.equal(relayWrites,2);assert.equal(uploadWrites,2);assert.match(item.video_path,/\.webm$/);
  assert.ok(uploadedObjects.get('/storage/v1/object/product-videos/'+item.video_path)===mediaFixtures.webm.length);
  assert.equal(await page.locator('.video-upload-progress progress').getAttribute('value'),'100');
  uploadFixture=false;
+ await page.getByLabel('Info produk',{exact:true}).fill('Gamis wanita fixture\nRp90.000\n'+item.affiliate_url);
+ await page.getByRole('button',{name:'Generate',exact:true}).click();
+ await page.getByText('Rekomendasi kategori: Busana Muslim',{exact:false}).waitFor();
+ assert.equal(await page.getByLabel('Nama produk',{exact:true}).inputValue(),'Gamis wanita fixture');
+ assert.equal(await page.getByLabel('Harga (Rp)',{exact:true}).inputValue(),'90000');
+ assert.equal(await page.getByLabel('Deskripsi produk',{exact:true}).inputValue(),'Gamis berpotongan longgar.');
+ assert.equal(productWrites,0);
  await page.getByLabel('Deskripsi produk',{exact:true}).fill('Contoh fakta admin');
- await page.getByRole('button',{name:'Perluas deskripsi SEO',exact:true}).click();
+ await page.getByRole('button',{name:'Rapikan deskripsi',exact:true}).click();
  await page.getByRole('button',{name:'Terapkan deskripsi',exact:true}).waitFor();
  assert.equal(await page.getByLabel('Deskripsi produk',{exact:true}).inputValue(),'Contoh fakta admin','suggestion must not overwrite form before approval');
  await page.getByLabel('Deskripsi produk',{exact:true}).fill('Edit manual terbaru');
