@@ -6,6 +6,7 @@ import {journalPrompt,parseJournal} from './journal-editorial.ts';
 import {expandProductDescription,stripLegacyDescription,contextualDraft} from './catalog-description.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {formatCaption,isPlatform,platformNames,type Platform} from './format.ts';
+import {productKeywords,selectContextTag} from './ready-captions.ts';
 import {categoryTaxonomy,isCategorySlug,fallbackCategory,type CategorySlug} from './categories.ts';
 import {audienceLabels,isAudience,fallbackAudience} from './audience.ts';
 import {affiliateMarketplace,safeTitle,type LinkStatus} from './product-seo.ts';
@@ -64,12 +65,12 @@ async function dailyTrend(ticket:string){
  if(evidence&&finish.data!==true){await admin.rpc('ootd_trend_finish',{run_ticket:ticket,theme:null,source:null,published:null});}
  return !finish.error&&finish.data===true;
 }
-async function generate(platform:Platform,product:unknown,recent:string[],hint='',attempt=0){
+async function generate(platform:Platform,product:unknown,recent:string[],hint='',attempt=0,allowedTags:string[]=[]){
  const selected=await model(),thinkingConfig=fastThinking(selected);
  const prompt=editorialPolicy+' '+platformGuidance[platform]+' '+variationGuidance+
- '\nGunakan istilah jenis produk yang spesifik dan lazim dicari calon pembeli, sebut secara natural di bagian awal caption, tidak harus kata pertama. Jangan klaim tren terkini tanpa bukti. Harga dapat berubah: jangan tulis harga. Server menambahkan hashtag niche, produk dan #afiliasi. Untuk selain komentar, hashtags harus [].'+hint+
+ '\nGunakan istilah jenis produk yang spesifik dan lazim dicari calon pembeli, sebut secara natural di bagian awal caption, tidak harus kata pertama. Jangan klaim tren terkini tanpa bukti. Harga dapat berubah: jangan tulis harga. Server menambahkan hashtag niche, produk dan #afiliasi. Untuk selain komentar, hashtags harus []. Pilih maksimal satu hashtag_candidates dari daftar yang telah divalidasi sistem, atau kosong jika tidak relevan.'+hint+
  '\nSudut pembahasan: '+nextContentAngle(contentAngles,recent,attempt)+
- '\nJangan mengulang pembuka atau susunan contoh berikut. Keluarkan hanya JSON {"caption":"teks atau kosong untuk komentar","hashtags":[]}.\nData produk: '+JSON.stringify(product)+'\nContoh terdahulu: '+JSON.stringify(recent.slice(0,8).map(x=>x.slice(0,180)));
+ '\nJangan mengulang pembuka atau susunan contoh berikut. Keluarkan hanya JSON {"caption":"teks atau kosong untuk komentar","hashtags":[],"hashtag_candidates":[]}.\nData produk: '+JSON.stringify(product)+'\nContoh terdahulu: '+JSON.stringify(recent.slice(0,8).map(x=>x.slice(0,180)))+'\nKandidat hashtag tervalidasi: '+JSON.stringify(allowedTags);
  const res=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.65,maxOutputTokens:platform==='comment'?750:platform==='shopee'?350:850,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
  if(res.status===429)throw new AIQuotaError();
  if(!res.ok)throw Error('AI belum dapat membuat caption. Coba lagi.');
@@ -378,6 +379,7 @@ Deno.serve(async(req:Request)=>{
   if(productError||!product)return json(404,{error:'Produk tidak tersedia.'});
   const [categoryResult,history]=await Promise.all([client.from('categories').select('name,slug').eq('id',product.category_id).maybeSingle(),admin.from('ootd_caption_history').select('caption').eq('product_id',product.id).eq('platform',platform).order('created_at',{ascending:false}).limit(8)]);
   const category=categoryResult.data;
+  const keywords=productKeywords({id:product.id,name:product.name,category:category?.name??''});
   if(history.error)return json(503,{error:'Riwayat caption belum tersedia.'});
   const recent=(history.data??[]).map(row=>row.caption),tags=await requiredTags(product.id);
   const seasonal=await contentContext(),categorySlug=category?.slug??'';const tag=seasonalTag(seasonal,categorySlug);
@@ -385,15 +387,15 @@ Deno.serve(async(req:Request)=>{
    if(platform==='comment'){
     const bank=await admin.rpc('ootd_comment_tags',{target:product.id});
     if(bank.error||!Array.isArray(bank.data))return json(503,{error:'Bank hashtag belum tersedia.'});
-    const output=formatCaption('comment',{hashtags:bank.data},tags,true);
+    const output=formatCaption('comment',{hashtags:[...keywords.phraseTags,...keywords.tags,...bank.data]},tags,true);
     const saved=await admin.from('ootd_caption_history').insert({product_id:product.id,platform,fingerprint:await digest(output.fingerprint),caption:output.text});
     if(saved.error&&saved.error.code!=='23505')return json(503,{error:'Hashtag tidak dapat dicatat.'});
     return json(200,{text:output.text,platform:platformNames[platform],grounded:false,provider:'catalog'});
    }
   const context={nama:product.name,deskripsi:String(product.note??'').slice(0,1600),ukuran:product.sizes,warna:product.colors,kategori:category?.name??'',segmen:isAudience(product.audience)?audienceLabels[product.audience]:'Belum terklasifikasi',status:product.status,marketplace:product.marketplace};
   for(let attempt=0;attempt<2;attempt++){
-   let generated;try{generated=await generate(platform,context,recent,seasonalHint(seasonal,categorySlug||'unclassified'),attempt);}catch(e){if(e instanceof SyntaxError)continue;return json(e instanceof AIQuotaError?429:503,{error:e instanceof Error?e.message:'Penyedia AI tidak tersedia.'});}
-   let output;try{output=formatCaption(platform,generated.value,tags);}catch{continue;}
+   let generated;try{generated=await generate(platform,context,recent,seasonalHint(seasonal,categorySlug||'unclassified'),attempt,keywords.phraseTags);}catch(e){if(e instanceof SyntaxError)continue;return json(e instanceof AIQuotaError?429:503,{error:e instanceof Error?e.message:'Penyedia AI tidak tersedia.'});}
+   let output;try{output=formatCaption(platform,generated.value,tag||platform==='instagram'?tags:selectContextTag(tags,keywords.phraseTags,generated.value?.hashtag_candidates));}catch{continue;}
    if(!acceptableContent(output.text,recent)||(platform!=='shopee'&&repeatedOpening(output.text,recent))){recent.unshift(output.text);continue;}
    const fingerprint=await digest(output.fingerprint);
    const saved=await admin.from('ootd_caption_history').insert({product_id:product.id,platform,fingerprint,caption:output.text});
