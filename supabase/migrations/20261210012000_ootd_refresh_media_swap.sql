@@ -267,7 +267,7 @@ begin
  update public.ootd_draft_refresh_jobs set media_state='working',media_attempts=media_attempts+1,media_lease=gen_random_uuid(),media_until=now()+interval '20 minutes' where id=j.id returning * into j;
  if kind_value='journal' then return jsonb_build_object('id',j.id,'lease',j.media_lease,'title',j.output->>'title','body',j.output->>'body','topic',j.output->>'topic');end if;
  select * into q from public.ootd_social_queue where id=j.target;
- return jsonb_build_object('id',j.id,'target',j.target,'lease',j.media_lease,'caption',j.output->>'caption','photo',q.content_kind='photo');
+ return jsonb_build_object('id',j.id,'target',j.target,'lease',j.media_lease,'caption',j.output->>'caption','style',src->>'style','photo',q.content_kind='photo');
 end $claim$;
 
 create function public.ootd_refresh_media_allowed(target_job uuid,claim uuid,kind_value text) returns boolean language sql stable security invoker set search_path='' as $allowed$
