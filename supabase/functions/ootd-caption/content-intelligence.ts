@@ -1,0 +1,49 @@
+// Shared strategy layer. Plans are controlled by the scheduler, never by model output.
+export type FunnelStage='tofu'|'mofu'|'bofu';
+export type ContentPlan={stage:FunnelStage;angle:string;topic:string};
+const topics:Record<string,{stage:FunnelStage;topic:string}>={
+ warna_senada:{stage:'tofu',topic:'Padu padan warna dan aksen'},
+ lemari_harian:{stage:'tofu',topic:'Ide dari pakaian yang sudah ada'},
+ situasi_harian:{stage:'tofu',topic:'Outfit untuk kegiatan sehari-hari'},
+ wear_your_values:{stage:'tofu',topic:'Gaya modest yang personal'},
+ siluet:{stage:'tofu',topic:'Proporsi dan siluet busana'},
+ perawatan:{stage:'tofu',topic:'Merawat pakaian yang sudah dimiliki'},
+ detail_nyata:{stage:'mofu',topic:'Detail model yang patut diperhatikan'},
+ padu_padan:{stage:'mofu',topic:'Cara memadukan dengan koleksi sendiri'},
+ pertimbangan:{stage:'mofu',topic:'Pertimbangan memilih potongan'},
+ kebutuhan:{stage:'mofu',topic:'Kebutuhan outfit untuk satu kegiatan'},
+ perbandingan:{stage:'mofu',topic:'Perbandingan hanya dari fakta atau prinsip styling'},
+ tekstur:{stage:'mofu',topic:'Warna dan tekstur sebagai pertimbangan'},
+ pembeda:{stage:'bofu',topic:'Satu pembeda produk yang diketahui'},
+ konteks_pakai:{stage:'bofu',topic:'Satu penggunaan yang benar-benar tercatat'},
+ pilihan_model:{stage:'bofu',topic:'Pilihan model dan detail yang tercatat'},
+ cek_detail:{stage:'bofu',topic:'Satu alasan relevan untuk mengecek detail'}
+};
+export function readContentPlan(value:unknown,commercial:boolean,fallback:FunnelStage):ContentPlan{
+ const raw=value&&typeof value==='object'?value as Record<string,unknown>:{};
+ if(typeof raw.angle==='string'&&Object.hasOwn(topics,raw.angle)){
+  const expected=topics[raw.angle];
+  if(raw.stage===expected.stage&&raw.topic===expected.topic&&(commercial?expected.stage!=='tofu':expected.stage!=='bofu'))return {stage:expected.stage,angle:raw.angle,topic:expected.topic};
+ }
+ const stage=commercial?(fallback==='bofu'?'bofu':'mofu'):(fallback==='mofu'?'mofu':'tofu');
+ const angle=stage==='bofu'?'pembeda':stage==='mofu'?'pertimbangan':'situasi_harian';
+ return {stage,angle,topic:topics[angle].topic};
+}
+export function funnelPrompt(plan:ContentPlan,commercial:boolean){
+ const goal=plan.stage==='tofu'
+  ?'Beri satu ide atau pengamatan fashion yang bermanfaat. Tanpa ajakan membeli atau tautan.'
+  :plan.stage==='mofu'
+  ?'Bantu pembaca mempertimbangkan pilihan lewat satu detail atau saran praktis. Jangan mendesak membeli; ajakan melihat detail hanya jika relevan.'
+  :'Sebut jenis produk dan satu pembeda yang tercatat, lalu satu ajakan tenang untuk mengecek detail. Jangan mengarang fakta, urgensi, stok atau diskon.';
+ return '\nSTRATEGI EDITORIAL TERKUNCI: '+plan.stage.toUpperCase()+'. '+goal+' Fokus: '+plan.topic+'. Jangan memaksakan topik jika data tidak mendukung; pilih contoh konkret yang aman. '+(commercial?'Tautan/pengungkapan afiliasi ditangani sistem; jangan menulis URL atau hashtag sendiri.':'Tidak ada tautan afiliasi, CTA pembelian atau promosi produk.')+' Ikuti format platform dan batas fakta yang sudah ditentukan. Jangan menulis label tahap atau menyebut strategi.';
+}
+export function respectsFunnel(text:string,plan:ContentPlan,commercial:boolean){
+ // Validate the model's body, not a subsequently attached affiliate URL.
+ const body=text.split(/\n\s*#afiliasi\b/i)[0].trim();
+ if(!body||/\b(?:stok terbatas|buruan checkout|wajib punya|dijamin viral|pasti nyaman|beli sekarang juga)\b/i.test(body))return false;
+ if(!commercial||plan.stage==='tofu'){
+  if(/https?:\/\/|www\.|#afiliasi|\b(?:cek link|klik link|link di bio|checkout|beli sekarang|pesan sekarang|keranjang kuning|dapatkan sekarang|cek produknya)\b/i.test(body))return false;
+ }
+ if(plan.stage==='mofu'&&/\b(?:langsung beli|langsung checkout|buruan beli|jangan sampai kehabisan)\b/i.test(body))return false;
+ return true;
+}
