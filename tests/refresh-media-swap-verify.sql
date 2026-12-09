@@ -2,7 +2,7 @@ begin;
 do $test$
 declare q uuid:=gen_random_uuid(); aid uuid:=gen_random_uuid(); ej uuid:=gen_random_uuid(); aj uuid:=gen_random_uuid(); product uuid;
  due timestamptz:=now()+interval '10 hours'; js timestamptz:=now()+interval '12 hours'; old_caption text:='Warna netral membantu menyusun padu padan yang sederhana untuk kegiatan sehari-hari.'; new_caption text:='Aku suka ide memadukan warna krem dan cokelat, lalu memilih satu aksen supaya outfit nggak terasa ramai.';
- snap text; lease uuid; claim jsonb; old_rev bigint; old_audio_rev bigint; old_asset text; new_asset text; audio_asset text;
+ snap text; lease uuid; claim jsonb; generation_ticket uuid:=gen_random_uuid(); candidate jsonb; old_rev bigint; old_audio_rev bigint; old_asset text; new_asset text; audio_asset text;
 begin
  select p.id into product from public.products p join public.categories c on c.id=p.category_id where p.status='active' and p.deleted_at is null and c.is_visible limit 1;
  if product is null then raise exception 'Catalog fixture missing';end if;
@@ -34,8 +34,15 @@ begin
  update public.ootd_journal_audio_jobs set state='ready',storage_path=id::text||'/'||gen_random_uuid()::text||'.mp3',duration_seconds=120,bytes=960000 where article_id=aid and article_revision=old_audio_rev;
  insert into public.ootd_journal_jobs(day,slot,state,article_id,article_revision) values((js at time zone 'Asia/Jakarta')::date,js,'ready',aid,old_rev);
  snap:=ootd_private.refresh_source('journal',aid)->>'snapshot';
- insert into public.ootd_draft_refresh_jobs(id,kind,target,slot,snapshot,state,attempts,output,provider)
- values(aj,'journal',aid,js,snap,'candidate',1,jsonb_build_object('title','Ide padu padan dengan warna netral','excerpt','Cara memadukan warna netral dengan aksesori sederhana dari lemari sendiri.','body',repeat('Coba pilih satu warna dasar dan satu aksen yang cocok dengan koleksi sendiri. ',30),'topic','Padu padan','product_ids',jsonb_build_array(product)),'gemini');
+ candidate:=jsonb_build_object('title','Ide padu padan dengan warna netral','excerpt','Cara memadukan warna netral dengan aksesori sederhana dari lemari sendiri.','body',repeat('Coba pilih satu warna dasar dan satu aksen yang cocok dengan koleksi sendiri. ',30),'topic','Padu padan','product_ids',jsonb_build_array(product));
+ insert into public.ootd_draft_refresh_jobs(id,kind,target,slot,snapshot,state,attempts,ticket,dispatched_at)
+ values(aj,'journal',aid,js,snap,'generating',1,generation_ticket,now());
+ if public.ootd_draft_refresh_claim(generation_ticket,'journal') is null then raise exception 'Journal generation claim missing';end if;
+ if public.ootd_draft_refresh_finish(generation_ticket,candidate||jsonb_build_object('product_ids','invalid'),'gemini',null) then raise exception 'Malformed Journal product list accepted';end if;
+ generation_ticket:=gen_random_uuid();
+ update public.ootd_draft_refresh_jobs set state='generating',attempts=2,ticket=generation_ticket,dispatched_at=now(),claimed_at=null where id=aj;
+ if public.ootd_draft_refresh_claim(generation_ticket,'journal') is null then raise exception 'Journal retry claim missing';end if;
+ if not public.ootd_draft_refresh_finish(generation_ticket,candidate,'gemini',null) then raise exception 'Valid Journal candidate rejected';end if;
  claim:=public.ootd_refresh_media_claim('journal');
  if claim->>'id' is distinct from aj::text or claim->>'title' is distinct from 'Ide padu padan dengan warna netral' then raise exception 'Wrong audio claim';end if;
  lease:=(claim->>'lease')::uuid;audio_asset:=aj::text||'/'||lease::text||'.mp3';
