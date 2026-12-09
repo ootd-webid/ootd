@@ -5,7 +5,7 @@
 -- Legacy products continue using their existing authenticated creation audit.
 alter table public.products add column studio_author_proof bytea;
 create function ootd_private.stamp_product_author() returns trigger
-language plpgsql security invoker set search_path='' as $
+language plpgsql security invoker set search_path='' as $$
 begin
  if tg_op='INSERT' then
   new.studio_author_proof:=case when auth.uid() is not null
@@ -15,7 +15,7 @@ begin
   new.studio_author_proof:=old.studio_author_proof;
  end if;
  return new;
-end $;
+end $$;
 revoke all on function ootd_private.stamp_product_author() from public,anon,authenticated;
 create trigger studio_stamp_product_author before insert or update on public.products
  for each row execute function ootd_private.stamp_product_author();
