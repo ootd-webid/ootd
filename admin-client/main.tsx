@@ -128,12 +128,15 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
   setPage({tab,shortcut,draftId,calendar});
   setMenu(false);
  });}
- useEffect(()=>{let alive=true;setRows([]);setSettings(null);setMsg('');setPending(true);
+ useEffect(()=>{let alive=true;setRows([]);setSettings(null);setMsg('');
+ // Each workspace owns its requests. Only the owner category/storefront editor
+ // needs these global queries; access/security tabs do not read catalog settings.
+ if(!identity?.isOwner||(tab!=='Kategori'&&(tab!=='Pengaturan'||settingsArea!=='storefront'))){setPending(false);return;}
+ setPending(true);
  (async()=>{const client=await requireAdmin();
- if(tab==='Produk'||tab==='Ringkasan'||tab==='Automasi'||tab==='Analytics'||tab==='Journal')return;
  if(tab==='Pengaturan'){const r=await client.from('settings').select('key,value').in('key',['hero_title','hero_description','affiliate_disclosure']);if(r.error)throw Error('Pengaturan gagal dimuat.');if(alive)setSettings(parseStorefrontSettings(r.data));}
  else{const query=client.from('categories').select('id,name,position,is_visible').order('position');const r=await query.limit(100);if(r.error)throw Error('Daftar gagal dimuat.');if(alive)setRows(r.data);}
- })().catch(e=>{if(alive)setMsg(e.message);}).finally(()=>{if(alive)setPending(false);});return()=>{alive=false;};},[tab,revision]);
+ })().catch(e=>{if(alive)setMsg(e.message);}).finally(()=>{if(alive)setPending(false);});return()=>{alive=false;};},[tab,revision,identity?.isOwner,settingsArea]);
  async function saveCategory(f:FormData,id?:string){if(pending)return;setPending(true);setMsg('');try{const client=await requireAdmin();const name=String(f.get('name')??'').trim(),position=String(f.get('position')??'');if(!name||name.length>100||!/^\d{1,9}$/.test(position))throw Error('Periksa nama dan urutan.');const v={name,position:Number(position),is_visible:f.has('visible')};const slug=(name.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'kategori')+'-'+crypto.randomUUID().slice(0,8);const r=id?await client.from('categories').update(v).eq('id',id).select('id').single():await client.from('categories').insert({...v,slug});if(r.error)throw Error('Kategori gagal disimpan.');refresh(n=>n+1);}catch(e){setMsg(e instanceof Error?e.message:'Gagal menyimpan.');}finally{setPending(false);}}
  async function saveSettings(f:FormData){if(pending)return;setPending(true);setMsg('');try{const client=await requireAdmin();const title=String(f.get('title')??'').trim(),description=String(f.get('description')??'').trim();if(!title||title.length>120||!description||description.length>500)throw Error('Periksa isian.');const r=await client.from('settings').upsert([{key:'hero_title',value:title},{key:'hero_description',value:description},{key:'affiliate_disclosure',value:f.has('disclosure')}],{onConflict:'key'});if(r.error)throw Error('Pengaturan gagal disimpan.');refresh(n=>n+1);}catch(e){setMsg(e instanceof Error?e.message:'Gagal menyimpan.');}finally{setPending(false);}}
  const categoryForm=(r?:Row)=><form className="category-form" onSubmit={e=>{e.preventDefault();void saveCategory(new FormData(e.currentTarget),r?.id);}}><label>Nama kategori<input name="name" defaultValue={r?.name} maxLength={100} required/></label><label>Urutan<input type="number" name="position" min={0} max={999999999} defaultValue={r?.position??0} required/></label><label><input type="checkbox" name="visible" defaultChecked={r?.is_visible??true}/> Tayang</label><button className="btn" disabled={pending}>{r?'Simpan':'Tambah kategori'}</button></form>;

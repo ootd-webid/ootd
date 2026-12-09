@@ -293,6 +293,15 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(url.pathname==='/auth/v1/token'){authenticated=true;return reply(200,session);}
   if(url.pathname==='/auth/v1/user')return authenticated?reply(200,user):reply(401,{message:'Invalid session'});
   if(url.pathname==='/rest/v1/rpc/ootd_intelligence_report')return reply(200,[]);
+  if(url.pathname==='/rest/v1/rpc/ootd_studio_operations_day'){
+   assert.equal(user.email,'ootd.web.id@gmail.com');const b=req.postDataJSON();
+   const row={id:'fixture-review',channel:'instagram',kind:'reels',slot:b.day_value+'T09:00:00+07:00',title:'Konten fixture belum pasti',stage:'mofu',angle:'detail_nyata',delivery:'uncertain',story:'ready',comment_status:'not_recorded',audio:'not_applicable'};
+   return reply(200,{as_of:new Date().toISOString(),day:b.day_value,rows:[row],attention:[{...row,priority:0}],totals:{total:1,published:0,attention:1,cancelled:0}});
+  }
+  if(url.pathname==='/rest/v1/rpc/ootd_funnel_report'){
+   assert.equal(user.email,'ootd.web.id@gmail.com');const b=req.postDataJSON();
+   return reply(200,{as_of:new Date().toISOString(),start_on:b.start_on,end_on:b.end_on,targets:[['facebook',25,40,35],['instagram',40,35,25],['threads',50,30,20],['journal',60,40,0]].map(([channel,tofu,mofu,bofu])=>({channel,tofu,mofu,bofu,revision:1,updated_at:new Date().toISOString()})),stages:[],upcoming:[],refresh:[]});
+  }
   if(url.pathname==='/rest/v1/rpc/ootd_analytics_report'){
    analyticsRequests++;if(analyticsFail)return reply(503,{message:'fixture report unavailable'});
    assert.equal(user.email,'ootd.web.id@gmail.com');const b=req.postDataJSON(),first=Date.parse(b.start_on+'T00:00:00Z'),last=Date.parse(b.end_on+'T00:00:00Z'),days=Math.round((last-first)/86400000)+1;assert.ok(days>=1&&days<=90);
@@ -589,6 +598,10 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  try{await overviewStats.waitFor({timeout:12000});}catch(error){
   throw new Error('Studio overview did not load: '+(await page.locator('#main-content').innerText()).slice(0,700),{cause:error});
  }
+ const actionCenter=page.getByRole('region',{name:'Pusat tindakan',exact:true});
+ await actionCenter.getByText('Konten fixture belum pasti',{exact:true}).waitFor();
+ assert.match(await actionCenter.innerText(),/Jangan kirim ulang/);
+ assert.equal(await actionCenter.locator('.ops-totals').count(),0,'overview avoids duplicate operational counters');
  const finished=page.locator('.studio-finished').filter({has:page.getByText('Sudah terbit',{exact:false})}).first();
  await finished.locator('summary').waitFor();
  await page.getByText('Laporan belum dapat dimuat. Coba lagi.',{exact:true}).waitFor();
@@ -618,6 +631,10 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('heading',{name:'Tren harian',exact:true}).waitFor();
  assert.ok(analyticsRequests>0);assert.equal(await page.locator('.analytics-stat').count(),4);
  assert.equal(await page.locator('.analytics-stat').first().locator('strong').textContent(),'88');
+ const strategy=page.getByRole('region',{name:'Strategi funnel',exact:true});
+ await strategy.getByRole('button',{name:'Muat ulang strategi',exact:true}).waitFor();
+ await strategy.getByRole('button',{name:'Journal',exact:true}).click();
+ assert.match(await strategy.innerText(),/BOFU 0%/);
  const social=page.getByRole('region',{name:'Social Intelligence',exact:true});
  const socialCards=page.locator('.social-platform-card');
  await socialCards.first().waitFor();assert.equal(await socialCards.count(),3);
@@ -638,7 +655,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Unduh CSV',exact:true}).click();const csv=await download;assert.match(csv.suggestedFilename(),/^ootd-analytics-/);const stream=await csv.createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);const exported=Buffer.concat(chunks).toString('utf8');assert.match(exported,/bukan laporan Google Analytics/);assert.match(exported,/Gamis Analytics fixture/);
  await page.getByLabel('Cari produk',{exact:true}).fill('tidak-ada-fixture');await page.getByText('Produk tidak ditemukan.',{exact:true}).waitFor();await page.getByLabel('Cari produk',{exact:true}).fill('');
  await page.getByRole('button',{name:'Klik',exact:true}).click();assert.equal(await page.locator('.analytics-view-line').count(),0);assert.equal(await page.locator('.analytics-click-line').count(),1);
- analyticsFail=true;await page.getByRole('button',{name:'Muat ulang',exact:true}).click();await page.getByRole('alert').filter({hasText:'Statistik belum dapat dimuat'}).waitFor();analyticsFail=false;await page.getByRole('button',{name:'Coba lagi',exact:true}).click();await page.getByRole('heading',{name:'Tren harian',exact:true}).waitFor();
+ analyticsFail=true;await page.getByRole('button',{name:'Muat ulang',exact:true}).click();await page.getByRole('alert').filter({hasText:'Statistik belum dapat dimuat'}).waitFor();assert.equal(await page.locator('.analytics-stat strong').first().textContent(),'32','same-filter report survives failed refresh');analyticsFail=false;await page.getByRole('button',{name:'Coba lagi',exact:true}).click();await page.getByRole('heading',{name:'Tren harian',exact:true}).waitFor();
  await page.getByLabel('Kanal',{exact:true}).selectOption('pinterest');await page.getByText('Belum ada aktivitas tercatat pada pilihan ini.',{exact:true}).waitFor();assert.equal(await page.locator('.analytics-stat strong').first().textContent(),'0');
  await page.getByLabel('Kanal',{exact:true}).selectOption('');await page.waitForFunction(()=>document.querySelector('.analytics-stat strong')?.textContent==='88');
  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});for(const theme of ['light','dark']){const toggle=page.getByRole('button',{name:'Ganti tema',exact:true}),menu=page.getByRole('button',{name:'Menu Studio',exact:true});if(await page.locator('html').getAttribute('data-theme')!==theme){if(!await toggle.isVisible())await menu.click();await toggle.click();if(await menu.isVisible()&&await menu.getAttribute('aria-expanded')==='true')await menu.click();}assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'analytics overflow '+width);await page.screenshot({path:'browser-evidence/analytics-'+width+'-'+theme+'.png',fullPage:true});}}

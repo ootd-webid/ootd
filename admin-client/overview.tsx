@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {pollReport} from './report-poll';
 import {Icon} from './studio-icons';
 import {Intelligence} from './intelligence';
 import {StudioOperations} from './studio-operations';
@@ -18,10 +19,14 @@ const actions:Record<string,string>={create:'membuat produk',photo:'mengunggah f
 
 export function Overview({open,content,analytics,calendar}:{analytics:()=>void;content:(id?:string)=>void;calendar:()=>void;open:(shortcut:ProductShortcut)=>void}){
  type ThreadItem={id:string;slot:string;product_name:string;topic:string;state:string};
- const [threads,setThreads]=useState<ThreadItem[]|null>();
- useEffect(()=>{let active=true;void request<{queue:ThreadItem[]}>('threads_status').then(({queue})=>{if(active)setThreads(queue.filter(item=>new Date(Date.parse(item.slot)+7*3600000).toISOString().slice(0,10)===todayWib()&&item.state!=='cancelled'));}).catch(()=>{if(active)setThreads(null);});return()=>{active=false;};},[]);
- const [agenda,setAgenda]=useState<SocialDraft[]|null>();
- useEffect(()=>{let active=true;void request<{queue:SocialDraft[]}>('queue_date',{date:todayWib()}).then(({queue})=>{if(active)setAgenda(queue.filter(q=>q.state==='draft'&&!q.archived_at).sort((a,b)=>a.slot.localeCompare(b.slot)));}).catch(()=>{if(active)setAgenda(null);});return()=>{active=false;};},[]);
+ const [scheduleData,setScheduleData]=useState<{day:string;threads:ThreadItem[]|null;agenda:SocialDraft[]|null}|null>(null);
+ const day=todayWib();
+ useEffect(()=>{let active=true;const load=async()=>{
+  const currentDay=todayWib();
+  const [t,q]=await Promise.allSettled([request<{queue:ThreadItem[]}>('threads_status'),request<{queue:SocialDraft[]}>('queue_date',{date:currentDay})]);
+  if(active)setScheduleData({day:currentDay,threads:t.status==='fulfilled'&&Array.isArray(t.value.queue)?t.value.queue.filter(item=>new Date(Date.parse(item.slot)+7*3600000).toISOString().slice(0,10)===currentDay&&item.state!=='cancelled'):null,agenda:q.status==='fulfilled'&&Array.isArray(q.value.queue)?q.value.queue.filter(item=>item.state==='draft'&&!item.archived_at).sort((a,b)=>a.slot.localeCompare(b.slot)):null});
+ };const stop=pollReport(load);return()=>{active=false;stop();};},[]);
+ const threads=scheduleData?.day===day?scheduleData.threads:undefined,agenda=scheduleData?.day===day?scheduleData.agenda:undefined;
  const [summary,setSummary]=useState<Summary>();
  const [failed,setFailed]=useState(false);
  const [attempt,retry]=useState(0);
@@ -53,13 +58,13 @@ export function Overview({open,content,analytics,calendar}:{analytics:()=>void;c
  const needsReview=(agenda??[]).filter(q=>q.publication?.state==='failed'||q.publication?.state==='uncertain'||(!q.publication&&Date.parse(q.slot)<Date.now()-15*60000));
  const schedule=[
   ...(agenda??[]).map(q=>({id:q.id,slot:q.slot,title:q.product_name,channel:q.platform.split('_')[0],label:q.publication?publicationLabels[q.publication.state]:Date.parse(q.slot)<Date.now()-15*60000?'Lewat jadwal':'Terjadwal',state:q.publication?.state??(Date.parse(q.slot)<Date.now()-15*60000?'review':'queued')})),
-  ...(threads??[]).map(q=>({id:undefined,slot:q.slot,title:q.topic||q.product_name,channel:'Threads',label:q.state==='published'?'Terbit':q.state==='failed'?'Gagal':q.state==='queued'?'Terjadwal':'Dalam proses',state:q.state})),
+  ...(threads??[]).map(q=>({id:undefined,slot:q.slot,title:q.topic||q.product_name,channel:'Threads',label:q.state==='published'?'Terbit':q.state==='failed'?'Gagal':q.state==='uncertain'?'Perlu verifikasi':q.state==='queued'?'Terjadwal':'Dalam proses',state:q.state})),
  ].sort((a,b)=>a.slot.localeCompare(b.slot));
  const finished=schedule.filter(item=>item.state==='published');
  const outstanding=schedule.filter(item=>item.state!=='published');
  const loadingSchedule=agenda===undefined||threads===undefined;
  const scheduleError=agenda===null||threads===null;
- const attention=!!summary&&(summary.missing>0||summary.stale>0||needsReview.length>0||outstanding.some(item=>item.state==='failed'));
+ const attention=!!summary&&(summary.missing>0||summary.stale>0||needsReview.length>0||outstanding.some(item=>item.state==='failed'||item.state==='uncertain'));
  const dateLabel=new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'full'}).format(new Date());
  function showSchedule(items:typeof schedule){
   return <ul className="studio-timeline">{items.map((item,index)=><li key={item.channel+item.slot+index}>
@@ -82,7 +87,7 @@ export function Overview({open,content,analytics,calendar}:{analytics:()=>void;c
      {summary.missing>0&&<button type="button" onClick={()=>open({mode:'photo'})}><Icon name="image"/>{summary.missing} produk belum punya foto <span aria-hidden="true">↗</span></button>}
      {summary.stale>0&&<button type="button" onClick={()=>open({mode:'price'})}><Icon name="refresh"/>{summary.stale} harga perlu diperiksa <span aria-hidden="true">↗</span></button>}
      {needsReview.length>0&&<button type="button" onClick={()=>content()}><Icon name="edit"/>{needsReview.length} draf perlu ditinjau <span aria-hidden="true">↗</span></button>}
-     {outstanding.filter(item=>item.state==='failed').map((item,index)=><button type="button" key={item.channel+item.slot+index} onClick={()=>content(item.id)}><Icon name="status"/>{item.channel} gagal terbit <span aria-hidden="true">↗</span></button>)}
+     {outstanding.filter(item=>item.state==='failed'||item.state==='uncertain').map((item,index)=><button type="button" key={item.channel+item.slot+index} onClick={()=>content(item.id)}><Icon name="status"/>{item.channel} {item.state==='uncertain'?'perlu verifikasi':'gagal terbit'} <span aria-hidden="true">↗</span></button>)}
     </div>
    </section>
    <section className="studio-dashboard-stats" aria-label="Ringkasan operasional">
@@ -90,6 +95,7 @@ export function Overview({open,content,analytics,calendar}:{analytics:()=>void;c
     <div><Icon name="edit"/><strong>{summary.draft.toLocaleString('id-ID')}</strong><span>Draf produk</span></div>
     <div><Icon name="status"/><strong>{loadingSchedule||scheduleError?'—':finished.length}</strong><span>Konten sosial terbit hari ini</span></div>
    </section>
+   <StudioOperations day={day} mode="overview" calendar={calendar}/>
    <div className="studio-dashboard-columns">
     <section className="overview-card studio-agenda">
      <div className="studio-card-heading"><h2>Jadwal hari ini</h2><button type="button" className="btn alt" onClick={calendar}>Buka kalender</button></div>
@@ -112,7 +118,6 @@ export function Overview({open,content,analytics,calendar}:{analytics:()=>void;c
    </div>
    <details className="overview-card studio-activity studio-finished"><summary>Aktivitas terbaru</summary>{summary.events.length?<ul className="overview-events">{summary.events.filter((event,index,rows)=>rows.findIndex(other=>other.action===event.action&&other.actor_email===event.actor_email&&other.product_name===event.product_name)===index).map((event,index)=><li key={index}><span><b title={event.actor_email??undefined}>{event.actor_email?.split('@')[0]??'Akun tidak tercatat'}</b> {actions[event.action]??'mengubah produk'} {event.product_name??''}</span><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Jakarta'})}</time></li>)}</ul>:<p>Belum ada aktivitas tercatat.</p>}</details>
   </>}
-  <StudioOperations day={todayWib()} mode="overview" calendar={calendar}/>
   <Intelligence analytics={analytics} open={id=>open({id})} content={()=>content()}/>
  </div>;
 }
