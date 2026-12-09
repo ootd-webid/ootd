@@ -17,7 +17,7 @@ export function Intelligence({open,content,analytics}:{analytics:()=>void;open:(
  if(r.error||!data?.meta||!data.threads||!data.drive||!data.market||!data.cover||!data.traffic||!Array.isArray(data.publication_7d)||!Array.isArray(data.storage)||!Array.isArray(data.errors)||!Array.isArray(data.jobs))throw Error('Laporan belum dapat dimuat.');if(alive){setReport(data as Report);setError('');}}catch{if(alive)setError('Laporan belum dapat dimuat. Coba lagi.');}finally{inFlight=false;if(alive)setBusy(false);}};const stop=pollReport(load);return()=>{alive=false;stop();};},[revision]);
  const r=report,posted=r?.publication_7d.filter(p=>p.state==='published').reduce((n,p)=>n+p.total,0)??0,failed=r?.publication_7d.filter(p=>p.state==='failed'||p.state==='uncertain').reduce((n,p)=>n+p.total,0)??0;
  return <section className="overview-card intelligence" aria-label="OOTD Intelligence">
- <div className="section-head"><div><h2>OOTD Intelligence</h2><small className="muted">{r?'Diperbarui '+time(r.as_of)+' WIB':'Ringkasan operasional'}</small></div><button className="btn alt" type="button" disabled={busy} onClick={()=>reload(v=>v+1)}>Muat ulang</button></div>
+ <div className="section-head"><div><h2>Kesiapan &amp; kesehatan sistem</h2><small className="muted">{r?'Diperbarui '+time(r.as_of)+' WIB':'Ringkasan operasional'}</small></div><button className="btn alt" type="button" disabled={busy} onClick={()=>reload(v=>v+1)}>Perbarui kesehatan sistem</button></div>
  {error&&<p role="status">{error}{r?' Menampilkan data terakhir.':''}</p>}{!r&&busy&&<p role="status">Memuat Intelligence…</p>}
  {r&&<>
  <div className="intelligence-grid">
@@ -26,7 +26,7 @@ export function Intelligence({open,content,analytics}:{analytics:()=>void;open:(
  <div><small>Terbit Meta · 7 hari</small><strong>{num(posted)}</strong><span>{num(failed)} gagal / belum pasti</span></div>
  <div><small>Storage</small><strong>{mb(r.storage.reduce((n,b)=>n+b.bytes,0))}</strong><span>Drive {r.drive.synced}/{r.drive.total} tersinkron</span></div>
  </div>
- {r.seasonal&&<details className="intelligence-detail" open><summary>Kalender &amp; riset konten</summary>
+ {r.seasonal&&<details className="intelligence-detail"><summary>Kalender &amp; riset konten</summary>
  <div className="intelligence-lines">
  <div><strong>{r.seasonal.occasion?.label??'Tema evergreen'}</strong><small>{r.seasonal.occasion?.angle??'Tidak ada momen aktif'}</small></div>
  {!!r.seasonal.occasion?.categories.length&&<p className="muted">Prioritas katalog: {r.seasonal.occasion.categories.join(', ')}. Rotasi normal tetap dipakai Senin dan Kamis.</p>}
@@ -36,7 +36,7 @@ export function Intelligence({open,content,analytics}:{analytics:()=>void;open:(
  {r.seasonal.trend&&<p><a className="text-link" href={r.seasonal.trend.source_url} target="_blank" rel="noopener noreferrer">Artikel rujukan · {r.seasonal.trend.source_date}</a> · bukan bukti tren penjualan.</p>}
  <p className="muted">Riset harian 03.50 WIB · {r.seasonal.last_research?r.seasonal.last_research.day+' · '+r.seasonal.last_research.state:'belum dijalankan'}. Tidak mengubah draf yang sudah siap.</p>
  </div></details>}
- <details className="intelligence-detail"><summary>Perlu perhatian</summary>
+ <details className="intelligence-detail"><summary>Masalah infrastruktur &amp; persiapan</summary>
  <div className="intelligence-lines">
  {r.meta.unfilled>0&&<p>{r.meta.unfilled} slot Meta belum terisi. Jeda produk {r.meta.cooldown} hari dapat membatasi pilihan. <button type="button" className="btn alt" onClick={content}>Lihat konten</button></p>}
  {r.market.unavailable_checks>0&&<p>{r.market.unavailable_checks} pemeriksaan marketplace belum berhasil. Ini bukan bukti stok habis atau tautan rusak.</p>}
