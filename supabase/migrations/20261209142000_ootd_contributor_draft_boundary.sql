@@ -1,5 +1,25 @@
 -- Restrict existing invited team members without changing owner membership or auth preferences.
 -- The existing authenticated actor audit is the authority for product ownership.
+-- A row-local proof permits INSERT ... RETURNING before the AFTER INSERT audit runs.
+-- The proof is per product (not a reusable user identifier) and is never accepted from clients.
+-- Legacy products continue using their existing authenticated creation audit.
+alter table public.products add column studio_author_proof bytea;
+create function ootd_private.stamp_product_author() returns trigger
+language plpgsql security invoker set search_path='' as $
+begin
+ if tg_op='INSERT' then
+  new.studio_author_proof:=case when auth.uid() is not null
+    then pg_catalog.sha256(pg_catalog.convert_to(auth.uid()::text || ':' || new.id::text,'UTF8'))
+    else null end;
+ else
+  new.studio_author_proof:=old.studio_author_proof;
+ end if;
+ return new;
+end $;
+revoke all on function ootd_private.stamp_product_author() from public,anon,authenticated;
+create trigger studio_stamp_product_author before insert or update on public.products
+ for each row execute function ootd_private.stamp_product_author();
+
 create or replace function ootd_private.can_edit(target uuid) returns boolean
 language sql stable security definer set search_path='' as $$
  select ootd_private.member() and (
@@ -26,6 +46,8 @@ create policy studio_contributor_read on public.products as restrictive for sele
  using (
   coalesce((select auth.jwt())->'app_metadata'->>'role','') <> 'admin'
   or (select ootd_private.is_owner())
+  or (status='draft' and deleted_at is null and first_published_at is null and
+      studio_author_proof=pg_catalog.sha256(pg_catalog.convert_to(auth.uid()::text || ':' || id::text,'UTF8')))
   or ootd_private.can_edit(id)
   or (status in ('active','soldout') and deleted_at is null
       and exists(select 1 from public.categories c where c.id=products.category_id and c.is_visible))
