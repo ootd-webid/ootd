@@ -60,7 +60,7 @@ export function funnelPrompt(plan:ContentPlan,commercial:boolean,category?:unkno
 }
 export function respectsFunnel(text:string,plan:ContentPlan,commercial:boolean){
  // Validate the model's body, not a subsequently attached affiliate URL.
- const body=text.split(/\n\s*#afiliasi\b/i)[0].trim();
+ const body=(commercial&&plan.stage!=='tofu'?text.split(/\n\s*#afiliasi\b/i)[0]:text).trim();
  if(!body||/\b(?:stok terbatas|buruan checkout|wajib punya|dijamin viral|pasti nyaman|beli sekarang juga)\b/i.test(body))return false;
  if(!commercial||plan.stage==='tofu'){
   if(/https?:\/\/|www\.|#afiliasi|\b(?:cek link|klik link|link di bio|checkout|beli sekarang|pesan sekarang|keranjang kuning|dapatkan sekarang|cek produknya)\b/i.test(body))return false;
