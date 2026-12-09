@@ -13,3 +13,10 @@ P1 foundation — one planned editorial intent per scheduled surface and slot. A
 
 ## Remaining P1 scope
 Provider-backed generation of scheduled commercial captions (with revision/lease-safe fallback), dynamic topic expansion, safe regeneration of existing drafts after P0 real publication checks, full shared Copas/catalog generator integration and actual funnel outcome analytics. Ratio controls belong to P2. Shopee Video remains manual Copas; no automatic publishing assumption.
+
+
+## Scheduled commercial generation
+
+New commercial slots without an explicitly stored caption get an AI preparation job only when more than two hours remain before publication. The existing fallback caption stays valid. The existing draft scheduler dispatches at most one job at a time; each job has a one-use ticket and at most two attempts. Generation uses the shared planned stage, topic, catalog facts, recent history, validated hashtags and seasonal context. The worker can only update the caption of the exact unpublished draft revision when product version and affiliate link still match and neither publication nor Story preparation exists. A two-hour cutoff preserves the fallback and allows Story preparation to proceed. No public send occurs in the generator. Explicitly stored captions and previously queued drafts remain unchanged.
+
+Deploy the updated ootd-caption (including content-intelligence.ts) before activating the new migrations in order, only after CI and P0 real publication validation. Existing Story worker and publication contracts remain unchanged. Actual scheduled AI results must be inspected separately. Regeneration of previously queued drafts, dynamic topic expansion and shared instant Copas/catalog integration remain P1 work.
