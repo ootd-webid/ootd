@@ -73,3 +73,34 @@ begin
 end $team$;
 revoke all on function public.ootd_studio_team_activity_report() from public,anon,authenticated,service_role;
 grant execute on function public.ootd_studio_team_activity_report() to authenticated;
+
+-- Only applied refresh candidates with unchanged content and exact receipt/sample
+-- IDs enter the evidence cohort. Do not classify old captions retroactively.
+create function public.ootd_funnel_evidence_report(start_on date,end_on date) returns jsonb language plpgsql stable security definer set search_path='' as $report$
+declare today date:=(now() at time zone 'Asia/Jakarta')::date; evidence jsonb;
+begin
+ if auth.uid() is null or public.ootd_team_owner() is distinct from true then raise exception 'owner_required' using errcode='42501';end if;
+ if start_on is null or end_on is null or start_on>end_on or end_on-start_on>89 or start_on<today-365 or end_on>today then raise exception 'invalid_range' using errcode='22023';end if;
+ with linked as (
+ select split_part(q.platform,'_',1) as channel,q.content_kind as kind,p.funnel_stage as stage,p.angle,
+ case when s.day_one_at between r.published_at+interval '24 hours' and r.published_at+interval '28 hours' and s.day_one_reactions>=0 and s.day_one_comments>=0 then s.day_one_reactions::numeric+s.day_one_comments::numeric end metric
+ from public.ootd_social_queue q join public.ootd_social_publications r on r.queue_id=q.id and r.draft_revision=q.revision and r.state='published' and r.remote_id is not null
+ join public.ootd_content_plans p on p.slot=q.slot and p.surface=(case when q.editorial then split_part(q.platform,'_',1)||'_editorial' else q.platform end) and p.commercial=(not q.editorial)
+ left join public.ootd_meta_engagement_samples s on s.queue_id=q.id and s.remote_id=r.remote_id
+ where q.slot>=start_on::timestamp at time zone 'Asia/Jakarta' and q.slot<(end_on+1)::timestamp at time zone 'Asia/Jakarta'
+ and exists(select 1 from public.ootd_draft_refresh_jobs j where j.kind in ('commercial','editorial') and j.target=q.id and j.slot=q.slot and j.state='applied' and j.output->>'caption'=q.caption and j.finished_at<=r.published_at)
+ union all
+ select 'threads',t.content_kind,p.funnel_stage,p.angle,
+ case when i.day_one_at is not null and jsonb_typeof(i.day_one->'views')='number' then greatest(0,(i.day_one->>'views')::numeric) end
+ from public.ootd_threads_queue t join public.ootd_content_plans p on p.surface='threads' and p.slot=t.slot and p.commercial=(t.product_id is not null)
+ left join public.ootd_threads_insights i on i.queue_id=t.id and i.remote_id=t.remote_id
+ where t.state='published' and t.source='auto' and t.remote_id is not null and t.slot>=start_on::timestamp at time zone 'Asia/Jakarta' and t.slot<(end_on+1)::timestamp at time zone 'Asia/Jakarta'
+ and exists(select 1 from public.ootd_draft_refresh_jobs j where j.kind='threads' and j.target=t.id and j.slot=t.slot and j.state='applied' and j.output->>'caption'=t.caption and j.output->>'topic'=t.topic)
+ ), grouped as (
+ select channel,kind,stage,angle,count(*) as linked,count(metric) as samples,round(avg(metric),2) as average from linked group by 1,2,3,4
+ )
+ select coalesce(jsonb_agg(to_jsonb(g) order by g.channel,g.kind,g.stage,g.angle),'[]'::jsonb) into evidence from grouped g;
+ return jsonb_build_object('as_of',now(),'start_on',start_on,'end_on',end_on,'rows',evidence);
+end $report$;
+revoke all on function public.ootd_funnel_evidence_report(date,date) from public,anon,authenticated,service_role;
+grant execute on function public.ootd_funnel_evidence_report(date,date) to authenticated;
