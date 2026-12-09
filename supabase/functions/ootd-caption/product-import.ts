@@ -1,3 +1,4 @@
+import {cleanCatalogIdentity,boundedIdentity} from './catalog-facts.ts';
 import {naturalVoice,factBoundary,titleInstruction,descriptionInstruction,factTokens} from './content-policy.ts';
 import {affiliateMarketplace,safeTitle} from './product-seo.ts';
 import {cleanDescription} from './clean-description.ts';
@@ -28,8 +29,8 @@ export const importPrompt=(raw:string)=>naturalVoice+' '+factBoundary+' Ekstrak 
 export function importedProduct(raw:string,value:unknown){
  const facts=importFacts(raw),o=value&&typeof value==='object'?value as Record<string,unknown>:{};
  const original=(productPasteText(raw).split(/\r?\n/).map(s=>s.trim()).find(s=>s&&!/^https?:|^Rp\s*\d|^harga\s*:|^link\s*:|^cek\s+di/i.test(s))??'').replace(/^(?:nama produk|judul|nama)\s*:\s*/i,'').slice(0,200);
- const cleaned=cleanDescription(original).replace(/\b(?:terbaru|kekinian|keren|viral|best seller|terlaris|termurah|Lebaran)\b/gi,'').replace(/\s+/g,' ').replace(/^[\s/|,.;:-]+|[\s/|,.;:-]+$/g,'').trim();
- const fallback=cleaned.length<=120?cleaned:cleaned.slice(0,120).replace(/\s+\S*$/,'').trim();
+ const cleaned=cleanCatalogIdentity(cleanDescription(original)).replace(/\bLebaran\b/gi,'').replace(/\s+/g,' ').trim();
+ const fallback=boundedIdentity(cleaned,120);
  const evidence=verifiedImportFacts(raw,o.facts);
  const title=safeTitle(o.title,fallback,raw);
  const desc=typeof o.description==='string'&&evidence.length?contextualDraft(cleanDescription(o.description),evidence.join(' ')):null;
