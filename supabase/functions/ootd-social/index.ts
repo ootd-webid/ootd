@@ -60,7 +60,14 @@ async function attachReceipts(queue:any[]){
  const r=ids.length?await db.from('ootd_social_publications').select('queue_id,state,attempts,remote_id,published_at,error_code,comment_state,reconcile_code,reconcile_checked_at').in('queue_id',ids):{data:[],error:null};
  if(r.error)throw Error('Status publikasi gagal dimuat.');
  const receipts=new Map((r.data??[]).map(row=>[row.queue_id,row]));
- return queue.map(row=>({...row,publication:receipts.get(row.id)??null}));
+ // Supplement existing receipts without making Studio depend on migration timing.
+ const [checks,stories]=ids.length?await Promise.all([
+  db.from('ootd_social_publications').select('queue_id,comment_verification_code,comment_verified_at').in('queue_id',ids),
+  db.from('ootd_story_jobs').select('queue_id,state,error_code,remote_id,published_at').in('queue_id',ids)
+ ]):[{data:[],error:null},{data:[],error:null}];
+ const checked=new Map((checks.error?[]:checks.data??[]).map(row=>[row.queue_id,row]));
+ const storyJobs=new Map((stories.error?[]:stories.data??[]).map(row=>[row.queue_id,row]));
+ return queue.map(row=>({...row,publication:receipts.has(row.id)?{...receipts.get(row.id),...checked.get(row.id)}:null,story:storyJobs.get(row.id)??null}));
 }
 async function queueForDate(date:string){
  const r=await db.from('ootd_social_queue').select(queueFields).eq('editorial',false).gte('slot',date+'T00:00:00+07:00').lt('slot',datePlus(date,1)+'T00:00:00+07:00').order('slot',{ascending:true}).order('platform',{ascending:true});
