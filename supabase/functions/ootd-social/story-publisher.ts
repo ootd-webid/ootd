@@ -10,7 +10,7 @@ export async function storyWorker(db:SupabaseClient,ticket:string,ig:string,grap
  try{
   const q=claim.data;
   const kind=q.kind==='video'?'video':'photo';
-  const facebook=q.platform==='facebook_feed'||q.platform==='facebook_reels';
+  const facebook=q.platform==='facebook_feed'||q.platform==='facebook_reels'||q.platform==='facebook_text';
   if(q.platform&&!facebook&&!['instagram_feed','instagram_reels'].includes(q.platform))return await finish('failed',null,'story_platform_invalid');
   if(facebook&&!page)return await finish('failed',null,'story_platform_invalid');
   const validPath=kind==='video'?/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.mp4$/:/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.jpg$/;

@@ -34,6 +34,10 @@ Deno.serve(async req=>{
   if(action==='story-claim'){
    const result=await db.rpc('ootd_story_render_claim');if(result.error)return reply(503,{error:'story_claim_failed'});
    const j=result.data;if(!j)return reply(200,{job:null});
+   if(j.kind==='text'){
+    if(!uuid(j.id)||!uuid(j.lease)||typeof j.caption!=='string'||j.caption.length<60||[...j.caption].length>600||/https?:\/\/|www\.|#/i.test(j.caption))return reply(503,{error:'story_claim_invalid'});
+    return reply(200,{job:{id:j.id,lease:j.lease,kind:'text',caption:j.caption}});
+   }
    const kind=j.kind==='video'?'video':'photo';
    if(!uuid(j.id)||!uuid(j.lease)||(kind==='video'?!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.mp4$/.test(j.source):j.source!==j.id+'.jpg'))return reply(503,{error:'story_claim_invalid'});
    const signed=await db.storage.from(kind==='video'?'ootd-social-media':'ootd-instagram-editorial').createSignedUrl(j.source,900);
