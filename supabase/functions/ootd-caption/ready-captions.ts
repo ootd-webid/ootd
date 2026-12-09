@@ -3,7 +3,7 @@ import type {Platform} from './format.ts';
 export type CaptionProduct={id:string;name:string;note?:string;category?:string;slug?:string;status?:string;updated_at?:string;affiliate_url?:string};
 export type ReadyCaptions=Record<Platform,string[]>;
 const kinds:[RegExp,string,string,string][]=[
- [/\b(sarung)\b/i,'Sarung','baju koko berwarna senada','PerlengkapanIbadah'],
+ [/\b(sarung)\b/i,'Sarung','baju koko polos','BusanaMuslimPria'],
  [/\b(gamis|abaya|kaftan|jubah)\b/i,'Gamis','hijab polos dan tas simpel','BusanaMuslim'],
  [/\b(pashmina|bergo|khimar|hijab|jilbab|kerudung)\b/i,'Hijab','atasan polos dan warna senada','HijabStyle'],
  [/\b(mukena)\b/i,'Mukena','cek ukuran dan detailnya dulu','PerlengkapanIbadah'],
@@ -31,7 +31,8 @@ export function productKeywords(p:CaptionProduct){
  const match=matches[0]?.kind;
  const type=matches[0]?.found?.[0]??clean(p.category||'Fashion');
  const display=name.replace(/\b(?:terbaru|kekinian|mewah|elegant|premium|nyaman|lembut|genz|gen alpha|gen millenium|gen x)\b/gi,' ').replace(/\s+/g,' ').trim();
- const label=clip(display||type,65);
+ const compact=/^lorra blouse\b/i.test(display)&&/\bpleated\b/i.test(display)&&/\bknit mix\b/i.test(display)?'Lorra Blouse Pleated Knit Mix'+(/\bsabrina\b/i.test(display)?' Sabrina':''):display;
+ const label=clip(compact||type,65);
  const terms=(identityName.match(/[\p{L}\p{N}]+/gu)||[]).filter(x=>!stop.test(x));
  const identity=tag(terms.slice(0,5).join(' '));
  const specific=tag(type);
@@ -51,7 +52,7 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
  const {label,type,identity,tags,tip,detail}=productKeywords(p);
  const next=tags.filter(t=>t.toLowerCase()!==identity.toLowerCase());
  const brand='#OutfitOfTheDeen';
- const intro=[detail?('Yang menarik dari '+label+' ada di '+detail+'.'):label+'.','Kalau suka model '+type.toLowerCase()+' yang satu ini, ada '+label+'.','Buat ide outfit berikutnya: '+label+'.','Ada '+label+' buat yang suka eksplor padu padan.','Pilihan lainnya, '+label+'.','Simpan ide ini: '+label+'.'];
+ const intro=[detail?('Yang menarik dari '+label+' ada di '+detail+'.'):label+'.','Aku kepikiran padu padan ini buat '+label+'.','Ide buat lemari: '+label+'.','Kalau lagi cari '+type.toLowerCase()+', ini yang bikin aku melirik: '+label+'.','Aku simpan '+label+' buat referensi padu padan.','Satu ide outfit buat nanti: '+label+'.'];
  const suggestion=tip.startsWith('cek ')?'':('Coba padukan dengan '+tip+'.');
  const endings=['Cek detailnya dulu, ya.','Lihat modelnya dulu, siapa tahu cocok.','Simpan buat referensi outfit nanti.','Boleh cek dulu sebelum pilih.','Kalau suka modelnya, lihat detail produknya.','Pilih yang paling pas buat kebutuhanmu.'];
  const suffix=(a:string[])=>'\n\n'+uniq([...a,'#afiliasi']).join(' ');
