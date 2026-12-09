@@ -1,6 +1,27 @@
 // Shared strategy layer. Plans are controlled by the scheduler, never by model output.
 export type FunnelStage='tofu'|'mofu'|'bofu';
-export type ContentPlan={stage:FunnelStage;angle:string;topic:string};
+export type ContentPlan={stage:FunnelStage;angle:string;topic:string;contextCategory?:string};
+
+const categoryTopics:Record<string,string>={
+ 'busana-muslim':'padu padan busana muslim untuk kegiatan harian tanpa menghakimi pilihan orang lain',
+ dress:'proporsi dress dengan lapisan atau aksesori yang sesuai',
+ hijab:'pilihan warna dan bentuk hijab untuk melengkapi outfit',
+ atasan:'hubungan potongan atasan dengan bawahan yang sudah dimiliki',
+ bawahan:'proporsi bawahan dan atasan dalam satu outfit',
+ outer:'lapisan luar dan keseimbangan warna outfit',
+ setelan:'cara memakai bagian setelan bersama koleksi lain',
+ tas:'pertimbangan bentuk tas dan kebutuhan kegiatan',
+ sepatu:'padu padan alas kaki berdasarkan kegiatan',
+ aksesoris:'aksen aksesori tanpa membuat outfit terlalu ramai'
+};
+export function copyFunnelStage(platform:string,variant=0):FunnelStage{
+ if(platform==='shopee'||platform==='tiktok')return 'bofu';
+ return Math.abs(Math.trunc(variant))%3===1?'bofu':'mofu';
+}
+export function categoryTopic(category:unknown):string{
+ return typeof category==='string'&&Object.hasOwn(categoryTopics,category)?categoryTopics[category]:'';
+}
+
 const topics:Record<string,{stage:FunnelStage;topic:string}>={
  warna_senada:{stage:'tofu',topic:'Padu padan warna dan aksen'},
  lemari_harian:{stage:'tofu',topic:'Ide dari pakaian yang sudah ada'},
@@ -23,19 +44,19 @@ export function readContentPlan(value:unknown,commercial:boolean,fallback:Funnel
  const raw=value&&typeof value==='object'?value as Record<string,unknown>:{};
  if(typeof raw.angle==='string'&&Object.hasOwn(topics,raw.angle)){
   const expected=topics[raw.angle];
-  if(raw.stage===expected.stage&&raw.topic===expected.topic&&(commercial?expected.stage!=='tofu':expected.stage!=='bofu'))return {stage:expected.stage,angle:raw.angle,topic:expected.topic};
+  if(raw.stage===expected.stage&&raw.topic===expected.topic&&(commercial?expected.stage!=='tofu':expected.stage!=='bofu'))return {stage:expected.stage,angle:raw.angle,topic:expected.topic,...(!commercial&&categoryTopic(raw.context_category)?{contextCategory:String(raw.context_category)}:{})};
  }
  const stage=commercial?(fallback==='bofu'?'bofu':'mofu'):(fallback==='mofu'?'mofu':'tofu');
  const angle=stage==='bofu'?'pembeda':stage==='mofu'?'pertimbangan':'situasi_harian';
  return {stage,angle,topic:topics[angle].topic};
 }
-export function funnelPrompt(plan:ContentPlan,commercial:boolean){
+export function funnelPrompt(plan:ContentPlan,commercial:boolean,category?:unknown){
  const goal=plan.stage==='tofu'
   ?'Beri satu ide atau pengamatan fashion yang bermanfaat. Tanpa ajakan membeli atau tautan.'
   :plan.stage==='mofu'
   ?'Bantu pembaca mempertimbangkan pilihan lewat satu detail atau saran praktis. Jangan mendesak membeli; ajakan melihat detail hanya jika relevan.'
   :'Sebut jenis produk dan satu pembeda yang tercatat, lalu satu ajakan tenang untuk mengecek detail. Jangan mengarang fakta, urgensi, stok atau diskon.';
- return '\nSTRATEGI EDITORIAL TERKUNCI: '+plan.stage.toUpperCase()+'. '+goal+' Fokus: '+plan.topic+'. Jangan memaksakan topik jika data tidak mendukung; pilih contoh konkret yang aman. '+(commercial?'Tautan/pengungkapan afiliasi ditangani sistem; jangan menulis URL atau hashtag sendiri.':'Tidak ada tautan afiliasi, CTA pembelian atau promosi produk.')+' Ikuti format platform dan batas fakta yang sudah ditentukan. Jangan menulis label tahap atau menyebut strategi.';
+ return '\nSTRATEGI EDITORIAL TERKUNCI: '+plan.stage.toUpperCase()+'. '+goal+' Fokus: '+plan.topic+'. '+(categoryTopic(category??plan.contextCategory)?'Konteks kategori: '+categoryTopic(category??plan.contextCategory)+'. ':'')+'Jangan memaksakan topik jika data tidak mendukung; pilih contoh konkret yang aman. '+(commercial?'Tautan/pengungkapan afiliasi ditangani sistem; jangan menulis URL atau hashtag sendiri.':'Tidak ada tautan afiliasi, CTA pembelian atau promosi produk.')+' Ikuti format platform dan batas fakta yang sudah ditentukan. Jangan menulis label tahap atau menyebut strategi.';
 }
 export function respectsFunnel(text:string,plan:ContentPlan,commercial:boolean){
  // Validate the model's body, not a subsequently attached affiliate URL.
