@@ -60,9 +60,15 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/studio-access-fixture.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261201141208_ootd_studio_team_access.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/studio-access-verify.sql
-          docker exec ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 -c "alter table public.categories add column is_visible boolean not null default true; alter table public.products add column category_id uuid, add column first_published_at timestamptz; alter table public.settings add column key text;"
-          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261209142000_ootd_contributor_draft_boundary.sql
-          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/studio-contributor-verify.sql
+          # Run new policies and synthetic contributor data in a rollback-only transaction.
+          # Later legacy scheduler fixtures must retain their original isolated dataset.
+          {
+            echo 'begin;'
+            echo "alter table public.categories add column is_visible boolean not null default true; alter table public.products add column category_id uuid, add column first_published_at timestamptz; alter table public.settings add column key text;"
+            cat supabase/migrations/20261209142000_ootd_contributor_draft_boundary.sql
+            cat tests/studio-contributor-verify.sql
+            echo 'rollback;'
+          } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/owner-optional-authenticator-fixture.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261202032732_ootd_owner_optional_authenticator.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/owner-optional-authenticator-verify.sql
