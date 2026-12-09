@@ -1,6 +1,7 @@
+import {videoRenditionLimit} from './video-policy';
 import {readBoundedBody} from './bounded-body';
 const cacheName='ootd-public-video-v1';
-export const videoLimit=5*1024*1024;
+export const videoLimit=videoRenditionLimit;
 const lifetime=24*60*60*1000;
 
 export async function openProductVideo(path:string,sign:()=>Promise<string>){
