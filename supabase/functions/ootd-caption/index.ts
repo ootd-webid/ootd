@@ -12,7 +12,7 @@ import {audienceLabels,isAudience,fallbackAudience} from './audience.ts';
 import {affiliateMarketplace,safeTitle,type LinkStatus} from './product-seo.ts';
 import {marketData,emptyMarketData} from './market-data.ts';
 import {facebookEditorialPrompt,parseFacebookEditorial,editorialFallback} from './facebook-editorial.ts';
-import {threadsPrompt,formatThreadsDraft,type Style} from './threads-strategy.ts';
+import {threadsPrompt,hasBureaucraticThreadsVoice,formatThreadsDraft,type Style} from './threads-strategy.ts';
 import {eligibleInsightEvidence} from './threads-insights-evidence.ts';
 import {routeAI,openaiModel} from './provider.ts';
 import {resolveShopeeProduct} from './market-web.ts';
@@ -122,13 +122,21 @@ async function generateThreads(ticket:string){
   const evidence=analytics.error?[]:eligibleInsightEvidence(analytics.data);
   const seasonal=await contentContext(q.slot);
   const prompt=threadsPrompt(q.style as Style,q.product,q.recent,q.slot,evidence,seasonalHint(seasonal));
-  const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.8,maxOutputTokens:500,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
-  if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
-  const result=await response.json(),raw=result.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
-  reason='threads_caption_invalid';const output=formatThreadsDraft(parseOutput(raw),q.style,q.affiliate_url);
-  if(!acceptableContent(output.caption,q.recent)){reason='threads_quality_rejected';throw Error(reason);}
-  const provider=response.headers.get('x-ootd-ai-provider');
-  if(provider!=='openai'&&provider!=='gemini')throw Error('provider_missing');
+  async function requestDraft(instruction:string){
+   const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:instruction}]}],generationConfig:{temperature:0.8,maxOutputTokens:500,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
+   if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
+   const result=await response.json(),raw=result.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
+   reason='threads_caption_invalid';
+   const output=formatThreadsDraft(parseOutput(raw),q.style,q.affiliate_url);
+   const provider=response.headers.get('x-ootd-ai-provider');
+   if(provider!=='openai'&&provider!=='gemini'){reason='provider_missing';throw Error(reason);}
+   return {output,provider};
+  }
+  let {output,provider}=await requestDraft(prompt);
+  if(hasBureaucraticThreadsVoice(output.caption)){
+   ({output,provider}=await requestDraft(prompt+' Percobaan sebelumnya terdengar seperti instruksi. Buat versi baru dengan pembuka berupa selera kurator atau pengamatan konkret. Pertahankan batas fakta dan gaya slot.'));
+  }
+  if(hasBureaucraticThreadsVoice(output.caption)||!acceptableContent(output.caption,q.recent)){reason='threads_quality_rejected';throw Error(reason);}
   const finished=await admin.rpc('ootd_threads_generation_finish',{run_ticket:ticket,body:output.caption,topic_value:output.topic,ai_provider:provider,reason:null});
   if(finished.error)throw Error('generation_finish_failed');
   return finished.data===true;
