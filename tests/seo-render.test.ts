@@ -95,7 +95,7 @@ test('public information is prerendered with a specific description and its own 
  assert.equal(r.status,200);
  assert.ok(html.includes('<h1>Kebijakan privasi</h1>'));
  assert.ok(html.includes('href="https://ootd.web.id/?halaman=kebijakan-privasi"'));
- assert.ok(html.includes('foto yang dipakai untuk pencarian'));
+ assert.ok(html.includes('pemrosesan kata pencarian'));
 });
 
 
@@ -141,4 +141,20 @@ test('public first paint uses the live catalogue layout and avoids the retired h
  assert.match(html,/class="fashion-card-price"><b>Rp74\.800<\/b>/);
  assert.match(html,/class="catalog-image-frame"><div class="missing-photo"/);
  assert.doesNotMatch(html,/<h2>Etalase fashion<\/h2>/);
+});
+
+test('mixed product and information URLs follow the public UI route without indexing the duplicate',async()=>{
+ const response=await publicMetadata(shell(),url('?produk=baju-koko&halaman=kontak'),'GET',
+  async()=>{throw Error('product lookup should not run');},
+  async()=>{throw Error('product catalog should not load');},
+  async page=>{assert.equal(page,'kontak');return '<main><h1>Kontak</h1></main>';});
+ const html=await response.text();
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get('x-robots-tag'),'noindex, follow');
+ assert.ok(html.includes('<title>Kontak | OOTD</title>'));
+ assert.ok(html.includes('rel="canonical" href="https://ootd.web.id/?halaman=kontak"'));
+ assert.ok(html.includes('<h1>Kontak</h1>'));
+ const product=await publicMetadata(shell(),url('?produk=baju-koko&produk=lain'),'GET',undefined,async()=>data);
+ assert.equal(product.headers.get('x-robots-tag'),'noindex, follow');
+ assert.ok((await product.text()).includes('rel="canonical" href="https://ootd.web.id/?produk=baju-koko"'));
 });
