@@ -78,7 +78,7 @@ async function generate(platform:Platform,product:unknown,recent:string[],hint='
  if(!res.ok)throw Error('AI belum dapat membuat caption. Coba lagi.');
  const data=await res.json(),candidate=data.candidates?.[0];
  const raw=candidate?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
- return {value:parseOutput(raw),grounded:false,provider:res.headers.get('x-ootd-ai-provider')};
+ return {value:parseOutput(raw),grounded:false,provider:res.headers.get('x-ootd-ai-provider'),plan};
 }
 async function requiredTags(id:string){const r=await admin.rpc('ootd_fashion_tags',{target:id});if(r.error||!Array.isArray(r.data)||r.data.length!==4)throw Error('Aturan hashtag belum tersedia.');return r.data as string[];}
 async function digest(text:string){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');}
@@ -190,7 +190,7 @@ async function generateJournal(ticket:string){
   const raw=candidate?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
   reason='journal_validation_failed';
   const output=parseJournal(parseOutput(raw),q.products,q.recent),provider=response.headers.get('x-ootd-ai-provider');
-  if(!output||!['openai','gemini'].includes(provider??''))throw Error(reason);
+  if(!output||!respectsFunnel(output.title+' '+output.excerpt+' '+output.body,plan,false)||!['openai','gemini'].includes(provider??''))throw Error(reason);
   reason='journal_store_failed';
   const saved=await admin.rpc('ootd_journal_finish',{run_ticket:ticket,output,ai_provider:provider,reason:null});
   if(saved.error||saved.data!==true)throw Error(reason);
@@ -412,7 +412,7 @@ Deno.serve(async(req:Request)=>{
   for(let attempt=0;attempt<2;attempt++){
    let generated;try{generated=await generate(platform,context,recent,seasonalHint(seasonal,categorySlug||'unclassified'),attempt,keywords.phraseTags);}catch(e){if(e instanceof SyntaxError)continue;return json(e instanceof AIQuotaError?429:503,{error:e instanceof Error?e.message:'Penyedia AI tidak tersedia.'});}
    let output;try{output=formatCaption(platform,generated.value,tag||platform==='instagram'?tags:selectContextTag(tags,keywords.phraseTags,generated.value?.hashtag_candidates));}catch{continue;}
-   if(!acceptableContent(output.text,recent)||(platform!=='shopee'&&repeatedOpening(output.text,recent))){recent.unshift(output.text);continue;}
+   if(!respectsFunnel(output.text,generated.plan,true)||!acceptableContent(output.text,recent)||(platform!=='shopee'&&repeatedOpening(output.text,recent))){recent.unshift(output.text);continue;}
    const fingerprint=await digest(output.fingerprint);
    const saved=await admin.from('ootd_caption_history').insert({product_id:product.id,platform,fingerprint,caption:output.text});
    if(saved.error?.code==='23505'){recent.unshift(output.text);continue;}
