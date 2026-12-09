@@ -27,3 +27,12 @@ test('topic context is derived only from approved active-category keys',()=>{
  assert.equal(copyFunnelStage('shopee',0),'bofu');assert.equal(copyFunnelStage('tiktok',5),'bofu');
  assert.equal(copyFunnelStage('facebook',0),'mofu');assert.equal(copyFunnelStage('facebook',1),'bofu');
 });
+
+test('affiliate suffix cannot hide forbidden content in noncommercial narratives',()=>{
+ for(const stage of ['tofu','mofu'] as const){
+  const p=readContentPlan(null,false,stage);
+  for(const tail of ['#afiliasi','#afiliasi\nhttps://example.invalid','#afiliasi\nBeli sekarang','https://example.invalid']){
+   assert.equal(respectsFunnel('Ide padu padan untuk kegiatan harian.\n\n'+tail,p,false),false);
+  }
+ }
+});
