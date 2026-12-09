@@ -205,6 +205,27 @@ end $apply$;
 revoke all on function public.ootd_draft_refresh_apply(uuid) from public,anon,authenticated,service_role;
 grant execute on function public.ootd_draft_refresh_apply(uuid) to service_role;
 
+
+create function ootd_private.draft_refresh_apply_ready() returns void language plpgsql security invoker set search_path='' as $ready$
+declare job_id uuid; result text;
+begin
+ -- Only pending candidates whose media is absent or fully prepared can be
+ -- retried here. Publication-facing locks and snapshot checks remain in apply.
+ select j.id into job_id from public.ootd_draft_refresh_jobs j
+ where j.kind in ('commercial','threads') and j.state='candidate' and j.slot>now()+interval '6 hours'
+ and (j.kind='threads' or (not exists(select 1 from public.ootd_scheduled_caption_jobs c where c.queue_id=j.target and c.state in ('queued','generating'))
+ and not exists(select 1 from public.ootd_story_jobs s where s.queue_id=j.target and (s.state<>'ready' or s.media_kind<>'video' or s.ticket is not null or s.attempts<>0 or s.container_id is not null or s.remote_id is not null or s.provider_post_id is not null))))
+ and coalesce(j.reason,'') not in ('duplicate_caption','plan_missing','source_changed','media_or_job_locked')
+ order by j.slot,j.id limit 1;
+ if job_id is null then return;end if;
+ result:=public.ootd_draft_refresh_apply(job_id);
+ if result<>'applied' and result<>'not_candidate' then
+  update public.ootd_draft_refresh_jobs set reason=result where id=job_id and state='candidate';
+ end if;
+end $ready$;
+revoke all on function ootd_private.draft_refresh_apply_ready() from public,anon,authenticated,service_role;
+grant execute on function ootd_private.draft_refresh_apply_ready() to service_role;
+
 CREATE OR REPLACE FUNCTION ootd_private.social_schedule_drafts()
  RETURNS void
  LANGUAGE plpgsql
@@ -216,4 +237,5 @@ begin
  else perform ootd_private.social_schedule_minute(local_slot);end if;
  begin perform ootd_private.scheduled_caption_tick();exception when others then raise warning 'scheduled caption dispatch unavailable';end;
  begin perform ootd_private.draft_refresh_tick();exception when others then raise warning 'draft refresh dispatch unavailable';end;
+ begin perform ootd_private.draft_refresh_apply_ready();exception when others then raise warning 'draft refresh apply deferred';end;
 end $function$;
