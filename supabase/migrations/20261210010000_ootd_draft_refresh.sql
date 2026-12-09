@@ -122,7 +122,7 @@ begin
   recent:=ootd_private.content_recent(j.slot,jsonb_build_array(src->>'old'));
  end if;
  update public.ootd_draft_refresh_jobs set claimed_at=now() where id=j.id;
- return (src-'snapshot'-'old')||jsonb_build_object('content_plan',plan,'recent',recent);
+ return (src-'snapshot'-'old')||jsonb_build_object('content_plan',plan,'recent',recent,'refresh_job',j.id);
 end $claim$;
 revoke all on function public.ootd_draft_refresh_claim(uuid,text) from public,anon,authenticated,service_role;
 grant execute on function public.ootd_draft_refresh_claim(uuid,text) to service_role;
@@ -160,21 +160,24 @@ end $finish$;
 revoke all on function public.ootd_draft_refresh_finish(uuid,jsonb,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.ootd_draft_refresh_finish(uuid,jsonb,text,text) to service_role;
 
--- Apply only safe text-only changes. A video Story asset contains video +
--- disclosure, not the caption; however existing Story receipts are not rebound
--- in this migration. Preserve every existing prepared Story and editorial asset.
+-- Apply only safe caption changes. A ready commercial video Story asset contains
+-- the source video and disclosure, not the caption. Rebind its exact revision
+-- atomically only if no provider work started and all existing source gates pass.
 create function public.ootd_draft_refresh_apply(target_job uuid) returns text language plpgsql security invoker set search_path='' as $apply$
-declare j public.ootd_draft_refresh_jobs%rowtype; src jsonb; q public.ootd_social_queue%rowtype; t public.ootd_threads_queue%rowtype; new_style text;
+declare j public.ootd_draft_refresh_jobs%rowtype; src jsonb; q public.ootd_social_queue%rowtype; t public.ootd_threads_queue%rowtype; s public.ootd_story_jobs%rowtype; new_style text; new_revision bigint;
 begin
  perform pg_advisory_xact_lock(704481122::bigint);
  perform pg_advisory_xact_lock(704481124::bigint);
+ perform pg_advisory_xact_lock(704481131::bigint);
  select * into j from public.ootd_draft_refresh_jobs where id=target_job and state='candidate' for update;
  if not found then return 'not_candidate';end if;
  if j.kind in ('editorial','journal') then return 'media_review_required';end if;
  if j.kind='commercial' then
   select * into q from public.ootd_social_queue where id=j.target for update;
   if not found then return 'source_changed';end if;
-  if exists(select 1 from public.ootd_story_jobs where queue_id=q.id) or exists(select 1 from public.ootd_scheduled_caption_jobs where queue_id=q.id and state in ('queued','generating')) then return 'media_or_job_locked';end if;
+  if exists(select 1 from public.ootd_scheduled_caption_jobs where queue_id=q.id and state in ('queued','generating')) then return 'media_or_job_locked';end if;
+  select * into s from public.ootd_story_jobs where queue_id=q.id for update;
+  if found and (s.state<>'ready' or s.media_kind<>'video' or s.draft_revision<>q.revision or s.ticket is not null or s.container_id is not null or s.provider_post_id is not null or s.remote_id is not null or s.attempts<>0 or s.asset_path is null or not exists(select 1 from storage.objects o where o.bucket_id='ootd-story-media' and o.name=s.asset_path) or not ootd_private.story_source_current(s,false)) then return 'media_or_job_locked';end if;
  else
   select * into t from public.ootd_threads_queue where id=j.target for update;
   if not found then return 'source_changed';end if;
@@ -182,7 +185,11 @@ begin
  src:=ootd_private.refresh_source(j.kind,j.target);
  if src is null or src->>'snapshot' is distinct from j.snapshot then update public.ootd_draft_refresh_jobs set state='cancelled',reason='source_changed' where id=j.id;return 'source_changed';end if;
  if j.kind='commercial' then
-  update public.ootd_social_queue set caption=j.output->>'caption' where id=q.id;
+  update public.ootd_social_queue set caption=j.output->>'caption' where id=q.id returning revision into new_revision;
+  if s.queue_id is not null then
+   update public.ootd_story_jobs set draft_revision=new_revision,updated_at=now() where queue_id=q.id returning * into s;
+   if not ootd_private.story_source_current(s,false) then raise exception 'story_revision_invalid';end if;
+  end if;
  else
   select case when funnel_stage='bofu' then 'direct' else 'soft' end into new_style from public.ootd_content_plans where surface='threads' and slot=t.slot;
   if t.product_id is null then new_style:=t.style;end if;
@@ -195,3 +202,16 @@ begin
 end $apply$;
 revoke all on function public.ootd_draft_refresh_apply(uuid) from public,anon,authenticated,service_role;
 grant execute on function public.ootd_draft_refresh_apply(uuid) to service_role;
+
+CREATE OR REPLACE FUNCTION ootd_private.social_schedule_drafts()
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare local_slot timestamp:=date_trunc('minute',now() at time zone 'Asia/Jakarta');
+begin
+ if extract(minute from local_slot)::integer%15=0 then perform ootd_private.social_prepare_window(local_slot);
+ else perform ootd_private.social_schedule_minute(local_slot);end if;
+ begin perform ootd_private.scheduled_caption_tick();exception when others then raise warning 'scheduled caption dispatch unavailable';end;
+ begin perform ootd_private.draft_refresh_tick();exception when others then raise warning 'draft refresh dispatch unavailable';end;
+end $function$;
