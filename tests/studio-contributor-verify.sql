@@ -7,7 +7,7 @@ insert into products(id,name,affiliate_url,status,category_id) values('20000000-
 insert into storage.objects values('30000000-0000-4000-8000-000000000003','fashion-images','20000000-0000-4000-8000-000000000003/photo.webp');
 set role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000002","email":"member@example.invalid","app_metadata":{"role":"admin"},"aal":"aal2","session_id":"10000000-0000-4000-8000-000000000002"}',false);
-do $ declare inserted uuid; begin
+do $$ declare inserted uuid; begin
  if not public.ootd_studio_access() or public.ootd_team_owner() then raise exception 'Contributor identity invalid';end if;
  if exists(select 1 from products where id='20000000-0000-4000-8000-000000000003') then raise exception 'Foreign draft exposed';end if;
  if exists(select 1 from storage.objects where id='30000000-0000-4000-8000-000000000003') then raise exception 'Foreign draft media exposed';end if;
