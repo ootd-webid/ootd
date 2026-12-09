@@ -24,7 +24,7 @@ export function Overview({open,content,analytics,calendar}:{analytics:()=>void;c
  useEffect(()=>{let active=true;const load=async()=>{
   const currentDay=todayWib();
   const [t,q]=await Promise.allSettled([request<{queue:ThreadItem[]}>('threads_status'),request<{queue:SocialDraft[]}>('queue_date',{date:currentDay})]);
-  if(active)setScheduleData({day:currentDay,threads:t.status==='fulfilled'?t.value.queue.filter(item=>new Date(Date.parse(item.slot)+7*3600000).toISOString().slice(0,10)===currentDay&&item.state!=='cancelled'):null,agenda:q.status==='fulfilled'?q.value.queue.filter(item=>item.state==='draft'&&!item.archived_at).sort((a,b)=>a.slot.localeCompare(b.slot)):null});
+  if(active)setScheduleData({day:currentDay,threads:t.status==='fulfilled'&&Array.isArray(t.value.queue)?t.value.queue.filter(item=>new Date(Date.parse(item.slot)+7*3600000).toISOString().slice(0,10)===currentDay&&item.state!=='cancelled'):null,agenda:q.status==='fulfilled'&&Array.isArray(q.value.queue)?q.value.queue.filter(item=>item.state==='draft'&&!item.archived_at).sort((a,b)=>a.slot.localeCompare(b.slot)):null});
  };const stop=pollReport(load);return()=>{active=false;stop();};},[]);
  const threads=scheduleData?.day===day?scheduleData.threads:undefined,agenda=scheduleData?.day===day?scheduleData.agenda:undefined;
  const [summary,setSummary]=useState<Summary>();
