@@ -18,7 +18,8 @@ const TermsContent=lazy(()=>import('../components/site-information').then(m=>({d
 const ContactContent=lazy(()=>import('../components/site-information').then(m=>({default:m.ContactContent})));
 const PrivacyContent=lazy(()=>import('../components/site-information').then(m=>({default:m.PrivacyContent})));
 function App(){
- const q=new URLSearchParams(location.search),slug=q.get('produk'),outfit=q.get('outfit'),info=q.get('halaman');
+ const q=new URLSearchParams(location.search),info=q.get('halaman')||null;
+ const slug=info?null:q.get('produk'),outfit=info||slug?null:q.get('outfit');
  const [initial]=useState(()=>!outfit&&!info?(readInitialCatalog(slug)??(!slug?readCatalogCache():null)):null);
  const [data,setData]=useState(initial??emptyCatalog),[loading,setLoading]=useState(!initial),[partial,setPartial]=useState(Boolean(initial&&!slug&&!outfit&&((q.get('kategori')&&q.get('kategori')!=='tersimpan')||initial.initialReceived===firstCatalogSize)));
  useEffect(()=>{
