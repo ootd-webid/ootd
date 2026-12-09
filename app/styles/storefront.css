@@ -475,6 +475,6 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
 .catalog-loading-dots>span[aria-hidden=true]:nth-of-type(3){animation-delay:.13s}
 .catalog-loading-dots>span[aria-hidden=true]:nth-of-type(4){animation-delay:.26s}
 @keyframes catalog-dot-pulse{0%,65%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
-.catalog-editorial .product-grid article.catalog-appended{animation:catalog-reveal .26s ease-out both}
+.catalog-editorial .product-grid article.catalog-appended{animation:catalog-reveal .26s ease-out}
 @keyframes catalog-reveal{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.catalog-loading-dots>span[aria-hidden=true],.catalog-editorial .product-grid article.catalog-appended{animation:none}}
