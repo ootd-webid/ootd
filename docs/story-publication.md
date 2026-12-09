@@ -1,9 +1,14 @@
-# Story publication — phase 1
-Scope: Instagram noncommercial editorial photo only. Feed artwork (1080×1350) is padded to 1080×1920 without cropping. The independent ledger is disabled by default. This is a new Story, not a native reshare sticker. Never reuse a commercial feed asset without visible affiliate disclosure.
-- Deploy database migration and both Edge Functions after CI passes. Verify Instagram account is a Business account (Meta's Facebook Login documentation limits API Stories to Business accounts).
-- Enable repository variable OOTD_STORY_RENDER_ENABLED=true only after the media Edge endpoint is deployed; keep the database story control off until account and capability are verified.
-- Activate the database singleton with enabled=true and enabled_since=now() only after those checks; no backfill of historical feed posts. Existing primary scheduling does not depend on story jobs.
-- A Story can publish only after a matching confirmed feed receipt. Each public send has its own claim and begin transition. Lost response after begin remains uncertain and is never automatically replayed. Preparation attempts are bounded.
-- Private derived JPEGs expire after seven days if no active job references them. The renderer never modifies original feed images.
-- Facebook, product Stories (including video and visible affiliate disclosure), pinning, native share stickers, account capability reporting and Studio Story controls remain pending. Do not claim this phase covers every publication.
-- Sources: Meta Instagram official collection https://www.postman.com/meta/instagram/collection/6yqw8pt/instagram-api ; Graph API IGUser media reference https://developers.facebook.com/docs/graph-api/reference/shadow-ig-user/ ; vertical artwork guidance https://business-auth.facebook.com/business/learn/lessons/instagram-stories .
+# Story publication
+
+Instagram editorial photos and disclosed product Reel previews use the independent Story ledger and private derived assets. Facebook editorial photos and disclosed Reel previews reuse that renderer and ledger but have a separate opt-in control. This creates a new Story, not a native reshare sticker. Facebook text-only posts are not included until a dedicated, validated artwork path exists.
+
+- The Facebook capability check returned HTTP 200 for the Story listing and the required Page scopes on 2026-12-09; read access does not establish publish success. Keep Facebook control disabled until the migration and worker are deployed and CI passes. The existing Instagram control is independent.
+- Enable Facebook only for future slots by setting facebook_enabled=true and facebook_enabled_since=now() on the private story control. No historical backfill.
+- Reuse the original editorial image (pad to 1080×1920) or a separate 9:16 disclosed product video (up to 59 seconds). Do not reuse a previously published Meta media ID.
+- Require an exact confirmed parent publication with matching draft revision, slot, media and current product affiliate link before sending a Story.
+- Facebook photo: stage unpublished photo, then photo_stories. Facebook video: start/upload/status/finish via video_stories. Persist pre-send media checkpoint; preserve any accepted provider post ID.
+- Require the exact post ID with PUBLISHED status in the Page Story list before recording a confirmed Facebook Story. Missing confirmation remains uncertain; never retry public sends automatically.
+- Instagram continues its own container and publish flow. Failures in Story processing never replay the parent post.
+- The existing trusted workflow prepares derived media. Retention cleanup remains independent of originals.
+- Comment pinning and native clickable reshares are not implemented; no verified public API for these.
+- Sources: https://developers.facebook.com/docs/graph-api/reference/page/photos/ ; https://www.ayrshare.com/blog/how-to-publish-stories-with-the-facebook-stories-api/ ; https://www.postman.com/meta/instagram/collection/6yqw8pt/instagram-api .
