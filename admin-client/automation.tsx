@@ -9,6 +9,7 @@ import {requestSocial} from './studio-data';
 import {PublicationCalendar} from './publication-calendar';
 import {AdaptivePublishing} from './adaptive-publishing';
 import {JournalCalendar} from './journal-calendar';
+import {StudioOperations} from './studio-operations';
 import {SocialDraftEditor,publicationLabels,type SocialDraft} from './social-draft-editor';
 import {type Calendar,kindNames,legacyCalendar,calendarError,todayWib,effectiveSlots,platformChannels,draftMatches,wibSlot} from '../supabase/functions/ootd-social/calendar';
 type Settings={enabled:boolean;platforms:string[];days:number[];times:string[];caption_mode:'stored'|'catalog';calendar?:Calendar|null;updated_at?:string};
@@ -56,6 +57,7 @@ export function Automation({initialDraft=null,area='content'}:{initialDraft?:str
  <section id="automation-content" role="tabpanel" aria-labelledby="tab-content" hidden={tab!=='content'}>
  {<div className="studio-subnav" role="group" aria-label="Ruang publikasi">{([['agenda','Agenda'],['schedule','Jadwal otomatis'],['facebook','Branding Facebook'],['instagram','Instagram Editorial'],['threads','Threads']] as const).filter(([key])=>area==='calendar'?key==='agenda':area==='settings'?key!=='agenda':key==='agenda'||key==='threads').map(([key,label])=><button type="button" aria-pressed={workspace===key} key={key} onClick={()=>setWorkspace(key)}>{label}</button>)}</div>}
  <div hidden={workspace!=='agenda'}>
+  {area==='calendar'&&<StudioOperations day={selectedDate} mode="calendar"/>}
   {area==='calendar'&&<JournalCalendar date={selectedDate}/>}
   {area==='calendar'&&<section className="panel"><div className="section-head"><h2>Kalender publikasi</h2><small>WIB</small></div><PublicationCalendar readOnly calendar={storedCalendar} onChange={()=>{}} products={data.products??[]} busy={true} date={selectedDate} onDateChange={value=>{setSelectedDate(value);setSelected(null);}} queue={[...data.queue.filter(q=>wibSlot(q.slot).slice(0,10)!==selectedDate),...dayQueue]} enabled={data.settings.enabled}/></section>}
  <div className="studio-publish-state"><span className="studio-state" data-state={state==='valid'?'published':'review'}>Meta · {state==='valid'?'Terhubung':'Periksa koneksi'}</span><span className="studio-state">{data.publish_enabled_since?'Publikasi otomatis':'Publikasi manual'}</span></div>
