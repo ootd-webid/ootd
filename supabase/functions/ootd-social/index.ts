@@ -226,7 +226,7 @@ Deno.serve(async req=>{
    if(origin||!uuid(storyTicket)||env('OOTD_SOCIAL_PUBLISH_READY')!=='true')return respond(403,{error:'Tiket tidak valid.'});
    const raw=await req.text();if(raw.length>200)return respond(400,{error:'Permintaan tidak valid.'});let body;try{body=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}
    if(body?.action!=='publish_story')return respond(400,{error:'Permintaan tidak valid.'});
-   const accepted=await storyWorker(db,storyTicket,IG,GRAPH,async c=>{const v=await validate(c);return {...v.credentials,scopes:v.scopes};});
+   const accepted=await storyWorker(db,storyTicket,IG,GRAPH,async c=>{const v=await validate(c);return {...v.credentials,scopes:v.scopes};},PAGE);
    return respond(accepted?200:403,{accepted});
   }
   const messageTicket=req.headers.get('x-ootd-message-ticket');
