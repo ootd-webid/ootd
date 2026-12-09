@@ -155,11 +155,11 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
   }
   const canComment=credentials.scopes.includes(q.platform.startsWith('instagram_')?'instagram_manage_comments':'pages_manage_engagement');
   const editorial=q.editorial===true&&q.platform==='facebook_text'&&q.content_kind==='text'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===0;
-  const photoEditorial=q.editorial===true&&['instagram_feed','facebook_feed'].includes(q.platform)&&q.content_kind==='photo'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===1&&q.media_paths[0]===q.queue_id+'.jpg';
+  const photoEditorial=q.editorial===true&&['instagram_feed','facebook_feed'].includes(q.platform)&&q.content_kind==='photo'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===1&&(q.media_paths[0]===q.queue_id+'.jpg'||(typeof q.media_paths[0]==='string'&&q.media_paths[0].startsWith(q.queue_id+'/')&&/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.jpg$/.test(q.media_paths[0])));
   if(q.editorial&&!editorial&&!photoEditorial)throw new PublishProblem('invalid_editorial_payload');
   let media:MediaAsset[];
   if(photoEditorial){
-   const signed=await db.storage.from('ootd-instagram-editorial').createSignedUrl(q.queue_id+'.jpg',3600);
+   const signed=await db.storage.from('ootd-instagram-editorial').createSignedUrl(q.media_paths[0],3600);
    if(signed.error||!signed.data?.signedUrl)throw new PublishProblem('editorial_media_pending',true);
    const {mime}=await inspectMedia(signed.data.signedUrl);
    if(mime!=='image/jpeg')throw new PublishProblem('media_mime_mismatch');
