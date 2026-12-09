@@ -1,3 +1,4 @@
+import {pollReport} from './report-poll';
 import {useEffect,useState} from 'react';
 import {OperationsReadiness} from './operations-readiness';
 import {requireAdmin} from './auth';
@@ -13,7 +14,7 @@ function connection(c:Connection|null){if(!c)return 'Belum tersedia';if(c.state!
 export function Intelligence({open,content,analytics}:{analytics:()=>void;open:(id:string)=>void;content:()=>void}){
  const [report,setReport]=useState<Report|null>(null),[error,setError]=useState(''),[revision,reload]=useState(0),[busy,setBusy]=useState(true);
  useEffect(()=>{let alive=true,inFlight=false;const load=async()=>{if(inFlight||document.visibilityState==='hidden')return;inFlight=true;setBusy(true);try{const client=await requireAdmin();const r=await client.rpc('ootd_intelligence_report');const data=r.data as Partial<Report>|null;
- if(r.error||!data?.meta||!data.threads||!data.drive||!data.market||!data.cover||!data.traffic||!Array.isArray(data.publication_7d)||!Array.isArray(data.storage)||!Array.isArray(data.errors)||!Array.isArray(data.jobs))throw Error('Laporan belum dapat dimuat.');if(alive){setReport(data as Report);setError('');}}catch{if(alive)setError('Laporan belum dapat dimuat. Coba lagi.');}finally{inFlight=false;if(alive)setBusy(false);}};void load();const timer=window.setInterval(()=>void load(),60000);return()=>{alive=false;window.clearInterval(timer);};},[revision]);
+ if(r.error||!data?.meta||!data.threads||!data.drive||!data.market||!data.cover||!data.traffic||!Array.isArray(data.publication_7d)||!Array.isArray(data.storage)||!Array.isArray(data.errors)||!Array.isArray(data.jobs))throw Error('Laporan belum dapat dimuat.');if(alive){setReport(data as Report);setError('');}}catch{if(alive)setError('Laporan belum dapat dimuat. Coba lagi.');}finally{inFlight=false;if(alive)setBusy(false);}};const stop=pollReport(load);return()=>{alive=false;stop();};},[revision]);
  const r=report,posted=r?.publication_7d.filter(p=>p.state==='published').reduce((n,p)=>n+p.total,0)??0,failed=r?.publication_7d.filter(p=>p.state==='failed'||p.state==='uncertain').reduce((n,p)=>n+p.total,0)??0;
  return <section className="overview-card intelligence" aria-label="OOTD Intelligence">
  <div className="section-head"><div><h2>OOTD Intelligence</h2><small className="muted">{r?'Diperbarui '+time(r.as_of)+' WIB':'Ringkasan operasional'}</small></div><button className="btn alt" type="button" disabled={busy} onClick={()=>reload(v=>v+1)}>Muat ulang</button></div>
