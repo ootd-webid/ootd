@@ -137,3 +137,20 @@ begin
 end $receipt$;
 revoke all on function public.ootd_story_record_provider_receipt(uuid,text) from public,anon,authenticated,service_role;
 grant execute on function public.ootd_story_record_provider_receipt(uuid,text) to service_role;
+
+CREATE OR REPLACE FUNCTION public.ootd_story_publish_finish(run_ticket uuid,outcome text,meta_id text DEFAULT NULL,reason text DEFAULT NULL) RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+BEGIN
+ IF (reason IS NOT NULL AND reason!~'^[a-z0-9_]{1,80}$') OR (outcome='published' AND (meta_id IS NULL OR meta_id!~'^[0-9_]{1,100})) OR (outcome<>'published' AND meta_id IS NOT NULL) THEN RETURN false;END IF;
+ UPDATE public.ootd_story_jobs SET state=CASE WHEN outcome='retry' AND attempts<3 THEN 'ready' WHEN outcome='retry' THEN 'failed' ELSE outcome END,
+ remote_id=meta_id,published_at=CASE WHEN outcome='published' THEN now() ELSE NULL END,error_code=reason,updated_at=now(),dispatched_at=CASE WHEN outcome='retry' THEN NULL ELSE dispatched_at END,ticket=CASE WHEN outcome='retry' THEN NULL ELSE ticket END
+ WHERE ticket=run_ticket AND (outcome<>'published' OR
+ (EXISTS(SELECT 1 FROM public.ootd_social_queue q WHERE q.id=ootd_story_jobs.queue_id AND q.platform IN ('facebook_feed','facebook_reels')) AND provider_post_id=meta_id)
+ OR (EXISTS(SELECT 1 FROM public.ootd_social_queue q WHERE q.id=ootd_story_jobs.queue_id AND q.platform IN ('instagram_feed','instagram_reels')) AND meta_id~'^[0-9]{1,100}$'))
+ AND ((state='preparing' AND outcome IN ('retry','failed')) OR (state='sending' AND outcome IN ('published','uncertain')));
+ RETURN FOUND;
+END $$;)) OR (outcome<>'published' AND meta_id IS NOT NULL) THEN RETURN false;END IF;
+ UPDATE public.ootd_story_jobs SET state=CASE WHEN outcome='retry' AND attempts<3 THEN 'ready' WHEN outcome='retry' THEN 'failed' ELSE outcome END,
+ remote_id=meta_id,published_at=CASE WHEN outcome='published' THEN now() ELSE NULL END,error_code=reason,updated_at=now(),dispatched_at=CASE WHEN outcome='retry' THEN NULL ELSE dispatched_at END,ticket=CASE WHEN outcome='retry' THEN NULL ELSE ticket END
+ WHERE ticket=run_ticket AND ((state='preparing' AND outcome IN ('retry','failed')) OR (state='sending' AND outcome IN ('published','uncertain')));
+ RETURN FOUND;
+END $$;
