@@ -146,8 +146,8 @@ begin
  elsif j.kind='journal' then
   valid:=length(output->>'title') between 12 and 120 and length(output->>'excerpt') between 60 and 160 and length(output->>'body') between 1200 and 10000
    and output->>'topic' in ('Inspirasi','Panduan','Padu padan','Perbandingan','Musiman')
-   and jsonb_typeof(output->'product_ids')='array' and (select jsonb_agg(v order by v) from jsonb_array_elements_text(output->'product_ids') v)=(select jsonb_agg(p->>'id' order by p->>'id') from jsonb_array_elements(src->'products') p)
-   and (output->>'title'||' '||output->>'excerpt'||' '||output->>'body')!~*'(https?://|www\.|<[^>]+>)';
+   and (case when jsonb_typeof(output->'product_ids')='array' then (select jsonb_agg(v order by v) from jsonb_array_elements_text(output->'product_ids') v)=(select jsonb_agg(p->>'id' order by p->>'id') from jsonb_array_elements(src->'products') p) else false end)
+   and ((output->>'title')||' '||(output->>'excerpt')||' '||(output->>'body'))!~*'(https?://|www\.|<[^>]+>)';
  end if;
  if output is null or not coalesce(valid,false) or ai_provider is null or ai_provider not in ('openai','gemini') then
   update public.ootd_draft_refresh_jobs set state=case when attempts<2 then 'queued' else 'failed' end,ticket=null,claimed_at=null,finished_at=case when attempts>=2 then now() else null end,reason=case when reason_code~'^[a-z0-9_]{1,80}$' then reason_code else 'candidate_invalid' end where id=j.id;return false;
