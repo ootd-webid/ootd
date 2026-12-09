@@ -84,3 +84,18 @@ test('AI tag selection cannot invent tags or replace brand, type and identity',(
  assert.deepEqual(selectContextTag(base,['#RokBengalin'],['#Gamis',' #RokBengalin','#rokbengalin']),['#OutfitOfTheDeen','#RokBengalin','#Rok','#LunaSkirt']);
  assert.deepEqual(selectContextTag(base,['#RokBengalin'],['#viral','#Gamis']),base);
 });
+
+test('Copas prioritizes Sarung, removes marketplace noise and avoids repeated CTA',()=>{
+ const sarung={id:'w',name:'Wadimor Sarung Bordir Pintu Aceh Motif Timbul Pria Dewasa',category:'Busana Muslim'};
+ const keywords=productKeywords(sarung);
+ assert.equal(keywords.type.toLowerCase(),'sarung');
+ assert.ok(keywords.tags.includes('#Sarung'));
+ const pack=readyCaptions(sarung);
+ assert.ok(pack.comment[0].includes('#Sarung'));
+ assert.ok(pack.facebook[0].includes('detail bordir'));
+ assert.equal((pack.facebook[0].match(/\bcek\b/gi)||[]).length,1);
+ const lorra={id:'l',name:'LORRA BLOUSE Atasan Pleated Baju Wanita Terbaru Kekinian Knit Mix Sabrina Mewah Elegant Premium Nyaman Lembut Kekinian Atasan GenZ Gen Alpha Gen Millenium Gen X',category:'Atasan'};
+ assert.ok(!Object.values(readyCaptions(lorra)).flat().some(x=>/terbaru|kekinian|mewah|premium/i.test(x)));
+ const thin=readyCaptions({id:'m',name:'Mukena Nara',category:'Busana Muslim'});
+ assert.equal((thin.facebook[0].match(/\bcek\b/gi)||[]).length,1);
+});
