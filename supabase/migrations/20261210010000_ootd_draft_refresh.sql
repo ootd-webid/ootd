@@ -155,7 +155,7 @@ begin
  if j.kind<>'journal' and btrim(body)=btrim(src->>'old') then
   update public.ootd_draft_refresh_jobs set state=case when attempts<2 then 'queued' else 'failed' end,ticket=null,claimed_at=null,reason='unchanged_caption',finished_at=case when attempts>=2 then now() else null end where id=j.id;return false;
  end if;
- update public.ootd_draft_refresh_jobs set state='candidate',output=output,provider=ai_provider,ticket=null,finished_at=now(),reason=case when j.kind in ('editorial','journal') then 'media_review_required' else null end where id=j.id;
+ update public.ootd_draft_refresh_jobs set state='candidate',output=ootd_draft_refresh_finish.output,provider=ai_provider,ticket=null,finished_at=now(),reason=case when j.kind in ('editorial','journal') then 'media_review_required' else null end where id=j.id;
  return true;
 end $finish$;
 revoke all on function public.ootd_draft_refresh_finish(uuid,jsonb,text,text) from public,anon,authenticated,service_role;
