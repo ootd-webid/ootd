@@ -23,8 +23,13 @@ export function supportedCatalogClaims(text:string,source:string){
  const normalize=(v:string)=>v.toLowerCase().replace(/\s+/g,' ').replace(/\b(?:cotton|katun)\b/g,'katun').replace(/\b(?:bangalin|bengalin)\b/g,'bengalin').replace(/\b(?:viscose rayon|rayon viscose)\b/g,'rayon viscose');
  const known=normalize(source);
  for(const pattern of claims){
-  const match=text.match(pattern);
-  if(match&&!known.includes(normalize(match[0])))return false;
+  for(const match of text.matchAll(new RegExp(pattern.source,'gi'))){
+   const term=normalize(match[0]);
+   if(!known.includes(term))return false;
+   // Exact term with explicit denial cannot become an affirmative claim.
+   const denied=new RegExp('\\b(?:tanpa|bukan|tidak)\\s+(?:berbahan\\s+|bahan\\s+|memiliki\\s+)?'+term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','i');
+   if(denied.test(known)&&!denied.test(normalize(text)))return false;
+  }
  }
  // Do not turn a negated feature into a positive assertion. Preserve the original
  // wording or reject the rewrite when the feature is mentioned.
