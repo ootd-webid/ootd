@@ -3,11 +3,12 @@ import {promisify} from 'node:util';
 import {mkdtemp,readFile,writeFile,rm,stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 const exec=promisify(execFile),origin='https://iwpnvfoyjxhgaiegnaza.supabase.co',endpoint=origin+'/functions/v1/ootd-social-media',max=2*1024*1024,videoMax=12*1024*1024;
 const uuid=s=>typeof s==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
 async function command(program,args){return (await exec(program,args,{timeout:180000,maxBuffer:1024*1024,windowsHide:true})).stdout;}
 async function verify(path,w,h){const info=JSON.parse(await command('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-f','mjpeg','-show_streams','-of','json',path])),v=info.streams?.[0];if(v?.codec_name!=='mjpeg'||v.width!==w||v.height!==h||(await stat(path)).size>max)throw Error('story_geometry_invalid');}
-async function render(input,output){
+export async function renderStoryPhoto(input,output){
  await verify(input,1080,1350);
  // Preserve the exact editorial artwork and add safe vertical margins rather than cropping text.
  await command('ffmpeg',['-nostdin','-v','error','-y','-protocol_whitelist','file,pipe','-f','mjpeg','-i',input,'-vf','pad=1080:1920:0:285:color=0xF0E6D9','-frames:v','1','-q:v','3','-pix_fmt','yuvj420p',output]);
@@ -33,7 +34,7 @@ function wrapCaption(caption){
  if(!lines.length||lines.length>32)throw Error('story_text_overflow');
  return lines;
 }
-async function renderText(caption,dir,output){
+export async function renderStoryText(caption,dir,output){
  const lines=wrapCaption(caption);
  const font=Math.min(46,Math.floor(1160/(lines.length*1.33)));
  if(font<27)throw Error('story_text_overflow');
@@ -66,7 +67,7 @@ async function call(action,headers={},body){const r=await fetch(endpoint,{method
 async function source(job){
  if(!uuid(job.id)||!uuid(job.lease))throw Error('story_job_invalid');
  const video=job.kind==='video',limit=video?videoMax:max,mime=video?'video/mp4':'image/jpeg';
- const url=new URL(job.url);if(url.origin!==origin||url.username||url.password||(video?!/^\/storage\/v1\/object\/sign\/ootd-social-media\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.mp4$/.test(url.pathname):url.pathname!=='/storage/v1/object/sign/ootd-instagram-editorial/'+job.id+'.jpg'))throw Error('story_source_invalid');
+ const url=new URL(job.url);if(url.origin!==origin||url.username||url.password||(video?!/^\/storage\/v1\/object\/sign\/ootd-social-media\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.mp4$/.test(url.pathname):!new RegExp('^/storage/v1/object/sign/ootd-instagram-editorial/'+job.id+'(?:/[a-f0-9-]{36})?\\.jpg$').test(url.pathname)))throw Error('story_source_invalid');
  const r=await fetch(url,{signal:AbortSignal.timeout(30000),redirect:'error'});if(!r.ok||!r.body||(r.headers.get('content-type')??'').split(';')[0]!==mime)throw Error('story_source_invalid');
  const reader=r.body.getReader(),parts=[];let total=0;
  try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();throw Error('story_source_limit');}parts.push(value);}}finally{reader.releaseLock();}
@@ -74,16 +75,16 @@ async function source(job){
 }
 async function run(){const {removed}=await call('story-cleanup');console.log('Expired Story assets removed: '+removed);let ready=0,failed=0;for(let i=0;i<8;i++){
  const {job}=await call('story-claim');if(!job)break;const dir=await mkdtemp(join(tmpdir(),'ootd-story-'));
- try{const video=job.kind==='video',extension=video?'.mp4':'.jpg',input=join(dir,'source'+extension),output=join(dir,'story'+extension);if(job.kind==='text'){if(!uuid(job.id)||!uuid(job.lease))throw Error('story_job_invalid');await renderText(job.caption,dir,output);}else{await writeFile(input,await source(job));if(video)await renderVideo(input,output);else await render(input,output);}const data=await readFile(output);await call('story-upload',{'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease,'Content-Type':video?'video/mp4':'image/jpeg','Content-Length':String(data.length)},data);ready++;}
+ try{const video=job.kind==='video',extension=video?'.mp4':'.jpg',input=join(dir,'source'+extension),output=join(dir,'story'+extension);if(job.kind==='text'){if(!uuid(job.id)||!uuid(job.lease))throw Error('story_job_invalid');await renderStoryText(job.caption,dir,output);}else{await writeFile(input,await source(job));if(video)await renderVideo(input,output);else await renderStoryPhoto(input,output);}const data=await readFile(output);await call('story-upload',{'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease,'Content-Type':video?'video/mp4':'image/jpeg','Content-Length':String(data.length)},data);ready++;}
  catch{failed++;console.log('Story artwork deferred; lease recovery retained.');}finally{await rm(dir,{recursive:true,force:true});}
  }console.log('Story artwork ready: '+ready+'; deferred: '+failed);if(failed)throw Error('story_batch_deferred');
 }
-async function selfTest(){const dir=await mkdtemp(join(tmpdir(),'ootd-story-test-'));try{const input=join(dir,'source.jpg'),output=join(dir,'story.jpg');await command('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i','color=c=blue:s=1080x1350','-frames:v','1','-q:v','3',input]);await render(input,output);
+async function selfTest(){const dir=await mkdtemp(join(tmpdir(),'ootd-story-test-'));try{const input=join(dir,'source.jpg'),output=join(dir,'story.jpg');await command('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i','color=c=blue:s=1080x1350','-frames:v','1','-q:v','3',input]);await renderStoryPhoto(input,output);
  const v=join(dir,'source.mp4'),story=join(dir,'story.mp4');
  await command('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i','testsrc2=s=320x240:r=30','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','4','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',v]);
  await renderVideo(v,story);
  const caption="Padu padan warna netral itu sederhana, tapi detail kecil bisa membuat penampilan lebih personal. ".repeat(6).trim();
- await renderText(caption,dir,join(dir,'text.jpg'));
- await renderText("Kalau ingin tampil rapi, pilihan warna dan tekstur 100% bisa disesuaikan. Jangan buru-buru; coba lihat lemari sendiri.",dir,join(dir,'literal.jpg'));
+ await renderStoryText(caption,dir,join(dir,'text.jpg'));
+ await renderStoryText("Kalau ingin tampil rapi, pilihan warna dan tekstur 100% bisa disesuaikan. Jangan buru-buru; coba lihat lemari sendiri.",dir,join(dir,'literal.jpg'));
  console.log('Story 9:16 image, editorial text and disclosed video self-test passed.');}finally{await rm(dir,{recursive:true,force:true});}}
-try{if(process.argv.includes('--self-test'))await selfTest();else await run();}catch(e){console.error('Story worker stopped: '+(String(e?.message).match(/^story_[a-z0-9_]{1,60}$/)?.[0]??'story_worker_failed'));process.exitCode=1;}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{if(process.argv.includes('--self-test'))await selfTest();else await run();}catch(e){console.error('Story worker stopped: '+(String(e?.message).match(/^story_[a-z0-9_]{1,60}$/)?.[0]??'story_worker_failed'));process.exitCode=1;}
