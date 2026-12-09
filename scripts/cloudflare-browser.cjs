@@ -257,7 +257,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  // Mock Auth only inside this isolated browser; no production credentials or writes.
  const authOrigin='https://iwpnvfoyjxhgaiegnaza.supabase.co';
  await page.unroute(authOrigin+'/**');
- const user={id:'00000000-0000-4000-8000-000000000001',aud:'authenticated',role:'authenticated',email:'fixture@example.invalid',app_metadata:{role:'admin'},user_metadata:{},created_at:'2026-01-01T00:00:00Z',factors:[]};
+ const user={id:'00000000-0000-4000-8000-000000000001',aud:'authenticated',role:'authenticated',email:'ootd.web.id@gmail.com',app_metadata:{role:'admin'},user_metadata:{},created_at:'2026-01-01T00:00:00Z',factors:[]};
  const now=Math.floor(Date.now()/1000);
  const jwt=Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})).toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:user.id,aud:'authenticated',role:'authenticated',aal:'aal2',amr:[{method:'password',timestamp:now},{method:'totp',timestamp:now}],exp:now+3600,iat:now})).toString('base64url')+'.'+Buffer.from('fixture').toString('base64url');
  const session={access_token:jwt,refresh_token:'fixture-refresh-token',token_type:'bearer',expires_in:3600,expires_at:now+3600,user};
@@ -316,8 +316,9 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(url.pathname==='/rest/v1/rpc/ootd_team_owner')return reply(200,user.email==='ootd.web.id@gmail.com');
   if(url.pathname==='/rest/v1/rpc/ootd_totp_required')return reply(200,false);
   if(url.pathname.startsWith('/auth/v1/factors/'))throw Error('Unexpected authenticator challenge when disabled');
-  if(url.pathname==='/rest/v1/rpc/ootd_studio_access'||url.pathname==='/rest/v1/rpc/ootd_can_edit_product')return reply(200,true);
-  if(url.pathname==='/rest/v1/rpc/ootd_product_permissions')return reply(200,[{product_id:item.id,editable:true,contributor:user.email}]);
+  if(url.pathname==='/rest/v1/rpc/ootd_studio_access')return reply(200,true);
+  if(url.pathname==='/rest/v1/rpc/ootd_can_edit_product')return reply(200,user.email==='ootd.web.id@gmail.com'||item.status==='draft');
+  if(url.pathname==='/rest/v1/rpc/ootd_product_permissions')return reply(200,[{product_id:item.id,editable:user.email==='ootd.web.id@gmail.com'||item.status==='draft',contributor:user.email}]);
   if(url.pathname==='/rest/v1/rpc/ootd_record_copy'){assert.equal(req.postDataJSON().target_product,item.id);assert.ok(['copy_link','copy_caption','copy_caption_link','copy_public_link'].includes(req.postDataJSON().copy_action));return reply(200,null);}
   if(url.pathname==='/functions/v1/ootd-cover'){
    const b=req.postDataJSON();coverRequests.push(b.action);assert.equal(b.action,'cover_status','UI navigation and cancellation must not generate or configure covers');
@@ -554,10 +555,29 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   await page.getByRole('button',{name:'Akun saya',exact:true}).waitFor();
  await page.setViewportSize({width:360,height:800});
  await page.getByRole('button',{name:'Akun saya',exact:true}).click();
- assert.equal(await page.getByRole('button',{name:'Manajemen tim',exact:true}).count(),0,'regular admin cannot see team management');
+ assert.equal(await page.getByRole('button',{name:'Kelola akun',exact:true}).count(),1,'owner can manage accounts');
  await page.getByRole('button',{name:'Keluar',exact:true}).click();
  await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  assert.equal(await page.evaluate(()=>sessionStorage.getItem('ootd-studio-auth-v1')),null);
+ user.email='fixture@example.invalid';
+ await page.reload();await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
+ await page.getByLabel('Email',{exact:true}).fill(user.email);await page.getByLabel('Kata sandi',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'Masuk',exact:true}).click();
+ await page.locator('.studio-product-card').first().waitFor();
+ await page.getByRole('button',{name:'Produk & Copas',exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Konten',exact:true}).count(),0,'contributor cannot access automation navigation');
+ assert.equal(await page.getByRole('button',{name:'Opsi '+item.name,exact:true}).count(),0,'published product cannot be edited or downloaded');
+ await page.getByRole('button',{name:'Caption '+item.name,exact:true}).click();
+ await page.getByRole('heading',{name:'Salin Caption Afiliasi',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Tutup',exact:true}).click();
+ await page.getByRole('button',{name:'Tambah produk',exact:true}).click();
+ await page.getByRole('heading',{name:'Tambah produk',exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Tayangkan',exact:true}).count(),0,'contributor cannot publish');
+ assert.equal(await page.getByRole('button',{name:'Simpan draf',exact:true}).count(),1);
+ await page.getByRole('button',{name:'Kembali',exact:true}).click();
+ await page.getByRole('button',{name:'Akun saya',exact:true}).click();
+ assert.equal(await page.getByRole('button',{name:'Kelola akun',exact:true}).count(),0,'contributor cannot manage accounts');
+ await page.getByRole('button',{name:'Keluar',exact:true}).click();
+ await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  await page.reload();await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  user.email='ootd.web.id@gmail.com';user.factors=[{id:'fixture-factor',factor_type:'totp',status:'verified',created_at:new Date().toISOString(),updated_at:new Date().toISOString()}];
  session.access_token=jwt.split('.')[0]+'.'+Buffer.from(JSON.stringify({sub:user.id,aud:'authenticated',role:'authenticated',aal:'aal1',amr:[{method:'password',timestamp:now}],exp:now+3600,iat:now})).toString('base64url')+'.'+jwt.split('.')[2];

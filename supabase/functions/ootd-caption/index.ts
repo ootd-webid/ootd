@@ -288,6 +288,7 @@ Deno.serve(async(req:Request)=>{
    }catch{await finish('failed',null,0).catch(()=>{});return json(503,{error:'Analisis gagal; media tetap tersimpan. Coba lagi nanti.'});}
   }
   if(input?.action==='market_queue'){
+   const owner=await client.rpc('ootd_team_owner');if(owner.error||owner.data!==true)return json(403,{error:'Akses Owner diperlukan.'});
    const ids=Array.isArray(input.ids)?input.ids.filter((v:unknown):v is string=>typeof v==='string'&&/^[-a-f0-9]{36}$/i.test(v)).slice(0,50):[];
    if(!ids.length)return json(200,{items:[]});
    const cutoff=new Date(Date.now()-2*86400000).toISOString();
@@ -298,6 +299,7 @@ Deno.serve(async(req:Request)=>{
   }
   if(input?.action==='inspect_market'){
    if(typeof input.product_id!=='string'||!/^[-a-f0-9]{36}$/i.test(input.product_id))return json(400,{error:'Produk tidak valid.'});
+   const permission=await client.rpc('ootd_can_edit_product',{target:input.product_id});if(permission.error||permission.data!==true)return json(403,{error:'Akses edit produk diperlukan.'});
    const {data:p,error}=await client.from('products').select('name,note,affiliate_url,marketplace,updated_at').eq('id',input.product_id).is('deleted_at',null).maybeSingle();
    if(error||!p)return json(404,{error:'Produk tidak tersedia.'});
    const link=p.affiliate_url;
@@ -375,6 +377,7 @@ Deno.serve(async(req:Request)=>{
    const same=await client.from('categories').select('id,name,is_visible').ilike('name',label).eq('is_visible',true).order('position').limit(1).maybeSingle();
    if(same.error)return json(503,{error:'Kategori tidak dapat diperiksa.'});
    if(same.data)return json(200,{category_id:same.data.id,name:same.data.name,source,audience,optimized_name:optimizedName,link_status:linkStatus,market_data:market});
+   const owner=await client.rpc('ootd_team_owner');if(owner.error||owner.data!==true)return json(409,{error:'Kategori belum tersedia. Hubungi Owner untuk menambah kategori.'});
    const added=await client.from('categories').upsert({name:label,slug,position:categoryTaxonomy.findIndex(([id])=>id===slug)+20,is_visible:true},{onConflict:'slug',ignoreDuplicates:true});
    if(added.error)return json(503,{error:'Kategori otomatis gagal disimpan.'});
    const saved=await client.from('categories').select('id,name,is_visible').eq('slug',slug).maybeSingle();

@@ -101,13 +101,14 @@ function readAdminPage(){
 }
 function Dashboard({logout,error}:{logout:()=>void;error:string}){
  const [page,setPage]=useState(readAdminPage),[menu,setMenu]=useState(false),[rows,setRows]=useState<Row[]>([]),[settings,setSettings]=useState<ReturnType<typeof parseStorefrontSettings>|null>(null),[msg,setMsg]=useState(''),[pending,setPending]=useState(false),[revision,refresh]=useState(0);
- const {tab,shortcut}=page;
+ const {tab:requestedTab,shortcut}=page;
  const [moreOpen,setMoreOpen]=useState(false);
  const [unsaved,setUnsaved]=useState(false),[leave,setLeave]=useState<(()=>void)|null>(null);
  function guard(action:()=>void){if(unsaved)setLeave(()=>action);else action();}
  const [productArea,setProductArea]=useState<'catalog'|'sync'|'cover'>('catalog');
  const [settingsArea,setSettingsArea]=useState<'access'|'publication'|'integration'|'storefront'>(new URL(location.href).searchParams.get('bagian')==='integrasi'?'integration':'access');
  const [identity,setIdentity]=useState<{id:string;isOwner:boolean}|null>(null);
+ const tab=identity?.isOwner?requestedTab:['Ringkasan','Produk','Pengaturan'].includes(requestedTab)?requestedTab:'Produk';
  useEffect(()=>{let active=true;void requireAdmin().then(c=>c.auth.getUser()).then(r=>{if(active&&r.data.user)setIdentity({id:r.data.user.id,isOwner:r.data.user.email?.toLowerCase()===owner});}).catch(()=>{});return()=>{active=false;};},[]);
  useEffect(()=>{
   const sync=()=>{setPage(readAdminPage());setMenu(false);};
@@ -138,7 +139,7 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
  const categoryForm=(r?:Row)=><form className="category-form" onSubmit={e=>{e.preventDefault();void saveCategory(new FormData(e.currentTarget),r?.id);}}><label>Nama kategori<input name="name" defaultValue={r?.name} maxLength={100} required/></label><label>Urutan<input type="number" name="position" min={0} max={999999999} defaultValue={r?.position??0} required/></label><label><input type="checkbox" name="visible" defaultChecked={r?.is_visible??true}/> Tayang</label><button className="btn" disabled={pending}>{r?'Simpan':'Tambah kategori'}</button></form>;
  const destinations: {label:string; target:string; icon:IconName; active:boolean}[]=[
   {label:'Ringkasan',target:'Ringkasan',icon:'home',active:tab==='Ringkasan'},
-  {label:'Produk',target:'Produk',icon:'hanger',active:tab==='Produk'},
+  {label:identity?.isOwner?'Produk':'Produk & Copas',target:'Produk',icon:'hanger',active:tab==='Produk'},
   ...(identity?.isOwner?[{label:'Konten',target:'Automasi',icon:'edit' as const,active:tab==='Journal'||tab==='Automasi'}]:[]),
  ];
  const moreDestinations: {label:string; target:string; icon:IconName; description:string}[]=[
@@ -146,7 +147,7 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
    {label:'Analitik',target:'Analytics',icon:'chart' as const,description:'Tampilan, klik, dan performa produk'},
    {label:'Kategori',target:'Kategori',icon:'category' as const,description:'Atur kategori dan urutan etalase'},
   ]:[]),
-  {label:'Pengaturan',target:'Pengaturan',icon:'settings',description:'Akses tim, publikasi, dan integrasi'},
+  {label:identity?.isOwner?'Pengaturan':'Keamanan akun',target:'Pengaturan',icon:'settings',description:identity?.isOwner?'Akses tim, publikasi, dan integrasi':'Pengaturan keamanan akun sendiri'},
  ];
  const moreActive=moreDestinations.some(destination=>destination.target===tab);
  return <div className="admin admin-workspace studio-redesign">
@@ -179,7 +180,7 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
   {tab==='Analytics'&&(identity?.isOwner?<Analytics open={id=>navigate('Produk',{id})}/>:identity?<p role="alert">Halaman ini hanya tersedia untuk Owner.</p>:null)}
  {tab==='Kategori'&&identity?.isOwner&&<><div className="studio-category-layout"><section className="panel"><h2>Kategori baru</h2>{categoryForm()}</section><section className="panel"><h2>Daftar kategori</h2>{rows.map(r=><details className="studio-category-row" key={r.id}><summary><strong>{r.name}</strong><small className="studio-state" data-state={r.is_visible?'published':'draft'}>{r.is_visible?'Tayang':'Tersembunyi'}</small></summary>{categoryForm(r)}</details>)}{!pending&&rows.length===0&&<p>Belum ada kategori.</p>}</section></div></>}
  {tab==='Automasi'&&(identity?.isOwner?<OwnerVerification><Automation key={String(page.calendar)+page.draftId} initialDraft={page.draftId} area={page.calendar?'calendar':'content'}/></OwnerVerification>:identity?<p role="alert">Halaman ini hanya tersedia untuk Owner.</p>:null)}
- {tab==='Produk'&&<>{identity?.isOwner&&<div className="studio-subnav" aria-label="Bagian produk">{([['catalog','Katalog'],['sync','Pembaruan harga'],['cover','Gambar AI']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={productArea===key} onClick={()=>guard(()=>setProductArea(key))}>{label}</button>)}</div>}{productArea==='catalog'?<Products key={JSON.stringify(shortcut)} shortcut={shortcut} onUnsavedChange={setUnsaved}/>:<OwnerVerification><Automation key={productArea} area={productArea}/></OwnerVerification>}</>}
+ {tab==='Produk'&&<>{identity?.isOwner&&<div className="studio-subnav" aria-label="Bagian produk">{([['catalog','Katalog'],['sync','Pembaruan harga'],['cover','Gambar AI']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={productArea===key} onClick={()=>guard(()=>setProductArea(key))}>{label}</button>)}</div>}{productArea==='catalog'||!identity?.isOwner?identity?<Products contributor={!identity.isOwner} key={JSON.stringify(shortcut)+String(identity.isOwner)} shortcut={shortcut} onUnsavedChange={setUnsaved}/>:<p role="status">Memeriksa akses…</p>:<OwnerVerification><Automation key={productArea} area={productArea}/></OwnerVerification>}</>}
  {tab==='Pengaturan'&&<div className="studio-subnav studio-settings-nav" aria-label="Bagian pengaturan">{([
   ['storefront','Etalase','home'],
   ['publication','Publikasi & suara','edit'],
@@ -188,7 +189,7 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
  ] as const).filter(([key])=>key==='access'||identity?.isOwner).map(([key,label,icon])=><button type="button" key={key} aria-pressed={settingsArea===key} onClick={()=>setSettingsArea(key)}><Icon name={icon}/>{label}</button>)}</div>}
  {tab==='Pengaturan'&&settingsArea==='publication'&&identity?.isOwner&&<><JournalAutomation/><OwnerVerification><Automation area="settings"/></OwnerVerification><p className="muted">Narasi Gemini dibuat dari draf tersimpan. Kelola status dan pratinjau di editor artikel.</p></>}
  {tab==='Pengaturan'&&settingsArea==='integration'&&identity?.isOwner&&<OwnerVerification><SocialIntegrations/></OwnerVerification>}
- {tab==='Pengaturan'&&settingsArea==='access'&&<>{identity?.isOwner&&<LoginModeSetting/>}<AuthenticatorSetting/></>}
+ {tab==='Pengaturan'&&(settingsArea==='access'||!identity?.isOwner)&&<>{identity?.isOwner&&<LoginModeSetting/>}<AuthenticatorSetting/></>}
  {tab==='Pengaturan'&&settingsArea==='storefront'&&identity?.isOwner&&settings&&<form className="product-form panel" onSubmit={e=>{e.preventDefault();void saveSettings(new FormData(e.currentTarget));}}><h2>Beranda etalase</h2><label>Judul utama<input name="title" defaultValue={settings.title} maxLength={120} required/></label><label>Paragraf pembuka<textarea name="description" defaultValue={settings.description} maxLength={500} required/></label><label className="check"><input type="checkbox" name="disclosure" defaultChecked={settings.disclosure}/> Catatan afiliasi</label><button className="btn" disabled={pending}>Simpan</button></form>}
  </Suspense></WorkspaceBoundary></main></div>;
 }
