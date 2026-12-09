@@ -18,7 +18,7 @@ create index ootd_content_plans_slot_idx on public.ootd_content_plans(slot);
 create function ootd_private.plan_content(p_surface text,p_slot timestamptz,p_commercial boolean)
 returns jsonb language plpgsql security invoker set search_path='' as $plan$
 declare existing public.ootd_content_plans%rowtype; channel text; chosen text; chosen_angle text; chosen_topic text;
- target_tofu integer;target_mofu integer;target_bofu integer; total integer; last_two text[];
+ target_tofu integer;target_mofu integer;target_bofu integer; total integer; last_two text[]; next_two text[];
 begin
  if p_surface not in ('threads','facebook_editorial','instagram_editorial','journal','facebook_reels','facebook_feed','facebook_text','instagram_reels','instagram_feed') or p_slot is null or p_commercial is null then raise exception 'invalid_content_plan';end if;
  channel:=split_part(p_surface,'_',1);
@@ -31,14 +31,17 @@ begin
  select case channel when 'threads' then 50 when 'instagram' then 40 when 'facebook' then 25 else 60 end,
  case channel when 'threads' then 30 when 'instagram' then 35 when 'facebook' then 40 else 40 end into target_tofu,target_mofu;
  target_bofu:=100-target_tofu-target_mofu;
- select count(*) into total from public.ootd_content_plans p where split_part(p.surface,'_',1)=channel and p.slot>=p_slot-interval '14 days' and p.slot<p_slot;
+ select count(*) into total from public.ootd_content_plans p where split_part(p.surface,'_',1)=channel and p.slot between p_slot-interval '14 days' and p_slot+interval '3 days';
  select array_agg(funnel_stage order by slot desc,surface) into last_two from (
- select funnel_stage,slot,surface from public.ootd_content_plans p where split_part(p.surface,'_',1)=channel and p.slot<p_slot order by slot desc,surface limit 2
+ select funnel_stage,slot,surface from public.ootd_content_plans p where split_part(p.surface,'_',1)=channel and (p.slot,p.surface)<(p_slot,p_surface) order by slot desc,surface desc limit 2
  ) last;
+ select array_agg(funnel_stage order by slot,surface) into next_two from (
+ select funnel_stage,slot,surface from public.ootd_content_plans p where split_part(p.surface,'_',1)=channel and (p.slot,p.surface)>(p_slot,p_surface) order by slot,surface limit 2
+ ) following;
  select s.stage into chosen from (values ('tofu',target_tofu),('mofu',target_mofu),('bofu',target_bofu)) s(stage,weight)
  where s.weight>0 and ((p_commercial and s.stage in ('mofu','bofu')) or (not p_commercial and s.stage in ('tofu','mofu')))
- and not (s.stage='bofu' and coalesce(last_two=array['bofu','bofu'],false))
- order by (s.weight*(total+1)::numeric/100-(select count(*) from public.ootd_content_plans p where split_part(p.surface,'_',1)=channel and p.slot>=p_slot-interval '14 days' and p.slot<p_slot and p.funnel_stage=s.stage)) desc,s.stage limit 1;
+ and not (s.stage='bofu' and (coalesce(last_two=array['bofu','bofu'],false) or coalesce(next_two=array['bofu','bofu'],false) or coalesce(last_two[1]='bofu' and next_two[1]='bofu',false)))
+ order by (s.weight*(total+1)::numeric/100-(select count(*) from public.ootd_content_plans p where split_part(p.surface,'_',1)=channel and p.slot between p_slot-interval '14 days' and p_slot+interval '3 days' and p.funnel_stage=s.stage)) desc,s.stage limit 1;
  -- Shared evergreen bank: same angle isn't repeated just because the channel changes.
  select a.angle,a.topic into chosen_angle,chosen_topic from (values
  ('tofu','warna_senada','Padu padan warna dan aksen'),('tofu','lemari_harian','Ide dari pakaian yang sudah ada'),('tofu','situasi_harian','Outfit untuk kegiatan sehari-hari'),('tofu','wear_your_values','Gaya modest yang personal'),('tofu','siluet','Proporsi dan siluet busana'),('tofu','perawatan','Merawat pakaian yang sudah dimiliki'),
@@ -53,10 +56,16 @@ revoke all on function ootd_private.plan_content(text,timestamptz,boolean) from 
 grant execute on function ootd_private.plan_content(text,timestamptz,boolean) to service_role;
 create function ootd_private.content_recent(p_slot timestamptz,original jsonb)
 returns jsonb language sql stable security invoker set search_path='' as $recent$
- select coalesce(original,'[]'::jsonb)||coalesce((select jsonb_agg(left(c.caption,600)) from (
+ select coalesce((select jsonb_agg(left(c.caption,600) order by c.rank) from (
+ select caption,rank from (
+ select value as caption,ordinality*2-1 as rank from jsonb_array_elements_text(coalesce(original,'[]'::jsonb)) with ordinality
+ union all
+ select recent.caption,row_number() over(order by recent.slot desc)*2 from (
  select caption,slot from public.ootd_social_queue where editorial and state='draft' and archived_at is null and slot between p_slot-interval '14 days' and p_slot+interval '3 days'
  union all select caption,slot from public.ootd_threads_queue where state in ('queued','published') and slot between p_slot-interval '14 days' and p_slot+interval '3 days'
  order by slot desc limit 12
+ ) recent
+ ) combined where caption<>'' order by rank limit 12
  ) c),'[]'::jsonb)
 $recent$;
 revoke all on function ootd_private.content_recent(timestamptz,jsonb) from public,anon,authenticated,service_role;
