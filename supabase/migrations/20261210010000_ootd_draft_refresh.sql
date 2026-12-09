@@ -77,6 +77,7 @@ begin
   union all select 'journal',article_id,slot from public.ootd_journal_jobs where state='ready' and article_id is not null and slot between now()+interval '6 hours' and now()+interval '72 hours'
   order by 3 limit 100
  loop
+  if exists(select 1 from public.ootd_draft_refresh_jobs x where x.kind=r.kind and x.target=r.id and x.state in ('queued','generating','candidate','applied')) then continue;end if;
   src:=ootd_private.refresh_source(r.kind,r.id);
   if src is null then continue;end if;
   insert into public.ootd_draft_refresh_jobs(kind,target,slot,snapshot) values(r.kind,r.id,r.slot,src->>'snapshot') on conflict do nothing;
@@ -182,6 +183,7 @@ begin
   select * into t from public.ootd_threads_queue where id=j.target for update;
   if not found then return 'source_changed';end if;
  end if;
+ if j.kind='commercial' then perform 1 from public.products where id=q.product_id for share;elsif t.product_id is not null then perform 1 from public.products where id=t.product_id for share;end if;
  src:=ootd_private.refresh_source(j.kind,j.target);
  if src is null or src->>'snapshot' is distinct from j.snapshot then update public.ootd_draft_refresh_jobs set state='cancelled',reason='source_changed' where id=j.id;return 'source_changed';end if;
  if j.kind='commercial' then
