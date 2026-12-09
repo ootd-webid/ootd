@@ -34,7 +34,7 @@ async function verifyFirstPaint(browser){
   });
   await pages.route(project+'/**',route=>route.fulfill({status:503,headers:{'access-control-allow-origin':origin}}));
   await pages.goto(origin+'/',{waitUntil:'commit'});
-  await pages.waitForFunction(()=>getComputedStyle(document.querySelector('.product-grid')).gridTemplateColumns.split(' ').length===2);
+  await pages.waitForFunction(()=>{const grid=document.querySelector('.product-grid');return grid&&getComputedStyle(grid).gridTemplateColumns.split(' ').length===2;});
   const layout=()=>pages.evaluate(()=>({
    columns:getComputedStyle(document.querySelector('.product-grid')).gridTemplateColumns,
    width:document.querySelector('.card-media').getBoundingClientRect().width,
