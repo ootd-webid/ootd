@@ -2,7 +2,7 @@ import {createRoot} from 'react-dom/client';
 import {lazy,Suspense,useEffect,useState} from 'react';
 import {recordTraffic} from '../lib/public-edge';
 import {StoreHeader,StoreFooter} from '../components/storefront';
-import {Catalog,ProductDetails} from '../components/shopping';
+import {Catalog,ProductDetails,preloadProductDetails} from '../components/shopping';
 import {lookProducts} from '../lib/catalog-integrity';
 import {relatedProducts} from '../lib/catalog-ui';
 import {firstCatalogSize} from '../lib/public-catalog-fields';
@@ -76,4 +76,10 @@ function App(){
  </Suspense>
  </main><StoreFooter/></>;
 }
-createRoot(document.getElementById('root')!).render(<App/>);
+const mount=()=>createRoot(document.getElementById('root')!).render(<App/>);
+// Keep the server-rendered product visible until its interactive module is ready.
+if(document.querySelector('[data-ootd-prerender] .product-details')){
+ void preloadProductDetails().then(mount,mount);
+}else{
+ mount();
+}

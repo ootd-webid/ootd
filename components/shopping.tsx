@@ -14,7 +14,13 @@ import {cardTitle, shelfTitle} from '../lib/storefront-labels';
 import {audienceLabels,matchesAudience,isAudience} from '../supabase/functions/ootd-caption/audience';
 import {catalogQueryLimit,relatedProducts,readCatalogFilters,readTabletColumns,nextTabletColumns,tabletColumnsKey,type TabletColumns} from '../lib/catalog-ui';
 const ProductVideo=lazy(()=>import('./product-video'));
-const Details=lazy(()=>import('./product-details'));
+let loadedDetails:typeof import('./product-details').default|undefined;
+export async function preloadProductDetails(){
+  const module=await import('./product-details');
+  loadedDetails=module.default;
+  return module;
+}
+const Details=lazy(preloadProductDetails);
 function savedIds():string[]{
   try {const value=JSON.parse(localStorage.getItem('ootd-saved')??'[]');return Array.isArray(value)?value.filter(v=>typeof v==='string'):[];}catch{return [];}
 }
@@ -52,7 +58,7 @@ function CardPhoto({p,open,priority=false,eager=false,columns=2}:{p:Product;open
   const [second,setSecond]=useState(false);const start=useRef<number|null>(null);const swiped=useRef(false);
   return <a className="card-photo-link" href={productHref(p.slug)} onPointerEnter={e=>{if(e.pointerType==='mouse'&&p.product_images.length>1)setSecond(true);}} onPointerLeave={e=>{if(e.pointerType==='mouse')setSecond(false);}} onTouchStart={e=>{start.current=e.touches[0].clientX;swiped.current=false;}} onTouchEnd={e=>{if(start.current===null)return;const delta=e.changedTouches[0].clientX-start.current;start.current=null;if(Math.abs(delta)>40&&p.product_images.length>1){swiped.current=true;setSecond(delta<0);}}} onTouchCancel={()=>{start.current=null;swiped.current=false;}} onClick={e=>{if(swiped.current){swiped.current=false;e.preventDefault();return;}if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();open();}}}><Photo p={p} index={second?1:0} sizes={catalogImageSizes(columns)} lazy={!eager} priority={priority}/></a>;
 }
-export function ProductDetails({p,related=[]}:{p:Product;related?:Product[]}){const f=useFavorites();return <DeferredContent><Suspense fallback={<p role="status">Memuat detail produk…</p>}><Details full p={p} related={related} saved={f.ids.includes(p.id)} toggle={()=>f.toggle(p.id)}/></Suspense></DeferredContent>;}
+export function ProductDetails({p,related=[]}:{p:Product;related?:Product[]}){const f=useFavorites();const FullDetails=loadedDetails??Details;return <DeferredContent><Suspense fallback={<p role="status">Memuat detail produk…</p>}><FullDetails full p={p} related={related} saved={f.ids.includes(p.id)} toggle={()=>f.toggle(p.id)}/></Suspense></DeferredContent>;}
 function GridDensityIcon({columns}:{columns:TabletColumns}){
  const size=20/columns,gap=2,cell=size-gap;
  return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.35" aria-hidden="true">{Array.from({length:columns*2},(_,i)=><rect key={i} x={3+(i%columns)*size} y={2+(Math.floor(i/columns))*10} width={cell} height={8} rx=".8"/>)}</svg>;
