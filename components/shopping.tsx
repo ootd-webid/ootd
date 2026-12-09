@@ -7,7 +7,7 @@ export {currency} from './product-photo';
 import {catalogImageSizes} from '../lib/catalog-image-sizes';
 import {productDetailParagraphs} from '../lib/seo-content';
 import {shareProduct} from '../lib/attribution';
-import {lazy,Suspense,useState,useEffect,useLayoutEffect,useRef,useMemo} from 'react';
+import {lazy,Suspense,useState,useEffect,useLayoutEffect,useRef,useMemo,useCallback} from 'react';
 import {createPortal} from 'react-dom';
 import type {Product,Look} from '../lib/catalog-types';
 import {cardTitle, shelfTitle} from '../lib/storefront-labels';
@@ -63,15 +63,42 @@ function GridDensityIcon({columns}:{columns:TabletColumns}){
  const size=20/columns,gap=2,cell=size-gap;
  return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.35" aria-hidden="true">{Array.from({length:columns*2},(_,i)=><rect key={i} x={3+(i%columns)*size} y={2+(Math.floor(i/columns))*10} width={cell} height={8} rx=".8"/>)}</svg>;
 }
+const initialCatalogLimit=12,catalogBatchSize=24;
+function CatalogMore({hasMore,partial,failed,onMore}:{hasMore:boolean;partial:boolean;failed:boolean;onMore:()=>void}){
+ const marker=useRef<HTMLDivElement>(null);
+ const [pending,setPending]=useState(false);
+ const automatic=typeof IntersectionObserver!=='undefined';
+ useEffect(()=>{
+  if(!hasMore||!automatic||!marker.current)return;
+  const node=marker.current;let timer:number|undefined,started=false;
+  const observer=new IntersectionObserver(entries=>{
+   if(started||!entries.some(entry=>entry.isIntersecting))return;
+   started=true;observer.disconnect();setPending(true);
+   // Cached products are appended in a single bounded batch, with a short visual transition.
+   const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+   timer=window.setTimeout(onMore,reduce?0:240);
+  },{threshold:0});
+  observer.observe(node);
+  return()=>{observer.disconnect();if(timer!==undefined)window.clearTimeout(timer);};
+ },[hasMore,automatic,onMore]);
+ if(!hasMore&&!partial&&!failed)return null;
+ if(!hasMore&&!partial&&failed)return <div className="catalog-load-more"><button type="button" className="btn alt" onClick={()=>location.reload()}>Coba lagi</button></div>;
+ if(hasMore&&!automatic)return <div className="catalog-load-more"><button type="button" className="btn alt" onClick={onMore}>Muat lagi</button></div>;
+ const loading=pending||(!hasMore&&partial);
+ return <div ref={marker} className="catalog-load-more" data-catalog-sentinel={hasMore?'true':undefined}>
+  {loading&&<span className="catalog-loading-dots" role="status"><span className="visually-hidden">Memuat produk lainnya…</span><span aria-hidden="true"/><span aria-hidden="true"/><span aria-hidden="true"/></span>}
+ </div>;
+}
 export function Catalog({products,categories,failed,looks=[],home=false,partial=false,heroTitle='Temukan Gaya Terbaikmu',heroDescription='Kurasi fashion wanita, pria, dan aksesori pilihan untuk setiap gaya dan kesempatan.'}:{heroTitle?:string;heroDescription?:string;partial?:boolean;home?:boolean;products:Product[];categories:{id:string;name:string;slug:string}[];failed:boolean;looks?:Look[]}){
   const f=useFavorites();
   const [toolbarHost,setToolbarHost]=useState<HTMLElement|null>();
   useLayoutEffect(()=>{setToolbarHost(home?document.getElementById('catalog-header-tools'):null);},[home]);
   const [filters,setFilters]=useState(()=>readCatalogFilters(new URLSearchParams(typeof location==='undefined'?'':location.search),categories.map(c=>c.slug)));
-  const [query,setQuery]=useState(filters.q);const [limit,setLimit]=useState(12);
+  const [query,setQuery]=useState(filters.q);const [limit,setLimit]=useState(initialCatalogLimit);
+  const loadNext=useCallback(()=>setLimit(current=>current+catalogBatchSize),[]);
   const [ranked,setRanked]=useState<{ids:string[]}|null>(null);
   useEffect(()=>{
-    const update=(event:Event)=>{setRanked((event as CustomEvent).detail);setLimit(12);};
+    const update=(event:Event)=>{setRanked((event as CustomEvent).detail);setLimit(initialCatalogLimit);};
     const clear=()=>setRanked(null);
     window.addEventListener('ootd-ranked-search',update);
     window.addEventListener('popstate',clear);
@@ -83,8 +110,8 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   useEffect(()=>{const sync=(event:Event)=>{const value=(event as CustomEvent).detail;if(typeof value==='string')setQuery(value.slice(0,catalogQueryLimit));};window.addEventListener('ootd-header-search',sync);return()=>window.removeEventListener('ootd-header-search',sync);},[]);
   const [selected,select]=useState<Product|null>(null);const dialog=useRef<HTMLDialogElement>(null);
   const categoryKey=JSON.stringify(categories.map(c=>c.slug));
-  useEffect(()=>{const sync=()=>{const u=new URL(location.href).searchParams;const state=readCatalogFilters(u,JSON.parse(categoryKey) as string[]);setFilters(state);setQuery(state.q);setLimit(12);};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync);},[categoryKey]);
-  function apply(patch:Partial<typeof filters>,replace=false){const next={...filters,...patch};setFilters(next);setLimit(12);const url=new URL(location.href);for(const [k,v] of Object.entries(next)){if(v&&!(k==='urut'&&v==='baru'))url.searchParams.set(k,v);else url.searchParams.delete(k);}if(replace)history.replaceState(null,'',url);else history.pushState(null,'',url);window.dispatchEvent(new Event('ootd-catalog-filters'));}
+  useEffect(()=>{const sync=()=>{const u=new URL(location.href).searchParams;const state=readCatalogFilters(u,JSON.parse(categoryKey) as string[]);setFilters(state);setQuery(state.q);setLimit(initialCatalogLimit);};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync);},[categoryKey]);
+  function apply(patch:Partial<typeof filters>,replace=false){const next={...filters,...patch};setFilters(next);setLimit(initialCatalogLimit);const url=new URL(location.href);for(const [k,v] of Object.entries(next)){if(v&&!(k==='urut'&&v==='baru'))url.searchParams.set(k,v);else url.searchParams.delete(k);}if(replace)history.replaceState(null,'',url);else history.pushState(null,'',url);window.dispatchEvent(new Event('ootd-catalog-filters'));}
   useEffect(()=>{if(query===filters.q)return;const timer=setTimeout(()=>apply({q:query},true),250);return()=>clearTimeout(timer);},[query,filters]);
   useEffect(()=>{if(selected&&!dialog.current?.open)dialog.current?.showModal();},[selected]);
   useEffect(()=>{if(!selected||partial)return;const current=products.find(p=>p.id===selected.id);if(!current){dialog.current?.close();select(null);}else if(current!==selected)select(current);},[products,selected,partial]);
@@ -125,8 +152,9 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   <div className="fashion-categories" role="group" aria-label="Filter kategori"><button type="button" className="chip" aria-pressed={!filters.kategori} onClick={()=>apply({kategori:''})}>Semua</button>{visibleCategories.map(c=><button type="button" className="chip" key={c.slug} aria-pressed={filters.kategori===c.slug} onClick={()=>apply({kategori:c.slug})}>{c.name}</button>)}</div>
   </div><h2 className="visually-hidden">Daftar produk</h2><p className="catalog-feedback" role="status">{failed?'Etalase belum dapat dimuat.':partial?'Memuat produk lainnya…':[matches.length+' produk',quickLabel].filter(Boolean).join(' · ')}</p>
   {matches.length===0&&partial?<p role="status">Memuat produk lainnya…</p>:matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':savedEmpty?'Belum ada produk tersimpan':ranked?'Belum ada produk yang cocok':filters.q?'Tidak ada hasil untuk “'+filters.q+'”':products.length?'Tidak ada produk yang cocok dengan filter ini':'Belum ada produk'}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setRanked(null);window.dispatchEvent(new Event('ootd-search-dismiss'));setQuery('');apply({q:'',kategori:'',segmen:'',cepat:'',urut:'baru'});}}>{savedEmpty?'Jelajahi etalase':'Hapus filter'}</button>}</div>:
-  <div className="product-grid">{matches.slice(0,limit).map((p,i)=><article key={p.id} className={p.status==='soldout'?'soldout':undefined}><div className="card-media">{playingCard===p.id&&productVideos(p)[0]?<div className="card-inline-player"><DeferredContent key={p.id} fallback={<button type="button" className="btn alt deferred-media-error" onClick={()=>setPlayingCard(null)}>Video gagal dimuat · kembali</button>}><Suspense fallback={<p role="status">Memuat video…</p>}><ProductVideo key={productVideos(p)[0]} path={productVideos(p)[0]} inline onClose={()=>setPlayingCard(null)} closeLabel={'Tutup video '+p.name}/></Suspense></DeferredContent></div>:<><CardPhoto p={p} open={()=>select(p)} priority={i===0} eager={i<4} columns={tabletColumns}/>{productVideos(p).length>0&&<button type="button" className="chip card-video" aria-label={'Putar video '+p.name} title="Putar video" onClick={()=>setPlayingCard(p.id)}><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>}</>}</div><div className="fashion-card-copy"><h3 className="catalog-product-name"><a href={productHref(p.slug)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();select(p);}}}>{cardTitle(p.name)}</a></h3><div className="fashion-card-price"><b>{currency(p.price)}</b><button type="button" className="save" aria-label={(f.ids.includes(p.id)?'Hapus dari tersimpan ':'Simpan ')+p.name} aria-pressed={f.ids.includes(p.id)} onClick={()=>f.toggle(p.id)}><Bookmark active={f.ids.includes(p.id)}/></button></div>{p.status==='soldout'&&<span className="stock">Stok habis</span>}</div></article>)}</div>}
-  {matches.length>limit&&<button className="btn alt" onClick={()=>setLimit(limit+24)}>Muat lagi</button>}
+  <div className="product-grid">{matches.slice(0,limit).map((p,i)=><article key={p.id} className={[p.status==='soldout'?'soldout':'',i>=initialCatalogLimit?'catalog-appended':''].filter(Boolean).join(' ')||undefined}><div className="card-media">{playingCard===p.id&&productVideos(p)[0]?<div className="card-inline-player"><DeferredContent key={p.id} fallback={<button type="button" className="btn alt deferred-media-error" onClick={()=>setPlayingCard(null)}>Video gagal dimuat · kembali</button>}><Suspense fallback={<p role="status">Memuat video…</p>}><ProductVideo key={productVideos(p)[0]} path={productVideos(p)[0]} inline onClose={()=>setPlayingCard(null)} closeLabel={'Tutup video '+p.name}/></Suspense></DeferredContent></div>:<><CardPhoto p={p} open={()=>select(p)} priority={i===0} eager={i<4} columns={tabletColumns}/>{productVideos(p).length>0&&<button type="button" className="chip card-video" aria-label={'Putar video '+p.name} title="Putar video" onClick={()=>setPlayingCard(p.id)}><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>}</>}</div><div className="fashion-card-copy"><h3 className="catalog-product-name"><a href={productHref(p.slug)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();select(p);}}}>{cardTitle(p.name)}</a></h3><div className="fashion-card-price"><b>{currency(p.price)}</b><button type="button" className="save" aria-label={(f.ids.includes(p.id)?'Hapus dari tersimpan ':'Simpan ')+p.name} aria-pressed={f.ids.includes(p.id)} onClick={()=>f.toggle(p.id)}><Bookmark active={f.ids.includes(p.id)}/></button></div>{p.status==='soldout'&&<span className="stock">Stok habis</span>}</div></article>)}</div>}
+  {matches.length>0&&<CatalogMore key={JSON.stringify([filters,ranked?.ids,limit,matches.length>limit])} hasMore={matches.length>limit} partial={partial} failed={failed} onMore={loadNext}/>}
+
   {filters.kategori==='tersimpan'&&matches.length>0&&<a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(matches.map(p=>p.name+' '+shareProduct(p.slug)).join('\n'))}>Bagikan daftar ke WhatsApp</a>}
   <dialog className="product-dialog" ref={dialog} aria-label={selected?.name??'Detail produk'} onClose={e=>{if(e.target!==e.currentTarget)return;select(null);}}><button type="button" autoFocus className="chip close detail-close" aria-label="Tutup" title="Tutup" onClick={()=>dialog.current?.close()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>{selected&&<DeferredContent key={selected.id}><Suspense fallback={<p role="status">Memuat detail produk…</p>}><Details key={selected.id} p={selected} related={relatedProducts(selected.id,products,looks)} saved={f.ids.includes(selected.id)} toggle={()=>f.toggle(selected.id)}/></Suspense></DeferredContent>}</dialog></section>;
 }
