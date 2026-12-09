@@ -1,3 +1,4 @@
+import {pollReport} from './report-poll';
 import {useEffect,useState} from 'react';
 import {requireAdmin} from './auth';
 import {Icon} from './studio-icons';
@@ -12,13 +13,12 @@ function Slot({row,full=false}:{row:OpsRow;full?:boolean}){
 }
 export function StudioOperations({day,mode,calendar}:{day:string;mode:'overview'|'calendar';calendar?:()=>void}){
  const [report,setReport]=useState<OpsReport|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(true),[revision,reload]=useState(0),[filter,setFilter]=useState('all'),[limit,setLimit]=useState(12);
- useEffect(()=>{let alive=true,inFlight=false;setReport(null);setError('');setLimit(12);const load=async()=>{if(inFlight)return;inFlight=true;if(alive)setBusy(true);try{
+ useEffect(()=>{let alive=true,inFlight=false;setError('');setLimit(12);const load=async()=>{if(inFlight)return;inFlight=true;if(alive)setBusy(true);try{
  const c=await requireAdmin();const r=await c.rpc('ootd_studio_operations_day',{day_value:day});
  if(r.error){if(['PGRST202','42883'].includes(r.error.code))throw Error('Monitoring tambahan belum diaktifkan di produksi.');throw Error('Laporan operasional belum dapat dimuat.');}
  if(!isOpsReport(r.data,day))throw Error('Laporan tidak lengkap.');if(alive){setReport(r.data);setError('');}
  }catch(e){if(alive)setError(e instanceof Error?e.message:'Laporan tidak tersedia.');}finally{inFlight=false;if(alive)setBusy(false);}};
- void load();const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void load();},60000);
- return()=>{alive=false;window.clearInterval(timer);};},[day,revision]);
+ const stop=pollReport(load);return()=>{alive=false;stop();};},[day,revision]);
  const r=report?.day===day?report:null,rows=r?.rows.filter(x=>filter==='all'||x.channel===filter)??[];
  return <section className="panel studio-operations" aria-label={mode==='overview'?'Pusat tindakan':'Monitor jadwal'}><div className="analytics-heading"><div><h2>{mode==='overview'?'Pusat tindakan':'Monitor jadwal'}</h2><p>{mode==='overview'?'Prioritas pemeriksaan · 7 hari terakhir dan 24 jam ke depan':'Status konten per tanggal · WIB'}</p></div><button className="btn alt" type="button" disabled={busy} onClick={()=>reload(n=>n+1)}><Icon name="refresh"/>Perbarui monitor</button></div>
  {busy&&!r&&<p role="status">Memuat monitor…</p>}{error&&<p role="status">{error}{r?' Data terakhir tetap ditampilkan.':''}</p>}
