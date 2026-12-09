@@ -31,7 +31,14 @@ const fixture=buildSync({stdin:{contents:`
    const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('Catalog fixture page error:',e.message);});
    await page.addScriptTag({content:fixture});
    await page.locator('.product-grid article').nth(11).waitFor();assert.deepEqual(errors,[]);
-   await page.getByRole('button',{name:'Muat lagi'}).click();
+   assert.equal(await page.getByRole('button',{name:'Muat lagi',exact:true}).count(),0,'normal browsers must not need a manual load-more button');
+   await page.evaluate(()=>document.querySelector('[data-catalog-sentinel]')?.scrollIntoView({block:'end'}));
+   await page.waitForFunction(()=>document.querySelectorAll('.product-grid article').length===26);
+   assert.equal(await page.locator('[data-catalog-sentinel]').count(),0,'infinite scroll stops at the final batch');
+   assert.equal(await page.locator('.catalog-loading-dots').count(),0,'loader disappears after all products are displayed');
+   const productLinks=await page.locator('.product-grid .catalog-product-name a').evaluateAll(links=>links.map(link=>link.getAttribute('href')));
+   assert.equal(new Set(productLinks).size,26,'automatic loading never duplicates cards');
+   assert.equal(await page.locator('.product-grid article.catalog-appended').count(),14,'only subsequent cards use the reveal animation');
    const cardPlay=page.getByRole('button',{name:'Putar video Item 0',exact:true});
    assert.ok(await cardPlay.isVisible(),'play icon is available on every viewport');
    assert.equal(await cardPlay.innerText(),'','play is icon-only');
