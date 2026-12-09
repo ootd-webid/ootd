@@ -226,7 +226,17 @@ async function verifyFirstPaint(browser){
   }
  }
  await page.setViewportSize({width:1440,height:900});
- const search=page.getByRole('searchbox',{name:'Cari produk',exact:true});await search.fill('Baju Uji');
+ const search=page.getByRole('searchbox',{name:'Cari produk',exact:true});
+ await search.click();
+ const focusStyle=await search.evaluate(input=>{
+  const wrapper=input.closest('.header-search');
+  const style=getComputedStyle(wrapper);
+  return {inner:getComputedStyle(input).outlineStyle,outer:style.borderColor,radius:style.borderTopLeftRadius};
+ });
+ assert.equal(focusStyle.inner,'none');
+ assert.notEqual(focusStyle.outer,'rgba(0, 0, 0, 0)');
+ assert.ok(parseFloat(focusStyle.radius)>0);
+ await search.fill('Baju Uji');
  await page.waitForFunction(()=>new URL(location.href).searchParams.get('q')==='Baju Uji');
  assert.equal(await page.locator('.product-grid article').count(),1);
  await search.fill('');await page.waitForFunction(()=>!new URL(location.href).searchParams.get('q'));
