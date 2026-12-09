@@ -11,6 +11,7 @@ export function threadsText(body:string,link:string){
  if(full.length>500)throw Error('threads_caption_too_long');
  return full;
 }
+function knownContainerStatus(value:unknown){return ['FINISHED','IN_PROGRESS','PUBLISHED','EXPIRED','ERROR'].includes(String(value))?String(value):'UNKNOWN';}
 export type ThreadsVideoCheckpoint={container?:string;save:(container:string)=>Promise<void>};
 export function threadsRetryReason(code:string){return ['media_probe_network','media_unavailable','social_rendition_pending','media_lookup_failed','catalog_lookup_failed'].includes(code)?'threads_network_error':code;}
 export function threadsContainerRetryable(code:string){code=threadsRetryReason(code);return code==='threads_container_processing'||code==='threads_network_error'||code==='threads_response_invalid'||code==='threads_http_429'||/^threads_http_5[0-9]{2}$/.test(code);}
@@ -24,14 +25,20 @@ export async function prepareThreads(t:ThreadsTransport,account:string,text:stri
    const r=await t.get(container,{fields:'status,error_message'});
    if(r.status==='FINISHED'){
     if(!video)return;
-    await t.wait(3000);
+    await t.wait(10000);
     const confirmed=await t.get(container,{fields:'status,error_message'});
     if(confirmed.status==='FINISHED')return;
-    if(confirmed.status!=='IN_PROGRESS')throw Error('threads_container_rejected');
+    if(confirmed.status!=='IN_PROGRESS'){
+     console.warn(JSON.stringify({event:'threads_video_container_rejected',state:knownContainerStatus(confirmed.status),...threadsErrorDiagnostic(200,{error:{message:confirmed.error_message}})}));
+     throw Error('threads_container_rejected');
+    }
     throw Error('threads_container_processing');
    }
    // PUBLISHED, EXPIRED, ERROR and unknown states must never be replayed.
-   if(r.status!=='IN_PROGRESS')throw Error('threads_container_rejected');
+   if(r.status!=='IN_PROGRESS'){
+    if(video)console.warn(JSON.stringify({event:'threads_video_container_rejected',state:knownContainerStatus(r.status),...threadsErrorDiagnostic(200,{error:{message:r.error_message}})}));
+    throw Error('threads_container_rejected');
+   }
    if(i+1<attempts&&Date.now()+delay<deadline)await t.wait(delay);else break;
   }
   throw Error('threads_container_processing');

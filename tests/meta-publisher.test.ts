@@ -156,3 +156,12 @@ test('Facebook photo editorial uses private rendered image and no affiliate URL'
  assert.match(calls[0].params.caption,/#OOTD/);
  assert.throws(()=>makeCaption({...q,affiliate_url:'https://example.invalid'}));
 });
+
+
+test('Instagram Reels are published to Reels only, not the main profile feed',async()=>{
+ const calls:Record<string,string>[]=[];
+ const t:MetaTransport={get:async()=>({status_code:'FINISHED'}),post:async(_path,params)=>{calls.push(params);return {id:'123'};},wait:async()=>{},upload:async()=>{}};
+ const prepared=await prepareMeta(t,'1','2',q,[{url:'https://example.invalid/video.mp4',type:'video'}]);
+ assert.equal(calls[0].media_type,'REELS');assert.equal(calls[0].share_to_feed,'false');assert.equal(calls.length,1);
+ assert.equal((await prepared.send()).id,'123');
+});

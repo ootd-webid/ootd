@@ -26,7 +26,7 @@ Deno.serve(async req=>{
   if(action?.startsWith('journal-'))return await journalAudio(req,db,action);
   if(action==='story-cleanup'){
    const r=await db.rpc('ootd_story_cleanup_paths');
-   if(r.error||!Array.isArray(r.data)||r.data.length>100||r.data.some((p:unknown)=>typeof p!=='string'||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.jpg$/.test(p)))return reply(503,{error:'story_cleanup_failed'});
+   if(r.error||!Array.isArray(r.data)||r.data.length>100||r.data.some((p:unknown)=>typeof p!=='string'||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|mp4)$/.test(p)))return reply(503,{error:'story_cleanup_failed'});
    if(!r.data.length)return reply(200,{removed:0});
    const deleted=await db.storage.from('ootd-story-media').remove(r.data);
    return deleted.error?reply(503,{error:'story_cleanup_failed'}):reply(200,{removed:deleted.data?.length??0});
@@ -34,10 +34,11 @@ Deno.serve(async req=>{
   if(action==='story-claim'){
    const result=await db.rpc('ootd_story_render_claim');if(result.error)return reply(503,{error:'story_claim_failed'});
    const j=result.data;if(!j)return reply(200,{job:null});
-   if(!uuid(j.id)||!uuid(j.lease)||j.source!==j.id+'.jpg')return reply(503,{error:'story_claim_invalid'});
-   const signed=await db.storage.from('ootd-instagram-editorial').createSignedUrl(j.source,900);
+   const kind=j.kind==='video'?'video':'photo';
+   if(!uuid(j.id)||!uuid(j.lease)||(kind==='video'?!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.mp4$/.test(j.source):j.source!==j.id+'.jpg'))return reply(503,{error:'story_claim_invalid'});
+   const signed=await db.storage.from(kind==='video'?'ootd-social-media':'ootd-instagram-editorial').createSignedUrl(j.source,900);
    if(signed.error||!signed.data?.signedUrl)return reply(503,{error:'story_source_unavailable'});
-   return reply(200,{job:{id:j.id,lease:j.lease,url:signed.data.signedUrl}});
+   return reply(200,{job:{id:j.id,lease:j.lease,kind,url:signed.data.signedUrl}});
   }
   if(action==='editorial-claim'){
    const result=await db.rpc('ootd_instagram_editorial_render_claim');
@@ -50,14 +51,24 @@ Deno.serve(async req=>{
    if(!uuid(id)||!uuid(lease))return reply(400,{error:'job'});
    const valid=await db.rpc(story?'ootd_story_render_allowed':'ootd_instagram_editorial_render_allowed',{target:id,claim:lease});
    if(valid.error||valid.data!==true)return reply(409,{error:'lease'});
+   const video=story&&req.headers.get('content-type')==='video/mp4';
+   if(video){
+    const job=await db.from('ootd_story_jobs').select('media_kind').eq('queue_id',id).eq('render_lease',lease).eq('state','rendering').maybeSingle();
+    if(job.error||job.data?.media_kind!=='video')return reply(409,{error:'story_kind_mismatch'});
+   }else if(story){
+    // Compatible with deployments before the additive media_kind migration.
+    const job=await db.from('ootd_story_jobs').select('*').eq('queue_id',id).eq('render_lease',lease).eq('state','rendering').maybeSingle();
+    if(job.error||!job.data||job.data.media_kind==='video')return reply(409,{error:'story_kind_mismatch'});
+   }
+   const mime=video?'video/mp4':'image/jpeg',extension=video?'.mp4':'.jpg';
    const size=Number(req.headers.get('content-length'));
-   if(req.headers.get('content-type')!=='image/jpeg'||!Number.isInteger(size)||size<12||size>2*1024*1024||!req.body)return reply(400,{error:'media_limit'});
+   if(req.headers.get('content-type')!==mime||!Number.isInteger(size)||size<12||size>(video?maxBytes:2*1024*1024)||!req.body)return reply(400,{error:'media_limit'});
    const reader=req.body.getReader(),parts:Uint8Array[]=[];let length=0;
    try{while(true){const p=await reader.read();if(p.done)break;length+=p.value.length;if(length>size){await reader.cancel();return reply(400,{error:'media_limit'});}parts.push(p.value);}}finally{reader.releaseLock();}
    if(length!==size)return reply(400,{error:'length'});
    const bytes=new Uint8Array(length);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length;}
-   if(bytes[0]!==255||bytes[1]!==216||bytes[length-2]!==255||bytes[length-1]!==217)return reply(400,{error:'media_signature'});
-   const saved=await db.storage.from(story?'ootd-story-media':'ootd-instagram-editorial').upload(story?id+'/'+lease+'.jpg':id+'.jpg',bytes,{contentType:'image/jpeg',upsert:false,cacheControl:'3600'});
+   if(video?new TextDecoder().decode(bytes.subarray(4,8))!=='ftyp':bytes[0]!==255||bytes[1]!==216||bytes[length-2]!==255||bytes[length-1]!==217)return reply(400,{error:'media_signature'});
+   const saved=await db.storage.from(story?'ootd-story-media':'ootd-instagram-editorial').upload(story?id+'/'+lease+extension:id+'.jpg',bytes,{contentType:mime,upsert:false,cacheControl:'3600'});
    if(saved.error)return reply(503,{error:'storage_failed'});
    if(story){const done=await db.rpc('ootd_story_render_finish',{target:id,claim:lease});if(done.error||done.data!==true)return reply(409,{error:'story_receipt_not_confirmed'});}
    return reply(200,{recorded:true});

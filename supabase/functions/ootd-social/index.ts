@@ -5,7 +5,7 @@ import {socialOAuthAction,oauthPublicConfig} from './social-oauth.ts';
 import {META_APP,META_GRAPH} from './meta-oauth.ts';
 import {readEngagement} from './meta-engagement.ts';
 import {probeMetaCapabilities} from './meta-capabilities.ts';
-import {scheduledPublication} from './scheduled-publisher.ts';
+import {scheduledPublication,transport,verifyInstagramHashtagComment} from './scheduled-publisher.ts';
 import {storyWorker} from './story-publisher.ts';
 import {interpretRecovery} from './publication-recovery.ts';
 import {commentWorker,commentStatus} from './comment-worker.ts';
@@ -60,7 +60,14 @@ async function attachReceipts(queue:any[]){
  const r=ids.length?await db.from('ootd_social_publications').select('queue_id,state,attempts,remote_id,published_at,error_code,comment_state,reconcile_code,reconcile_checked_at').in('queue_id',ids):{data:[],error:null};
  if(r.error)throw Error('Status publikasi gagal dimuat.');
  const receipts=new Map((r.data??[]).map(row=>[row.queue_id,row]));
- return queue.map(row=>({...row,publication:receipts.get(row.id)??null}));
+ // Supplement existing receipts without making Studio depend on migration timing.
+ const [checks,stories]=ids.length?await Promise.all([
+  db.from('ootd_social_publications').select('queue_id,comment_verification_code,comment_verified_at').in('queue_id',ids),
+  db.from('ootd_story_jobs').select('queue_id,state,error_code,remote_id,published_at').in('queue_id',ids)
+ ]):[{data:[],error:null},{data:[],error:null}];
+ const checked=new Map((checks.error?[]:checks.data??[]).map(row=>[row.queue_id,row]));
+ const storyJobs=new Map((stories.error?[]:stories.data??[]).map(row=>[row.queue_id,row]));
+ return queue.map(row=>({...row,publication:receipts.has(row.id)?{...receipts.get(row.id),...checked.get(row.id)}:null,story:storyJobs.get(row.id)??null}));
 }
 async function queueForDate(date:string){
  const r=await db.from('ootd_social_queue').select(queueFields).eq('editorial',false).gte('slot',date+'T00:00:00+07:00').lt('slot',datePlus(date,1)+'T00:00:00+07:00').order('slot',{ascending:true}).order('platform',{ascending:true});
@@ -187,6 +194,13 @@ Deno.serve(async req=>{
     const results=await Promise.all(items.map(async row=>{
      const r=await readEngagement(row,v.scopes,(path,params)=>graph(path,v.credentials.token,params));
      const stored=await db.rpc('ootd_meta_engagement_record',{run_ticket:insightTicket,target:row.queue_id,post_id:row.remote_id,p_reactions:r.reactions,p_comments:r.comments,p_state:r.state});
+     // Recheck existing Instagram comment receipts via the same authenticated read-only job.
+     // Missing/deleted/hidden comments are observations, not a reason to create duplicates.
+     if(row.platform.startsWith('instagram_')&&v.scopes.includes('instagram_manage_comments')){
+      const comment=await db.from('ootd_social_publications').select('comment_id,comment_verified_at').eq('queue_id',row.queue_id).eq('remote_id',row.remote_id).eq('state','published').eq('comment_state','published').maybeSingle();
+      if(!comment.error&&comment.data?.comment_id&&(!comment.data.comment_verified_at||Date.parse(comment.data.comment_verified_at)<Date.now()-86400000))
+       await verifyInstagramHashtagComment(db,transport(GRAPH,v.credentials.token),row.queue_id,comment.data.comment_id);
+     }
      return !stored.error&&stored.data===true?r.state:'unavailable';
     }));
     outcome=results.every(s=>s==='measured')?'ready':results.some(s=>s==='measured'||s==='partial')?'partial':'unavailable';

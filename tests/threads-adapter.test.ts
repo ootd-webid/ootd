@@ -62,7 +62,7 @@ test('Threads publish error diagnostics retain safe codes and categories, never 
 test('video readiness must remain FINISHED before public send',async()=>{
  for(const second of ['IN_PROGRESS','PUBLISHED','ERROR']){
   let polls=0,posts=0,waits=0;
-  const t:ThreadsTransport={get:async()=>({status:++polls===1?'FINISHED':second}),post:async()=>{posts++;return {id:'42'};},wait:async ms=>{assert.equal(ms,3000);waits++;}};
+  const t:ThreadsTransport={get:async()=>({status:++polls===1?'FINISHED':second}),post:async()=>{posts++;return {id:'42'};},wait:async ms=>{assert.equal(ms,10000);waits++;}};
   await assert.rejects(prepareThreads(t,'1','Caption','OOTD','reels',[{url:'https://example.com/v.mp4',type:'video'}],{container:'42',save:async()=>{throw Error('duplicate');}}),/threads_container_(processing|rejected)/);
   assert.equal(posts,0);assert.equal(waits,1);
  }
