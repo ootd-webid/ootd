@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {Icon} from './studio-icons';
 import {Intelligence} from './intelligence';
+import {StudioOperations} from './studio-operations';
 import {requestSocial as request,stalePriceDate} from './studio-data';
 export {stalePriceDate} from './studio-data';
 import {type SocialDraft,publicationLabels} from './social-draft-editor';
@@ -49,9 +50,9 @@ export function Overview({open,content,analytics,calendar}:{analytics:()=>void;c
   })().catch(()=>{if(alive)setFailed(true);});
   return()=>{alive=false;urls.forEach(url=>URL.revokeObjectURL(url));};
  },[attempt]);
- const needsReview=(agenda??[]).filter(q=>!q.publication||q.publication.state==='failed');
+ const needsReview=(agenda??[]).filter(q=>q.publication?.state==='failed'||q.publication?.state==='uncertain'||(!q.publication&&Date.parse(q.slot)<Date.now()-15*60000));
  const schedule=[
-  ...(agenda??[]).map(q=>({id:q.id,slot:q.slot,title:q.product_name,channel:q.platform.split('_')[0],label:q.publication?publicationLabels[q.publication.state]:'Perlu ditinjau',state:q.publication?.state??'review'})),
+  ...(agenda??[]).map(q=>({id:q.id,slot:q.slot,title:q.product_name,channel:q.platform.split('_')[0],label:q.publication?publicationLabels[q.publication.state]:Date.parse(q.slot)<Date.now()-15*60000?'Lewat jadwal':'Terjadwal',state:q.publication?.state??(Date.parse(q.slot)<Date.now()-15*60000?'review':'queued')})),
   ...(threads??[]).map(q=>({id:undefined,slot:q.slot,title:q.topic||q.product_name,channel:'Threads',label:q.state==='published'?'Terbit':q.state==='failed'?'Gagal':q.state==='queued'?'Terjadwal':'Dalam proses',state:q.state})),
  ].sort((a,b)=>a.slot.localeCompare(b.slot));
  const finished=schedule.filter(item=>item.state==='published');
@@ -111,6 +112,7 @@ export function Overview({open,content,analytics,calendar}:{analytics:()=>void;c
    </div>
    <details className="overview-card studio-activity studio-finished"><summary>Aktivitas terbaru</summary>{summary.events.length?<ul className="overview-events">{summary.events.filter((event,index,rows)=>rows.findIndex(other=>other.action===event.action&&other.actor_email===event.actor_email&&other.product_name===event.product_name)===index).map((event,index)=><li key={index}><span><b title={event.actor_email??undefined}>{event.actor_email?.split('@')[0]??'Akun tidak tercatat'}</b> {actions[event.action]??'mengubah produk'} {event.product_name??''}</span><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Jakarta'})}</time></li>)}</ul>:<p>Belum ada aktivitas tercatat.</p>}</details>
   </>}
+  <StudioOperations day={todayWib()} mode="overview" calendar={calendar}/>
   <Intelligence analytics={analytics} open={id=>open({id})} content={()=>content()}/>
  </div>;
 }

@@ -4,6 +4,7 @@ import {Icon} from './studio-icons';
 import {funnelChannels,funnelStages,funnelLabels,funnelChannelLabels,targetProblem,mixFor,mixShare,isFunnelReport,type FunnelMix,type FunnelTarget,type FunnelChannel,type FunnelReport} from '../lib/studio-funnel';
 import {number as nf,percentage} from '../lib/studio-analytics';
 import './funnel-studio.css';
+import {FunnelEvidence} from './funnel-evidence';
 
 function MixBar({mix,label}:{mix:FunnelMix;label:string}){
  const total=mix.tofu+mix.mofu+mix.bofu;
@@ -42,6 +43,7 @@ export function FunnelStudio({start,end,revision}:{start:string;end:string;revis
  <details><summary>Atur target {funnelChannelLabels[channel]}</summary><TargetEditor key={channel+':'+t.revision} target={t} saved={()=>{setSaved(true);setReload(n=>n+1);}}/></details>
  <p className="analytics-footnote">Target adalah preferensi, bukan kuota pasti. Jenis slot yang sudah dijadwalkan membatasi tahap; maksimum dua BOFU berturut-turut tetap berlaku. Rencana lama tidak diubah.</p>
  <details><summary>Regenerasi draf · periode terpilih</summary><div className="analytics-table-scroll" tabIndex={0} role="region" aria-label="Status regenerasi"><table><thead><tr><th>Jenis</th>{states.map(s=><th key={s}>{stateLabel[s]}</th>)}</tr></thead><tbody>{(['commercial','threads','editorial','journal'] as const).map(kind=><tr key={kind}><th scope="row">{{commercial:'Produk',threads:'Threads',editorial:'Editorial',journal:'Journal'}[kind]}</th>{states.map(s=><td key={s}>{nf.format(r.refresh.filter(x=>x.kind===kind&&x.state===s).reduce((n,x)=>n+x.total,0))}</td>)}</tr>)}</tbody></table></div><p className="analytics-footnote">Kandidat belum diterapkan. Media siap: {nf.format(r.refresh.filter(x=>x.state==='candidate'&&x.media_state==='ready').reduce((n,x)=>n+x.total,0))} kandidat. Gagal/dibatalkan mempertahankan konten lama.</p></details>
+ <FunnelEvidence start={start} end={end} revision={revision+reload}/>
  <small className="muted">Data strategi seluruh kanal, terpisah dari filter sumber trafik. Tidak mengukur penjualan, konversi, atau pengaruh funnel pada engagement. Diperbarui {new Date(r.as_of).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})} WIB.</small></>}
  </section>;
 }
