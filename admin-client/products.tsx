@@ -1,3 +1,4 @@
+import {videoRenditionLimit} from '../lib/video-policy';
 import {prepareVideo,beginVideoAudio} from './video';
 import {snapshotVideoFile} from '../lib/video-file-snapshot';
 import {prepareUploadVideo,uploadVideoMime,videoUploadLimit} from '../lib/prepare-upload-video';
@@ -215,7 +216,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
   if(!replace&&existing.length>=maxProductVideos){report('prepare',0,'Maksimal 10 video per produk.','failed');return;}
   if(!file.size||file.size>videoUploadLimit||!['video/mp4','video/webm'].includes(type)){report('prepare',0,'Pilih MP4 atau WebM, maksimal 25 MB per file.','failed');return;}
   videoLock.current=true;setUploading(true);
-  const audioContext=file.size>5*1024*1024?beginVideoAudio():undefined;
+  const audioContext=file.size>videoRenditionLimit?beginVideoAudio():undefined;
   let attemptedLink=false;let retrySource=input;
   try{
    report('prepare',null,'Membaca isi video dari perangkat');
@@ -224,8 +225,8 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
    report('prepare',null,'Memeriksa sesi dan kapasitas penyimpanan');
    const sb=await requireAdmin();const version=requireVersion(p.updated_at);
    // Reserve capacity for both the private master and web derivative.
-   await ensureStorageSpace(file.size+Math.min(file.size,5*1024*1024));
-   report('prepare',0,file.size<=5*1024*1024?'Memeriksa video':'Mengompres video etalase');
+   await ensureStorageSpace(file.size+Math.min(file.size,videoRenditionLimit));
+   report('prepare',0,file.size<=videoRenditionLimit?'Memeriksa video':'Mengompres video etalase');
    const prepared=await prepareUploadVideo(original,async signal=>{
     let elapsed=0;
     const progress=(seconds:number,duration:number|null)=>{elapsed=seconds;if(!signal.aborted)report('prepare',duration?Math.min(99,Math.floor(seconds/duration*100)):null,duration?'Mengompres video · '+Math.floor(seconds)+'/'+Math.ceil(duration)+' detik':'Mengompres video · '+Math.floor(seconds)+' detik');};

@@ -1,3 +1,4 @@
+import {videoUploadLimit} from '../lib/video-policy';
 import {chooseVideoEncoder} from '../lib/video-encoder';
 import {videoLimit} from '../lib/video-cache';
 import {exportMaxSeconds,videoExportTiming} from '../lib/video-export-timing';
@@ -10,7 +11,7 @@ export function beginVideoAudio(){
 export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seconds:number,duration:number|null)=>void,signal?:AbortSignal,preferWebm=false,audioContext?:AudioContext):Promise<Blob>{
  if(mp4Download&&file.type==='video/mp4')return file;
  if(!mp4Download&&file.size<=videoLimit){onProgress?.(1,1);return file;}
- const limit=mp4Download?25*1024*1024:videoLimit;
+ const limit=mp4Download?videoUploadLimit:videoLimit;
  const noEncoder='Browser ini tidak mendukung konversi MP4. Buka Studio dengan Chrome desktop yang mendukung encoder MP4.';
  // Keep compatible smaller originals when the browser cannot safely transcode audio.
  const video=document.createElement('video') as HTMLVideoElement & {captureStream?:()=>MediaStream};
