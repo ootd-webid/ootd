@@ -1,3 +1,4 @@
+import {pollReport} from './report-poll';
 import {useEffect,useState} from 'react';
 import {MetaEngagement} from './meta-engagement';
 import {SocialOverviewPanel} from './social-overview';
@@ -28,11 +29,11 @@ function DailyContentBrief({report,products,source,open}:{report:SocialReport;pr
 
 export function SocialIntelligence({start,end,revision,products,source,open}:{start:string;end:string;revision:number;products:AnalyticsProduct[];source:string;open:(id:string)=>void}){
  const [r,setReport]=useState<SocialReport|null>(null),[error,setError]=useState(false),[busy,setBusy]=useState(true);
- useEffect(()=>{let alive=true,inFlight=false;setReport(null);setError(false);setBusy(true);
+ useEffect(()=>{let alive=true,inFlight=false;setError(false);setBusy(true);
  const load=async()=>{if(inFlight)return;inFlight=true;try{const c=await requireAdmin();const result=await c.rpc('ootd_social_intelligence_report',{start_on:start,end_on:end});const d=result.data as SocialReport|null;
  if(result.error||!d||(d.overview&&(!Array.isArray(d.overview.native)||!Array.isArray(d.overview.daily)||!d.overview.sync))||!Array.isArray(d.delivery)||!Array.isArray(d.formats)||!Array.isArray(d.referrals)||!Array.isArray(d.threads_evidence))throw Error('invalid');
  if(alive){setReport(d);setError(false);}}catch{if(alive)setError(true);}finally{inFlight=false;if(alive)setBusy(false);}};
- void load();const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void load();},60000);return()=>{alive=false;window.clearInterval(timer);};},[start,end,revision]);
+ const stop=pollReport(load);return()=>{alive=false;stop();};},[start,end,revision]);
  const current=r?.start_on===start&&r.end_on===end?r:null;
  const alerts=current?deliveryAlerts(current):[],opportunities=productOpportunities(products),evidence=current?.threads_evidence??[],hours=eligibleEvidence(evidence,'hour'),styles=eligibleEvidence(evidence,'style'),topics=eligibleEvidence(evidence,'topic');
  return <section className="panel" aria-label="Social Intelligence"><div className="analytics-heading"><div><h2>Social Intelligence</h2><p>Performa Facebook, Instagram, Threads dan trafik situs dalam satu laporan.</p></div></div>
