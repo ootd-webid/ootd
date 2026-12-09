@@ -81,8 +81,15 @@ async function generate(platform:Platform,product:unknown,recent:string[],hint='
  const raw=candidate?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
  return {value:parseOutput(raw),grounded:false,provider:res.headers.get('x-ootd-ai-provider'),plan};
 }
-async function generateScheduledCaption(ticket:string){
- const claim=await admin.rpc('ootd_scheduled_caption_claim',{run_ticket:ticket});
+async function refreshFinish(ticket:string,job:string,output:unknown,provider:string|null,reason:string|null){
+ const r=await admin.rpc('ootd_draft_refresh_finish',{run_ticket:ticket,output,ai_provider:provider,reason_code:reason});
+ if(r.error||r.data!==true)return false;
+ // Candidate remains durable even when application is deferred or rejected.
+ try{await admin.rpc('ootd_draft_refresh_apply',{target_job:job});}catch{/* preserve candidate */}
+ return true;
+}
+async function generateScheduledCaption(ticket:string,refresh=false){
+ const claim=await (refresh?admin.rpc('ootd_draft_refresh_claim',{run_ticket:ticket,expected_kind:'commercial'}):admin.rpc('ootd_scheduled_caption_claim',{run_ticket:ticket}));
  if(claim.error||!claim.data)return false;
  const q=claim.data;let reason='generation_failed';
  try{
@@ -97,10 +104,12 @@ async function generateScheduledCaption(ticket:string){
   const output=formatCaption(platform,generated.value,tag||platform==='instagram'?tags:selectContextTag(tags,keywords.phraseTags,generated.value?.hashtag_candidates));
   if(output.text.length>1800||!supportedCatalogClaims(output.text.replace(/#[\p{L}\p{N}_]+/gu,''),JSON.stringify(q.product))||!respectsFunnel(output.text,generated.plan,true)||!acceptableContent(output.text,recent)||repeatedOpening(output.text,recent)||!['openai','gemini'].includes(generated.provider??''))throw Error(reason);
   reason='caption_store_failed';
+  if(refresh)return await refreshFinish(ticket,q.refresh_job,{caption:output.text},generated.provider,null);
   const done=await admin.rpc('ootd_scheduled_caption_finish',{run_ticket:ticket,body:output.text,ai_provider:generated.provider,reason_code:null});
   return !done.error&&done.data===true;
  }catch(e){
-  await admin.rpc('ootd_scheduled_caption_finish',{run_ticket:ticket,body:null,ai_provider:null,reason_code:e instanceof AIQuotaError?'provider_quota':reason});
+  if(refresh)await refreshFinish(ticket,q.refresh_job,null,null,e instanceof AIQuotaError?'provider_quota':reason);
+  else await admin.rpc('ootd_scheduled_caption_finish',{run_ticket:ticket,body:null,ai_provider:null,reason_code:e instanceof AIQuotaError?'provider_quota':reason});
   return false;
  }
 }
@@ -139,8 +148,8 @@ async function dailyMarket(ticket:string){
  }));
  return {checked:items.length,ready:results.filter(Boolean).length};
 }
-async function generateThreads(ticket:string){
- const claim=await admin.rpc('ootd_threads_generation_claim',{run_ticket:ticket});if(claim.error||!claim.data)return false;
+async function generateThreads(ticket:string,refresh=false){
+ const claim=await (refresh?admin.rpc('ootd_draft_refresh_claim',{run_ticket:ticket,expected_kind:'threads'}):admin.rpc('ootd_threads_generation_claim',{run_ticket:ticket}));if(claim.error||!claim.data)return false;
  const q=claim.data;let reason='generation_failed';
  try{
   const selected=await model(),thinkingConfig=fastThinking(selected);
@@ -160,26 +169,28 @@ async function generateThreads(ticket:string){
    return {output,provider};
   }
   let {output,provider}=await requestDraft(prompt);
-  if(hasBureaucraticThreadsVoice(output.caption)||!respectsFunnel(output.caption,plan,commercial)){
+  if(!refresh&&(hasBureaucraticThreadsVoice(output.caption)||!respectsFunnel(output.caption,plan,commercial))){
    ({output,provider}=await requestDraft(prompt+' Percobaan sebelumnya terdengar seperti instruksi. Buat versi baru dengan pembuka berupa selera kurator atau pengamatan konkret. Pertahankan batas fakta dan gaya slot.'));
   }
   if(hasBureaucraticThreadsVoice(output.caption)||!respectsFunnel(output.caption,plan,commercial)||(commercial&&!supportedCatalogClaims(output.caption.split(/\n\s*#afiliasi\b/i)[0],JSON.stringify(q.product)))||!acceptableContent(output.caption,q.recent)){reason='threads_quality_rejected';throw Error(reason);}
+  if(refresh)return await refreshFinish(ticket,q.refresh_job,output,provider,null);
   const finished=await admin.rpc('ootd_threads_generation_finish',{run_ticket:ticket,body:output.caption,topic_value:output.topic,ai_provider:provider,reason:null});
   if(finished.error)throw Error('generation_finish_failed');
   return finished.data===true;
- }catch{await admin.rpc('ootd_threads_generation_finish',{run_ticket:ticket,body:null,topic_value:null,ai_provider:null,reason});return false;}
+ }catch{if(refresh)await refreshFinish(ticket,q.refresh_job,null,null,reason);else await admin.rpc('ootd_threads_generation_finish',{run_ticket:ticket,body:null,topic_value:null,ai_provider:null,reason});return false;}
 }
-async function generateFacebookEditorial(ticket:string,instagram=false){
+async function generateFacebookEditorial(ticket:string,instagram=false,refresh=false){
  const prefix=instagram?'ootd_instagram_editorial':'ootd_facebook_editorial';
- const claim=await admin.rpc(prefix+'_claim',{run_ticket:ticket});if(claim.error||!claim.data)return false;
+ const claim=await (refresh?admin.rpc('ootd_draft_refresh_claim',{run_ticket:ticket,expected_kind:'editorial'}):admin.rpc(prefix+'_claim',{run_ticket:ticket}));if(claim.error||!claim.data)return false;
  const q=claim.data;
- let reason='generation_failed',body:string|null=null,provider:string|null=null,allowFallback=true;
+ if(refresh)instagram=q.platform==='instagram';
+ let reason='generation_failed',body:string|null=null,provider:string|null=null,allowFallback=!refresh;
  const seasonal=await contentContext(q.slot),plan=readContentPlan(q.content_plan,false,'tofu');
  try{
   const selected=await model(),thinkingConfig=fastThinking(selected);
   const prompt=facebookEditorialPrompt(q.style,q.recent,q.slot,seasonalHint(seasonal))+(instagram?' Tulis untuk Instagram, dengan kalimat pembuka singkat yang kuat untuk kartu tipografi, lalu narasi pendukung. Jangan mengulang narasi Facebook atau Threads.':'')+funnelPrompt(plan,false);
   const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.6,maxOutputTokens:700,responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{caption:{type:'STRING'}},required:['caption']},...(thinkingConfig?{thinkingConfig}:{})}})});
-  if(!response.ok){reason='ai_http_'+response.status;allowFallback=response.status!==422;throw Error(reason);}
+  if(!response.ok){reason='ai_http_'+response.status;allowFallback=!refresh&&response.status!==422;throw Error(reason);}
   const data=await response.json(),candidate=data.candidates?.[0];
   if(data.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','RECITATION'].includes(candidate?.finishReason)){allowFallback=false;reason='editorial_provider_blocked';throw Error(reason);}
   const raw=candidate?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
@@ -190,6 +201,7 @@ async function generateFacebookEditorial(ticket:string,instagram=false){
   if(provider!=='openai'&&provider!=='gemini'){body=null;reason='provider_missing';throw Error(reason);}
  }catch{console.warn('ootd-caption: facebook_editorial '+reason);}
  if(!body&&allowFallback){body=editorialFallback(q.style,q.slot,q.recent,seasonal?.occasion?.id);if(body&&!respectsFunnel(body,plan,false))body=null;if(body){provider='template';console.info('ootd-caption: facebook_editorial template_fallback');}}
+ if(refresh)return await refreshFinish(ticket,q.refresh_job,body&&provider?{caption:body}:null,provider,body?null:reason);
  if(body&&provider){
   const result=await admin.rpc(prefix+'_finish',{run_ticket:ticket,body,ai_provider:provider,reason:null});
   if(!result.error&&result.data===true)return true;
@@ -199,14 +211,14 @@ async function generateFacebookEditorial(ticket:string,instagram=false){
  return false;
 }
 
-async function generateJournal(ticket:string){
- const claim=await admin.rpc('ootd_journal_claim',{run_ticket:ticket});if(claim.error||!claim.data)return false;
+async function generateJournal(ticket:string,refresh=false){
+ const claim=await (refresh?admin.rpc('ootd_draft_refresh_claim',{run_ticket:ticket,expected_kind:'journal'}):admin.rpc('ootd_journal_claim',{run_ticket:ticket}));if(claim.error||!claim.data)return false;
  const q=claim.data;let reason='generation_failed';
  try{
   if(!Array.isArray(q.products)||!q.products.length){reason='no_catalog_products';throw Error(reason);}
   const seasonal=await contentContext(q.slot),selected=await model(),thinkingConfig=fastThinking(selected);
   const plan=readContentPlan(q.content_plan,false,'mofu');
-  const prompt=journalPrompt(q.products,q.recent,seasonalHint(seasonal))+funnelPrompt(plan,false);
+  const prompt=journalPrompt(q.products,q.recent,seasonalHint(seasonal))+funnelPrompt(plan,false)+(refresh?' Pertahankan semua ID produk katalog yang diberikan secara persis. Tulis artikel dengan sudut berbeda dari versi lama.':'');
   const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.5,maxOutputTokens:1800,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
   if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
   const data=await response.json(),candidate=data.candidates?.[0];
@@ -216,10 +228,14 @@ async function generateJournal(ticket:string){
   const output=parseJournal(parseOutput(raw),q.products,q.recent),provider=response.headers.get('x-ootd-ai-provider');
   if(!output||!respectsFunnel(output.title+' '+output.excerpt+' '+output.body,plan,false)||!['openai','gemini'].includes(provider??''))throw Error(reason);
   reason='journal_store_failed';
+  if(refresh){
+   if(output.product_ids.length!==q.products.length||q.products.some((p:{id:string})=>!output.product_ids.includes(p.id)))throw Error('journal_product_changed');
+   return await refreshFinish(ticket,q.refresh_job,output,provider,null);
+  }
   const saved=await admin.rpc('ootd_journal_finish',{run_ticket:ticket,output,ai_provider:provider,reason:null});
   if(saved.error||saved.data!==true)throw Error(reason);
   return true;
- }catch{await admin.rpc('ootd_journal_finish',{run_ticket:ticket,output:null,ai_provider:null,reason});return false;}
+ }catch{if(refresh)await refreshFinish(ticket,q.refresh_job,null,null,reason);else await admin.rpc('ootd_journal_finish',{run_ticket:ticket,output:null,ai_provider:null,reason});return false;}
 }
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get('origin')??'';
@@ -229,6 +245,15 @@ Deno.serve(async(req:Request)=>{
  if(origin&&!allowed.has(origin))return json(403,{error:'Origin tidak diizinkan.'});
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return json(405,{error:'Metode tidak diizinkan.'});
+ const refreshTicket=req.headers.get('x-ootd-draft-refresh-ticket');
+ if(refreshTicket!==null){
+  const kind=req.headers.get('x-ootd-draft-refresh-kind');
+  if(origin||!/^[a-f0-9-]{36}$/i.test(refreshTicket)||!['commercial','threads','editorial','journal'].includes(kind??''))return json(403,{error:'Job tidak sah.'});
+  try{
+   const accepted=kind==='commercial'?await generateScheduledCaption(refreshTicket,true):kind==='threads'?await generateThreads(refreshTicket,true):kind==='editorial'?await generateFacebookEditorial(refreshTicket,false,true):await generateJournal(refreshTicket,true);
+   return json(200,{accepted});
+  }catch{return json(503,{error:'Job gagal.'});}
+ }
  const scheduledCaptionTicket=req.headers.get('x-ootd-scheduled-caption-ticket');
  if(scheduledCaptionTicket!==null){
   if(origin||!/^[a-f0-9-]{36}$/i.test(scheduledCaptionTicket))return json(403,{error:'Job tidak sah.'});
