@@ -3,6 +3,7 @@ import type {Platform} from './format.ts';
 export type CaptionProduct={id:string;name:string;note?:string;category?:string;slug?:string;status?:string;updated_at?:string;affiliate_url?:string};
 export type ReadyCaptions=Record<Platform,string[]>;
 const kinds:[RegExp,string,string,string][]=[
+ [/\b(sarung)\b/i,'Sarung','koko polos','BusanaMuslimPria'],
  [/\b(gamis|abaya|kaftan|jubah)\b/i,'Gamis','hijab polos dan tas simpel','BusanaMuslim'],
  [/\b(pashmina|bergo|khimar|hijab|jilbab|kerudung)\b/i,'Hijab','atasan polos dan warna senada','HijabStyle'],
  [/\b(mukena)\b/i,'Mukena','cek ukuran dan detailnya dulu','PerlengkapanIbadah'],
@@ -29,7 +30,7 @@ export function productKeywords(p:CaptionProduct){
  const matches=kinds.map(k=>({kind:k,found:identityName.match(k[0])})).filter(x=>x.found!==null).sort((a,b)=>(a.found!.index??0)-(b.found!.index??0));
  const match=matches[0]?.kind;
  const type=matches[0]?.found?.[0]??clean(p.category||'Fashion');
- const label=clip(name||type,65);
+ const label=clip((/^lorra blouse\b/i.test(name)&&/\bpleated\b/i.test(name)&&/\bknit mix\b/i.test(name)?'Lorra Blouse Pleated Knit Mix':name.replace(/\b(?:terbaru|kekinian|premium)\b/gi,'').replace(/\s+/g,' ').trim())||type,65);
  const terms=(identityName.match(/[\p{L}\p{N}]+/gu)||[]).filter(x=>!stop.test(x));
  const identity=tag(terms.slice(0,5).join(' '));
  const specific=tag(type);
@@ -47,8 +48,8 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
  const {label,type,identity,tags,tip}=productKeywords(p);
  const next=tags.filter(t=>t.toLowerCase()!==identity.toLowerCase());
  const brand='#OutfitOfTheDeen';
- const intro=[label+'.','Lagi cari referensi '+type.toLowerCase()+'? Lihat '+label+'.','Salah satu pilihan buat koleksi outfit: '+label+'.','Sebelum pilih '+type.toLowerCase()+', cek model '+label+'.','Untuk referensi padu padan, ada '+label+'.','Simpan '+label+' kalau lagi menyusun ide outfit.'];
- const suggestion=tip.startsWith('cek ')?tip:'coba padukan dengan '+tip;
+ const intro=[label+'.','Aku kepikiran padu padan ini buat '+label+'.','Ide buat lemari: '+label+'.','Kalau lagi cari '+type.toLowerCase()+', ini yang bikin aku melirik: '+label+'.','Aku simpan '+label+' buat referensi padu padan.','Satu ide outfit buat nanti: '+label+'.'];
+ const suggestion=tip.startsWith('cek ')?'Lihat ukuran atau detail yang penting buatmu':'aku akan coba paduin dengan '+tip;
  const endings=['Cek detailnya dulu, ya.','Lihat modelnya dulu, siapa tahu cocok.','Simpan buat referensi outfit nanti.','Boleh cek dulu sebelum pilih.','Kalau suka modelnya, lihat detail produknya.','Pilih yang paling pas buat kebutuhanmu.'];
  const suffix=(a:string[])=>'\n\n'+uniq([...a,'#afiliasi']).join(' ');
  const shopee=Array.from({length:6},(_,i)=>{
@@ -56,7 +57,7 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
   return clip(prefix+label,150-s.length)+s;
  });
  const instagram=intro.map((x,i)=>x+' '+(i%2===0?suggestion[0].toUpperCase()+suggestion.slice(1)+'.':endings[i])+'\n\nCek link di bio, ya.'+suffix([identity]));
- const facebook=intro.map((x,i)=>x+' '+(i%2===0?suggestion[0].toUpperCase()+suggestion.slice(1)+'. ': '')+endings[i]+suffix([identity,...next.slice(0,2),brand]));
+ const facebook=intro.map((x,i)=>x+' '+(i%2===0?suggestion[0].toUpperCase()+suggestion.slice(1)+'.':endings[i])+suffix([identity,...next.slice(0,2),brand]));
  const tiktok=intro.map((x,i)=>x+' '+endings[i]+suffix([identity,...next.slice(0,1),brand]));
  // Keep specific tags first; rotate only the remaining relevant tags.
  const typeTag=tag(type),extras=next.filter(t=>t.toLowerCase()!==typeTag.toLowerCase()&&t!==brand);

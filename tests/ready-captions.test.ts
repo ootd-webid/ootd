@@ -84,3 +84,12 @@ test('AI tag selection cannot invent tags or replace brand, type and identity',(
  assert.deepEqual(selectContextTag(base,['#RokBengalin'],['#Gamis',' #RokBengalin','#rokbengalin']),['#OutfitOfTheDeen','#RokBengalin','#Rok','#LunaSkirt']);
  assert.deepEqual(selectContextTag(base,['#RokBengalin'],['#viral','#Gamis']),base);
 });
+
+test('Copas recognizes sarung and removes supplier title padding from the first draft',()=>{
+ const sarung=readyCaptions({id:'w',name:'Wadimor Sarung Bordir Pintu Aceh Motif Timbul Pria Dewasa',category:'Busana Muslim'});
+ assert.match(sarung.comment[0],/#WadimorSarungBordirPintuAceh #Sarung\b/);
+ assert.match(sarung.facebook[0],/koko polos/);
+ const lorra=readyCaptions({id:'l',name:'LORRA BLOUSE Atasan Pleated Baju Wanita Terbaru Kekinian Knit Mix Sabrina',category:'Atasan'});
+ assert.match(lorra.shopee[0],/^Lorra Blouse Pleated Knit Mix/);
+ assert.doesNotMatch(lorra.facebook[0],/Terbaru Kekinian/);
+});
