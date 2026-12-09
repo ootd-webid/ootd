@@ -161,6 +161,25 @@ async function healthCheck(ticket:string){
        .eq('provider','meta').eq('ticket',ticket).not('claimed_at','is',null);
      }
     }catch{/* A capability observation is optional and never initiates a public send. */}
+    // Bounded backlog read-back using recorded comment IDs only; never create a second comment.
+    // Prioritize unverified receipts over recent successful reads, and keep failures isolated.
+    try{
+     if(v.scopes.includes('instagram_manage_comments')){
+      const recent=await db.from('ootd_social_publications').select('queue_id,comment_id,comment_verified_at').in('platform',['instagram_feed','instagram_reels'])
+       .eq('state','published').eq('comment_state','published').not('comment_id','is',null).gte('published_at',new Date(Date.now()-30*86400000).toISOString())
+       .or('comment_verified_at.is.null,comment_verified_at.lt.'+new Date(Date.now()-86400000).toISOString())
+       .order('comment_verified_at',{ascending:true,nullsFirst:true}).limit(16);
+      if(!recent.error){
+       const rows=recent.data??[],t=transport(GRAPH,v.credentials.token);
+       for(let i=0;i<rows.length;i+=4){
+        const latest=await db.from('ootd_social_connection').select('revision').eq('id',true).single();
+        if(latest.error||latest.data.revision!==rev)break;
+        await Promise.all(rows.slice(i,i+4).map(row=>verifyInstagramHashtagComment(db,t,row.queue_id,row.comment_id)));
+       }
+      }
+     }
+    }catch{/* The connection health check remains independent of comment read-back. */}
+
    }else{
     const v=await validateThreadsOAuth(credentials);
     if(v.account_id!==current.account_id){state='invalid';code='threads_account_mismatch';}
