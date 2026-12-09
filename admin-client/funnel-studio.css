@@ -1,0 +1,23 @@
+.funnel-studio{display:grid;gap:14px}
+.funnel-legend,.funnel-mix-label{display:flex;flex-wrap:wrap;gap:8px 16px;color:var(--mute);font-size:.78rem}
+.funnel-legend span{display:flex;align-items:center;gap:6px}
+.funnel-legend i{width:9px;height:9px;border-radius:2px}
+.funnel-bars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.funnel-mix{display:grid;gap:7px;min-width:0}
+.funnel-mix>small{color:var(--mute)}
+.funnel-track{height:12px;display:flex;overflow:hidden;border-radius:4px;background:var(--surface)}
+.funnel-track span{display:block;height:100%}
+.funnel-studio [data-stage=tofu]{background:var(--ootd-olive)}
+.funnel-studio [data-stage=mofu]{background:var(--ootd-gold)}
+.funnel-studio [data-stage=bofu]{background:var(--ootd-terracotta)}
+:root[data-theme=dark] .funnel-studio [data-stage=tofu]{background:#83a694}
+.funnel-studio details{border-top:1px solid var(--line);padding:10px 0 0;min-width:0}
+.funnel-studio summary{cursor:pointer;font-weight:600}
+.funnel-editor{display:grid;gap:10px;padding-top:12px}
+.funnel-editor>.btn{justify-self:start}
+.funnel-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:500px}
+.funnel-fields label{display:grid;gap:5px;min-width:0;font-size:.8rem}
+.funnel-fields input{width:100%;min-width:0}
+.funnel-confirm{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.funnel-confirm p{flex-basis:100%;margin:0}
+@media(max-width:700px){.funnel-bars{grid-template-columns:1fr}.funnel-mix-label{justify-content:space-between}}
