@@ -24,6 +24,36 @@ Deno.serve(async req=>{
  try{
   const action=req.headers.get('x-ootd-media-action');
   if(action?.startsWith('journal-'))return await journalAudio(req,db,action);
+  if(action==='refresh-editorial-claim'){
+   const r=await db.rpc('ootd_refresh_media_claim',{kind_value:'editorial'});
+   if(r.error)return reply(503,{error:'refresh_claim_failed'});
+   return reply(200,{job:r.data??null});
+  }
+  if(action==='refresh-editorial-fail'||action==='refresh-editorial-finish'||action==='refresh-editorial-upload'){
+   const id=req.headers.get('x-ootd-media-job'),lease=req.headers.get('x-ootd-media-lease');
+   if(!uuid(id)||!uuid(lease))return reply(400,{error:'job'});
+   const allowed=await db.rpc('ootd_refresh_media_allowed',{target_job:id,claim:lease,kind_value:'editorial'});
+   if(allowed.error||allowed.data!==true)return reply(409,{error:'lease'});
+   if(action!=='refresh-editorial-upload'){
+    const r=await db.rpc('ootd_refresh_media_finish',{target_job:id,claim:lease,...(action==='refresh-editorial-fail'?{code:'render_failed'}:{})});
+    return reply(r.error||r.data!==true?409:200,{recorded:r.data===true});
+   }
+   const role=req.headers.get('x-ootd-refresh-asset');
+   if(role!=='story'&&role!=='editorial')return reply(400,{error:'asset'});
+   const job=await db.from('ootd_draft_refresh_jobs').select('target').eq('id',id).eq('media_lease',lease).eq('state','candidate').maybeSingle();
+   if(job.error||!uuid(job.data?.target))return reply(409,{error:'job'});
+   if(role==='editorial'){
+    const q=await db.from('ootd_social_queue').select('content_kind').eq('id',job.data.target).maybeSingle();
+    if(q.error||q.data?.content_kind!=='photo')return reply(409,{error:'kind'});
+   }
+   const size=Number(req.headers.get('content-length'));
+   if(req.headers.get('content-type')!=='image/jpeg'||!Number.isInteger(size)||size<12||size>2*1024*1024||!req.body)return reply(400,{error:'media_limit'});
+   const reader=req.body.getReader(),bytes=new Uint8Array(size);let offset=0;
+   try{for(;;){const p=await reader.read();if(p.done)break;if(offset+p.value.length>size){await reader.cancel();return reply(400,{error:'length'});}bytes.set(p.value,offset);offset+=p.value.length;}}finally{reader.releaseLock();}
+   if(offset!==size||bytes[0]!==255||bytes[1]!==216||bytes[size-2]!==255||bytes[size-1]!==217)return reply(400,{error:'media_signature'});
+   const saved=await db.storage.from(role==='story'?'ootd-story-media':'ootd-instagram-editorial').upload(job.data.target+'/'+lease+'.jpg',bytes,{contentType:'image/jpeg',upsert:false,cacheControl:'3600'});
+   return saved.error?reply(503,{error:'storage_failed'}):reply(200,{recorded:true});
+  }
   if(action==='story-cleanup'){
    const r=await db.rpc('ootd_story_cleanup_paths');
    if(r.error||!Array.isArray(r.data)||r.data.length>100||r.data.some((p:unknown)=>typeof p!=='string'||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|mp4)$/.test(p)))return reply(503,{error:'story_cleanup_failed'});
@@ -39,7 +69,7 @@ Deno.serve(async req=>{
     return reply(200,{job:{id:j.id,lease:j.lease,kind:'text',caption:j.caption}});
    }
    const kind=j.kind==='video'?'video':'photo';
-   if(!uuid(j.id)||!uuid(j.lease)||(kind==='video'?!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.mp4$/.test(j.source):j.source!==j.id+'.jpg'))return reply(503,{error:'story_claim_invalid'});
+   if(!uuid(j.id)||!uuid(j.lease)||(kind==='video'?!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.mp4$/.test(j.source):!(j.source===j.id+'.jpg'||(typeof j.source==='string'&&j.source.startsWith(j.id+'/')&&/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.jpg$/.test(j.source)))))return reply(503,{error:'story_claim_invalid'});
    const signed=await db.storage.from(kind==='video'?'ootd-social-media':'ootd-instagram-editorial').createSignedUrl(j.source,900);
    if(signed.error||!signed.data?.signedUrl)return reply(503,{error:'story_source_unavailable'});
    return reply(200,{job:{id:j.id,lease:j.lease,kind,url:signed.data.signedUrl}});

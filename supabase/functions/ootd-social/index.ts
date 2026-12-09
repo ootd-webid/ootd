@@ -359,7 +359,7 @@ Deno.serve(async req=>{
    const report=await db.rpc(prefix+'_status',{day:b.date});
    if(report.error)return respond(503,{error:'Branding belum tersedia.'});
    if(instagram&&Array.isArray(report.data?.queue)){
-    for(const row of report.data.queue){if(row.media_ready&&uuid(row.queue_id)){const signed=await db.storage.from('ootd-instagram-editorial').createSignedUrl(row.queue_id+'.jpg',300);row.preview_url=signed.data?.signedUrl??null;}}
+    for(const row of report.data.queue){if(row.media_ready&&uuid(row.queue_id)){const path=row.media_path??row.queue_id+'.jpg';if(typeof path!=='string'||!(path===row.queue_id+'.jpg'||(path.startsWith(row.queue_id+'/')&&/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.jpg$/.test(path))))continue;const signed=await db.storage.from('ootd-instagram-editorial').createSignedUrl(path,300);row.preview_url=signed.data?.signedUrl??null;}}
    }
    return respond(200,report.data);
   }
