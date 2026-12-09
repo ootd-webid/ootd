@@ -3,13 +3,14 @@ const {createRequire}=require('node:module');
 const load=createRequire('/tmp/ootd-browser/package.json');
 const {chromium}=load('playwright');
 const {buildSync}=require('esbuild');
-const fixture=buildSync({stdin:{contents:`
+const makeFixture=(count=26)=>buildSync({stdin:{contents:`
   import React from 'react';
   import {createRoot} from 'react-dom/client';
   import {Catalog,SavedNav} from './components/shopping';
-  const products=Array.from({length:26},(_,i)=>({id:'item-'+i,slug:'item-'+i,name:'Item '+i,price:50000+i,category_id:'c',marketplace:'shopee',note:'',sizes:[],colors:[],status:'active',price_checked_at:null,created_at:'2026-01-01',popularity:26-i,product_images:i===0?Array.from({length:8},(_,j)=>({id:'photo-'+j,alt:'Foto '+j,position:j})):[],video_path:i===0?'test.mp4':null}));
+  const products=Array.from({length:${count}},(_,i)=>({id:'item-'+i,slug:'item-'+i,name:'Item '+i,price:50000+i,category_id:'c',marketplace:'shopee',note:'',sizes:[],colors:[],status:'active',price_checked_at:null,created_at:'2026-01-01',popularity:26-i,product_images:i===0?Array.from({length:8},(_,j)=>({id:'photo-'+j,alt:'Foto '+j,position:j})):[],video_path:i===0?'test.mp4':null}));
   createRoot(document.getElementById('root')).render(<><header><SavedNav/></header><Catalog home products={products} categories={[{id:'c',slug:'atasan',name:'Atasan'}]} looks={[{id:"look",slug:"look",title:"Look",description:"",cover_url:null,outfit_set_items:[{product_id:"item-0",position:0,hotspot_x:null,hotspot_y:null},{product_id:"item-1",position:1,hotspot_x:null,hotspot_y:null}]}]} failed={false}/></>);
   `,resolveDir:process.cwd(),loader:'tsx'},jsx:'automatic',bundle:true,write:false,define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_OOTD_CLOUDFLARE':'"0"','process.env.NEXT_PUBLIC_OOTD_EDGE_URL':'""','process.env.NEXT_PUBLIC_SUPABASE_URL':'""','process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY':'""'}}).outputFiles[0].text;
+const fixture=makeFixture();
 (async()=>{
  const browser=await chromium.launch();
  try{
@@ -119,6 +120,33 @@ const fixture=buildSync({stdin:{contents:`
    await page.keyboard.press('Escape');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    await page.close();
+  }
+  // Verify more than one batch, a centered sentinel and the manual fallback for older browsers.
+  for(const fallback of [false,true]){
+   const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+   try{
+    if(fallback)await page.addInitScript(()=>{Object.defineProperty(window,'IntersectionObserver',{value:undefined,configurable:true});});
+    await page.route('http://localhost:3100/infinite-catalog',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="id"><div id="root"></div></html>'}));
+    await page.goto('http://localhost:3100/infinite-catalog');
+    for(const name of ['tokens','base','storefront'])await page.addStyleTag({path:'app/styles/'+name+'.css'});
+    await page.addScriptTag({content:makeFixture(62)});
+    await page.locator('.product-grid article').nth(11).waitFor();
+    assert.equal(await page.locator('.product-grid article').count(),12);
+    for(const expected of [36,60,62]){
+     if(fallback)await page.getByRole('button',{name:'Muat lagi',exact:true}).click();
+     else{
+      const marker=page.locator('[data-catalog-sentinel]');
+      assert.ok(await marker.evaluate(el=>{const a=el.getBoundingClientRect(),b=document.querySelector('.product-grid').getBoundingClientRect();return Math.abs((a.left+a.right)-(b.left+b.right))<=2;}),'sentinel is centered under the whole grid');
+      await marker.scrollIntoViewIfNeeded();
+     }
+     await page.waitForFunction(n=>document.querySelectorAll('.product-grid article').length===n,expected);
+    }
+    assert.equal(await page.locator('.catalog-load-more').count(),0);
+    assert.equal(await page.locator('.product-grid article.catalog-appended').first().evaluate(el=>getComputedStyle(el).animationName),'none','reduced motion disables product reveal');
+    await page.getByRole('searchbox').fill('Item 61');
+    await page.waitForFunction(()=>document.querySelectorAll('.product-grid article').length===1);
+    assert.equal(await page.locator('.catalog-product-name').innerText(),'Item 61');
+   }finally{await page.close();}
   }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
