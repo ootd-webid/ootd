@@ -8,8 +8,52 @@ const products=[{id,video_path:videoPath,slug:'baju',name:'Baju Uji',audience:'w
 products.push(...Array.from({length:11},(_,i)=>({...products[1],id:'extra-'+i,slug:'extra-'+i,name:'Tambahan '+i,...(i<6?{audience:'women',status:'active'}:{}),created_at:'2026-11-19T00:00:00Z'})));
 const looks=[{id:'55555555-5555-4555-8555-555555555555',slug:'set-uji',title:'Set Uji',description:'Set uji',cover_url:'/foto/'+photo,outfit_set_items:[{product_id:id,position:0,hotspot_x:50,hotspot_y:30},{product_id:second,position:1,hotspot_x:null,hotspot_y:null}]}];
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect width="60" height="80" fill="#ddd"/></svg>';
+
+async function verifyFirstPaint(browser){
+ const pages=await browser.newPage({viewport:{width:390,height:844}});
+ const bundle=require('esbuild').buildSync({entryPoints:['cloudflare/seo-render.ts'],bundle:true,platform:'node',format:'cjs',write:false}).outputFiles[0].text;
+ const mod={exports:{}};
+ new Function('module','exports',bundle)(mod,mod.exports);
+ const seed={categories:[{id:category,slug:'atasan',name:'Atasan'}],products:products.slice(0,2),settings:[],received:2};
+ const {body}=mod.exports.renderSeoCatalog(seed,null);
+ let release;
+ const blocked=new Promise(resolve=>{release=resolve;});
+ const root=path.resolve('out/catalog-preview');
+ try{
+  await pages.route(origin+'/**',async route=>{
+   const pathname=new URL(route.request().url()).pathname;
+   const file=path.resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
+   if(pathname==='/'){
+    const html=fs.readFileSync(file,'utf8').replace('<div id="root"></div>',()=>'<div id="root">'+body+'</div><script id="ootd-initial-catalog" type="application/json">'+JSON.stringify(seed)+'</script>');
+    return route.fulfill({contentType:'text/html',body:html});
+   }
+   if(pathname.startsWith('/thumb/'))return route.fulfill({contentType:'image/svg+xml',body:svg});
+   if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return route.fulfill({status:404});
+   if(/\/main-[^/]+\.js$/.test(pathname))await blocked;
+   return route.fulfill({path:file,contentType:file.endsWith('.js')?'text/javascript':'text/css'});
+  });
+  await pages.route(project+'/**',route=>route.fulfill({status:503,headers:{'access-control-allow-origin':origin}}));
+  await pages.goto(origin+'/',{waitUntil:'commit'});
+  await pages.waitForFunction(()=>getComputedStyle(document.querySelector('.product-grid')).gridTemplateColumns.split(' ').length===2);
+  const layout=()=>pages.evaluate(()=>({
+   columns:getComputedStyle(document.querySelector('.product-grid')).gridTemplateColumns,
+   width:document.querySelector('.card-media').getBoundingClientRect().width,
+   overflow:document.documentElement.scrollWidth>innerWidth,
+   searches:document.querySelectorAll('.site-header input[type=search]').length,
+  }));
+  const first=await layout();
+  assert.equal(await pages.locator('[data-ootd-prerender] .fashion-card-price').count(),2);
+  assert.equal(await pages.getByRole('heading',{name:'Etalase fashion',exact:true}).count(),0);
+  release();
+  await pages.locator('.product-grid .save[type=button]').first().waitFor();
+  assert.deepEqual(await layout(),first,'mobile grid and search geometry match before and after JavaScript');
+  assert.equal(first.searches,1);
+  assert.equal(first.overflow,false);
+ }finally{release();await pages.close();}
+}
 (async()=>{
  const browser=await chromium.launch();try{
+ await verifyFirstPaint(browser);
  const page=await browser.newPage({viewport:{width:390,height:900}});
  let edgeRequests=0,fullPhotoRequests=0,buyRequests=0,unexpectedVisits=0,relatedRequests=0,videoFixture=null;
  let releaseCategories,releaseLooks;const productsRequested=new Promise(resolve=>{releaseCategories=resolve;});const catalogRendered=new Promise(resolve=>{releaseLooks=resolve;});
