@@ -5,7 +5,7 @@ import {socialOAuthAction,oauthPublicConfig} from './social-oauth.ts';
 import {META_APP,META_GRAPH} from './meta-oauth.ts';
 import {readEngagement} from './meta-engagement.ts';
 import {probeMetaCapabilities} from './meta-capabilities.ts';
-import {scheduledPublication} from './scheduled-publisher.ts';
+import {scheduledPublication,transport,verifyInstagramHashtagComment} from './scheduled-publisher.ts';
 import {storyWorker} from './story-publisher.ts';
 import {interpretRecovery} from './publication-recovery.ts';
 import {commentWorker,commentStatus} from './comment-worker.ts';
@@ -187,6 +187,13 @@ Deno.serve(async req=>{
     const results=await Promise.all(items.map(async row=>{
      const r=await readEngagement(row,v.scopes,(path,params)=>graph(path,v.credentials.token,params));
      const stored=await db.rpc('ootd_meta_engagement_record',{run_ticket:insightTicket,target:row.queue_id,post_id:row.remote_id,p_reactions:r.reactions,p_comments:r.comments,p_state:r.state});
+     // Recheck existing Instagram comment receipts via the same authenticated read-only job.
+     // Missing/deleted/hidden comments are observations, not a reason to create duplicates.
+     if(row.platform.startsWith('instagram_')&&v.scopes.includes('instagram_manage_comments')){
+      const comment=await db.from('ootd_social_publications').select('comment_id,comment_verified_at').eq('queue_id',row.queue_id).eq('remote_id',row.remote_id).eq('state','published').eq('comment_state','published').maybeSingle();
+      if(!comment.error&&comment.data?.comment_id&&(!comment.data.comment_verified_at||Date.parse(comment.data.comment_verified_at)<Date.now()-86400000))
+       await verifyInstagramHashtagComment(db,transport(GRAPH,v.credentials.token),row.queue_id,comment.data.comment_id);
+     }
      return !stored.error&&stored.data===true?r.state:'unavailable';
     }));
     outcome=results.every(s=>s==='measured')?'ready':results.some(s=>s==='measured'||s==='partial')?'partial':'unavailable';
