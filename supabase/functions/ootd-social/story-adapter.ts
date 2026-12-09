@@ -15,3 +15,54 @@ export async function prepareInstagramStory(t:MetaTransport,ig:string,imageUrl:s
  }
  throw new PublishProblem('story_container_processing',true);
 }
+
+
+const fbId=(v:unknown):string=>{
+ const s=typeof v==='number'&&Number.isSafeInteger(v)?String(v):v;
+ if(typeof s!=='string'||! /^[0-9_]{1,100}$/.test(s))throw new PublishProblem('story_receipt_invalid');
+ return s;
+};
+export async function prepareFacebookStory(t:MetaTransport,page:string,mediaUrl:string,kind:'photo'|'video',checkpoint:StoryCheckpoint){
+ if(!id(page)||!/^https:\/\//.test(mediaUrl))throw new PublishProblem('story_input_invalid');
+ let container=checkpoint.container;
+ if(!container){
+  if(kind==='photo'){
+   container=fbId((await t.post(page+'/photos',{published:'false',url:mediaUrl})).id);
+   await checkpoint.save(container);
+  }else{
+   const started=await t.post(page+'/video_stories',{upload_phase:'start'});
+   container=fbId(started.video_id);
+   if(typeof started.upload_url!=='string')throw new PublishProblem('story_upload_invalid');
+   // Save after acknowledged upload; an abandoned unpublished upload is not a public side effect.
+   await t.upload(started.upload_url,mediaUrl);
+   await checkpoint.save(container);
+  }
+ }
+ const media=fbId(container);
+ if(kind==='video'){
+  let ready=false;
+  for(let i=0;i<4;i++){
+   const row=await t.get(media,{fields:'status'});
+   if(row.status?.video_status==='error'||row.status?.uploading_phase?.status==='error')throw new PublishProblem('story_container_rejected');
+   if(row.status?.uploading_phase?.status==='complete'){ready=true;break;}
+   if(i<3)await t.wait(3000);
+  }
+  if(!ready)throw new PublishProblem('story_container_processing',true);
+ }
+ return async()=>{
+  const result=await t.post(page+(kind==='photo'?'/photo_stories':'/video_stories'),kind==='photo'?{photo_id:media}:{upload_phase:'finish',video_id:media});
+  if(result.success!==true)throw new PublishProblem('story_send_unconfirmed');
+  return fbId(result.post_id);
+ };
+}
+export async function confirmFacebookStory(t:MetaTransport,page:string,postId:string){
+ // Match the exact provider post ID. A missing/unknown receipt is not proof of failure.
+ for(let i=0;i<3;i++){
+  try{
+   const result=await t.get(page+'/stories',{fields:'post_id,status',limit:'25'});
+   if(Array.isArray(result.data)&&result.data.some((row:{post_id?:unknown;status?:unknown})=>String(row.post_id)===postId&&row.status==='PUBLISHED'))return true;
+  }catch{/* No public retry after a send. */}
+  if(i<2)await t.wait(2000);
+ }
+ return false;
+}
