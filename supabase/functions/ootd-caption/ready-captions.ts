@@ -3,6 +3,7 @@ import type {Platform} from './format.ts';
 export type CaptionProduct={id:string;name:string;note?:string;category?:string;slug?:string;status?:string;updated_at?:string;affiliate_url?:string};
 export type ReadyCaptions=Record<Platform,string[]>;
 const kinds:[RegExp,string,string,string][]=[
+ [/\b(sarung)\b/i,'Sarung','baju koko berwarna senada','PerlengkapanIbadah'],
  [/\b(gamis|abaya|kaftan|jubah)\b/i,'Gamis','hijab polos dan tas simpel','BusanaMuslim'],
  [/\b(pashmina|bergo|khimar|hijab|jilbab|kerudung)\b/i,'Hijab','atasan polos dan warna senada','HijabStyle'],
  [/\b(mukena)\b/i,'Mukena','cek ukuran dan detailnya dulu','PerlengkapanIbadah'],
@@ -29,7 +30,8 @@ export function productKeywords(p:CaptionProduct){
  const matches=kinds.map(k=>({kind:k,found:identityName.match(k[0])})).filter(x=>x.found!==null).sort((a,b)=>(a.found!.index??0)-(b.found!.index??0));
  const match=matches[0]?.kind;
  const type=matches[0]?.found?.[0]??clean(p.category||'Fashion');
- const label=clip(name||type,65);
+ const display=name.replace(/\b(?:terbaru|kekinian|mewah|elegant|premium|nyaman|lembut|genz|gen alpha|gen millenium|gen x)\b/gi,' ').replace(/\s+/g,' ').trim();
+ const label=clip(display||type,65);
  const terms=(identityName.match(/[\p{L}\p{N}]+/gu)||[]).filter(x=>!stop.test(x));
  const identity=tag(terms.slice(0,5).join(' '));
  const specific=tag(type);
@@ -41,22 +43,24 @@ export function productKeywords(p:CaptionProduct){
  const related=uniq([specific,tag(canonicalType),...phraseTags,tag(p.category||type),match?'#'+match[3]:'',identity,'#OutfitOfTheDeen']);
  const tags=uniq([identity,specific,...related]);
  const tip=match?match[2]:'cek detail produk dan sesuaikan dengan kebutuhanmu';
- return {label,type,identity:tags[0]||'#OutfitOfTheDeen',tags,tip,phraseTags};
+ const detailPatterns:[RegExp,string][]=[[/\bbordir\b/i,'detail bordir'],[/\bpleated\b/i,'detail lipit'],[/\b(?:semi[ -]+a[ -]?line)\b/i,'potongan semi A-line'],[/\bpolka\b/i,'motif polka'],[/\b(?:rayon viscose|viscose rayon)\b/i,'bahan rayon viscose']];
+ const detail=/\b(?:bukan|tanpa|tidak)\b/i.test(identityName)?undefined:detailPatterns.find(([pattern])=>pattern.test(identityName))?.[1];
+ return {label,type,identity:tags[0]||'#OutfitOfTheDeen',tags,tip,phraseTags,detail};
 }
 export function readyCaptions(p:CaptionProduct):ReadyCaptions{
- const {label,type,identity,tags,tip}=productKeywords(p);
+ const {label,type,identity,tags,tip,detail}=productKeywords(p);
  const next=tags.filter(t=>t.toLowerCase()!==identity.toLowerCase());
  const brand='#OutfitOfTheDeen';
- const intro=[label+'.','Lagi cari referensi '+type.toLowerCase()+'? Lihat '+label+'.','Salah satu pilihan buat koleksi outfit: '+label+'.','Sebelum pilih '+type.toLowerCase()+', cek model '+label+'.','Untuk referensi padu padan, ada '+label+'.','Simpan '+label+' kalau lagi menyusun ide outfit.'];
- const suggestion=tip.startsWith('cek ')?tip:'coba padukan dengan '+tip;
+ const intro=[detail?('Yang menarik dari '+label+' ada di '+detail+'.'):label+'.','Kalau suka model '+type.toLowerCase()+' yang satu ini, ada '+label+'.','Buat ide outfit berikutnya: '+label+'.','Ada '+label+' buat yang suka eksplor padu padan.','Pilihan lainnya, '+label+'.','Simpan ide ini: '+label+'.'];
+ const suggestion=tip.startsWith('cek ')?'':('Coba padukan dengan '+tip+'.');
  const endings=['Cek detailnya dulu, ya.','Lihat modelnya dulu, siapa tahu cocok.','Simpan buat referensi outfit nanti.','Boleh cek dulu sebelum pilih.','Kalau suka modelnya, lihat detail produknya.','Pilih yang paling pas buat kebutuhanmu.'];
  const suffix=(a:string[])=>'\n\n'+uniq([...a,'#afiliasi']).join(' ');
  const shopee=Array.from({length:6},(_,i)=>{
   const s=suffix([identity,...next.slice(0,1),brand]);const prefix=['','Lihat ','Cek ','Pilihan ','Referensi ','Ide '][i];
   return clip(prefix+label,150-s.length)+s;
  });
- const instagram=intro.map((x,i)=>x+' '+(i%2===0?suggestion[0].toUpperCase()+suggestion.slice(1)+'.':endings[i])+'\n\nCek link di bio, ya.'+suffix([identity]));
- const facebook=intro.map((x,i)=>x+' '+(i%2===0?suggestion[0].toUpperCase()+suggestion.slice(1)+'. ': '')+endings[i]+suffix([identity,...next.slice(0,2),brand]));
+ const instagram=intro.map((x,i)=>[x,i%2===0?suggestion:'','Cek link di bio, ya.'].filter(Boolean).join(' ') +suffix([identity]));
+ const facebook=intro.map((x,i)=>[x,i%2===0?suggestion:'',endings[i]].filter(Boolean).join(' ')+suffix([identity,...next.slice(0,2),brand]));
  const tiktok=intro.map((x,i)=>x+' '+endings[i]+suffix([identity,...next.slice(0,1),brand]));
  // Keep specific tags first; rotate only the remaining relevant tags.
  const typeTag=tag(type),extras=next.filter(t=>t.toLowerCase()!==typeTag.toLowerCase()&&t!==brand);
