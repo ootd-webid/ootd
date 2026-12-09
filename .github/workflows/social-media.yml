@@ -47,5 +47,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/social-media.mjs
       - name: Prepare Story artwork
-        if: ${{ !cancelled() && vars.OOTD_STORY_RENDER_ENABLED == 'true' }}
+        # The database story_control is the single source of truth; disabled means no claim.
+        if: ${{ !cancelled() }}
         run: node scripts/story-artwork.mjs
