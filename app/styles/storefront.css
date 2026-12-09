@@ -467,3 +467,14 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
 
 .prerender-sun,[data-theme="dark"] .prerender-moon{display:none}
 [data-theme="dark"] .prerender-sun{display:block}
+
+/* Infinite catalog: full-width sentinel centered beneath the existing responsive grid. */
+.catalog-load-more{display:flex;align-items:center;justify-content:center;clear:both;width:100%;min-height:56px;padding:10px 0;color:var(--mute);overflow-anchor:none}
+.catalog-loading-dots{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:18px}
+.catalog-loading-dots>span[aria-hidden=true]{display:block;width:6px;height:6px;flex:none;border-radius:50%;background:currentColor;animation:catalog-dot-pulse .95s ease-in-out infinite}
+.catalog-loading-dots>span[aria-hidden=true]:nth-of-type(3){animation-delay:.13s}
+.catalog-loading-dots>span[aria-hidden=true]:nth-of-type(4){animation-delay:.26s}
+@keyframes catalog-dot-pulse{0%,65%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
+.catalog-editorial .product-grid article.catalog-appended{animation:catalog-reveal .26s ease-out both}
+@keyframes catalog-reveal{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.catalog-loading-dots>span[aria-hidden=true],.catalog-editorial .product-grid article.catalog-appended{animation:none}}
