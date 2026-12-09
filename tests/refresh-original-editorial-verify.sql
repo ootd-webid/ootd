@@ -8,7 +8,7 @@ begin
  if ootd_private.refresh_source('editorial',q) is null then raise exception 'Original generated timestamp rejected';end if;
  n:=public.ootd_draft_refresh_enqueue();
  if not exists(select 1 from public.ootd_draft_refresh_jobs where kind='editorial' and target=q and state='queued') then raise exception 'Original editorial not enqueued';end if;
- update public.ootd_social_queue set caption='Narasi yang sudah disunting manual setelah dibuat.' where id=q;
+ update public.ootd_social_queue set caption='Narasi yang sudah disunting manual setelah dibuat agar lebih relevan dengan keseharian pembaca.' where id=q;
  if ootd_private.refresh_source('editorial',q) is not null then raise exception 'Edited revision eligible';end if;
 end $test$;
 rollback;
