@@ -125,7 +125,7 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
  }
  if(action!=='publish')return false;
  const claim=await db.rpc('ootd_threads_claim',{run_ticket:ticket});if(claim.error||!claim.data)return false;
- const q=claim.data;let sending=false;let savedVideoContainer:string|undefined;
+ const q=claim.data;const prewarm=q.prewarm===true;let sending=false;let savedVideoContainer:string|undefined;
  try{
   const s=await secret(db);const me=await threadsOAuthTransport('me',{fields:'id,username'},s.credentials.token);if(me.id!==s.account_id||String(me.username).toLowerCase()!==THREADS_USER)throw Error('threads_account_mismatch');
   const noncommercial=q.source==='auto'&&['conversation','education','interaction'].includes(q.style)&&q.content_kind==='text'&&!q.product_id&&q.affiliate_url==='';
@@ -148,10 +148,21 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
    }};
   }
   const send=await prepareThreads(t,s.account_id,q.caption,q.topic,q.content_kind,media,checkpoint);
+  if(prewarm){
+   const finished=await db.rpc('ootd_threads_finish_prewarm',{run_ticket:ticket,ready:true,reason:null});
+   if(finished.error||finished.data!==true)throw Error('threads_prewarm_receipt_failed');
+   return true;
+  }
   const begin=await db.rpc('ootd_threads_begin',{run_ticket:ticket,expected:s.revision});if(begin.error||begin.data!==true)throw Error('threads_schedule_changed');
   sending=true;const id=await send();const r=await db.from('ootd_threads_queue').update({state:'published',remote_id:id,error_code:null,publish_retry_at:null,updated_at:new Date().toISOString()}).eq('ticket',ticket).eq('state','sending').select('id').maybeSingle();if(r.error||!r.data)throw Error('threads_receipt_missing');
  }catch(e){
   const code=safeError(e);
+  if(prewarm&&!sending){
+   // No public side effect is possible during prewarm. Leave the original slot intact.
+   const deferred=await db.rpc('ootd_threads_finish_prewarm',{run_ticket:ticket,ready:false,reason:code});
+   if(deferred.error||deferred.data!==true)console.warn('Threads prewarm receipt unavailable:',code);
+   return true;
+  }
   if(!sending&&threadsContainerRetryable(code)){
    // Bounded pre-send retry only. The same video checkpoint is preserved when present.
    const reason=threadsRetryReason(code);if(reason!==code)console.warn('Threads media preparation deferred:',code);
