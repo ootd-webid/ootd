@@ -77,6 +77,25 @@ export async function assets(db:SupabaseClient,q:Work):Promise<MediaAsset[]>{
  return result;
 }
 
+/** Read-only confirmation; a successful receipt is never replayed if the read fails. */
+export async function verifyInstagramHashtagComment(db:SupabaseClient,t:MetaTransport,queueId:string,commentId:string,expected?:string){
+ if(!safeId(commentId))return;
+ let code='unavailable';
+ try{
+  const row=await t.get(commentId,{fields:'id,text,hidden'});
+  if(row.id===commentId){
+   if(row.hidden===true)code='hidden';
+   else if(typeof row.text==='string'){
+    const normalize=(value:string)=>value.trim().replace(/\s+/g,' ').toLowerCase();
+    const text=normalize(row.text);
+    code=(expected?text===normalize(expected):/^#[\p{L}\p{N}_]+(?:\s+#[\p{L}\p{N}_]+)*$/u.test(text))?'verified':'mismatch';
+   }
+  }
+ }catch{/* API read-back does not prove public visibility; retain the accepted receipt. */}
+ try{
+  await db.from('ootd_social_publications').update({comment_verification_code:code,comment_verified_at:new Date().toISOString()}).eq('queue_id',queueId).eq('comment_id',commentId).eq('state','published').eq('comment_state','published').in('platform',['instagram_feed','instagram_reels']);
+ }catch{/* Safe during staged rollout, and no retry of the write to Instagram. */}
+}
 async function publishTrackedComment(db:SupabaseClient,t:MetaTransport,ticket:string,remoteId:string,body:string,allowed:boolean,kind:'link'|'hashtags'){
  const rpc=kind==='link'?'ootd_social_publish_link_comment':'ootd_social_publish_comment';
  if(!body||!allowed||!safeId(remoteId))return 'not_started';
@@ -86,7 +105,12 @@ async function publishTrackedComment(db:SupabaseClient,t:MetaTransport,ticket:st
   let outcome='uncertain',commentId:string|null=null;
   try{const response=await t.post(remoteId+'/comments',{message:body});if(safeId(response.id)){outcome='published';commentId=response.id;}}catch{/* Never replay an ambiguous comment. */}
   const recorded=await db.rpc(rpc,{run_ticket:ticket,outcome,meta_id:commentId});
-  return recorded.error||recorded.data!==true?'not_recorded':outcome;
+  if(recorded.error||recorded.data!==true)return 'not_recorded';
+  if(kind==='hashtags'&&outcome==='published'&&commentId){
+   const receipt=await db.from('ootd_social_publications').select('queue_id,platform').eq('ticket',ticket).eq('state','published').maybeSingle();
+   if(!receipt.error&&receipt.data?.platform.startsWith('instagram_'))await verifyInstagramHashtagComment(db,t,receipt.data.queue_id,commentId,body);
+  }
+  return outcome;
  }catch{return 'not_recorded';}
 }
 
