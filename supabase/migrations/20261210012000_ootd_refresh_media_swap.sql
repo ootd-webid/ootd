@@ -28,12 +28,12 @@ declare j public.ootd_instagram_editorial_jobs%rowtype; fb public.ootd_facebook_
 begin
  select x.* into j from public.ootd_instagram_editorial_jobs x join public.ootd_social_queue sq on sq.id=x.queue_id join public.ootd_instagram_editorial_settings e on e.id
  where e.enabled and x.state='ready' and sq.state='draft' and sq.archived_at is null and sq.slot>now() and x.render_attempts<5 and (x.render_until is null or x.render_until<now())
- and not exists(select 1 from storage.objects o where o.bucket_id='ootd-instagram-editorial' and o.name=sq.media_paths[1])
+ and sq.media_paths[1]=sq.id::text||'.jpg' and not exists(select 1 from storage.objects o where o.bucket_id='ootd-instagram-editorial' and o.name=sq.media_paths[1])
  order by x.slot limit 1 for update of x skip locked;
  if not found then
   select x.* into fb from public.ootd_facebook_editorial_jobs x join public.ootd_social_queue sq on sq.id=x.queue_id join public.ootd_facebook_editorial_settings e on e.id
   where e.enabled and cardinality(e.times)=3 and to_char(x.slot at time zone 'Asia/Jakarta','HH24:MI')=e.times[3] and x.state='ready' and sq.editorial and sq.platform='facebook_feed' and sq.content_kind='photo' and sq.state='draft' and sq.archived_at is null and sq.slot>now() and x.render_attempts<5 and (x.render_until is null or x.render_until<now())
-  and not exists(select 1 from storage.objects o where o.bucket_id='ootd-instagram-editorial' and o.name=sq.media_paths[1])
+  and sq.media_paths[1]=sq.id::text||'.jpg' and not exists(select 1 from storage.objects o where o.bucket_id='ootd-instagram-editorial' and o.name=sq.media_paths[1])
   order by x.slot limit 1 for update of x skip locked;
   if not found then return null;end if;
   select * into q from public.ootd_social_queue where id=fb.queue_id;
@@ -53,7 +53,7 @@ CREATE OR REPLACE FUNCTION public.ootd_instagram_editorial_status(day date)
  STABLE
  SET search_path TO ''
 AS $function$
- select jsonb_build_object('settings',(select to_jsonb(s)-'id'-'enabled_since' from public.ootd_instagram_editorial_settings s where id),'queue',coalesce((select jsonb_agg(to_jsonb(r) order by r.slot) from (select j.slot,j.style,j.state,j.provider,j.error_code,q.caption,q.id as queue_id,exists(select 1 from storage.objects o where o.bucket_id='ootd-instagram-editorial' and o.name=q.media_paths[1]) as media_ready,p.state as publication_state,p.remote_id,p.error_code as publication_error from public.ootd_instagram_editorial_jobs j left join public.ootd_social_queue q on q.id=j.queue_id left join public.ootd_social_publications p on p.queue_id=q.id where (j.slot at time zone 'Asia/Jakarta')::date=day)r),'[]'::jsonb))
+ select jsonb_build_object('settings',(select to_jsonb(s)-'id'-'enabled_since' from public.ootd_instagram_editorial_settings s where id),'queue',coalesce((select jsonb_agg(to_jsonb(r) order by r.slot) from (select j.slot,j.style,j.state,j.provider,j.error_code,q.caption,q.id as queue_id,q.media_paths[1] as media_path,exists(select 1 from storage.objects o where o.bucket_id='ootd-instagram-editorial' and o.name=q.media_paths[1]) as media_ready,p.state as publication_state,p.remote_id,p.error_code as publication_error from public.ootd_instagram_editorial_jobs j left join public.ootd_social_queue q on q.id=j.queue_id left join public.ootd_social_publications p on p.queue_id=q.id where (j.slot at time zone 'Asia/Jakarta')::date=day)r),'[]'::jsonb))
 $function$;
 
 CREATE OR REPLACE FUNCTION public.ootd_story_render_claim()
@@ -351,3 +351,28 @@ begin
 end $apply$;
 revoke all on function public.ootd_refresh_media_apply(uuid) from public,anon,authenticated,service_role;
 grant execute on function public.ootd_refresh_media_apply(uuid) to service_role;
+
+create function ootd_private.refresh_media_apply_ready() returns void language plpgsql security invoker set search_path='' as $ready$
+declare job_id uuid; result text;
+begin
+ select id into job_id from public.ootd_draft_refresh_jobs where state='candidate' and kind in ('editorial','journal') and media_state='ready' and slot>now()+interval '6 hours' and coalesce(reason,'') not in ('source_changed','duplicate_title','media_missing') order by slot,id limit 1;
+ if job_id is null then return;end if;
+ result:=public.ootd_refresh_media_apply(job_id);
+ if result<>'applied' and result<>'not_ready' then update public.ootd_draft_refresh_jobs set reason=result where id=job_id and state='candidate';end if;
+end $ready$;
+revoke all on function ootd_private.refresh_media_apply_ready() from public,anon,authenticated,service_role;
+grant execute on function ootd_private.refresh_media_apply_ready() to service_role;
+CREATE OR REPLACE FUNCTION ootd_private.social_schedule_drafts()
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare local_slot timestamp:=date_trunc('minute',now() at time zone 'Asia/Jakarta');
+begin
+ if extract(minute from local_slot)::integer%15=0 then perform ootd_private.social_prepare_window(local_slot);
+ else perform ootd_private.social_schedule_minute(local_slot);end if;
+ begin perform ootd_private.scheduled_caption_tick();exception when others then raise warning 'scheduled caption dispatch unavailable';end;
+ begin perform ootd_private.draft_refresh_tick();exception when others then raise warning 'draft refresh dispatch unavailable';end;
+ begin perform ootd_private.draft_refresh_apply_ready();exception when others then raise warning 'draft refresh apply deferred';end;
+ begin perform ootd_private.refresh_media_apply_ready();exception when others then raise warning 'refresh media apply deferred';end;
+end $function$;
