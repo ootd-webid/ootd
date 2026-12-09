@@ -194,7 +194,7 @@ Deno.serve(async req=>{
  const jwt=req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];if(!jwt)return response({error:'unauthorized'},401,true);
  const client=createClient(url,pub,{...opts,global:{headers:{Authorization:'Bearer '+jwt}}});const u=await client.auth.getUser(jwt);if(u.error||u.data.user?.app_metadata?.role!=='admin')return response({error:'forbidden'},403,true);
  const b=await req.json();if(!uuid(b.product_id)||!uuid(b.asset_id)||!['photo','video'].includes(b.kind))return response({error:'invalid'},400,true);
- const permission=await client.rpc('ootd_can_edit_product',{target:b.product_id});if(permission.error||permission.data!==true)return response({error:'forbidden'},403,true);
+ const permission=await client.rpc('ootd_team_owner');if(permission.error||permission.data!==true)return response({error:'forbidden'},403,true);
  const row=await db.from('ootd_drive_objects').select('drive_id,mime,bytes,verified_at,quality').eq('archive_key',assetKey(b.product_id,b)).maybeSingle();
  if(row.error)return response({error:'ledger'},503,true);
  if(!row.data?.verified_at||!(row.data.quality==='original'||b.kind==='video'&&row.data.mime==='video/mp4'&&['converted_original','converted_best_available'].includes(row.data.quality))||!extensions[row.data.mime])return response({error:'not_archived'},404,true);
