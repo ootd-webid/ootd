@@ -47,7 +47,9 @@ export function productKeywords(p:CaptionProduct){
  const tags=uniq([identity,specific,...related]);
  const tip=match?match[2]:'cek detail produk dan sesuaikan dengan kebutuhanmu';
  const detailPatterns:[RegExp,string][]=[[/\bbordir\b/i,'detail bordir'],[/\bpleated\b/i,'detail lipit'],[/\b(?:semi[ -]+a[ -]?line)\b/i,'potongan semi A-line'],[/\bpolka\b/i,'motif polka'],[/\b(?:rayon viscose|viscose rayon)\b/i,'bahan rayon viscose']];
- const detail=/\b(?:bukan|tanpa|tidak)\b/i.test(identityName)?undefined:detailPatterns.find(([pattern])=>pattern.test(identityName))?.[1];
+ const note=clean(p.note??'');
+ const noteDetailPatterns:[RegExp,string][]=[[/\b(?:detail|aksen) bordir\b/i,'detail bordir'],[/\b(?:potongan|model) semi[ -]+a[ -]?line\b/i,'potongan semi A-line'],[/\bmotif polka\b/i,'motif polka'],[/\b(?:bahan|berbahan) (?:rayon viscose|viscose rayon)\b/i,'bahan rayon viscose']];
+ const detail=/\b(?:bukan|tanpa|tidak)\b/i.test(identityName)?undefined:detailPatterns.find(([pattern])=>pattern.test(identityName))?.[1]??(!/\b(?:bukan|tanpa|tidak|padukan|dipadukan|cocok dengan)\b/i.test(note)?noteDetailPatterns.find(([pattern])=>pattern.test(note))?.[1]:undefined);
  return {label,type,identity:tags[0]||'#OutfitOfTheDeen',tags,tip,phraseTags,detail};
 }
 export function readyCaptions(p:CaptionProduct):ReadyCaptions{
@@ -82,7 +84,7 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
   const s=suffix([identity,...next.slice(0,1),brand]);const prefix=['','Lihat ','Cek ','Pilihan ','Referensi ','Ide '][i];
   return clip(prefix+label,150-s.length)+s;
  });
- const instagram=Array.from({length:6},(_,i)=>body('instagram',i).replace(/(?:Cek detail modelnya dulu, ya\.|Lihat pilihan produknya\.|Cek modelnya\.)$/,'').trim()+' Cek link di bio, ya.'+suffix([identity]));
+ const instagram=Array.from({length:6},(_,i)=>(copyFunnelStage('instagram',i)==='bofu'?(i===1?'Lagi cari '+type.toLowerCase()+'? '+label+'.':'Referensi '+type.toLowerCase()+' kali ini: '+label+'.'):body('instagram',i))+' Cek link di bio, ya.'+suffix([identity]));
  const facebook=Array.from({length:6},(_,i)=>body('facebook',i)+suffix([identity,...next.slice(0,2),brand]));
  const tiktok=Array.from({length:6},(_,i)=>body('tiktok',i)+suffix([identity,...next.slice(0,1),brand]));
  // Keep specific tags first; rotate only the remaining relevant tags.
