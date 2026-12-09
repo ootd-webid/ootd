@@ -159,7 +159,9 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
   if(q.editorial&&!editorial&&!photoEditorial)throw new PublishProblem('invalid_editorial_payload');
   let media:MediaAsset[];
   if(photoEditorial){
-   const signed=await db.storage.from('ootd-instagram-editorial').createSignedUrl(q.media_paths[0],3600);
+   const editorialPath=q.media_paths?.[0];
+   if(typeof editorialPath!=='string')throw new PublishProblem('invalid_editorial_payload');
+   const signed=await db.storage.from('ootd-instagram-editorial').createSignedUrl(editorialPath,3600);
    if(signed.error||!signed.data?.signedUrl)throw new PublishProblem('editorial_media_pending',true);
    const {mime}=await inspectMedia(signed.data.signedUrl);
    if(mime!=='image/jpeg')throw new PublishProblem('media_mime_mismatch');
