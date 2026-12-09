@@ -127,7 +127,18 @@ test('home identity is consistent in HTML and structured data, with or without a
 
 test('server catalogue has one width container and detail uses the interactive main layout',async()=>{
  const home=await publicMetadata(shell(),url(),'GET',undefined,async()=>data);
- assert.match(await home.text(),/<main id="main-content" data-ootd-prerender="true"><section class="wrap catalog catalog-editorial" data-tablet-columns="2">/);
+ assert.match(await home.text(),/<main id="main-content" data-ootd-prerender="true"><section class="wrap catalog catalog-editorial" data-tablet-columns="2" id="etalase">/);
  const detail=await publicMetadata(shell(),url('?produk=baju-koko'),'GET',undefined,async()=>data);
  assert.match(await detail.text(),/<main id="main-content" class="wrap inner-page" data-ootd-prerender="true">/);
+});
+
+test('public first paint uses the live catalogue layout and avoids the retired heading',async()=>{
+ const res=await publicMetadata(shell(),url(),'GET',undefined,async()=>({...data,products:[{...item,product_images:[]}]}));
+ const html=await res.text();
+ assert.match(html,/<header class="site-header site-header-home"[\s\S]*?<main id="main-content"/);
+ assert.match(html,/<div class="catalog-controls"><nav class="fashion-categories"/);
+ assert.match(html,/class="chip" aria-current="page" href="\/#etalase">Semua/);
+ assert.match(html,/class="fashion-card-price"><b>Rp74\.800<\/b>/);
+ assert.match(html,/class="catalog-image-frame"><div class="missing-photo"/);
+ assert.doesNotMatch(html,/<h2>Etalase fashion<\/h2>/);
 });
