@@ -10,3 +10,11 @@
 
 ## Rollout
 Merge only after CI. P2 migration depends on all five P1 migrations. If RPC is missing, Studio shows an explicit unavailable state while existing analytics continue. Do not install P2 before P1 production verification. No production schedule changes or regeneration by this PR. Remaining P2 scope: verify full Studio UI, add evidence-linked analytics where source revision permits, improve account activity and review flows, and audit performance.
+
+
+## P2.2 — Operational evidence and action center
+- Ringkasan adds a prioritized receipt-based action center, covering the preceding seven days and next 24 hours (30 highest-priority rows). Ambiguous sends and secondary receipt problems are review-only; no replay endpoint or automatic schedule change. Future drafts without receipts are scheduled rather than falsely marked for review.
+- Kalender adds per-date cross-channel content, planned funnel, publication receipt, Story/comment status and current narration audio status. Ready asset references must exist; a published social receipt needs a remote ID. Missing draft slots and broader readiness stay in the existing readiness report. Journal distribution remains in its existing panel. Date range is bounded +/-90 days, with 200 displayed rows and exact totals.
+- Team activity is on demand, 30-day recorded event counts joined in the client to the existing authorized team list. No fabricated productivity scores or permission changes; 500-account cap is disclosed.
+- Funnel evidence uses only applied regeneration candidates whose caption (and Threads topic) still matches, joined to the same planned slot and publication/sample remote ID. Meta uses recorded 24–28 hour reactions plus comments; Threads uses the existing first-day views. Show means only after five measured samples per channel/format/stage/angle group. These are descriptive associated plan groups, not final-stage classification, sales, causal performance or proof of hashtag efficacy. Legacy/unlinked posts are not classified. Existing audience, format, topic and product recommendations remain in Social Intelligence.
+- Owner-only read RPCs, bounded queries, no new publication/media actions. Existing pages tolerate undeployed RPCs. Install only after P1/P2.1, with the existing deployment gate. P2.3 remains final Studio UX/performance and integration audit.
