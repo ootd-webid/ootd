@@ -47,3 +47,29 @@ export async function probeMetaCapabilities(scopes:readonly string[],page:string
  })));
  return {as_of:new Date().toISOString(),rows};
 }
+
+
+// Fixed GET-only observations. Scope/read access is not proof of publish permission.
+export async function probeStoryCapabilities(scopes:readonly string[],page:string,ig:string,read:GraphRead){
+ const requiredFb=['pages_show_list','pages_manage_posts','pages_read_engagement'];
+ const requiredIg=['instagram_basic','instagram_content_publish'];
+ const missingFb=requiredFb.filter(s=>!scopes.includes(s)),missingIg=requiredIg.filter(s=>!scopes.includes(s));
+ const numeric=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?v:null;
+ const list=async(id:string,fields:string)=>{
+  if(!validId(id))return {state:'unavailable',http:null,code:null,subcode:null};
+  try{
+   const r=await read(id+'/stories',{fields,limit:'1'}),payload=obj(r.payload),err=obj(payload.error);
+   const state=r.status>=200&&r.status<300&&!Object.keys(err).length&&Array.isArray(payload.data)?'available':probeStatus(r.status,r.payload);
+   return {state,http:r.status,code:numeric(err.code),subcode:numeric(err.error_subcode)};
+  }catch{return {state:'unavailable',http:null,code:null,subcode:null};}
+ };
+ const account=async()=>{
+  try{const r=await read(ig,{fields:'account_type'});const type=obj(r.payload).account_type;
+   return r.status===200&&['BUSINESS','MEDIA_CREATOR','PERSONAL','CREATOR'].includes(String(type))?String(type):'UNKNOWN';
+  }catch{return 'UNKNOWN';}
+ };
+ const [facebook,instagram,instagram_account_type]=await Promise.all([list(page,'post_id,media_id,status'),list(ig,'id'),account()]);
+ return {facebook,instagram,instagram_account_type,facebook_missing_scopes:missingFb,instagram_missing_scopes:missingIg,
+  facebook_comment_scope:scopes.includes('pages_manage_engagement'),instagram_comment_scope:scopes.includes('instagram_manage_comments'),
+  pin_comment:'not_documented',publish_verified:false};
+}

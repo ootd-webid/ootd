@@ -4,7 +4,7 @@ import {threadsAction,threadsWorker,validateThreadsOAuth,threadsOAuthTransport} 
 import {socialOAuthAction,oauthPublicConfig} from './social-oauth.ts';
 import {META_APP,META_GRAPH} from './meta-oauth.ts';
 import {readEngagement} from './meta-engagement.ts';
-import {probeMetaCapabilities} from './meta-capabilities.ts';
+import {probeMetaCapabilities,probeStoryCapabilities} from './meta-capabilities.ts';
 import {scheduledPublication,transport,verifyInstagramHashtagComment} from './scheduled-publisher.ts';
 import {storyWorker} from './story-publisher.ts';
 import {interpretRecovery} from './publication-recovery.ts';
@@ -147,6 +147,20 @@ async function healthCheck(ticket:string){
    if(p==='meta'){
     const v=await validate(credentials);metadata=v.verified;
     if(v.credentials.token!==credentials.token)throw Error('health_token_changed');
+    // The existing one-use health ticket authorizes fixed GET-only observations.
+    // Probe failures must not invalidate the otherwise healthy primary connection.
+    try{
+     const report=await probeStoryCapabilities(v.scopes,PAGE,IG,async(path,params)=>{
+      const u=new URL(path,GRAPH);for(const [k,value] of Object.entries(params))u.searchParams.set(k,value);
+      const res=await fetch(u,{method:'GET',headers:{Authorization:'Bearer '+v.credentials.token},signal:AbortSignal.timeout(8000),redirect:'error'});
+      return {status:res.status,payload:await res.json().catch(()=>null)};
+     });
+     const latest=await db.from('ootd_social_connection').select('revision').eq('id',true).single();
+     if(!latest.error&&latest.data?.revision===rev){
+      await db.from('ootd_social_health').update({story_capability:report,story_capability_revision:rev,story_capability_checked_at:new Date().toISOString()})
+       .eq('provider','meta').eq('ticket',ticket).not('claimed_at','is',null);
+     }
+    }catch{/* A capability observation is optional and never initiates a public send. */}
    }else{
     const v=await validateThreadsOAuth(credentials);
     if(v.account_id!==current.account_id){state='invalid';code='threads_account_mismatch';}
