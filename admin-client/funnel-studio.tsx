@@ -33,7 +33,7 @@ export function FunnelStudio({start,end,revision}:{start:string;end:string;revis
  const total=rows.reduce((n,x)=>n+x.planned,0),confirmed=rows.reduce((n,x)=>n+x.confirmed_slots,0);
  const states=['queued','generating','candidate','applied','failed','cancelled'] as const;
  const stateLabel={queued:'Antrean',generating:'Generate',candidate:'Kandidat',applied:'Diterapkan',failed:'Gagal',cancelled:'Dibatalkan'};
- return <section className="panel funnel-studio" aria-label="Strategi funnel"><div className="analytics-heading"><div><h2>Strategi konten</h2><p>Komposisi funnel dan kesiapan draf</p></div><button type="button" className="btn alt" disabled={busy} onClick={()=>{setSaved(false);setReload(n=>n+1);}}><Icon name="refresh"/>Muat ulang</button></div>
+ return <section className="panel funnel-studio" aria-label="Strategi funnel"><div className="analytics-heading"><div><h2>Strategi konten</h2><p>Komposisi funnel dan kesiapan draf</p></div><button type="button" className="btn alt" disabled={busy} onClick={()=>{setSaved(false);setReload(n=>n+1);}}><Icon name="refresh"/>Muat ulang strategi</button></div>
  {busy&&<p role="status">Memuat strategi…</p>}{error&&<p role="status">{error}</p>}{saved&&r&&<p role="status">Target terbaru tersimpan.</p>}
  {r&&t&&<><div className="analytics-presets" role="group" aria-label="Platform funnel">{funnelChannels.map(c=><button key={c} type="button" aria-pressed={channel===c} onClick={()=>setChannel(c)}>{funnelChannelLabels[c]}</button>)}</div>
  <div className="funnel-legend">{funnelStages.map(s=><span key={s}><i data-stage={s}/>{funnelLabels[s]}</span>)}</div>
