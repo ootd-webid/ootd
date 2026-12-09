@@ -1,7 +1,8 @@
 -- Independent video Story artwork, not a native reshare or grid modification.
 -- Deploy the updated Edge workers first. Keep story_control disabled until verified.
 alter table public.ootd_story_jobs add column media_kind text not null default 'photo' check(media_kind in ('photo','video')),
- add column source_video_path text;
+ add column source_video_path text,
+ add column container_id text check(container_id is null or container_id~'^[0-9]{1,100}$');
 alter table public.ootd_story_jobs drop constraint ootd_story_jobs_asset_path_check;
 alter table public.ootd_story_jobs add constraint ootd_story_jobs_asset_path_check check(asset_path is null or
  (media_kind='photo' and asset_path~'^[a-f0-9-]{36}/[a-f0-9-]{36}\.jpg$') or
@@ -124,7 +125,7 @@ BEGIN
  WHERE ticket=run_ticket AND state='ready' AND attempts<3 AND dispatched_at>now()-interval '3 minutes'
  AND ootd_private.story_source_current(s,true) AND EXISTS(SELECT 1 FROM storage.objects o WHERE o.bucket_id='ootd-story-media' AND o.name=s.asset_path) RETURNING * INTO j;
  IF NOT FOUND THEN RETURN NULL;END IF;
- RETURN jsonb_build_object('id',j.queue_id,'asset_path',j.asset_path,'kind',j.media_kind);
+ RETURN jsonb_build_object('id',j.queue_id,'asset_path',j.asset_path,'kind',j.media_kind,'container_id',j.container_id);
 END $function$;
 
 CREATE OR REPLACE FUNCTION public.ootd_story_cleanup_paths()
@@ -140,3 +141,15 @@ AS $function$
  ORDER BY o.updated_at,o.name LIMIT 100
  ) eligible
 $function$;
+
+create function public.ootd_story_save_container(run_ticket uuid, provider_container text)
+returns boolean language plpgsql security invoker set search_path='' as $story$
+begin
+ if provider_container is null or provider_container !~ '^[0-9]{1,100}$' then return false;end if;
+ update public.ootd_story_jobs s set container_id=provider_container,updated_at=now()
+ where s.ticket=run_ticket and s.state='preparing' and s.container_id is null
+ and ootd_private.story_source_current(s,true);
+ return found;
+end $story$;
+revoke all on function public.ootd_story_save_container(uuid,text) from public,anon,authenticated,service_role;
+grant execute on function public.ootd_story_save_container(uuid,text) to service_role;
