@@ -95,7 +95,7 @@ test('public information is prerendered with a specific description and its own 
  assert.equal(r.status,200);
  assert.ok(html.includes('<h1>Kebijakan privasi</h1>'));
  assert.ok(html.includes('href="https://ootd.web.id/?halaman=kebijakan-privasi"'));
- assert.ok(html.includes('foto yang dipakai untuk pencarian'));
+ assert.ok(html.includes('pemrosesan kata pencarian'));
 });
 
 
