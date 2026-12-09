@@ -119,7 +119,7 @@ export async function prepareMeta(t:MetaTransport,page:string,ig:string,q:Publis
     for(const child of children)await ready(t,child);
     container=id((await t.post(ig+'/media',{media_type:'CAROUSEL',children:children.join(','),caption})).id);
    }else if(kind==='reels'){
-    container=id((await t.post(ig+'/media',{media_type:'REELS',video_url:media[0].url,caption,share_to_feed:'true'})).id);
+    container=id((await t.post(ig+'/media',{media_type:'REELS',video_url:media[0].url,caption,share_to_feed:'false'})).id);
    }else{
     container=id((await t.post(ig+'/media',{image_url:media[0].url,caption})).id);
    }
