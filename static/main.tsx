@@ -5,7 +5,7 @@ import {StoreHeader,StoreFooter} from '../components/storefront';
 import {Catalog,ProductDetails,preloadProductDetails} from '../components/shopping';
 import {lookProducts} from '../lib/catalog-integrity';
 import {relatedProducts} from '../lib/catalog-ui';
-import {firstCatalogSize} from '../lib/public-catalog-fields';
+import {firstCatalogSize,publicCatalogFreshnessMs} from '../lib/public-catalog-fields';
 import type {Product} from '../lib/catalog-types';
 import {emptyCatalog,loadCatalog,loadProduct,loadSettings,loadLooks,readCatalogCache,readInitialCatalog,loadRelated} from './catalog';
 import '../app/styles/tokens.css';
@@ -30,9 +30,7 @@ function App(){
    if(info==='tentang')void loadSettings().then(settings=>{if(active)setData(d=>({...d,...settings}));}).catch(()=>{});
    setLoading(false);return()=>{active=false;};
   }
-  // The validated detail seed comes from the same short-lived public edge cache.
-  // Avoid immediately fetching the same product again; unseeded pages retain the normal lookup.
-  if(slug&&!outfit&&initial?.initialReceived===1&&initial.products.length===1&&initial.products[0].slug===slug)return()=>{active=false;};
+  const seededDetail=!!(slug&&initial?.initialReceived===1&&initial.products.length===1&&initial.products[0].slug===slug);
   const refresh=async()=>{
    if(busy||!active)return;busy=true;
    const firstSeed=seed;seed=undefined;
@@ -56,15 +54,28 @@ function App(){
     }
    }finally{busy=false;}
   };
-  void refresh();
-  const tick=()=>{if(document.visibilityState==='visible'&&Date.now()-lastRefresh>=refreshInterval)void refresh();};
-  const timer=!slug&&!outfit?window.setInterval(tick,refreshInterval):undefined;
-  if(timer!==undefined)document.addEventListener('visibilitychange',tick);
-  return()=>{active=false;if(timer!==undefined){clearInterval(timer);document.removeEventListener('visibilitychange',tick);}};
+  if(seededDetail)lastRefresh=Date.now();else void refresh();
+  const refreshIfStale=(wait:number)=>{if(document.visibilityState==='visible'&&Date.now()-lastRefresh>=wait)void refresh();};
+  const onVisible=()=>refreshIfStale(publicCatalogFreshnessMs);
+  const onRestore=(event:PageTransitionEvent)=>{if(event.persisted)onVisible();};
+  const timer=!outfit?window.setInterval(()=>refreshIfStale(refreshInterval),refreshInterval):undefined;
+  if(timer!==undefined){
+   document.addEventListener('visibilitychange',onVisible);
+   window.addEventListener('pageshow',onRestore);
+  }
+  return()=>{
+   active=false;
+   if(timer!==undefined){
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange',onVisible);
+    window.removeEventListener('pageshow',onRestore);
+   }
+  };
  },[info,outfit,slug,initial]);
  const p=data.products.find(p=>p.slug===slug),l=data.looks.find(l=>l.slug===outfit);
  const [related,setRelated]=useState<Product[]>([]);
- const productId=p?.id,categoryId=p?.category_id;
+ const productId=p?.id,categoryId=p?.category_id,productName=p?.name;
+ useEffect(()=>{if(productName){const title=productName+' | OOTD';document.title=title;document.querySelector('meta[property="og:title"]')?.setAttribute('content',title);}},[productName]);
  useEffect(()=>{let active=true;if(p)void loadRelated(p).then(items=>{if(active)setRelated(items);}).catch(()=>{});return()=>{active=false;};},[productId,categoryId]);
  useEffect(()=>{if(!loading&&!data.failed&&!info&&!outfit&&(!slug||p))recordTraffic('view',slug);},[loading,data.failed,info,outfit,slug,productId]);
  const inner=!!(slug||outfit||info);

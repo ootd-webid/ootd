@@ -1,6 +1,7 @@
 import {brandDescription,brandSeoTitle,brandSiteName} from '../lib/brand-mark';
 import config from '../config/public-project.json';
 import {cleanDescription} from '../supabase/functions/ootd-caption/clean-description';
+import {cardTitle} from '../lib/storefront-labels';
 import {upstreamFetch} from './upstream';
 import {renderSeoCatalog,brandIdentitySchema,type SeoCatalog} from './seo-render';
 import {site,validSlug,htmlEscape as esc,productUrl,jsonScript,photoUrl} from '../lib/seo-content';
@@ -80,7 +81,7 @@ export async function publicMetadata(response:Response,u:URL,method:string,fetch
    // A transient data outage is not a deleted product. Return retryable 503 without a noindex directive.
    status=503;canonical=slug?productUrl(slug):plainCategory?site+'/?kategori='+encodeURIComponent(category!):site+'/';
   }
- }else if(slug!==null){if(!validSlug(slug)){index=false;status=404;}else try{const rows=await products({select:'slug,name,note,product_images(id,position)',slug:'eq.'+slug,limit:'1'},fetcher);const p=rows[0];if(!p){index=false;status=404;}else{t=String(p.name??'Produk')+' | OOTD';d=cleanDescription(String(p.note??'')).replace(/\s+/g,' ').trim().slice(0,160)||description;canonical=productUrl(slug);const photo=[...(p.product_images??[])].sort((a,b)=>a.position-b.position)[0];if(photo&&/^[a-f0-9-]{36}$/i.test(photo.id))image=site+'/thumb/'+photo.id;}}catch{status=503;canonical=productUrl(slug);}
+ }else if(slug!==null){if(!validSlug(slug)){index=false;status=404;}else try{const rows=await products({select:'slug,name,note,product_images(id,position)',slug:'eq.'+slug,limit:'1'},fetcher);const p=rows[0];if(!p){index=false;status=404;}else{t=cardTitle(String(p.name??'Produk'))+' | OOTD';d=cleanDescription(String(p.note??'')).replace(/\s+/g,' ').trim().slice(0,160)||description;canonical=productUrl(slug);const photo=[...(p.product_images??[])].sort((a,b)=>a.position-b.position)[0];if(photo&&/^[a-f0-9-]{36}$/i.test(photo.id))image=site+'/thumb/'+photo.id;}}catch{status=503;canonical=productUrl(slug);}
  }else if(page!==null){
   if(Object.hasOwn(info,page)){
    t=info[page]+' | OOTD';canonical=site+'/?halaman='+page;

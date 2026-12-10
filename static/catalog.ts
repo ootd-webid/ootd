@@ -1,4 +1,5 @@
 import type {Product,Look} from '../lib/catalog-types';
+import {cardTitle} from '../lib/storefront-labels';
 import {visibleLooks} from '../lib/catalog-integrity';
 import {rankRelated} from '../lib/recommendations';
 import {parseStorefrontSettings,storefrontDefaults} from '../lib/storefront-config';
@@ -12,7 +13,7 @@ export function readCatalogCache():PublicCatalog|null{
  if(!url||!key)return null;
  try{
   const e=JSON.parse(localStorage.getItem(cacheKey)||'null');
-  if(e?.project===url&&Number.isFinite(e.saved)&&Date.now()>=e.saved&&Date.now()-e.saved<cacheLifetime&&Array.isArray(e.products)&&e.products.every((p:Product)=>typeof p.audience==='string')&&Array.isArray(e.categories))return {...emptyCatalog,...parseStorefrontSettings([{key:'hero_title',value:e.title},{key:'hero_description',value:e.description},{key:'affiliate_disclosure',value:e.disclosure}]),products:e.products,categories:e.categories};
+  if(e?.project===url&&Number.isFinite(e.saved)&&Date.now()>=e.saved&&Date.now()-e.saved<cacheLifetime&&Array.isArray(e.products)&&e.products.every((p:Product)=>typeof p.audience==='string')&&Array.isArray(e.categories))return {...emptyCatalog,...parseStorefrontSettings([{key:'hero_title',value:e.title},{key:'hero_description',value:e.description},{key:'affiliate_disclosure',value:e.disclosure}]),products:e.products.map((p:Product)=>({...p,name:cardTitle(p.name)})),categories:e.categories};
   localStorage.removeItem(cacheKey);
  }catch{}
  return null;
@@ -47,7 +48,7 @@ async function edgeCatalog(slug?:string):Promise<FirstPage|null>{
   return Array.isArray(d.categories)&&Array.isArray(d.products)&&Array.isArray(d.settings)&&Number.isInteger(d.received)&&d.received>=d.products.length&&d.received<=(slug?1:firstCatalogSize)?d:null;
  }catch{return null;}
 }
-function asProduct(p:ProductRow):Product{return {...p,popularity:0,product_images:[...p.product_images].sort((a,b)=>a.position-b.position)};}
+function asProduct(p:ProductRow):Product{return {...p,name:cardTitle(p.name),popularity:0,product_images:[...p.product_images].sort((a,b)=>a.position-b.position)};}
 export function readInitialCatalog(slug:string|null):PublicCatalog|null{
  try{
   const node=document.getElementById('ootd-initial-catalog');if(!node)return null;

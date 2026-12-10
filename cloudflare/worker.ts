@@ -9,10 +9,10 @@ const apex='ootd.web.id',studio='studio.ootd.web.id',preview='ootd.ootd-web-id.w
 const project='https://iwpnvfoyjxhgaiegnaza.supabase.co';
 const iconTypes:Record<string,string>={'/favicon.svg':'image/svg+xml','/favicon.ico':'image/x-icon','/favicon-48.png':'image/png','/favicon-96.png':'image/png','/apple-touch-icon.png':'image/png','/app-icon-192.png':'image/png','/app-icon-512.png':'image/png','/icon-maskable-512.png':'image/png','/brand-logo.png':'image/png','/brand-social.png':'image/png','/manifest.webmanifest':'application/manifest+json'};
 const assetPattern=/^\/(?:admin\/)?assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/;
-function secure(response:Response,admin:boolean,asset:boolean,demo=false,media=false){
+function secure(response:Response,admin:boolean,asset:boolean,demo=false,media=false,publicHtml=false){
  const headers=new Headers(response.headers);
  const google=!admin&&!demo;
- const googleScripts=google?' https://www.googletagmanager.com https://www.google-analytics.com':'';
+ const googleScripts=(google?' https://www.googletagmanager.com https://www.google-analytics.com':'')+(publicHtml?' https://static.cloudflareinsights.com/beacon.min.js':'');
  const googleRequests=google?' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com':'';
  headers.set('X-Content-Type-Options','nosniff');
  headers.set('X-Frame-Options','DENY');
@@ -20,8 +20,8 @@ function secure(response:Response,admin:boolean,asset:boolean,demo=false,media=f
  headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=()');
  headers.set('Cross-Origin-Opener-Policy','same-origin');
  headers.set('Strict-Transport-Security','max-age=15552000');
- headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'"+googleScripts+"; style-src 'self'"+(admin?"":" 'unsafe-inline'")+"; img-src 'self' data: blob: "+(demo?"":project)+(admin&&!demo?' https://ootd.web.id/thumb/':'')+googleRequests+"; connect-src "+(demo?"'none'":(admin?"'self' "+project+' https://iwpnvfoyjxhgaiegnaza.storage.supabase.co':"'self' "+project))+googleRequests+"; media-src "+(demo?"blob:":"'self' "+project+" blob:")+"; font-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
- headers.set('Cache-Control',media&&(response.ok||response.status===304)?(response.headers.get('Cache-Control')||'no-store'):asset&&response.ok?'public, max-age=31536000, immutable':'no-store');
+ headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'"+googleScripts+"; style-src 'self'"+(admin?"":" 'unsafe-inline'")+"; img-src 'self' data: blob: "+(demo?"":project)+(admin&&!demo?' https://ootd.web.id/thumb/':'')+googleRequests+"; connect-src "+(demo?"'none'":(admin?"'self' "+project+' https://iwpnvfoyjxhgaiegnaza.storage.supabase.co':"'self' "+project))+googleRequests+(publicHtml?' https://cloudflareinsights.com':'')+"; media-src "+(demo?"blob:":"'self' "+project+" blob:")+"; font-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+ headers.set('Cache-Control',media&&(response.ok||response.status===304)?(response.headers.get('Cache-Control')||'no-store'):asset&&response.ok?'public, max-age=31536000, immutable':publicHtml||headers.get('Content-Type')?.includes('text/html')?'no-store, no-transform':'no-store');
  if(admin)headers.set('X-Robots-Tag','noindex, nofollow');
  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
@@ -38,7 +38,7 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
  if(demo||(!studioHost&&admin))return plain(404,'Halaman tidak ditemukan');
  if(u.hostname===preview&&u.pathname==='/robots.txt')return plain(200,'User-agent: *\nDisallow: /\n');
  if(u.hostname===apex){const legacy=/^\/(produk|kategori|outfit)\/([^/]+)\/?$/.exec(u.pathname),info=/^\/(tentang|kebijakan-privasi|syarat-penggunaan|kontak)\/?$/.exec(u.pathname);if((legacy&&validSlug(legacy[2]))||info){u.pathname='/';for(const key of ['produk','outfit','halaman','kategori'])u.searchParams.delete(key);u.searchParams.set(legacy?legacy[1]:'halaman',legacy?legacy[2]:info![1]);return secure(new Response(null,{status:301,headers:{Location:u.href}}),false,false);}if(u.pathname==='/sitemap.xml'&&!u.search){const cache=(globalThis.caches as (CacheStorage&{default?:Cache})|undefined)?.default;let r=await sitemap(undefined,cache);if(!r.ok){try{const backup=await env.ASSETS.fetch(new Request(new URL('/seo-snapshot.json',u.origin)));r=await sitemapSnapshot(backup)??r;}catch{}}return secure(request.method==='HEAD'?new Response(null,{status:r.status,headers:r.headers}):r,false,false,false,true);}}
- if(u.hostname===apex&&(u.pathname==='/journal'||u.pathname.startsWith('/journal/')))return secure(await journalResponse(request),false,false);
+ if(u.hostname===apex&&(u.pathname==='/journal'||u.pathname.startsWith('/journal/')))return secure(await journalResponse(request),false,false,false,false,!u.pathname.endsWith('/sitemap.xml'));
  if(Object.hasOwn(iconTypes,u.pathname)){
   const iconPath=studioHost?'/admin'+u.pathname:u.pathname;
   const icon=await env.ASSETS.fetch(new Request(new URL(iconPath,u.origin),{method:request.method}));
@@ -69,7 +69,7 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
   if(!asset.ok)return null;
   const html=await asset.text();
   return html.startsWith('<main id="main-content"')&&html.includes('data-ootd-prerender="true"')?html:null;
- }),false,false);
+ }),false,false,false,false,true);
  if(u.hostname===preview){const headers=new Headers(response.headers);headers.set('X-Robots-Tag','noindex, nofollow');return secure(new Response(response.body,{status:response.status,headers}),false,assetPattern.test(path));}
  if(studioHost&&u.pathname==='/integrasi/oauth/callback'){
   const safe=secure(response,true,false);const headers=new Headers(safe.headers);headers.set('Referrer-Policy','no-referrer');return new Response(safe.body,{status:safe.status,headers});
