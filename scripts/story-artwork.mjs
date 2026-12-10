@@ -54,4 +54,11 @@ async function selfTest(){
  console.log('Story source media copy self-test passed.');
 }
 
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{if(process.argv.includes('--self-test'))await selfTest();else await run();}catch(e){console.error('Story worker stopped: '+(String(e?.message).match(/^story_[a-z0-9_]{1,60}$/)?.[0]??'story_worker_failed'));process.exitCode=1;}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ const task=process.argv.includes('--self-test')?selfTest():run();
+ task.catch(e=>{
+  const reason=String(e?.message).match(/^story_[a-z0-9_]{1,60}$/)?.[0]??'story_worker_failed';
+  console.error('Story worker stopped: '+reason);
+  process.exitCode=1;
+ });
+}
