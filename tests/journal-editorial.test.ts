@@ -9,3 +9,11 @@ test('journal skips a second 12.12 headline in the latest articles',()=>{
  assert.ok(parseJournal(article,[p],[]));
  assert.equal(parseJournal(article,[p],[{title:'Pilih Satu Busana Andalan Saat 12.12'}]),null);
 });
+
+test('refresh requires exactly all original products, ordinary generation may select a subset',()=>{
+ const second={id:'22222222-2222-2222-2222-222222222222',name:'Rok panjang'};
+ assert.ok(parseJournal(value,[p,second],[]));
+ assert.equal(parseJournal(value,[p,second],[],true),null);
+ assert.ok(parseJournal({...value,product_ids:[second.id,p.id]},[p,second],[],true));
+ assert.equal(parseJournal({...value,product_ids:[p.id,p.id]},[p,second],[],true),null);
+});
