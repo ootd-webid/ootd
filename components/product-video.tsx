@@ -1,7 +1,7 @@
 'use client';
 import {useState,useEffect,useRef} from 'react';
 import {publicVideo} from '../static/catalog';
-export default function ProductVideo({path,popup=false}:{path:string;popup?:boolean}){
+export default function ProductVideo({path,popup=false,onAspectRatio}:{path:string;popup?:boolean;onAspectRatio?:(ratio:number)=>void}){
  const [url,setUrl]=useState(''),[failed,setFailed]=useState(false),[playing,setPlaying]=useState(false),[muted,setMuted]=useState(false),[repeat,setRepeat]=useState(popup),[time,setTime]=useState(0),[duration,setDuration]=useState(0);
  const player=useRef<HTMLVideoElement>(null),frame=useRef<HTMLDivElement>(null);
  const [controlsVisible,setControlsVisible]=useState(true);
@@ -49,6 +49,7 @@ export default function ProductVideo({path,popup=false}:{path:string;popup?:bool
  function toggleMute(){const v=player.current;if(v){v.muted=!v.muted;setMuted(v.muted);}}
  function toggleRepeat(){const v=player.current;if(v){v.loop=!v.loop;setRepeat(v.loop);}}
  function fullscreen(){const el=frame.current;if(!el)return;if(document.fullscreenElement){void document.exitFullscreen().catch(()=>{});return;}if(el.requestFullscreen){void el.requestFullscreen().catch(()=>{});return;}const v=player.current as (HTMLVideoElement&{webkitEnterFullscreen?:()=>void})|null;v?.webkitEnterFullscreen?.();}
+ function syncAspectRatio(v:HTMLVideoElement){if(v.videoWidth>0&&v.videoHeight>0)onAspectRatio?.(v.videoWidth/v.videoHeight);}
  const formatTime=(seconds:number)=>Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
  const controlIcon=(d:string)=><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d}/></svg>;
  return <div className="media-player" ref={frame} data-controls-visible={controlsVisible} tabIndex={0} role="group" aria-label="Pemutar video"
@@ -60,7 +61,7 @@ export default function ProductVideo({path,popup=false}:{path:string;popup?:bool
   onFocus={e=>{if(e.target.matches(':focus-visible'))revealControls();}}
   onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))scheduleHide();}}
   onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key===' '||e.key==='Enter')){e.preventDefault();revealControls();}}}>
-  {url&&!failed?<><video ref={player} aria-label="Video produk" playsInline autoPlay={popup} loop={repeat} preload="metadata" src={url} className="product-video" onClick={toggleControls} onError={()=>setFailed(true)} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} onVolumeChange={e=>setMuted(e.currentTarget.muted||e.currentTarget.volume===0)} onTimeUpdate={e=>setTime(e.currentTarget.currentTime)} onDurationChange={e=>setDuration(Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:0)}/>
+  {url&&!failed?<><video ref={player} aria-label="Video produk" playsInline autoPlay={popup} loop={repeat} preload="metadata" src={url} className="product-video" onClick={toggleControls} onLoadedMetadata={e=>syncAspectRatio(e.currentTarget)} onResize={e=>syncAspectRatio(e.currentTarget)} onError={()=>setFailed(true)} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} onVolumeChange={e=>setMuted(e.currentTarget.muted||e.currentTarget.volume===0)} onTimeUpdate={e=>setTime(e.currentTarget.currentTime)} onDurationChange={e=>setDuration(Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:0)}/>
    <div className="video-controls" role="group" aria-label="Kontrol video">
     {!popup&&<input type="range" className="video-progress" aria-label="Posisi video" min={0} max={duration||1} step={0.1} value={Math.min(time,duration||1)} disabled={!duration} onChange={e=>{const v=player.current;if(v){v.currentTime=Number(e.target.value);setTime(v.currentTime);revealControls();}}}/>}
     <div className="video-control-row">
