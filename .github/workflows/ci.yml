@@ -315,33 +315,33 @@ jobs:
           node scripts/admin-local-browser.cjs
           node scripts/video-audio-browser.cjs
           node scripts/cloudflare-browser.cjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event.repository.private == true && steps.scope.outputs.docs_only != 'true'
         with:
           name: ootd-cloudflare-assets
           retention-days: 3
           path: out/cloudflare/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event.repository.private == true && steps.scope.outputs.docs_only != 'true'
         with:
           name: ootd-admin-private
           retention-days: 3
           path: out/admin-private/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event.repository.private == true && steps.scope.outputs.docs_only != 'true'
         with:
           name: catalog-connected-preview
           retention-days: 3
           path: out/catalog-preview/
           include-hidden-files: true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event.repository.private == true && steps.scope.outputs.docs_only != 'true'
         with:
           name: static-migration-preview
           retention-days: 3
           path: out/static-preview/
           include-hidden-files: true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ always() && github.event.repository.private == true && steps.scope.outputs.docs_only != 'true' }}
         with:
           name: ootd-browser-and-performance-evidence
