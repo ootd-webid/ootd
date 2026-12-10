@@ -10,7 +10,7 @@ export const instagramCTA='Cek produknya melalui link di bio.';
 export function instagramBody(body:string){const clean=body.trim();return /\blink\s+(?:yang\s+ada\s+)?di\s+bio\b/i.test(clean)?clean:clean+'\n\n'+instagramCTA;}
 // Convert the internal trailing sentinel only at the public copy boundary.
 // Copas returns only editorial copy; the publisher handles disclosure separately.
-export function publicCopyCaption(text:string){return text.replace(/#(?:[\p{L}\p{N}_]*)(?:afiliasi|affiliate)[\p{L}\p{N}_]*/giu,()=>'').replace(/\b(?:afiliasi|affiliate)\b/giu,'').replace(/[ \t]+$/gm,'').trim();}
+export function publicCopyCaption(text:string){return text.replace(/(?:^|\n)\s*(?:Saya dapat menerima komisi\.|Iklan)\s*(?=\n|$)/gi,'').replace(/#(?:[\p{L}\p{N}_]*)(?:afiliasi|affiliate)[\p{L}\p{N}_]*/giu,()=>'').replace(/\b(?:afiliasi|affiliate)\b/giu,'').replace(/[ \t]+$/gm,'').trim();}
 export function formatCaption(platform:Platform,value:unknown,required:string[],includeProductTags=false){
  if(!value||typeof value!=='object')throw Error('Format caption tidak valid.');
  if(!Array.isArray(required)||required.length!==4||!required.every(validTag)||unique(required).length!==4||required.some(commercialTag))throw Error('Aturan hashtag belum tersedia.');
