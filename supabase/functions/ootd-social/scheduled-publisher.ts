@@ -59,7 +59,7 @@ export async function assets(db:SupabaseClient,q:Work):Promise<MediaAsset[]>{
 
   }else{
    if(!photos.has(path)&&!approvedVariants.includes(path))throw new PublishProblem('photo_not_current');
-   if(photos.get(path)?.startsWith('Visual AI:')){
+   if(photos.get(path)?.startsWith('Visual AI:')&&!photos.get(path)?.startsWith('Visual AI: Lookbook · ')){
     if(q.content_kind!=='photo'||approvedVariants.length!==1)throw new PublishProblem('social_cover_required');
     path=approvedVariants[0];
    }

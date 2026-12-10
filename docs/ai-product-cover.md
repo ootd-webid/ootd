@@ -28,3 +28,11 @@ Full-length dress references now use an input-only 1024px square layout guide co
 
 ## Expanded gallery capacity
 The catalog permits 60 total gallery entries. Automated eligibility, manual enqueue and atomic apply accept 1–59 original photos, reserving the final slot for the cover. A full 60-original gallery is not modified or silently truncated. The worker still inspects at most nine reference photos per generation to bound AI cost. Existing cover reuse, access gates, retry caps, gallery snapshots and no-extra-AI-review policy remain unchanged. Production migration is required independently of Studio deploy.
+
+## OOTD Lookbook
+
+The catalog worker selects a primary original and, when the gallery has room and the source review sees a genuinely different colorway, a second original. The covers share the OOTD masthead and use different lighting, backgrounds and poses. Both are generated from their own originals. When a second colorway cannot be confirmed, the job generates one cover. The square layout preserves the storefront card ratio. The gallery transaction places the covers first and retains the originals immediately after them.
+
+Threads narrative slots use plain text without links. Product slots require a current Lookbook photo and prefer the least recently scheduled or used photo for that product. Manual Threads product scheduling uses the same rule.
+
+Facebook and Instagram scheduled photo slots likewise select Lookbook photos and rotate by channel. Reels continue to use videos and narrative cards keep their own editorial assets.
