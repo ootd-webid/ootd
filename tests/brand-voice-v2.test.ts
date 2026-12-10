@@ -10,7 +10,7 @@ test('real production examples of report-like copy are rejected',()=>{
  for(const text of ['Lemari penuh, tapi yang dipakai itu lagi. Ada yang begini juga?','Blouse polkadot tuh udah cukup jadi pusat perhatian. Pakai bawahan polos aja.','Lagi cari gamis buat acara keluarga? Gamis DINA bisa masuk wishlist.','Rok panjang dengan potongan semi A-line.'])assert.equal(acceptableContent(text,[]),true,text);
 });
 test('new editorial contract differentiates platform and funnel',()=>{
- assert.equal(CONTENT_ENGINE_VERSION,'2.1');assert.match(naturalVoice,/Wear Your Values/);
+ assert.equal(CONTENT_ENGINE_VERSION,'2.2');assert.match(naturalVoice,/Wear Your Values/);
  assert.match(descriptionInstruction,/bukan postingan jualan/);
  assert.match(platformGuidance.instagram,/Instagram Reels/);
  assert.match(funnelPrompt(readContentPlan(null,false,'tofu'),false),/relate/);
