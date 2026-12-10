@@ -26,7 +26,7 @@ async function refill(sessions:CaptionSessions,s:DraftSession,product:CaptionPro
   const result=await response.json();
   if(typeof result.text!=='string')return;
   const body=result.text.replace(/#[\p{L}\p{N}_]+/gu,'').trim().replace(/(?:^|\n)\s*(?:Afiliasi|Iklan|Saya dapat menerima komisi\.)\s*$/i,'').trim();
-  if(!body||/\b(?:afiliasi|affiliate)\b/i.test(body)||/https?:\/\/|www\.|\b(?:dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d)\b/i.test(body))return;
+  if(!body||/\b(?:afiliasi|affiliate|komisi)\b/i.test(body)||/https?:\/\/|www\.|\b(?:dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d)\b/i.test(body))return;
   const suffix='\n\n'+(pack[channel][0].match(/#[\p{L}\p{N}_]+/gu)??[]).filter(t=>!commercialTag(t)).join(' ');
   const limit=channel==='shopee'?150:channel==='tiktok'?500:channel==='instagram'?1500:2000;
   if(body.length+suffix.length>limit)return;
