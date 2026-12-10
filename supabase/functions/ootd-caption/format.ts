@@ -6,6 +6,9 @@ const validTag=(v:unknown):v is string=>typeof v==='string'&&/^#[\p{L}\p{N}_]{1,
 const unique=(tags:string[])=>[...new Map(tags.map(tag=>[tag.toLowerCase(),tag])).values()];
 export const instagramCTA='Cek produknya melalui link di bio.';
 export function instagramBody(body:string){const clean=body.trim();return /\blink\s+(?:yang\s+ada\s+)?di\s+bio\b/i.test(clean)?clean:clean+'\n\n'+instagramCTA;}
+// Convert the internal trailing sentinel only at the public copy boundary.
+// A single newline replaces the separating space, so character limits are unchanged.
+export function publicCopyCaption(text:string){return text.replace(/[ \t]+#afiliasi$/iu,'\nAfiliasi');}
 export function formatCaption(platform:Platform,value:unknown,required:string[],includeProductTags=false){
  if(!value||typeof value!=='object')throw Error('Format caption tidak valid.');
  if(!Array.isArray(required)||required.length!==4||!required.every(validTag)||unique(required).length!==4)throw Error('Aturan hashtag belum tersedia.');
