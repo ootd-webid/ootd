@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {storyCopyPlan,copyPublishedStory} from '../supabase/functions/ootd-social/story-copy';
+import {storyCopyPlan,copyStoryWithLease,type StoryCopyIO} from '../supabase/functions/ootd-social/story-copy-core';
 
 const id='00000000-0000-4000-8000-000000000001';
 const sourceId='00000000-0000-4000-8000-000000000002';
@@ -32,51 +32,38 @@ test('Story copy rejects stale revisions, unconfirmed delivery, active leases an
   [job,{...draft,media_paths:[]},receipt],
   [photo,{...photoDraft,platform:'facebook_text',content_kind:'text',media_paths:[]},{...photoReceipt,platform:'facebook_text'}],
   [photo,{...photoDraft,media_paths:[sourceId+'/'+version+'.jpg']},photoReceipt]
- ] as const)assert.equal(storyCopyPlan(j,d,r,0),null);
+ ] as [Parameters<typeof storyCopyPlan>[0],Parameters<typeof storyCopyPlan>[1],Parameters<typeof storyCopyPlan>[2]][])assert.equal(storyCopyPlan(j,d,r,0),null);
 });
 
-function fixture(options:{race?:boolean;allowed?:boolean;copyError?:boolean;finish?:boolean;job?:typeof job|typeof photo;draft?:typeof draft;receipt?:typeof receipt}={}){
- const events:string[]=[],copies:{bucket:string;from:string;to:string;destinationBucket:string}[]=[];
- const rows:Record<string,unknown>={ootd_story_jobs:options.job??job,ootd_social_queue:options.draft??draft,ootd_social_publications:options.receipt??receipt};
- let lease='',updated=false;
- const db={
-  from(table:string){
-   let writing=false;
-   const q={
-    select(){return q;},eq(){return q;},is(){return q;},or(){return q;},
-    update(values:{render_lease:string;render_attempts:number}){writing=true;updated=true;lease=values.render_lease;events.push('claim');assert.equal(values.render_attempts,1);return q;},
-    async maybeSingle(){return {error:null,data:writing?(options.race?null:{queue_id:id}):rows[table]};}
-   };
-   return q;
-  },
-  storage:{from(bucket:string){return {
-   async createSignedUrl(){events.push('sign');return {data:{signedUrl:'https://example.invalid/fixture'},error:null};},
-   async copy(from:string,to:string,opts:{destinationBucket:string}){events.push('copy');copies.push({bucket,from,to,destinationBucket:opts.destinationBucket});return {error:options.copyError?Error('copy failed'):null};}
-  };}},
-  async rpc(name:string,params:{target:string;claim:string}){
-   assert.equal(params.target,id);assert.equal(params.claim,lease);assert.ok(updated);events.push(name);
-   return {error:null,data:name==='ootd_story_render_allowed'?options.allowed!==false:options.finish!==false};
-  }
+function fixture(options:{race?:boolean;allowed?:boolean;copyError?:boolean;finish?:boolean;mime?:string;size?:number;missing?:boolean}={}){
+ const events:string[]=[],copies:{bucket:string;from:string;to:string}[]=[];
+ const io:StoryCopyIO={
+  async read(){return options.missing?null:{job,draft,receipt};},
+  async probe(){events.push('probe');return {mime:options.mime??'video/mp4',size:options.size??1024};},
+  async claim(j,lease,stamp){events.push('claim');assert.equal(j.render_attempts,0);assert.equal(lease,version);assert.equal(stamp,new Date(0).toISOString());return !options.race;},
+  async allowed(target,lease){events.push('allowed');assert.equal(target,id);assert.equal(lease,version);return options.allowed!==false;},
+  async copy(bucket,from,to){events.push('copy');copies.push({bucket,from,to});return !options.copyError;},
+  async finish(target,lease){events.push('finish');assert.equal(target,id);assert.equal(lease,version);return options.finish!==false;}
  };
- return {db:db as unknown as Parameters<typeof copyPublishedStory>[0],events,copies};
+ return {io,events,copies};
 }
-test('private Storage copy uses one lease and finishes only after a successful byte-preserving copy',async t=>{
- t.mock.method(globalThis,'fetch',async()=>new Response(null,{headers:{'content-type':'video/mp4','content-length':'1024'}}));
+test('copy uses one lease and finishes only after successful byte-preserving Storage copy',async()=>{
  const f=fixture();
- assert.equal(await copyPublishedStory(f.db,id),true);
- assert.deepEqual(f.events,['sign','claim','ootd_story_render_allowed','copy','ootd_story_render_finish']);
- assert.equal(f.copies.length,1);assert.equal(f.copies[0].from,job.source_video_path);
- assert.equal(f.copies[0].bucket,'ootd-social-media');assert.equal(f.copies[0].destinationBucket,'ootd-story-media');
- assert.match(f.copies[0].to,new RegExp('^'+id+'/[a-f0-9-]{36}\\.mp4$'));
+ assert.equal(await copyStoryWithLease(f.io,id,()=>0,()=>version),true);
+ assert.deepEqual(f.events,['probe','claim','allowed','copy','finish']);
+ assert.deepEqual(f.copies,[{from:job.source_video_path,bucket:'ootd-social-media',to:id+'/'+version+'.mp4'}]);
  for(const options of [{race:true},{allowed:false},{copyError:true},{finish:false}]){
-  const rejected=fixture(options);assert.equal(await copyPublishedStory(rejected.db,id),false);
+  const rejected=fixture(options);assert.equal(await copyStoryWithLease(rejected.io,id,()=>0,()=>version),false);
   if(options.race||options.allowed===false)assert.equal(rejected.copies.length,0);
-  if(options.copyError)assert.ok(!rejected.events.includes('ootd_story_render_finish'));
+  if(options.copyError)assert.ok(!rejected.events.includes('finish'));
  }
 });
-test('invalid content or oversized files never acquire a lease',async t=>{
- for(const [mime,size] of [['image/jpeg','1024'],['video/mp4',String(13*1024*1024)]]){
-  const mock=t.mock.method(globalThis,'fetch',async()=>new Response(null,{headers:{'content-type':mime,'content-length':size}}));
-  const f=fixture();assert.equal(await copyPublishedStory(f.db,id),false);assert.deepEqual(f.events,['sign']);mock.mock.restore();
+test('invalid content and oversized files never acquire a lease',async()=>{
+ for(const options of [{mime:'image/jpeg'},{size:13*1024*1024},{size:1},{size:NaN}]){
+  const f=fixture(options);assert.equal(await copyStoryWithLease(f.io,id,()=>0,()=>version),false);assert.deepEqual(f.events,['probe']);
  }
+});
+test('missing jobs and malformed IDs have no side effects',async()=>{
+ const f=fixture({missing:true});assert.equal(await copyStoryWithLease(f.io,id,()=>0,()=>version),false);assert.deepEqual(f.events,[]);
+ assert.equal(await copyStoryWithLease(f.io,'../invalid',()=>0,()=>version),false);assert.deepEqual(f.events,[]);
 });
