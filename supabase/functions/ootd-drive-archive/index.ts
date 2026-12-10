@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {createRemoteJWKSet,jwtVerify} from 'npm:jose@6.1.3';
-import {trustedArchiveWorkflow,archiveVideoKey,convertedQuality,mp4Signature,legacyStageFolder,validatedArchiveAliases,resolvedArchiveKey,aliasArchiveIsOriginal} from './video-mp4-policy.ts';
+import {trustedArchiveWorkflow,archiveVideoKey,convertedQuality,mp4Signature,legacyStageFolder,validatedArchiveAliases,resolvedArchiveKey,aliasArchiveIsOriginal,legacyStageHashes,legacyReplacementId} from './video-mp4-policy.ts';
 const env=(n:string)=>Deno.env.get(n)||'',named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),pub=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
@@ -235,7 +235,63 @@ async function legacyStage(req:Request,action:string){
  return response({staged:true,backup_bytes:backup.size,candidate_bytes:candidate.size,web_unchanged:true});
 }
 
+// One manually approved pilot. No upsert, no old-object deletion.
+async function verifiedVideo(bucket:string,path:string,digest:string,limit:number){
+ const r=await db.storage.from(bucket).download(path);
+ if(r.error||!r.data||r.data.size<16||r.data.size>limit||!mp4Signature(new Uint8Array(await r.data.slice(0,64).arrayBuffer()))||await sha(r.data)!==digest)throw Error('legacy_video_receipt_changed');
+ return new Blob([r.data],{type:'video/mp4'});
+}
+async function verifyLegacyMaster(key:string,expected?:string){
+ const drive=new Drive(await token()),row=await drive.row(key),[,product,,asset]=key.split(':');
+ if(!aliasArchiveIsOriginal(row,product,asset)||expected&&row.sha256!==expected)throw Error('legacy_master_changed');
+ const remote=await drive.get(row.drive_id);
+ if(!remote||remote.trashed||remote.appProperties?.ootdKey!==key||remote.mimeType!=='video/mp4'||remote.sha256Checksum!==row.sha256||String(remote.size)!==String(row.bytes))throw Error('archive_checksum_mismatch');
+}
+async function legacySwitch(req:Request,action:string){
+ if(!await authorizedWorkflow(req,true))return response({error:'workflow_auth'},403);
+ const status=await db.rpc('ootd_legacy_video_switch_status');
+ if(status.error)throw Error('legacy_journal_read');
+ const rollback=action==='legacy-rollback';
+ let key:string,snapshot:string,backup:string,candidate:string,replacement:string,expected:any=null;
+ if(rollback){
+  const h=status.data;
+  if(!h)return response({changed:false,code:'no_active_pilot'},409);
+  key=h.archive_key;snapshot=h.stage_snapshot;backup=h.backup_sha;candidate=h.candidate_sha;replacement=h.new_asset;
+  if(!archiveVideoKey(key)||!uuid(replacement)||![snapshot,backup,candidate].every(s=>/^[a-f0-9]{64}$/.test(s)))throw Error('legacy_journal_invalid');
+ }else{
+  if(status.data)return response({changed:false,code:'pilot_already_active'},409);
+  const j=await stageSelection(null);
+  if(!j)return response({changed:false,code:'no_candidate'},409);
+  key=j.archive_key;snapshot=j.snapshot;
+  const {folder}=legacyStageFolder(key,snapshot);
+  const files=await db.storage.from(stageBucket).list(folder,{limit:3});
+  if(files.error)throw Error('legacy_stage_missing');
+  ({backup,candidate}=legacyStageHashes(files.data));
+  replacement=legacyReplacementId(await sha(new Blob([snapshot+candidate])));
+  const {snapshot:_snapshot,...receipt}=j;expected=receipt;
+ }
+ const [,product,,original]=key.split(':');
+ if(original===replacement)throw Error('legacy_identity_conflict');
+ const {folder}=legacyStageFolder(key,snapshot),oldPath=product+'/'+original+'.mp4',newPath=product+'/'+replacement+'.mp4';
+ await verifyLegacyMaster(key,expected?.sha256);
+ const saved=await verifiedVideo(stageBucket,folder+'/rollback-'+backup+'.mp4',backup,videoMax);
+ const old=await verifiedVideo('product-videos',oldPath,backup,videoMax);
+ if(saved.size!==old.size)throw Error('legacy_backup_changed');
+ const next=await verifiedVideo(stageBucket,folder+'/candidate-'+candidate+'.mp4',candidate,stageLimit);
+ if(!rollback){
+  // An existing deterministic replacement may only be reused if bytes match.
+  await db.storage.from('product-videos').upload(newPath,next,{upsert:false,contentType:'video/mp4',cacheControl:'3600'});
+ }
+ const live=await verifiedVideo('product-videos',newPath,candidate,stageLimit);
+ if(live.size!==next.size)throw Error('legacy_candidate_changed');
+ const result=await db.rpc('ootd_legacy_video_switch',{mode:rollback?'rollback':'promote',target_key:key,expected,replacement,snapshot_hash:snapshot,backup_hash:backup,candidate_hash:candidate});
+ if(result.error)throw Error('legacy_switch_failed');
+ if(result.data?.changed!==true)return response({changed:false,code:typeof result.data?.code==='string'?result.data.code:'legacy_switch_rejected'},409);
+ return response({changed:true,mode:rollback?'rollback':'promote',old_bytes:old.size,new_bytes:live.size,old_retained:true});
+}
+
 async function normalizeArchive(req:Request,action:string){
+ if(action==='legacy-promote'||action==='legacy-rollback')return await legacySwitch(req,action);
  if(action==='legacy-stage-list'||action==='legacy-stage')return await legacyStage(req,action);
  if(!await authorizedWorkflow(req))return response({error:'workflow_auth'},403);
  if(action==='legacy-list'||action==='legacy-read')return await legacyOriginal(req,action);

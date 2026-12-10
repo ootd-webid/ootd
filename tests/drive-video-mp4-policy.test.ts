@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {trustedArchiveWorkflow,archiveVideoKey,convertedQuality,mp4Signature,legacyStageFolder,validatedArchiveAliases,resolvedArchiveKey,aliasArchiveIsOriginal} from '../supabase/functions/ootd-drive-archive/video-mp4-policy';
+import {trustedArchiveWorkflow,archiveVideoKey,convertedQuality,mp4Signature,legacyStageFolder,validatedArchiveAliases,resolvedArchiveKey,aliasArchiveIsOriginal,legacyStageHashes,legacyReplacementId} from '../supabase/functions/ootd-drive-archive/video-mp4-policy';
 const workflow='ootd-webid/ootd/.github/workflows/social-media.yml@refs/heads/main';
 const claims={repository_id:'1474764182',repository:'ootd-webid/ootd',ref:'refs/heads/main',workflow_ref:workflow,event_name:'schedule'};
 test('only trusted repository main workflow can normalize archives',()=>{
@@ -49,4 +49,17 @@ test('alias cannot use a best-available, foreign or unverified archive ledger ro
  const row={product_id:p,archive_key:'asset:'+p+':video:'+a,quality:'original',source_bucket:'ootd-media-masters',source_path:p+'/'+a+'-video-master',source_object_id:id,mime:'video/mp4',verified_at:'2026-12-10T00:00:00Z',sha256:'a'.repeat(64),bytes:100,drive_id:'fixture'};
  assert.equal(aliasArchiveIsOriginal(row,p,a),true);
  for(const change of [{quality:'best_available'},{product_id:a},{source_path:p+'/'+id+'-video-master'},{verified_at:null},{sha256:'bad'},{mime:'video/webm'},{bytes:0},{drive_id:''}])assert.equal(aliasArchiveIsOriginal({...row,...change},p,a),false);
+});
+
+test('promotion requires exactly one backup and one candidate checksum receipt',()=>{
+ const b='a'.repeat(64),c='b'.repeat(64);
+ const good=[{name:'rollback-'+b+'.mp4'},{name:'candidate-'+c+'.mp4'}];
+ assert.deepEqual(legacyStageHashes(good),{backup:b,candidate:c});
+ for(const rows of [[],[good[0]],[...good,good[0]],[good[0],{name:'candidate-../file.mp4'}],[good[0],good[0]]])assert.throws(()=>legacyStageHashes(rows),/legacy_stage_receipt_invalid/);
+});
+test('replacement ID is canonical and stable across ambiguous retries',()=>{
+ const digest='0123456789abcdef'.repeat(4);
+ assert.equal(legacyReplacementId(digest),'01234567-89ab-4def-8123-456789abcdef');
+ assert.notEqual(legacyReplacementId(digest),legacyReplacementId('f'.repeat(64)));
+ assert.throws(()=>legacyReplacementId('../file'),/legacy_stage_invalid/);
 });

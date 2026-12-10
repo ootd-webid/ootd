@@ -118,6 +118,12 @@ async function legacyDryRun(stage=false){
   }else console.log('Legacy pilot: one verified master; candidate bytes='+size+'; potential reduction bytes='+(job.web_bytes-size)+'; no writes.');
  }finally{await rm(dir,{recursive:true,force:true});}
 }
+async function legacySwitch(mode){
+ if(!['promote','rollback'].includes(mode))throw Error('legacy_switch_invalid');
+ const r=await (await call('legacy-'+mode)).json();
+ if(r.changed!==true||r.mode!==mode||r.old_retained!==true||!Number.isSafeInteger(r.old_bytes)||r.old_bytes<=webLimit||!Number.isSafeInteger(r.new_bytes)||r.new_bytes<16||r.new_bytes>webLimit)throw Error('legacy_switch_receipt');
+ console.log('Legacy '+mode+': verified old bytes='+r.old_bytes+'; new bytes='+r.new_bytes+'; old retained; atomic pointer switch confirmed.');
+}
 async function run(){
  const {jobs}=await (await call('list')).json();
  if(!Array.isArray(jobs)||jobs.length>20)throw Error('invalid_queue');
@@ -164,4 +170,4 @@ async function selfTest(){
   console.log('Drive archive and legacy derivative self-tests passed.');
  }finally{await rm(dir,{recursive:true,force:true});}
 }
-try{if(process.argv.includes('--self-test'))await selfTest();else if(process.argv.includes('--legacy-stage'))await legacyDryRun(true);else if(process.argv.includes('--legacy-dry-run'))await legacyDryRun();else await run();}catch(e){console.error('Drive archive converter stopped: '+(String(e?.message).match(/^(legacy_[a-z_]+|archive_http_[0-9]+|source_[a-z]+|invalid_queue|invalid_job|ffmpeg_failed|ffprobe_failed)$/)?.[0]??'conversion_failed'));process.exitCode=1;}
+try{if(process.argv.includes('--self-test'))await selfTest();else if(process.argv.includes('--legacy-promote'))await legacySwitch('promote');else if(process.argv.includes('--legacy-rollback'))await legacySwitch('rollback');else if(process.argv.includes('--legacy-stage'))await legacyDryRun(true);else if(process.argv.includes('--legacy-dry-run'))await legacyDryRun();else await run();}catch(e){console.error('Drive archive converter stopped: '+(String(e?.message).match(/^(legacy_[a-z_]+|archive_http_[0-9]+|source_[a-z]+|invalid_queue|invalid_job|ffmpeg_failed|ffprobe_failed)$/)?.[0]??'conversion_failed'));process.exitCode=1;}
