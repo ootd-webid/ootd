@@ -4,7 +4,7 @@ import {snapshotVideoFile} from '../lib/video-file-snapshot';
 import {prepareUploadVideo,uploadVideoMime,videoUploadLimit} from '../lib/prepare-upload-video';
 import {mp4Download} from '../lib/mp4-download';
 import type {VideoBucket} from '../lib/video-resumable';
-import {reliableVideoUpload,sdkVideoUpload,relayVideoUpload} from '../lib/video-upload';
+import {reliableVideoUpload,sdkVideoUpload,relayVideoUpload,VideoConfirmationError} from '../lib/video-upload';
 import publicProject from '../config/public-project.json';
 import {masterBucket,videoMasterPath,mediaExtension} from '../lib/media-master';
 import {downloadProductMaster} from './drive-archive';
@@ -255,7 +255,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
    };
    // Do not link until both complete; retain existing video until replacement is confirmed.
    await transfer('ootd-media-masters',masterPath,original,'master');
-   try{await transfer('product-videos',path,media,'web');}catch(e){try{await master.remove([masterPath]);}catch{}throw e;}
+   try{await transfer('product-videos',path,media,'web');}catch(e){if(!(e instanceof VideoConfirmationError)){try{await master.remove([masterPath]);}catch{}}throw e;}
    report('save',null,'Menautkan video ke produk');
    const paths=replace?changeVideoPaths(existing,replace,path):[...existing,path];
    attemptedLink=true;
@@ -281,7 +281,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
    if(replace){try{const web=await bucket.remove([replace]);if(web.error)setMessage('Video baru tersimpan. File lama belum berhasil dibersihkan.');}catch{setMessage('Video baru tersimpan. File lama belum berhasil dibersihkan.');}}
   }catch(e){
    report(stage,percent,(e instanceof Error?e.message:'Video gagal diunggah.'),'failed');
-   if(!attemptedLink)setRetryVideo({file:retrySource,replace});
+   if(!attemptedLink&&!(e instanceof VideoConfirmationError))setRetryVideo({file:retrySource,replace});
   }finally{if(audioContext&&audioContext.state!=='closed')void audioContext.close().catch(()=>{});videoLock.current=false;setUploading(false);}
  }
  async function deleteVideo(path:string){
