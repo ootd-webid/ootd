@@ -270,12 +270,16 @@ async function selfTest(){
   await convert(webp,jpg,'feed');
   await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x240:r=24','-t','4','-c:v','libvpx','-threads','2','-an',webm]);
   await convert(webm,mp4,'reels');
-  const compatible=await probe(mp4,'mov'),video=compatible.streams.find(s=>s.codec_type==='video'),seconds=Number(compatible.format.duration);
-  const compatibleBytes=await readFile(mp4);
+  // A high-motion transcode can exceed its target average bitrate. It is
+  // intentionally not guaranteed eligible for reuse; use a controlled fixture.
+  const eligible=join(dir,'eligible.mp4');
+  await command('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i','color=c=blue:s=720x1280:r=30','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','4','-vf','setsar=1','-c:v','libx264','-profile:v','high','-pix_fmt','yuv420p','-bf','0','-g','60','-flags','+cgop','-b:v','350k','-maxrate','350k','-bufsize','700k','-threads','2','-c:a','aac','-profile:a','aac_low','-b:a','96k','-ac','2','-ar','48000','-movflags','+faststart','-use_editlist','0','-avoid_negative_ts','make_zero','-map_metadata','-1','-map_chapters','-1',eligible]);
+  const compatible=await probe(eligible,'mov'),video=compatible.streams.find(s=>s.codec_type==='video'),seconds=Number(compatible.format.duration);
+  const compatibleBytes=await readFile(eligible);
   if(!canRemuxReel(compatible,video,seconds,compatibleBytes.length))throw problem('compatible_reel_fixture_regression');
   const remux=join(dir,'remux.mp4');
   let reused=false;
-  await convert(mp4,remux,'reels',()=>{reused=true;});
+  await convert(eligible,remux,'reels',()=>{reused=true;});
   if(!reused)throw problem('compatible_reel_remux_regression');
   await verifyRendition(remux,'reels',seconds);
   for(const altered of [{width:1080},{has_b_frames:2},{pix_fmt:'yuv444p'},{side_data_list:[{rotation:90}]}]){
@@ -363,4 +367,4 @@ async function run(){
  if(failed){console.error('Media stages deferred: '+failed);process.exitCode=1;}
 }
 try{if(process.argv.includes('--self-test'))await selfTest();else await run();}
-catch(e){console.error('Media worker stopped: '+(String(e?.message).match(/^(oidc_[a-z]+|worker_http_[0-9]+|invalid_lane)$/)?.[0]??safeCode(e)));process.exitCode=1;}
+catch(e){if(process.argv.includes('--self-test')&&/^[a-z_]+_regression$/.test(String(e?.message)))console.error('Synthetic media assertion: '+e.message);console.error('Media worker stopped: '+(String(e?.message).match(/^(oidc_[a-z]+|worker_http_[0-9]+|invalid_lane)$/)?.[0]??safeCode(e)));process.exitCode=1;}
