@@ -12,6 +12,14 @@ on:
         description: 'Stage one verified candidate and rollback copy privately; no catalog replacement'
         type: boolean
         default: false
+      legacy_promote:
+        description: 'After visual review: promote ONE verified staged video; retain old bytes'
+        type: boolean
+        default: false
+      legacy_rollback:
+        description: 'Rollback ONE active pilot if revision and references are still safe'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -32,7 +40,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   convert:
-    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && (inputs.legacy_dry_run == true || inputs.legacy_stage == true))
+    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && (inputs.legacy_dry_run == true || inputs.legacy_stage == true || inputs.legacy_promote == true || inputs.legacy_rollback == true))
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -78,7 +86,7 @@ jobs:
         if: matrix.lane == 'story'
         run: node scripts/story-artwork.mjs
   legacy-audit:
-    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.legacy_dry_run == true || inputs.legacy_stage == true)
+    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.legacy_dry_run == true || inputs.legacy_stage == true || inputs.legacy_promote == true || inputs.legacy_rollback == true)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -97,13 +105,22 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
-      - name: Verify one master and test local compression
+      - name: Execute one explicitly selected legacy operation
         env:
           LEGACY_STAGE: ${{ inputs.legacy_stage }}
           LEGACY_DRY_RUN: ${{ inputs.legacy_dry_run }}
+          LEGACY_PROMOTE: ${{ inputs.legacy_promote }}
+          LEGACY_ROLLBACK: ${{ inputs.legacy_rollback }}
         run: |
-          if [ "$LEGACY_STAGE" = true ] && [ "$LEGACY_DRY_RUN" = true ]; then
-            echo 'Choose only one legacy mode.'; exit 1
+          count=0
+          for flag in "$LEGACY_STAGE" "$LEGACY_DRY_RUN" "$LEGACY_PROMOTE" "$LEGACY_ROLLBACK"; do
+            if [ "$flag" = true ]; then count=$((count + 1)); fi
+          done
+          if [ "$count" != 1 ]; then echo 'Choose only one legacy mode.'; exit 1; fi
+          if [ "$LEGACY_PROMOTE" = true ]; then
+            node scripts/drive-video-mp4.mjs --legacy-promote
+          elif [ "$LEGACY_ROLLBACK" = true ]; then
+            node scripts/drive-video-mp4.mjs --legacy-rollback
           elif [ "$LEGACY_STAGE" = true ]; then
             node scripts/drive-video-mp4.mjs --legacy-stage
           else
