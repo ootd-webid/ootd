@@ -104,9 +104,9 @@ export function SocialIntegrations(){
  {!threads.data?.oauth_config?.ready&&<small className="social-connect-pending">OAuth Threads belum diaktifkan</small>}
  </section>
  <section className="social-connect-group" aria-label="Koneksi Pinterest">
- <div className="social-connect-group-heading"><h3>Pinterest</h3><div className="social-connect-actions">{pinterest.data?.oauth_config?.ready&&<button className="btn" disabled={pinterest.busy||callbackBusy} onClick={()=>void pinterest.beginOAuth()}>{activePinterest?'Hubungkan ulang Pinterest':'Hubungkan Pinterest'}</button>}</div></div>
+ {pinterest.data?.oauth_config?.ready&&<div className="social-connect-actions"><button className="btn" disabled={pinterest.busy||callbackBusy} onClick={()=>void pinterest.beginOAuth()}>{activePinterest?'Hubungkan ulang Pinterest':'Hubungkan Pinterest'}</button></div>}
  <Account icon="pinterest" name="Pinterest" account={pc?.username?'@'+pc.username:'Akun Pinterest'} status={ps} tone={connectionTone(ps,pinterest.error)}/>
- <dl className="social-connect-meta"><div><dt>Jenis akun</dt><dd>{pc?.account_type||'—'}</dd></div><div><dt>Token hingga</dt><dd>{when(pc?.expires_at)}</dd></div><div><dt>Terakhir diperiksa</dt><dd>{when(pc?.checked_at)}</dd></div></dl>
+ {activePinterest&&<dl className="social-connect-meta"><div><dt>Jenis akun</dt><dd>{pc?.account_type||'—'}</dd></div><div><dt>Token hingga</dt><dd>{when(pc?.expires_at)}</dd></div><div><dt>Terakhir diperiksa</dt><dd>{when(pc?.checked_at)}</dd></div></dl>}
  {pinterest.error&&<p className="automation-notice is-error" role="alert">{pinterest.error}</p>}{pinterest.notice&&<p className="automation-notice" role="status">{pinterest.notice}</p>}
  {!pinterest.data?.oauth_config?.ready&&<small className="social-connect-pending">Pinterest belum dikonfigurasi. Masukkan App Secret di konfigurasi lanjutan.</small>}
  </section>
