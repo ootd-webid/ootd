@@ -25,7 +25,7 @@ test('daily social trends preserve date ordering and isolate platform and metric
 });
 
 test('Meta experiments hold platform and format or hour fixed; reject sparse and tied comparisons',()=>{
- const g:HourGroup={channel:'facebook',content_kind:'reels',weekday:4,hour:9,samples:5,mean_interactions:8};
+ const g:MetaEvidenceGroup={channel:'facebook',content_kind:'reels',hour:9,samples:5,mean_interactions:8};
  const rows=[g,{...g,hour:18,mean_interactions:3},{...g,content_kind:'photo',mean_interactions:2},{...g,hour:10,samples:4,mean_interactions:100},{...g,channel:'instagram',hour:18,mean_interactions:100}];
  const results=metaExperiments(rows);
  assert.equal(results.length,2);
@@ -77,7 +77,7 @@ test('adaptive preview requires matched baseline, fresh evidence and safe single
  const day='2026-12-15',date='2026-12-17';
  const slot:Slot={channel:'facebook',kind:'reels',time:'09:30',photo_count:0,product_id:null};
  const cal:Calendar={weekly:Object.fromEntries(Array.from({length:7},(_,i)=>[String(i+1),[slot]])),dates:{},cooldown:3};
- const g:MetaEvidenceGroup={channel:'facebook',content_kind:'reels',hour:9,samples:5,mean_interactions:5};
+ const g:HourGroup={channel:'facebook',content_kind:'reels',weekday:4,hour:9,samples:5,mean_interactions:5};
  const h:PostingEvidence={meta_fresh:true,threads_fresh:false,groups:[g,{...g,hour:18,mean_interactions:8}]};
  const result=adaptiveProposals(cal,date,day,h);
  assert.equal(result.length,1);
