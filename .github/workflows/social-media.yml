@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
+    inputs:
+      legacy_dry_run:
+        description: 'Read-only legacy master compression pilot (one video; no uploads)'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -23,7 +28,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   convert:
-    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main'
+    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.legacy_dry_run == true)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -68,3 +73,25 @@ jobs:
       - name: Copy published media for Stories
         if: matrix.lane == 'story'
         run: node scripts/story-artwork.mjs
+  legacy-audit:
+    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.legacy_dry_run == true
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check FFmpeg
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Verify one master and test local compression
+        run: node scripts/drive-video-mp4.mjs --legacy-dry-run
