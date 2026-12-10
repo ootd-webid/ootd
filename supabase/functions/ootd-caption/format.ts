@@ -4,7 +4,6 @@ export const platformNames:Record<Platform,string>={facebook:'Facebook',instagra
 export function isPlatform(v:unknown):v is Platform{return typeof v==='string'&&(platforms as readonly string[]).includes(v);}
 const validTag=(v:unknown):v is string=>typeof v==='string'&&/^#[\p{L}\p{N}_]{1,50}$/u.test(v);
 // Commercial status is not marketing copy. Manual posting must use platform disclosure.
-export const commercialDisclosure='Iklan';
 export const commercialTag=(tag:string)=>/afiliasi|affiliate/i.test(tag);
 const unique=(tags:string[])=>[...new Map(tags.map(tag=>[tag.toLowerCase(),tag])).values()];
 export const instagramCTA='Cek produknya melalui link di bio.';
@@ -25,7 +24,7 @@ export function formatCaption(platform:Platform,value:unknown,required:string[],
  }
  if(typeof v.caption!=='string'||!v.caption.trim()||/https?:\/\/|www\.|\bRp\.?\s*\d|\b(?:harga|diskon|promo)\s*:?\s*\d/i.test(v.caption))throw Error('Isi caption tidak valid.');
  let body=v.caption.replace(/#[\p{L}\p{N}_]+/gu,'').trim();
- if(/\b(?:afiliasi|affiliate)\b/i.test(body))throw Error('Isi caption tidak valid.');
+ if(/\b(?:afiliasi|affiliate|komisi)\b/i.test(body))throw Error('Isi caption tidak valid.');
  if(/\b(?:auto checkout|dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d)\b/i.test(body))throw Error('Klaim promosi belum terverifikasi.');
  if(platform==='instagram')body=instagramBody(body);
  const suffix='\n\n'+(platform==='instagram'?[base[2],'#afiliasi'].join(' '):[...base,'#afiliasi'].join(' '));
