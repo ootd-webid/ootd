@@ -307,7 +307,7 @@ Deno.serve(async req=>{
   if(!b||typeof b!=='object')return respond(400,{error:'Permintaan tidak valid.'});
   if(['social_oauth_start','social_oauth_complete','social_oauth_config_save'].includes(b.action)){
    if(origin!=='https://studio.ootd.web.id')return respond(403,{error:'oauth_origin_invalid'});
-   try{return respond(200,await socialOAuthAction(db,b,user.data.user.id,token,validate));}catch(e){const code=e instanceof Error&&/^(?:oauth_[a-z0-9_]+|threads_[a-z0-9_]+)$/.test(e.message)&&e.message.length<=80?e.message:'oauth_request_failed';console.warn(JSON.stringify({event:'social_oauth_rejected',action:b.action,code}));return respond(400,{error:code});}
+   try{return respond(200,await socialOAuthAction(db,b,user.data.user.id,token,validate));}catch(e){const code=e instanceof Error&&/^(?:oauth_[a-z0-9_]+|threads_[a-z0-9_]+|pinterest_[a-z0-9_]+)$/.test(e.message)&&e.message.length<=80?e.message:'oauth_request_failed';console.warn(JSON.stringify({event:'social_oauth_rejected',action:b.action,code}));return respond(400,{error:code});}
   }
   if(b.action==='meta_capability_probe'){
    if(origin!=='https://studio.ootd.web.id'&&origin!=='http://127.0.0.1:4173')return respond(403,{error:'origin_invalid'});
@@ -366,6 +366,8 @@ Deno.serve(async req=>{
    if(!await healthCheck(started.data))return respond(409,{error:'health_revision_changed'});
    return respond(200,{...p==='meta'?await snapshot():await threadsAction(db,{action:'threads_status'}),oauth_config:await oauthPublicConfig(db,p),health:await healthStatus(p)});
   }
+  if(b.action==='pinterest_status'){const c=await db.from('ootd_pinterest_connection').select('state,username,account_type,expires_at,checked_at').eq('id',true).single();if(c.error)throw Error('pinterest_status_failed');return respond(200,{connection:c.data,oauth_config:await oauthPublicConfig(db,'pinterest')});}
+  if(b.action==='pinterest_disconnect'){const c=await db.from('ootd_pinterest_connection').select('revision,secret_id').eq('id',true).single();if(c.error)throw Error('pinterest_status_failed');const saved=await db.rpc('ootd_pinterest_disconnect',{p_expected:c.data.revision});if(saved.error||saved.data!==true)throw Error('pinterest_connection_changed');return respond(200,{connection:{state:'disconnected'},oauth_config:await oauthPublicConfig(db,'pinterest')});}
   if(b.action==='threads_status'){const snapshot=await threadsAction(db,b);return respond(200,{...snapshot,oauth_config:await oauthPublicConfig(db,'threads'),health:await healthStatus('threads')});}
   if(typeof b.action==='string'&&b.action.startsWith('threads_')){try{return respond(200,await threadsAction(db,b));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed'});}}
   if(['facebook_editorial_status','facebook_editorial_save','instagram_editorial_status','instagram_editorial_save'].includes(b.action)){

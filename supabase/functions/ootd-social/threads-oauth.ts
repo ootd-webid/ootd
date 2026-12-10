@@ -25,6 +25,29 @@ export function parseThreadsTokenResponse(raw:string){
   throw Error('oauth_account_invalid');
  });
 }
+export const PINTEREST_APP='1649427';
+export const PINTEREST_OAUTH_REDIRECT='https://studio.ootd.web.id/integrasi/oauth/callback';
+export const PINTEREST_SCOPES=['boards:read','boards:write','pins:read','pins:write','user_accounts:read'] as const;
+export function pinterestAuthorizeUrl(state:string){
+ if(!/^[0-9a-f]{64}$/.test(state))throw Error('oauth_state_invalid');
+ const u=new URL('https://www.pinterest.com/oauth/');
+ u.search=new URLSearchParams({client_id:PINTEREST_APP,redirect_uri:PINTEREST_OAUTH_REDIRECT,response_type:'code',scope:PINTEREST_SCOPES.join(','),state}).toString();return u.href;
+}
+type PinterestCall=(url:URL,headers:HeadersInit,body:URLSearchParams)=>Promise<unknown>;
+export async function exchangePinterestCode(code:string,secret:string,call:PinterestCall){
+ if(typeof code!=='string'||!code||code.length>4096||/[\s\x00-\x1f]/.test(code)||typeof secret!=='string'||secret.length<16||secret.length>256)throw Error('oauth_input_invalid');
+ const auth=btoa(PINTEREST_APP+':'+secret);
+ const r=record(await call(new URL('https://api.pinterest.com/v5/oauth/token'),{Authorization:'Basic '+auth,'Content-Type':'application/x-www-form-urlencoded'},new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:PINTEREST_OAUTH_REDIRECT})));
+ const token=typeof r.access_token==='string'?r.access_token:'',refresh=typeof r.refresh_token==='string'?r.refresh_token:'',expires=Number(r.expires_in);
+ const scopes=typeof r.scope==='string'?r.scope.split(/[ ,]+/).filter(Boolean):[];
+ if(!token||token.length>10000||!refresh||refresh.length>10000||!Number.isSafeInteger(expires)||expires<60||!PINTEREST_SCOPES.every(s=>scopes.includes(s)))throw Error('pinterest_scopes_missing');
+ return {token,refreshToken:refresh,expiresIn:expires,scopes};
+}
+export async function pinterestProfile(token:string,call:(path:string,token:string)=>Promise<unknown>){
+ const raw=record(await call('/user_account',token)),username=typeof raw.username==='string'?raw.username:'',accountType=typeof raw.account_type==='string'?raw.account_type:'';
+ if(!/^[A-Za-z0-9_.-]{1,100}$/.test(username))throw Error('pinterest_account_invalid');
+ return {username,account_type:accountType,checked_at:new Date().toISOString()};
+}
 // Stage labels are derived only from fixed internal routes, never from provider strings.
 export function threadsOAuthStage(path:string,params:Record<string,string>){
  if(path==='oauth/access_token'&&params.grant_type==='authorization_code')return 'code_exchange';
