@@ -60,7 +60,7 @@ const commercialTag=(tag:string)=>/afiliasi|affiliate/i.test(tag);
 function cleanPromotionText(body:string){return body.replace(/#[\p{L}\p{N}_]+/gu,tag=>commercialTag(tag)?'':tag).replace(/\b(?:afiliasi|affiliate)\b/giu,'').replace(/[ \t]+$/gm,'').trim();}
 export function metaCommentTags(caption:string,commentHashtags:readonly string[]=[]){
  const used=new Set((caption.match(/#[\p{L}\p{N}_]+/gu)??[]).filter(tag=>!commercialTag(tag)).map(tag=>tag.toLowerCase()));
- const unique=new Map(commentHashtags.filter(tag=>typeof tag==='string'&&/^#[\p{L}\p{N}_]{1,50}$/u.test(tag)&&!affiliateTag.test(tag)&&!used.has(tag.toLowerCase())).map(tag=>[tag.toLowerCase(),tag]));
+ const unique=new Map(commentHashtags.filter(tag=>typeof tag==='string'&&/^#[\p{L}\p{N}_]{1,50}$/u.test(tag)&&!commercialTag(tag)&&!used.has(tag.toLowerCase())).map(tag=>[tag.toLowerCase(),tag]));
  return [...unique.values()].slice(0,Math.max(0,5-used.size)).join(' ');
 }
 // Each public side effect has its own durable receipt. Never replay an ambiguous send.
