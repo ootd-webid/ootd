@@ -5,13 +5,13 @@ export type ThreadsTransport={get:(path:string,params:Record<string,string>)=>Pr
 export function validId(v:unknown):v is string{return typeof v==='string'&&/^[0-9]{1,100}$/.test(v);}
 function id(v:unknown){if(!validId(v))throw Error('invalid_threads_id');return v;}
 export function threadsText(body:string,link:string){
- const text=body.replace(/#[\p{L}\p{N}_]+/gu,'').trim();
+ const text=body.replace(/#[\p{L}\p{N}_]+/gu,'').replace(/\b(?:afiliasi|affiliate)\b/giu,'').trim();
  if(!text||/https?:\/\/|www\./i.test(text)||!/^https:\/\/\S+$/i.test(link))throw Error('invalid_threads_caption');
  const full=text+'\n\n#afiliasi\n'+link;
- if(full.length>500)throw Error('threads_caption_too_long');
+ if(threadsPublicText(full).length>500)throw Error('threads_caption_too_long');
  return full;
 }
-export function threadsPublicText(text:string){return text.replace(/https?:\/\/\S+|#afiliasi(?![\p{L}\p{N}_])/giu,part=>part[0]==='#'?'Afiliasi':part);}
+export function threadsPublicText(text:string){return text.replace(/https?:\/\/\S+|#[\p{L}\p{N}_]+|\b(?:afiliasi|affiliate)\b/giu,part=>/^https?:/i.test(part)?part:/^#afiliasi$/i.test(part)?'Saya dapat menerima komisi.':/afiliasi|affiliate/i.test(part)?'':part).replace(/[ \t]+$/gm,'').trim();}
 function knownContainerStatus(value:unknown){return ['FINISHED','IN_PROGRESS','PUBLISHED','EXPIRED','ERROR'].includes(String(value))?String(value):'UNKNOWN';}
 export type ThreadsVideoCheckpoint={container?:string;save:(container:string)=>Promise<void>};
 export function threadsRetryReason(code:string){return ['media_probe_network','media_unavailable','social_rendition_pending','media_lookup_failed','catalog_lookup_failed'].includes(code)?'threads_network_error':code;}
