@@ -40,10 +40,12 @@ test('production Worker returns crawlable HTML and isolates private studio from 
  try{
   globalThis.fetch=async(input)=>{calls++;const u=new URL(String(input));if(u.pathname.endsWith('/categories'))return Response.json(data.categories);if(u.pathname.endsWith('/settings'))return Response.json([]);if(u.pathname.endsWith('/products'))return Response.json(u.searchParams.get('slug')==='eq.missing'?[]:data.products);return new Response(null,{status:404});};
   const home=await worker.fetch(new Request('https://ootd.web.id/'),env);
+  assert.match(home.headers.get('content-security-policy')??'', /script-src [^;]*https:\/\/static\.cloudflareinsights\.com/);
+  assert.match(home.headers.get('cache-control')??'', /no-transform/);
   assert.equal(home.status,200);assert.match(await home.text(),/data-ootd-prerender="true"/);
   const detail=await worker.fetch(new Request('https://ootd.web.id/?produk=baju-koko'),env);assert.equal(detail.status,200);assert.match(await detail.text(),/application\/ld\+json/);
   const missing=await worker.fetch(new Request('https://ootd.web.id/?produk=missing'),env);assert.equal(missing.status,404);
-  const before=calls;const studio=await worker.fetch(new Request('https://studio.ootd.web.id/'),env);assert.equal(studio.headers.get('x-robots-tag'),'noindex, nofollow');assert.equal(calls,before);assert.ok(!(await studio.text()).includes('ootd-initial-catalog'));
+  const before=calls;const studio=await worker.fetch(new Request('https://studio.ootd.web.id/'),env);assert.equal(studio.headers.get('x-robots-tag'),'noindex, nofollow');assert.doesNotMatch(studio.headers.get('content-security-policy')??'',/cloudflareinsights/);assert.equal(calls,before);assert.ok(!(await studio.text()).includes('ootd-initial-catalog'));
  }finally{globalThis.fetch=original;}
 });
 test('metadata replacement treats product dollar sequences as literal text',async()=>{
@@ -62,7 +64,7 @@ test('canonical category pages render actual scoped products; empty categories a
 
 test('public rendered product description preserves facts without glossary or internal labels',async()=>{const res=await publicMetadata(shell(),url('?produk=baju-koko'),'GET',undefined,async()=>({...data,products:[{...item,name:'Jilbab Bergo',note:'Bahan rayon viscose.',product_images:[{id,position:0,alt:'Visual AI: Jilbab Bergo'}]}]}));const html=await res.text();assert.match(html,/Bahan rayon viscose/);assert.doesNotMatch(html,/Jilbab bergo merupakan hijab instan|Rayon viscose adalah/);assert.doesNotMatch(html,/alt="Visual AI:|Tautan afiliasi|Foto utama ditata/);});
 
-test('prerender uses responsive card sizes and a single high-priority image',async()=>{const res=await publicMetadata(shell(),url(),'GET',undefined,async()=>({...data,products:[item,...Array.from({length:4},(_,i)=>({...item,id:'b'+i,slug:'baju-lain-'+i}))],received:5}));const html=await res.text();assert.equal((html.match(/fetchpriority="high"/g)||[]).length,1);assert.ok(html.includes('sizes="(max-width: 359px) calc(50vw - 15px), (max-width: 620px) calc(50vw - 19px)'));assert.match(html,/sizes="auto, /);assert.equal((html.match(/loading="eager"/g)||[]).length,4);assert.equal((html.match(/loading="lazy"/g)||[]).length,1);});
+test('prerender uses responsive card sizes and a single high-priority image',async()=>{const res=await publicMetadata(shell(),url(),'GET',undefined,async()=>({...data,products:[item,...Array.from({length:4},(_,i)=>({...item,id:'b'+i,slug:'baju-lain-'+i}))],received:5}));const html=await res.text();assert.equal((html.match(/fetchpriority="high"/g)||[]).length,1);assert.ok(html.includes('sizes="(max-width: 359px) calc(50vw - 15px), (max-width: 620px) calc(50vw - 19px)'));assert.doesNotMatch(html,/sizes="auto, /);assert.equal((html.match(/loading="eager"/g)||[]).length,4);assert.equal((html.match(/loading="lazy"/g)||[]).length,1);});
 
 test('detail prerender uses the same full photo as the interactive detail gallery',async()=>{const res=await publicMetadata(shell(),url('?produk=baju-koko'),'GET',undefined,async()=>data);assert.match(await res.text(),new RegExp('src="https://ootd\\.web\\.id/thumb/'+id+'\\?size=full"'));});
 
@@ -157,4 +159,16 @@ test('mixed product and information URLs follow the public UI route without inde
  const product=await publicMetadata(shell(),url('?produk=baju-koko&produk=lain'),'GET',undefined,async()=>data);
  assert.equal(product.headers.get('x-robots-tag'),'noindex, follow');
  assert.ok((await product.text()).includes('rel="canonical" href="https://ootd.web.id/?produk=baju-koko"'));
+});
+
+test('the same catalog title reaches the card, detail, seed, and product metadata',async()=>{
+ const catalog={...data,products:[{...item,name:'Cek Kemeja Koko Embos | Judul Marketplace'}]};
+ const home=await publicMetadata(shell(),url(),'GET',undefined,async()=>catalog);
+ assert.match(await home.text(),/<h3 class="catalog-product-name"><a [^>]*>Kemeja Koko Embos<\/a>/);
+ const product=await publicMetadata(shell(),url('?produk=baju-koko'),'GET',undefined,async()=>catalog);
+ const html=await product.text();
+ assert.match(html,/<title>Kemeja Koko Embos \| OOTD<\/title>/);
+ assert.match(html,/<h1>Kemeja Koko Embos<\/h1>/);
+ assert.match(html,/"@type":"Product"[^}]*"name":"Kemeja Koko Embos"/);
+ assert.doesNotMatch(html,/Judul Marketplace/);
 });
