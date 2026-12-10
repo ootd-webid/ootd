@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {createRemoteJWKSet,jwtVerify} from 'npm:jose@6.1.3';
-import {trustedArchiveWorkflow,archiveVideoKey,convertedQuality,mp4Signature,legacyStageFolder} from './video-mp4-policy.ts';
+import {trustedArchiveWorkflow,archiveVideoKey,convertedQuality,mp4Signature,legacyStageFolder,validatedArchiveAliases,resolvedArchiveKey,aliasArchiveIsOriginal} from './video-mp4-policy.ts';
 const env=(n:string)=>Deno.env.get(n)||'',named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),pub=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
@@ -48,7 +48,11 @@ class Drive{
  const values={...info,sha256:hash,bytes:blob.size,mime:blob.type,verified_at:new Date().toISOString()};await this.save(key,values);return {...row,...values};
  }
 }
-const assetKey=(p:string,a:{kind:string;asset_id:string})=>'asset:'+p+':'+a.kind+':'+a.asset_id;
+async function archiveAliases(target:string){
+ const r=await db.rpc('ootd_legacy_video_archive_aliases',{target});
+ if(r.error)throw Error('legacy_alias_read');
+ return validatedArchiveAliases(r.data);
+}
 const allowed=(p:string,a:any)=>uuid(a.asset_id)&&['photo','video'].includes(a.kind)&&(
  a.source_bucket==='ootd-media-masters'&&a.source_path===p+'/'+a.asset_id+'-'+a.kind+'-master'||
  a.source_bucket==='fashion-images'&&a.kind==='photo'&&a.source_path===p+'/'+a.asset_id+'-1080.webp'||
@@ -62,7 +66,14 @@ async function sync(target:string,drive:Drive,deadline:number){
  const productFolder=await drive.folder('product:'+target,clean(p.name),category,target);
  const list=await db.from('ootd_drive_objects').select('*').eq('product_id',target).like('archive_key','asset:%');if(list.error)throw Error('ledger_read');
  const archived=new Map<string,any>((list.data??[]).map(x=>[x.archive_key,x]));
- const pending=s.assets.filter((a:any)=>{const old=archived.get(assetKey(target,a));return !(old?.verified_at&&(['original','converted_original'].includes(old.quality)&&a.quality!=='original'||old.source_object_id===a.source_object_id));});
+ const aliases=await archiveAliases(target),keyFor=(a:{kind:string;asset_id:string})=>resolvedArchiveKey(target,a,aliases);
+ const seen=new Set<string>();
+ for(const a of s.assets){
+  const key=keyFor(a),original=a.kind==='video'?aliases.get(a.asset_id):undefined;
+  if(seen.has(key))throw Error('legacy_alias_duplicate');seen.add(key);
+  if(original&&(!aliasArchiveIsOriginal(archived.get(key),target,original)||a.quality!=='best_available'||a.web_path!==target+'/'+a.asset_id+'.mp4'||a.source_path!==a.web_path||a.source_bucket!=='product-videos'))throw Error('legacy_alias_original_missing');
+ }
+ const pending=s.assets.filter((a:any)=>{const old=archived.get(keyFor(a));return !(old?.verified_at&&(['original','converted_original'].includes(old.quality)&&a.quality!=='original'||old.source_object_id===a.source_object_id));});
  const cache=new Map<string,string>();let count=0;
  for(const a of pending){if(count>=5||Date.now()>deadline-30000)break;
  if(!allowed(target,a)||!a.source_object_id)throw Error('source_missing');
@@ -70,11 +81,11 @@ async function sync(target:string,drive:Drive,deadline:number){
  const dl=await db.storage.from(a.source_bucket).download(a.source_path);if(dl.error||!dl.data||!dl.data.size||dl.data.size>25*1024*1024)throw Error('storage_read');
  const mime=String(a.metadata?.mimetype??dl.data.type).split(';')[0],ext=extensions[mime];if(!ext||!(a.kind==='photo'?mime.startsWith('image/'):mime.startsWith('video/')))throw Error('source_mime');
  if(a.metadata?.size!=null&&Number(a.metadata.size)!==dl.data.size)throw Error('source_size_mismatch');
- const blob=new Blob([dl.data],{type:mime}),key=assetKey(target,a),name=(a.kind==='photo'?'Foto':'Video')+' - '+a.asset_id+(a.quality==='best_available'?' - Versi tersimpan':'')+'.'+ext;
+ const blob=new Blob([dl.data],{type:mime}),key=keyFor(a),name=(a.kind==='photo'?'Foto':'Video')+' - '+a.asset_id+(a.quality==='best_available'?' - Versi tersimpan':'')+'.'+ext;
  const row=await drive.file(key,name,folder,blob,target,{quality:a.quality,source_bucket:a.source_bucket,source_path:a.source_path,source_object_id:a.source_object_id});archived.set(key,row);count++;
  }
  const media=Array.from(archived.values()).filter(m=>m.verified_at).map(({archive_key,drive_id,quality,sha256,bytes,mime,source_path,source_bucket,source_object_id,verified_at})=>({archive_key,drive_id,quality,sha256,bytes,mime,source_path,source_bucket,source_object_id,verified_at})).sort((a,b)=>a.archive_key.localeCompare(b.archive_key));
- const complete=pending.length===count,manifest={schema_version:1,product:p,category:s.category,photos:s.photos,media,expected_media:s.assets.map((a:any)=>({key:assetKey(target,a),kind:a.kind,web_path:a.web_path,quality:archived.get(assetKey(target,a))?.quality??a.quality})),archive_complete:complete};
+ const complete=pending.length===count,manifest={schema_version:1,product:p,category:s.category,photos:s.photos,media,expected_media:s.assets.map((a:any)=>({key:keyFor(a),kind:a.kind,web_path:a.web_path,quality:archived.get(keyFor(a))?.quality??a.quality})),archive_complete:complete};
  await drive.file('data:'+target+':json','Data Produk.json',productFolder,new Blob([JSON.stringify(manifest,null,2)],{type:'application/json'}),target);
  await drive.file('data:'+target+':txt','Data Produk.txt',productFolder,new Blob([textData(s,media)],{type:'text/plain'}),target);
  let purged=0;
@@ -302,7 +313,10 @@ Deno.serve(async req=>{
  const client=createClient(url,pub,{...opts,global:{headers:{Authorization:'Bearer '+jwt}}});const u=await client.auth.getUser(jwt);if(u.error||u.data.user?.app_metadata?.role!=='admin')return response({error:'forbidden'},403,true);
  const b=await req.json();if(!uuid(b.product_id)||!uuid(b.asset_id)||!['photo','video'].includes(b.kind))return response({error:'invalid'},400,true);
  const permission=await client.rpc('ootd_team_owner');if(permission.error||permission.data!==true)return response({error:'forbidden'},403,true);
- const row=await db.from('ootd_drive_objects').select('drive_id,mime,bytes,verified_at,quality').eq('archive_key',assetKey(b.product_id,b)).maybeSingle();
+ const aliases=b.kind==='video'?await archiveAliases(b.product_id):new Map<string,string>();
+ const original=b.kind==='video'?aliases.get(b.asset_id):undefined;
+ const row=await db.from('ootd_drive_objects').select('archive_key,product_id,drive_id,mime,bytes,verified_at,quality,source_bucket,source_path,source_object_id,sha256').eq('archive_key',resolvedArchiveKey(b.product_id,b,aliases)).maybeSingle();
+ if(original&&!aliasArchiveIsOriginal(row.data,b.product_id,original))return response({error:'not_archived'},404,true);
  if(row.error)return response({error:'ledger'},503,true);
  if(!row.data?.verified_at||!(row.data.quality==='original'||b.kind==='video'&&row.data.mime==='video/mp4'&&['converted_original','converted_best_available'].includes(row.data.quality))||!extensions[row.data.mime])return response({error:'not_archived'},404,true);
  const r=await fetch(API+'/files/'+encodeURIComponent(row.data.drive_id)+'?alt=media',{headers:{Authorization:'Bearer '+await token()},signal:AbortSignal.timeout(20000)});
