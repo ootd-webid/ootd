@@ -32,6 +32,7 @@ export function brandVoiceIssues(value:string):string[]{
  const issues:string[]=[];
  if(/^(?:memilih\s+.{1,60}\s+untuk agenda|aku suka ide\b|saat (?:merencanakan|memilih|menentukan)\b|produk ini merupakan\b)/i.test(body))issues.push('robotic_opening');
  if(/\b(?:disebut sebagai pilihan|menjadi pertimbangan|dapat menjadi pertimbangan|agenda mendatang|sesuai kebutuhan|berdasarkan (?:data|informasi)|cek detail produknya (?:sebelum|untuk melihat)|sebelum menentukan pilihan|rencana padu padan(?:mu)?|memberi aksen|memberikan kesan elegan|tampilan tetap seimbang|potongannya yang berbentuk|koleksi pakaian yang lebih fungsional)\b/i.test(body))issues.push('report_language');
+  if(/\b(?:tercatat|katalog menyebut|dalam keterangan produk|belanja terencana|rencanakan belanja|rencana 12\.12|sebelum belanja 12\.12|untuk 12\.12|buat rencana 12\.12|pertimbangkan dulu apakah|alasan untuk mengecek detail|lemari pun tetap adem)\b/i.test(body))issues.push('editorial_report_or_forced_season');
  if((body.match(/\b(?:padu padan|padukan|pasangkan|tampilan|detail)\b/gi)||[]).length>=5)issues.push('repetitive_filler');
  return issues;
 }
