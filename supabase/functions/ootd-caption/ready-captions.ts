@@ -22,7 +22,8 @@ const kinds:[RegExp,string,string,string][]=[
 const clean=(s:string)=>s.normalize('NFKC').replace(/https?:\/\/\S+|www\.\S+|#[\p{L}\p{N}_]+|[<>\u0000-\u001f]/gu,' ').replace(/\s+/g,' ').trim();
 const clip=boundedIdentity;
 const tag=(s:string)=>'#'+(s.match(/[\p{L}\p{N}]+/gu)??[]).map(x=>x[0].toUpperCase()+x.slice(1).toLowerCase()).join('').slice(0,42);
-const uniq=(a:string[])=>[...new Map(a.filter(x=>/^#[\p{L}\p{N}_]{2,50}$/u.test(x)).map(x=>[x.toLowerCase(),x])).values()];
+const uniq=(a:string[])=>[...new Map(a.filter(x=>x.toLowerCase()!=='#afiliasi'&&/^#[\p{L}\p{N}_]{2,50}$/u.test(x)).map(x=>[x.toLowerCase(),x])).values()];
+const copyContextTags=(type:string)=>[...['Padu Padan','Inspirasi','Ide OOTD','Referensi','Model','Pilihan','Gaya','Koleksi','Rekomendasi'].map(prefix=>tag(prefix+' '+type)),...['Harian','Casual','Fashion','Style','Outfit','Indonesia'].map(suffix=>tag(type+' '+suffix))];
 const stop=/^(?:terbaru|kekinian|premium|viral|best|seller|original|mewah|murah|promo|diskon|super|ready|stock|fashion|model|baju|fyp|foryou|trending|hits|terlaris|termurah|recommended|rekomendasi)$/i;
 export function productKeywords(p:CaptionProduct){
  const name=clean(p.name).replace(/\b(?:auto checkout|dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d+)\b/gi,'').replace(/\s+/g,' ').trim();
@@ -54,7 +55,7 @@ export function productKeywords(p:CaptionProduct){
 }
 export function readyCaptions(p:CaptionProduct):ReadyCaptions{
  const {label,type,identity,tags,tip,detail}=productKeywords(p);
- const next=tags.filter(t=>t.toLowerCase()!==identity.toLowerCase());
+ const next=uniq([...tags,...copyContextTags(type)]).filter(t=>t.toLowerCase()!==identity.toLowerCase()&&t.toLowerCase()!=='#afiliasi');
  const brand='#OutfitOfTheDeen';
  const suggestion=tip.startsWith('cek ')?'':('Ide styling: '+tip+'.');
  const mofu=[
@@ -77,22 +78,27 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
   if(copyFunnelStage(channel,i)==='bofu')return bofu[i];
   return [mofu[i],i===0||i===1||i===4?suggestion:'',channel==='facebook'&&i===0?'Cek modelnya, ya.':''].filter(Boolean).join(' ');
  };
- const suffix=(a:string[])=>'\n\n'+uniq([...a,'#afiliasi']).join(' ');
+ const suffix=(a:string[])=>'\n\n'+uniq(a).join(' ')+'\n\nAfiliasi';
  const shopee=Array.from({length:6},(_,i)=>{
-  const s=suffix([identity,...next.slice(0,1),brand]);const prefix=['','Lihat ','Cek ','Pilihan ','Referensi ','Ide '][i];
+  const selected=uniq([identity,brand]);
+  for(const candidate of next.filter(t=>t!==brand)){
+   if(selected.length===4)break;
+   if(suffix([...selected,candidate]).length+Math.min(label.length+8,52)<=150)selected.push(candidate);
+  }
+  const s=suffix(selected);const prefix=['','Lihat ','Cek ','Pilihan ','Referensi ','Ide '][i];
   return clip(prefix+label,150-s.length)+s;
  });
- const instagram=Array.from({length:6},(_,i)=>(copyFunnelStage('instagram',i)==='bofu'?(i===1?'Lagi cari '+type.toLowerCase()+'? '+label+'.':'Masuk wishlist nggak? '+label+'.'):body('instagram',i))+' Cek link di bio, ya.'+suffix([identity]));
- const facebook=Array.from({length:6},(_,i)=>body('facebook',i)+suffix([identity,...next.slice(0,2),brand]));
- const tiktok=Array.from({length:6},(_,i)=>body('tiktok',i)+suffix([identity,...next.slice(0,1),brand]));
+ const instagram=Array.from({length:6},(_,i)=>(copyFunnelStage('instagram',i)==='bofu'?(i===1?'Lagi cari '+type.toLowerCase()+'? '+label+'.':'Masuk wishlist nggak? '+label+'.'):body('instagram',i))+' Cek link di bio, ya.'+suffix([identity,...next.filter(t=>t!==brand).slice(0,1)]));
+ const facebook=Array.from({length:6},(_,i)=>body('facebook',i)+suffix([identity,...next.filter(t=>t!==brand).slice(0,10),brand]));
+ const tiktok=Array.from({length:6},(_,i)=>body('tiktok',i)+suffix([identity,...next.filter(t=>t!==brand).slice(0,3),brand]));
  // Keep specific tags first; rotate only the remaining relevant tags.
  const typeTag=tag(type),extras=next.filter(t=>t.toLowerCase()!==typeTag.toLowerCase()&&t!==brand);
- const comment=Array.from({length:6},(_,i)=>{const offset=i%Math.max(1,extras.length);return uniq([identity,typeTag,...extras.slice(offset),...extras.slice(0,offset),brand]).slice(0,10).join(' ');});
+ const comment=Array.from({length:6},(_,i)=>{const offset=i%Math.max(1,extras.length);return uniq([...uniq([identity,typeTag,...extras.slice(offset),...extras.slice(0,offset)]).slice(0,19),brand]).join(' ');});
  return {shopee,comment,facebook,instagram,tiktok};
 }
 export function instagramComment(bank:string,caption:string){
  const used=new Set((caption.match(/#[\p{L}\p{N}_]+/gu)||[]).map(t=>t.toLowerCase()));
- return bank.split(/\s+/).filter(t=>!used.has(t.toLowerCase())).slice(0,3).join(' ');
+ return uniq(bank.split(/\s+/)).filter(t=>!used.has(t.toLowerCase())).slice(0,Math.min(3,Math.max(0,5-used.size))).join(' ');
 }
 
  // The AI may select one grounded attribute tag, but cannot introduce arbitrary tags.

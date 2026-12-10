@@ -27,7 +27,7 @@ test('Instagram does not send a public request until send()',async()=>{
  const {t,calls}=fixture();const p=await prepareMeta(t,'1','2',q,video);
  assert.deepEqual(calls.map(c=>c.path),['2/media','100']);
  assert.equal(calls[0].params.video_url,video[0].url);
- assert.equal(calls[0].params.caption,q.caption);
+ assert.equal(calls[0].params.caption,'Cek melalui link di bio.\n\nAfiliasi');
  assert.deepEqual(await p.send(),{state:'published',id:'101'});
  assert.equal(calls[2].path,'2/media_publish');
 });
@@ -107,12 +107,14 @@ test('Instagram carousel resumes saved children and persists the parent',async()
 });
 
 test('shared final caption and topical comment tags obey channel boundaries',async()=>{
- const draft={...q,caption:'Padu padan kulot palazzo. #afiliasi #KulotPalazzo',comment_hashtags:['#OOTD','#ootd','#KulotPalazzo','#PaduPadan','#Fashion','#Extra']};
- assert.deepEqual(metaCommentTags(draft.caption,draft.comment_hashtags).toLowerCase().split(' '),['#ootd','#padupadan','#fashion']);
+ const draft={...q,caption:'Padu padan kulot palazzo. #afiliasi #KulotPalazzo',comment_hashtags:['#OOTD','#ootd','#KulotPalazzo','#PaduPadan','#Fashion','#Extra','#AFILIASI']};
+ assert.deepEqual(metaCommentTags(draft.caption,draft.comment_hashtags).toLowerCase().split(' '),['#ootd','#padupadan','#fashion','#extra']);
  assert.ok(facebookNarrativeHashtags(draft.caption).includes('#KulotPalazzo'));
  assert.ok(!facebookNarrativeHashtags(draft.caption).includes('#OOTDLebaran'));
  const {t,calls}=fixture();await prepareMeta(t,'1','2',draft,video);
  assert.equal(calls[0].params.caption,makeCaption(draft));
+ assert.doesNotMatch(calls[0].params.caption,/#afiliasi/i);
+ assert.match(calls[0].params.caption,/\n\nAfiliasi$/);
 });
 
 test('Facebook and Instagram editorial append hashtags matching the fashion topic',()=>{
@@ -135,7 +137,7 @@ test('signed media probe retries network and missing media without sending a pos
 
 test('independent comments preserve exact affiliate URL, disclosure and distinct hashtags',()=>{
  const reel:PublishDraft={platform:'facebook_reels',content_kind:'reels',caption:'Gamis nyaman #afiliasi',affiliate_url:'https://example.invalid/product?a=1',comment_hashtags:['#Gamis','#OOTD']};
- assert.deepEqual(publicationComments(reel),{link:'Klik link di bawah 👇\nhttps://example.invalid/product?a=1\n\n#afiliasi',hashtags:'#Gamis #OOTD'});
+ assert.deepEqual(publicationComments(reel),{link:'Klik link di bawah 👇\nhttps://example.invalid/product?a=1\n\nAfiliasi',hashtags:'#Gamis #OOTD'});
  assert.equal(publicationComments({...reel,affiliate_url:'http://example.invalid'}).link,'');
  assert.equal(publicationComments({...reel,caption:'No disclosure'}).link,'');
  assert.deepEqual(publicationComments({...reel,platform:'instagram_reels'}),{link:'',hashtags:'#Gamis #OOTD'});
@@ -143,7 +145,7 @@ test('independent comments preserve exact affiliate URL, disclosure and distinct
  assert.match(publicationComments(editorial).hashtags,/#HijabStyle/);
  assert.equal(publicationComments(editorial).link,'');
  const full={...reel,caption:'Gamis nyaman #afiliasi #A #B #C #D',comment_hashtags:['#E']};
- assert.equal(publicationComments(full).hashtags,'#A #B #C #D');
+ assert.equal(publicationComments(full).hashtags,'#E');
 });
 test('Facebook photo editorial uses private rendered image and no affiliate URL',async()=>{
  const {t,calls}=fixture();

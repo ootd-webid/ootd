@@ -7,7 +7,7 @@ import {importedProduct,importPrompt} from './product-import.ts';
 import {journalPrompt,parseJournal,journalCohort,journalValidationIssue} from './journal-editorial.ts';
 import {expandProductDescription,stripLegacyDescription,contextualDraft} from './catalog-description.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
-import {formatCaption,isPlatform,platformNames,type Platform} from './format.ts';
+import {formatCaption,publicCopyCaption,isPlatform,platformNames,type Platform} from './format.ts';
 import {productKeywords,selectContextTag} from './ready-captions.ts';
 import {categoryTaxonomy,isCategorySlug,fallbackCategory,type CategorySlug} from './categories.ts';
 import {audienceLabels,isAudience,fallbackAudience} from './audience.ts';
@@ -85,7 +85,7 @@ async function generate(platform:Platform,product:unknown,recent:string[],hint='
  const selected=await model(),thinkingConfig=fastThinking(selected);
  const plan=readContentPlan(contentPlan,true,copyFunnelStage(platform,attempt));
  const prompt=editorialPolicy+' '+platformGuidance[platform]+' '+variationGuidance+(platform==='comment'?'':funnelPrompt(plan,true,category))+
- '\nPakai nama pendek yang dikenali pembeli, sebut jenis barang secara alami. Jangan menyalin judul SEO lengkap. Jangan klaim tren terkini tanpa bukti. Harga dapat berubah: jangan tulis harga. Server menambahkan hashtag niche, produk dan #afiliasi. Untuk selain komentar, hashtags harus []. Pilih maksimal satu hashtag_candidates dari daftar yang telah divalidasi sistem, atau kosong jika tidak relevan.'+hint+
+ '\nPakai nama pendek yang dikenali pembeli, sebut jenis barang secara alami. Jangan menyalin judul SEO lengkap. Jangan klaim tren terkini tanpa bukti. Harga dapat berubah: jangan tulis harga. Server menambahkan hashtag niche, produk dan penanda afiliasi. Untuk selain komentar, hashtags harus []. Pilih maksimal satu hashtag_candidates dari daftar yang telah divalidasi sistem, atau kosong jika tidak relevan.'+hint+
  '\nSudut pembahasan: '+(contentPlan?plan.topic:nextContentAngle(contentAngles,recent,attempt))+
  '\nJangan mengulang pembuka atau susunan contoh berikut. Keluarkan hanya JSON {"caption":"teks atau kosong untuk komentar","hashtags":[],"hashtag_candidates":[]}.\nData produk: '+JSON.stringify(product)+'\nContoh terdahulu: '+JSON.stringify(recent.slice(0,8).map(x=>x.slice(0,180)))+'\nKandidat hashtag tervalidasi: '+JSON.stringify(allowedTags);
  const res=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.8,maxOutputTokens:platform==='comment'?750:platform==='shopee'?350:850,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
@@ -529,7 +529,7 @@ Deno.serve(async(req:Request)=>{
    if(saved.error?.code==='23505'){recent.unshift(output.text);continue;}
    if(saved.error&&saved.error.code!=='23505')return json(503,{error:'Caption tidak dapat dicatat. Coba lagi.'});
    const activity=await admin.from('catalog_activity').insert({product_id:product.id,action:'caption_generated',actor_id:user.user.id,actor_email:user.user.email??null});if(activity.error)console.warn('ootd-caption: activity_not_recorded');
-   return json(200,{text:output.text,platform:platformNames[platform],grounded:generated.grounded,provider:generated.provider});
+   return json(200,{text:publicCopyCaption(output.text),platform:platformNames[platform],grounded:generated.grounded,provider:generated.provider});
   }
   return json(422,{error:'Caption baru belum memenuhi aturan atau terdeteksi duplikat. Klik buat ulang.'});
  }catch{console.warn('ootd-caption: request_failed');return json(503,{error:'Layanan caption sementara tidak tersedia.'});}

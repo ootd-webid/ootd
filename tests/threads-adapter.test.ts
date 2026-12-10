@@ -4,7 +4,9 @@ test('Threads preparation never sends a public request before explicit send',asy
  const calls:{path:string;params:Record<string,string>}[]=[];let n=10;
  const t:ThreadsTransport={get:async()=>({status:'FINISHED'}),post:async(path,params)=>{calls.push({path,params});return {id:String(n++)};},wait:async()=>{}};
  for(const [kind,media] of [['text',[]],['photo',[{url:'https://example.com/a.jpg',type:'photo'}]],['reels',[{url:'https://example.com/a.mp4',type:'video'}]],['multi',[{url:'https://example.com/a.jpg',type:'photo'},{url:'https://example.com/b.jpg',type:'photo'}]]] as const){
-  calls.length=0;const send=await prepareThreads(t,'1','Test #afiliasi','OOTDIndonesia',kind,[...media]);
+  calls.length=0;const send=await prepareThreads(t,'1','Test #AFILIASI','OOTDIndonesia',kind,[...media]);
+  assert.ok(calls.some(call=>call.params.text==='Test Afiliasi'));
+  assert.ok(calls.every(call=>!/#afiliasi/i.test(call.params.text??'')));
   assert.ok(calls.every(c=>!c.path.endsWith('/threads_publish')&&!('auto_publish_text' in c.params)));await send();assert.equal(calls.filter(c=>c.path.endsWith('/threads_publish')).length,1);
  }
 });

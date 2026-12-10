@@ -11,6 +11,7 @@ export function threadsText(body:string,link:string){
  if(full.length>500)throw Error('threads_caption_too_long');
  return full;
 }
+export function threadsPublicText(text:string){return text.replace(/https?:\/\/\S+|#afiliasi(?![\p{L}\p{N}_])/giu,part=>part[0]==='#'?'Afiliasi':part);}
 function knownContainerStatus(value:unknown){return ['FINISHED','IN_PROGRESS','PUBLISHED','EXPIRED','ERROR'].includes(String(value))?String(value):'UNKNOWN';}
 export type ThreadsVideoCheckpoint={container?:string;save:(container:string)=>Promise<void>};
 export function threadsRetryReason(code:string){return ['media_probe_network','media_unavailable','social_rendition_pending','media_lookup_failed','catalog_lookup_failed'].includes(code)?'threads_network_error':code;}
@@ -44,7 +45,7 @@ export async function prepareThreads(t:ThreadsTransport,account:string,text:stri
   }
   throw Error('threads_container_processing');
  };
- const fields={text,topic_tag:topic};let container:string;
+ const fields={text:threadsPublicText(text),topic_tag:topic};let container:string;
  if(kind==='text'&&media.length===0)container=id((await t.post(root,{...fields,media_type:'TEXT'})).id);
  else if(kind==='photo'&&media.length===1&&media[0].type==='photo')container=id((await t.post(root,{...fields,media_type:'IMAGE',image_url:media[0].url})).id);
  else if(kind==='reels'&&media.length===1&&media[0].type==='video'){

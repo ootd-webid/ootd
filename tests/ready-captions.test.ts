@@ -14,18 +14,24 @@ test('ready packs cover every channel and contain grounded identity, specific ty
  const pack=readyCaptions(p);
  for(const [channel,variants] of Object.entries(pack)){
   assert.equal(variants.length,6);assert.ok(variants.every(v=>v.trim().length>0));
-  if(channel!=='comment'){assert.equal(new Set(variants).size,6);assert.ok(variants.every(v=>v.includes('#afiliasi')));}
+  if(channel!=='comment'){assert.equal(new Set(variants).size,6);assert.ok(variants.every(v=>v.includes('Afiliasi')&&!/#afiliasi/i.test(v)));}
   else assert.ok(variants.every(v=>/#Gamis\b/i.test(v)&&/Dina/i.test(v)&&!/#FYP\b/i.test(v)));
  }
  assert.ok(pack.shopee.every(v=>v.length<=150));
  assert.ok(pack.instagram.every(v=>v.includes('link di bio')&&(v.match(/#[\p{L}\p{N}_]+/gu)||[]).length===2));
+ assert.ok(pack.facebook[0].match(/#/g)!.length>=7);
+ assert.equal(pack.tiktok[0].match(/#/g)!.length,5);
+ assert.ok(pack.comment[0].split(' ').length>=16);
+ assert.ok(pack.comment.every(v=>v.split(' ').length<=20&&v.includes('#OutfitOfTheDeen')&&!/#afiliasi\b/i.test(v)));
+ assert.equal(instagramComment('#AFILIASI #Gamis #gamis #Rok #OOTD #Tas','#Gamis #BusanaMuslim #Hijab #Fashion'),'#Rok');
+ assert.equal(instagramComment('#OOTD #Tas','#A #B #C #D #E'),'');
  const ig=instagramComment(pack.comment[0],pack.instagram[0]).split(' ');
  assert.equal(ig.length,3);assert.ok(ig.every(t=>!pack.instagram[0].toLowerCase().includes(t.toLowerCase())||!(pack.instagram[0].match(/#[\p{L}\p{N}_]+/gu)||[]).some(x=>x.toLowerCase()===t.toLowerCase())));
 });
 test('long names and thin product data remain bounded without invented material or promo claims',()=>{
  for(const name of ['Pashmina Kaos Rayon Viscose '+('Motif '.repeat(80)),'Mahreen Abaya','Jam tangan Zora','###','Gamis dijamin viral gratis ongkir diskon 80']){
   const pack=readyCaptions({id:'x',name,category:'Fashion'});
-  assert.ok(pack.shopee.every(v=>v.length<=150&&v.includes('#afiliasi')));
+  assert.ok(pack.shopee.every(v=>v.length<=150&&v.includes('Afiliasi')&&!/#afiliasi/i.test(v)));
   assert.ok(!Object.values(pack).flat().some(t=>/#undefined|dijamin viral|gratis ongkir|diskon 80/i.test(t)));
  }
 });
@@ -107,4 +113,18 @@ test('Copas prioritizes Sarung, removes marketplace noise and avoids repeated CT
  assert.ok(!Object.values(readyCaptions(lorra)).flat().some(x=>/terbaru|kekinian|mewah|premium/i.test(x)));
  const thin=readyCaptions({id:'m',name:'Mukena Nara',category:'Busana Muslim'});
  assert.equal((thin.facebook[0].match(/\bcek\b/gi)||[]).length,1);
+});
+
+import {formatCaption,publicCopyCaption} from '../supabase/functions/ootd-caption/format';
+test('public AI copy retains the platform character budget and internal scheduler sentinel',()=>{
+ const tags=['#OutfitOfTheDeen','#BusanaMuslim','#Gamis','#GamisDina'];
+ const draft=formatCaption('shopee',{caption:'G'.repeat(200)},tags).text;
+ assert.equal(draft.length,150);
+ assert.match(draft,/#afiliasi$/);
+ const copy=publicCopyCaption(draft);
+ assert.equal(copy.length,150);
+ assert.match(copy,/\nAfiliasi$/);
+ assert.doesNotMatch(copy,/#afiliasi/i);
+ assert.equal(publicCopyCaption('Gamis #AFILIASI'),'Gamis\n\nAfiliasi');
+ assert.equal(publicCopyCaption(copy),copy);
 });
