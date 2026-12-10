@@ -1,10 +1,10 @@
 import config from '../config/public-project.json';
-import {categoryParams,settingParams,productParams} from '../lib/public-catalog-fields';
+import {categoryParams,settingParams,productParams,publicCatalogFreshnessMs} from '../lib/public-catalog-fields';
 import {readBoundedBody} from '../lib/bounded-body';
 import {upstreamFetch} from './upstream';
 import {validSlug} from './seo';
 
-const ttl=30,maxBytes=1024*1024;
+const ttl=publicCatalogFreshnessMs/1000,maxBytes=1024*1024;
 type EdgeCache=Pick<Cache,'match'|'put'>;
 type Context={waitUntil(promise:Promise<unknown>):void};
 function unavailable(status=503){return Response.json({error:'Katalog tidak tersedia'},{status,headers:{'Cache-Control':'no-store'}});}
@@ -16,11 +16,12 @@ export async function catalog(request:Request,ctx?:Context,cache:EdgeCache|undef
  const u=new URL(request.url),slug=u.searchParams.get('slug'),category=u.searchParams.get('category');
  if(!['GET','HEAD'].includes(request.method)||u.pathname!=='/api/catalog'||[...u.searchParams.keys()].some(k=>k!=='slug'&&k!=='category')||u.searchParams.getAll('slug').length>1||u.searchParams.getAll('category').length>1||(slug!==null&&!validSlug(slug))||(category!==null&&!validSlug(category))||(slug!==null&&category!==null))return unavailable(400);
  const canonical=new URL('/api/catalog',u.origin);if(slug)canonical.searchParams.set('slug',slug);if(category)canonical.searchParams.set('category',category);
+ canonical.searchParams.set('_v','4');
  const key=new Request(canonical,{method:'GET'});
  try{
   const hit=await cache?.match(key);
   const saved=Number(hit?.headers.get('x-ootd-cached-at'));
-  if(hit?.ok&&saved>0&&Date.now()>=saved&&Date.now()-saved<ttl*1000)return clientResponse(hit,request.method==='HEAD');
+  if(hit?.ok&&saved>0&&Date.now()>=saved&&Date.now()-saved<publicCatalogFreshnessMs)return clientResponse(hit,request.method==='HEAD');
  }catch{}
  async function rows(table:string,params:Record<string,string>){
   const url=new URL(config.url+'/rest/v1/'+table);url.search=new URLSearchParams(params).toString();
