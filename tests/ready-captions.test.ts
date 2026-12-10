@@ -14,15 +14,16 @@ test('ready packs cover every channel and contain grounded identity, specific ty
  const pack=readyCaptions(p);
  for(const [channel,variants] of Object.entries(pack)){
   assert.equal(variants.length,6);assert.ok(variants.every(v=>v.trim().length>0));
-  if(channel!=='comment'){assert.equal(new Set(variants).size,6);assert.ok(variants.every(v=>v.includes('Afiliasi')&&!/#afiliasi/i.test(v)));}
+  if(channel!=='comment'){assert.equal(new Set(variants).size,6);assert.ok(variants.every(v=>!/afiliasi|affiliate|komisi|\biklan\b/i.test(v)));}
   else assert.ok(variants.every(v=>/#Gamis\b/i.test(v)&&/Dina/i.test(v)&&!/#FYP\b/i.test(v)));
  }
  assert.ok(pack.shopee.every(v=>v.length<=150));
- assert.ok(pack.instagram.every(v=>v.includes('link di bio')&&(v.match(/#[\p{L}\p{N}_]+/gu)||[]).length===2));
- assert.ok(pack.facebook[0].match(/#/g)!.length>=7);
+ assert.ok(pack.instagram.every(v=>(v.match(/#[\p{L}\p{N}_]+/gu)||[]).length===2));
+ assert.ok(pack.instagram[1].includes('di bio')&&!pack.instagram[0].includes('di bio'));
+ assert.equal(pack.facebook[0].match(/#/g)!.length,5);
  assert.equal(pack.tiktok[0].match(/#/g)!.length,5);
- assert.ok(pack.comment[0].split(' ').length>=16);
- assert.ok(pack.comment.every(v=>v.split(' ').length<=20&&v.includes('#OutfitOfTheDeen')&&!/#afiliasi\b/i.test(v)));
+ assert.ok(pack.comment[0].split(' ').length>=25);
+ assert.ok(pack.comment.every(v=>v.split(' ').length<=30&&v.includes('#OutfitOfTheDeen')&&!/#afiliasi\b/i.test(v)));
  assert.equal(instagramComment('#AFILIASI #Gamis #gamis #Rok #OOTD #Tas','#Gamis #BusanaMuslim #Hijab #Fashion'),'#Rok');
  assert.equal(instagramComment('#OOTD #Tas','#A #B #C #D #E'),'');
  const ig=instagramComment(pack.comment[0],pack.instagram[0]).split(' ');
@@ -31,7 +32,7 @@ test('ready packs cover every channel and contain grounded identity, specific ty
 test('long names and thin product data remain bounded without invented material or promo claims',()=>{
  for(const name of ['Pashmina Kaos Rayon Viscose '+('Motif '.repeat(80)),'Mahreen Abaya','Jam tangan Zora','###','Gamis dijamin viral gratis ongkir diskon 80']){
   const pack=readyCaptions({id:'x',name,category:'Fashion'});
-  assert.ok(pack.shopee.every(v=>v.length<=150&&v.includes('Afiliasi')&&!/#afiliasi/i.test(v)));
+  assert.ok(pack.shopee.every(v=>v.length<=150&&!/afiliasi|affiliate|komisi|\biklan\b/i.test(v)));
   assert.ok(!Object.values(pack).flat().some(t=>/#undefined|dijamin viral|gratis ongkir|diskon 80/i.test(t)));
  }
 });
@@ -94,7 +95,7 @@ test('AI tag selection cannot invent tags or replace brand, type and identity',(
 test('Copas recognizes sarung and removes supplier title padding from the first draft',()=>{
  const sarung=readyCaptions({id:'w',name:'Wadimor Sarung Bordir Pintu Aceh Motif Timbul Pria Dewasa',category:'Busana Muslim'});
  assert.match(sarung.comment[0],/#WadimorSarungBordirPintuAceh #Sarung\b/);
- assert.match(sarung.facebook[0],/koko polos/);
+ assert.ok(sarung.facebook.some(v=>/koko polos/.test(v)));
  const lorra=readyCaptions({id:'l',name:'LORRA BLOUSE Atasan Pleated Baju Wanita Terbaru Kekinian Knit Mix Sabrina',category:'Atasan'});
  assert.match(lorra.shopee[0],/^Lorra Blouse Pleated Knit Mix/);
  assert.doesNotMatch(lorra.facebook[0],/Terbaru Kekinian/);
@@ -108,11 +109,11 @@ test('Copas prioritizes Sarung, removes marketplace noise and avoids repeated CT
  const pack=readyCaptions(sarung);
  assert.ok(pack.comment[0].includes('#Sarung'));
  assert.ok(pack.facebook[0].includes('detail bordir'));
- assert.equal((pack.facebook[0].match(/\bcek\b/gi)||[]).length,1);
+ assert.equal((pack.facebook[0].match(/\bcek\b/gi)||[]).length,0);
  const lorra={id:'l',name:'LORRA BLOUSE Atasan Pleated Baju Wanita Terbaru Kekinian Knit Mix Sabrina Mewah Elegant Premium Nyaman Lembut Kekinian Atasan GenZ Gen Alpha Gen Millenium Gen X',category:'Atasan'};
  assert.ok(!Object.values(readyCaptions(lorra)).flat().some(x=>/terbaru|kekinian|mewah|premium/i.test(x)));
  const thin=readyCaptions({id:'m',name:'Mukena Nara',category:'Busana Muslim'});
- assert.equal((thin.facebook[0].match(/\bcek\b/gi)||[]).length,1);
+ assert.equal((thin.facebook[0].match(/\bcek\b/gi)||[]).length,0);
 });
 
 import {formatCaption,publicCopyCaption} from '../supabase/functions/ootd-caption/format';
@@ -122,9 +123,31 @@ test('public AI copy retains the platform character budget and internal schedule
  assert.equal(draft.length,150);
  assert.match(draft,/#afiliasi$/);
  const copy=publicCopyCaption(draft);
- assert.equal(copy.length,150);
- assert.match(copy,/\nAfiliasi$/);
+ assert.ok(copy.length<=150);
+ assert.doesNotMatch(copy,/afiliasi|affiliate|komisi|\biklan\b/i);
  assert.doesNotMatch(copy,/#afiliasi/i);
- assert.equal(publicCopyCaption('Gamis #AFILIASI'),'Gamis\n\nAfiliasi');
+ assert.equal(publicCopyCaption('Gamis #AFILIASI'),'Gamis');
  assert.equal(publicCopyCaption(copy),copy);
+});
+
+test('comment bank is independent, expanded and grounded in the product',()=>{
+ const pack=readyCaptions({id:'r',name:'Luna Skirt Rok panjang wanita bengalin semi A-Line',category:'Bawahan'});
+ const caption=new Set((pack.facebook[0].match(/#[\p{L}\p{N}_]+/gu)??[]).map(t=>t.toLowerCase()));
+ const tags=pack.comment[0].split(' ');
+ assert.ok(tags.length>=25&&tags.length<=30);
+ assert.equal(new Set(tags.map(t=>t.toLowerCase())).size,tags.length);
+ assert.ok(tags.filter(t=>!caption.has(t.toLowerCase())).length>=20);
+ assert.ok(tags.every(t=>!/afiliasi|affiliate|fyp|viral/i.test(t)));
+ assert.ok(tags.some(t=>/skirt/i.test(t)));
+ assert.throws(()=>formatCaption('facebook',{caption:'Konten afiliasi'},['#OutfitOfTheDeen','#Bawahan','#Rok','#LunaSkirt']),/Isi caption tidak valid/);
+});
+
+test('editorial copy is not a repeated commercial footer and category context is different',()=>{
+ const sarung=readyCaptions({id:'s',name:'Sarung bordir',category:'Busana Muslim'});
+ const tas=readyCaptions({id:'t',name:'Tas Nara',category:'Tas'});
+ assert.ok(sarung.facebook.some(v=>v.includes('koko polos')));
+ assert.ok(tas.facebook.some(v=>/\btas\b/i.test(v)&&/\bsepatu\b/i.test(v)));
+ assert.ok(!tas.facebook.some(v=>v.includes('koko')));
+ assert.ok(Object.values(tas).flat().every(v=>!/afiliasi|affiliate|komisi/i.test(v)));
+ assert.equal(acceptableContent('Pilihan tepat untuk berbagai acara. Tampil lebih percaya diri.',[]),false);
 });

@@ -22,11 +22,11 @@ const kinds:[RegExp,string,string,string][]=[
 const clean=(s:string)=>s.normalize('NFKC').replace(/https?:\/\/\S+|www\.\S+|#[\p{L}\p{N}_]+|[<>\u0000-\u001f]/gu,' ').replace(/\s+/g,' ').trim();
 const clip=boundedIdentity;
 const tag=(s:string)=>'#'+(s.match(/[\p{L}\p{N}]+/gu)??[]).map(x=>x[0].toUpperCase()+x.slice(1).toLowerCase()).join('').slice(0,42);
-const uniq=(a:string[])=>[...new Map(a.filter(x=>x.toLowerCase()!=='#afiliasi'&&/^#[\p{L}\p{N}_]{2,50}$/u.test(x)).map(x=>[x.toLowerCase(),x])).values()];
-const copyContextTags=(type:string)=>[...['Padu Padan','Inspirasi','Ide OOTD','Referensi','Model','Pilihan','Gaya','Koleksi','Rekomendasi'].map(prefix=>tag(prefix+' '+type)),...['Harian','Casual','Fashion','Style','Outfit','Indonesia'].map(suffix=>tag(type+' '+suffix))];
+const uniq=(a:string[])=>[...new Map(a.filter(x=>!/afiliasi|affiliate/i.test(x)&&/^#[\p{L}\p{N}_]{2,50}$/u.test(x)).map(x=>[x.toLowerCase(),x])).values()];
+const copyContextTags=(type:string)=>[...['Padu Padan','Inspirasi','Ide OOTD','Referensi','Model','Pilihan','Gaya','Koleksi','Rekomendasi','Inspirasi Outfit','Ide Styling','Referensi Outfit','Pilihan Model','Inspirasi Gaya','Ide Padu Padan','Referensi Fashion','Detail','Tips Memilih','Pilihan Outfit'].map(prefix=>tag(prefix+' '+type)),...['Harian','Casual','Fashion','Style','Outfit','Indonesia','Inspiration','Look','Styling','Modest Style','Mix And Match','Fashion Indonesia'].map(suffix=>tag(type+' '+suffix))];
 const stop=/^(?:terbaru|kekinian|premium|viral|best|seller|original|mewah|murah|promo|diskon|super|ready|stock|fashion|model|baju|fyp|foryou|trending|hits|terlaris|termurah|recommended|rekomendasi)$/i;
 export function productKeywords(p:CaptionProduct){
- const name=clean(p.name).replace(/\b(?:auto checkout|dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d+)\b/gi,'').replace(/\s+/g,' ').trim();
+ const name=clean(p.name).replace(/\b(?:afiliasi|affiliate|komisi)\b/gi,' ').replace(/\b(?:auto checkout|dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d+)\b/gi,'').replace(/\s+/g,' ').trim();
  // A title may mention another item as a styling suggestion; prefer the first
  // recognized type in its identity segment, not the order of the type dictionary.
  const identityName=name.split(/\s+(?:untuk|dipadukan dengan|cocok dengan|padu padan dengan)\s+/i)[0];
@@ -54,31 +54,34 @@ export function productKeywords(p:CaptionProduct){
  return {label,type,identity:tags[0]||'#OutfitOfTheDeen',tags,tip,phraseTags,detail};
 }
 export function readyCaptions(p:CaptionProduct):ReadyCaptions{
- const {label,type,identity,tags,tip,detail}=productKeywords(p);
+ const {label,type,identity,tags,detail,phraseTags}=productKeywords(p);
  const next=uniq([...tags,...copyContextTags(type)]).filter(t=>t.toLowerCase()!==identity.toLowerCase()&&t.toLowerCase()!=='#afiliasi');
  const brand='#OutfitOfTheDeen';
- const suggestion=tip.startsWith('cek ')?'':('Ide styling: '+tip+'.');
- const mofu=[
-  detail?label+' — '+detail+'.':label+'.',
-  'Suka '+type.toLowerCase()+' dengan model begini? '+label+'.',
-  'Simpan dulu buat inspirasi outfit: '+label+'.',
-  label+'. Buat yang lagi cari inspirasi '+type.toLowerCase()+'.',
-  'Nggak harus ganti semua isi lemari. '+label+'.',
-  'Satu model buat wishlist: '+label+'.'
+ // Category-specific editorial angles; do not manufacture first-person experiences.
+ const kind=type.toLowerCase(),short=label.replace(/[.!?]+$/,'');
+ const detailLine=detail?short+', dengan '+detail+'.':short+'.';
+ const angles:[RegExp,string,string,string][]=[
+  [/sarung/i,'Sarung bermotif dan koko polos, kombinasi yang nggak perlu banyak tambahan.','Sarung bermotif bisa jadi pusat perhatian.','Buat yang sedang mencari sarung'],
+  [/gamis|abaya|kaftan|jubah|dress|gaun/i,'Kalau pakai dress panjang, aksesori nggak harus ikut ramai.','Hijab polos bisa jadi pasangan yang menarik untuk busana bermotif.','Kalau lagi cari satu busana terusan'],
+  [/hijab|jilbab|bergo|pashmina|khimar|kerudung/i,'Kadang yang mengubah seluruh outfit cuma pilihan hijab.','Paduan hijab dan atasan yang sederhana juga bisa menarik.','Buat yang lagi lihat-lihat model hijab'],
+  [/mukena/i,'Model mukena itu soal preferensi; ada yang suka model sederhana, ada yang lebih suka detail.','Bentuk dan detail mukena lebih penting daripada judul panjang di etalase.','Kalau sedang memilih mukena'],
+  [/koko|kurta/i,'Koko dan celana polos sudah cukup buat satu kombinasi yang rapi.','Untuk koko bermotif, bawahan polos bisa jadi pasangannya.','Buat yang sedang mencari baju koko'],
+  [/rok|skirt|kulot|celana|jeans|pants/i,'Satu bawahan bisa kelihatan berbeda hanya karena ganti atasan.','Kalau ingin siluet yang lebih sederhana, coba atasan polos.','Lagi cari alternatif bawahan'],
+  [/atasan|blouse|blus|kemeja|tunik|kaos|shirt|sweater/i,'Atasan yang menarik nggak perlu ditemani banyak aksesori.','Bawahan polos bisa bikin detail atasan lebih kelihatan.','Kalau lagi cari atasan'],
+  [/outer|cardigan|jaket|blazer|vest/i,'Outfit yang biasa dipakai bisa berubah dengan satu outer.','Coba lihat outer ini sebagai lapisan untuk inner polos.','Buat yang suka outfit berlapis'],
+  [/tas|handbag|tote|sling|backpack/i,'Kadang satu tas cukup untuk mengubah karakter satu outfit.','Tas nggak harus selalu sewarna dengan sepatu.','Kalau lagi mencari tas'],
+  [/sepatu|sneakers|sandal|loafers|heels/i,'Ganti alas kaki, suasana outfit pun bisa ikut berubah.','Warna alas kaki bisa disambungkan dengan salah satu warna outfit.','Kalau lagi lihat-lihat alas kaki'],
+  [/jam|watch/i,'Aksesori kecil kadang justru jadi bagian yang paling menarik.','Jam tangan bisa jadi satu-satunya aksesori dalam outfit yang simpel.','Buat yang sedang cari jam tangan'],
+  [/setelan|one set|oneset/i,'Setelan nggak harus selalu dipakai satu pasang.','Kalau modelnya sesuai, bagian atas dan bawah bisa dicoba dengan isi lemari lain.','Kalau sedang mencari setelan']
  ];
- const bofu=[
-  label+'. Lihat modelnya, yuk.',
-  'Lagi cari '+type.toLowerCase()+'? Ini '+label+'.',
-  'Masukkan '+label+' ke wishlist kalau suka modelnya.',
-  label+'. Cek pilihan produknya.',
-  'Pilihan hari ini: '+label+'.',
-  'Suka modelnya? '+label+'. Lihat produknya.'
- ];
- const body=(channel:Platform,i:number)=>{
-  if(copyFunnelStage(channel,i)==='bofu')return bofu[i];
-  return [mofu[i],i===0||i===1||i===4?suggestion:'',channel==='facebook'&&i===0?'Cek modelnya, ya.':''].filter(Boolean).join(' ');
- };
- const suffix=(a:string[])=>'\n\n'+uniq(a).join(' ')+'\n\nAfiliasi';
+ const chosen=angles.find(([pattern])=>pattern.test(kind));
+ const opening=chosen?.[1]??'Model yang simpel pun bisa punya detail menarik.';
+ const pairing=chosen?.[2]??'Pilihan model tetap soal selera masing-masing.';
+ const decision=chosen?.[3]??'Kalau sedang mencari model seperti ini';
+ const mofu=[detailLine,pairing+' '+short+'.',opening+' '+short+'.',detail?short+'. Fokusnya di '+detail+'.':short+'. '+opening,pairing+' '+short+'.',chosen?short+'. '+pairing:short+'. Lihat bentuk dan modelnya.'];
+ const bofu=[short+'. Lihat modelnya di etalase.',decision+'? '+short+'.',detail?detailLine+' Lihat pilihan produknya.':short+'. Cek modelnya.',short+' — kalau model ini yang kamu cari, lihat produknya.',decision+', '+short+' bisa masuk daftar pilihan.',short+'. Lihat detailnya di tautan produk.'];
+ const body=(channel:Platform,i:number)=>copyFunnelStage(channel,i)==='bofu'?bofu[i]:mofu[i];
+ const suffix=(a:string[])=>'\n\n'+uniq(a).join(' ');
  const shopee=Array.from({length:6},(_,i)=>{
   const selected=uniq([identity,brand]);
   for(const candidate of next.filter(t=>t!==brand)){
@@ -88,12 +91,12 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
   const s=suffix(selected);const prefix=['','Lihat ','Cek ','Pilihan ','Referensi ','Ide '][i];
   return clip(prefix+label,150-s.length)+s;
  });
- const instagram=Array.from({length:6},(_,i)=>(copyFunnelStage('instagram',i)==='bofu'?(i===1?'Lagi cari '+type.toLowerCase()+'? '+label+'.':'Masuk wishlist nggak? '+label+'.'):body('instagram',i))+' Cek link di bio, ya.'+suffix([identity,...next.filter(t=>t!==brand).slice(0,1)]));
- const facebook=Array.from({length:6},(_,i)=>body('facebook',i)+suffix([identity,...next.filter(t=>t!==brand).slice(0,10),brand]));
+ const instagram=Array.from({length:6},(_,i)=>body('instagram',i).replace(/(?: Lihat modelnya di etalase\.| Lihat pilihan produknya\.| Cek modelnya\.| Lihat detailnya di tautan produk\.|, lihat produknya\.)$/,'')+(copyFunnelStage('instagram',i)==='bofu'?' Link produk ada di bio.':'')+suffix([identity,...next.filter(t=>t!==brand).slice(0,1)]));
+ const facebook=Array.from({length:6},(_,i)=>body('facebook',i)+suffix([identity,...next.filter(t=>t!==brand).slice(0,3),brand]));
  const tiktok=Array.from({length:6},(_,i)=>body('tiktok',i)+suffix([identity,...next.filter(t=>t!==brand).slice(0,3),brand]));
  // Keep specific tags first; rotate only the remaining relevant tags.
- const typeTag=tag(type),extras=next.filter(t=>t.toLowerCase()!==typeTag.toLowerCase()&&t!==brand);
- const comment=Array.from({length:6},(_,i)=>{const offset=i%Math.max(1,extras.length);return uniq([...uniq([identity,typeTag,...extras.slice(offset),...extras.slice(0,offset)]).slice(0,19),brand]).join(' ');});
+ const typeTag=tag(type),extras=uniq([...phraseTags,...next.filter(t=>!copyContextTags(type).includes(t)),...copyContextTags(type)]).filter(t=>t.toLowerCase()!==typeTag.toLowerCase()&&t!==brand);
+ const comment=Array.from({length:6},(_,i)=>{const offset=i%Math.max(1,extras.length);return uniq([...uniq([identity,typeTag,...extras.slice(offset),...extras.slice(0,offset)]).slice(0,29),brand]).join(' ');});
  return {shopee,comment,facebook,instagram,tiktok};
 }
 export function instagramComment(bank:string,caption:string){

@@ -19,6 +19,6 @@ test('ready copy uses explicit descriptive facts and avoids fabricated experienc
  const pack=readyCaptions(p);
  assert.match(pack.facebook[0],/potongan semi A-line/);
  assert.equal(productKeywords({...p,note:'Bukan potongan semi A-line.'}).detail,undefined);
- assert.ok(pack.instagram.every(s=>(s.match(/link di bio/g)||[]).length===1));
+ for(const [i,s] of pack.instagram.entries())assert.equal((s.match(/Link produk ada di bio\./g)||[]).length,i%3===1?1:0);
  assert.ok(pack.shopee.every(s=>s.length<=150));
 });
