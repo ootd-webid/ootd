@@ -24,7 +24,7 @@ jobs:
           test -s pages-preview/index.html
           grep -q 'Pratinjau desain' pages-preview/index.html
           test ! -e pages-preview/README.md
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: pages-preview
   deploy:
