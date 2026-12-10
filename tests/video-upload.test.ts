@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {UploadFailure,videoChunkSize} from '../lib/video-resumable';
 import {reliableVideoUpload,storageVideoError,VideoTransferError,type TransferProgress} from '../lib/video-upload';
 const file=new Blob(['video'],{type:'video/mp4'});
 const base={project:'https://fixture.supabase.co',key:'public-key',bucket:'ootd-media-masters' as const,path:'00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000002-video-master',file,token:async()=> 'session',confirmed:async()=>false,progress:(_p:TransferProgress)=>{}};
@@ -9,10 +10,21 @@ test('small videos use standard upload without touching broken resumable path',a
  await reliableVideoUpload({...base,progress:p=>progress.push(p)},{standard:async o=>{calls++;o.progress({sent:2,total:5,status:'uploading'});},resumable:async()=>{throw Error('must not use TUS');},delay});
  assert.equal(calls,1);assert.ok(progress.some(p=>p.sent===2));assert.equal(progress.at(-1)?.sent,file.size);
 });
-test('large master falls back to resumable transfer after standard fails',async()=>{
- const large=new Blob([new Uint8Array(7*1024*1024)],{type:'video/mp4'}),calls:string[]=[],progress:TransferProgress[]=[];
- await reliableVideoUpload({...base,file:large,progress:p=>progress.push(p)},{resumable:async()=>{calls.push('tus');},standard:async()=>{calls.push('standard');throw Error('network');},delay});
- assert.deepEqual(calls,['standard','tus']);assert.ok(progress.some(p=>p.status==='retrying'));
+test('large Studio videos start in resumable mode and show the acknowledged byte count while retrying',async()=>{
+ const large=new Blob([new Uint8Array(videoChunkSize+1)],{type:'video/mp4'});
+ const progress:TransferProgress[]=[];
+ await reliableVideoUpload({...base,file:large,progress:p=>progress.push(p),
+  relayUpload:async()=>{assert.fail('relay must not run');},sdkUpload:async()=>{assert.fail('SDK must not run');}
+ },{resumable:async o=>{o.retrying?.(videoChunkSize,large.size);},
+  standard:async()=>{assert.fail('direct must not run');},delay});
+ assert.ok(progress.some(p=>p.status==='retrying'&&p.sent===videoChunkSize));
+ assert.equal(progress.at(-1)?.sent,large.size);
+});
+test('large master falls back to direct upload if the resumable endpoint is unavailable',async()=>{
+ const large=new Blob([new Uint8Array(videoChunkSize+1)],{type:'video/mp4'}),calls:string[]=[];
+ await reliableVideoUpload({...base,file:large},{resumable:async()=>{calls.push('tus');throw new UploadFailure(404);},
+  standard:async()=>{calls.push('standard');},delay});
+ assert.deepEqual(calls,['tus','standard']);
 });
 test('lost response does not upload duplicate when object exists',async()=>{
  let calls=0;

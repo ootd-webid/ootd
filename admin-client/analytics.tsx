@@ -3,6 +3,7 @@ import {useEffect,useId,useState} from 'react';
 import {requireAdmin} from './auth';
 import {SocialIntelligence} from './social-intelligence';
 import {JournalInsights} from './journal-insights';
+import {CapacityPanel} from './capacity-panel';
 import {FunnelStudio} from './funnel-studio';
 import {Icon} from './studio-icons';
 import {type AnalyticsReport,sourceLabels,marketplaceLabels,number as nf,percentage,todayJakarta,shiftDay,dateLabel,rangeProblem,clickRatio,changeLabel,analyticsCsv} from '../lib/studio-analytics';
@@ -58,6 +59,7 @@ export function Analytics({open}:{open:(id:string)=>void}){
  <details className="panel analytics-daily"><summary>Rincian harian · {r.daily.length} hari</summary><div className="analytics-table-scroll" tabIndex={0} role="region" aria-label="Tabel harian"><table><thead><tr><th>Tanggal WIB</th><th>Tampilan website</th><th>Etalase</th><th>Produk</th><th>Klik</th></tr></thead><tbody>{[...r.daily].reverse().slice(0,dailyLimit).map(d=><tr key={d.day}><th scope="row">{dateLabel(d.day,true)}</th><td>{nf.format(d.views)}</td><td>{nf.format(d.catalog_views)}</td><td>{nf.format(d.product_views)}</td><td>{nf.format(d.clicks)}</td></tr>)}</tbody></table></div>{dailyLimit<r.daily.length&&<button type="button" className="btn alt" onClick={()=>setDailyLimit(r.daily.length)}>Tampilkan semua hari</button>}</details>
  <details className="panel analytics-method studio-finished"><summary>Tentang angka ini</summary><p>Data berasal dari penghitung OOTD, terpisah dari Google Analytics. Tampilan adalah aktivitas membuka etalase atau halaman produk, bukan jumlah orang atau sesi unik. Klik adalah aktivitas menuju marketplace, bukan bukti pembelian, pesanan, omzet, atau komisi.</p><p>{r.available_since?'Aktivitas pertama tercatat '+dateLabel(r.available_since,true)+'. ':'Belum ada aktivitas tercatat. '}Data sebelum pencatatan dimulai tidak dapat diisi ulang. Hari tanpa catatan pada grafik ditampilkan sebagai nol; sebelum tanggal aktivitas pertama, angka nol berarti belum ada catatan.</p><p>Pengunjung yang menonaktifkan statistik, memakai pemblokir, atau mengirim sinyal privasi dapat tidak tercatat. Klik langsung dari media sosial menuju marketplace tidak melewati OOTD. Kategori dan marketplace menggunakan data produk saat ini.</p><a className="btn alt" href={ga} target="_blank" rel="noopener noreferrer"><Icon name="external"/>Buka Google Analytics</a><small>Untuk pengguna unik, sesi, perangkat, lokasi, dan keterlibatan, lihat laporan Google Analytics. Data GA4 belum disinkronkan ke dashboard ini.</small></details>
  </>}
+ <CapacityPanel/>
  <FunnelStudio start={range.start} end={range.end} revision={revision}/>
  </div>;
 }

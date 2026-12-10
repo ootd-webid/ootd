@@ -2,7 +2,7 @@ import {videoUploadLimit} from './video-policy';
 // Bounded TUS upload for existing authenticated Studio storage policies.
 export const videoChunkSize=6*1024*1024;
 export type VideoBucket='ootd-media-masters'|'product-videos';
-type Options={project:string;key:string;bucket:VideoBucket;path:string;file:Blob;token:()=>Promise<string>;progress?:(sent:number,total:number)=>void;fetcher?:typeof fetch;delay?:(ms:number)=>Promise<void>;confirmed?:()=>Promise<boolean>};
+type Options={project:string;key:string;bucket:VideoBucket;path:string;file:Blob;token:()=>Promise<string>;progress?:(sent:number,total:number)=>void;retrying?:(sent:number,total:number)=>void;fetcher?:typeof fetch;delay?:(ms:number)=>Promise<void>;confirmed?:()=>Promise<boolean>};
 export class UploadFailure extends Error{constructor(public status:number){super(status===413?'Ukuran video melebihi batas storage.':status===401||status===403?'Sesi atau izin upload tidak valid. Masuk ulang.':status===409?'File sudah ada atau upload bertabrakan. Muat ulang.':status===415?'Format video ditolak storage.':'Upload video gagal (HTTP '+status+').');}}
 const retryable=(e:unknown)=>!(e instanceof UploadFailure)||[408,409,425,429,500,502,503,504].includes(e.status);
 const offset=(r:Response)=>{const raw=r.headers.get('Upload-Offset');if(raw===null||!/^\d+$/.test(raw))throw Error('Offset upload tidak tersedia.');return Number(raw);};
@@ -17,9 +17,9 @@ export async function uploadVideoResumable(o:Options){
   const r=await fetcher(url,{method,headers:{Authorization:'Bearer '+token,apikey:o.key,'Tus-Resumable':'1.0.0',...headers},body,signal:AbortSignal.timeout(90000),redirect:'error',credentials:'omit',cache:'no-store'});
   if(!r.ok)throw new UploadFailure(r.status);return r;
  };
- const attempt=async<T>(fn:()=>Promise<T>)=>{let error:unknown;for(let i=0;i<3;i++){try{return await fn();}catch(e){error=e;if(!retryable(e)||i===2)throw e;await wait(1000*(i+1));}}throw error;};
+ const attempt=async<T>(fn:()=>Promise<T>,onRetry:()=>void=()=>{})=>{let error:unknown;for(let i=0;i<3;i++){try{return await fn();}catch(e){error=e;if(!retryable(e)||i===2)throw e;onRetry();await wait(1000*(i+1));}}throw error;};
  const metadata=Object.entries({bucketName:o.bucket,objectName:o.path,contentType:o.file.type,cacheControl:'3600'}).map(([k,v])=>k+' '+btoa(v)).join(',');
- const created=await attempt(()=>request(endpoint,'POST',{'Upload-Length':String(o.file.size),'Upload-Metadata':metadata,'x-upsert':'false'}));
+ const created=await attempt(()=>request(endpoint,'POST',{'Upload-Length':String(o.file.size),'Upload-Metadata':metadata,'x-upsert':'false'}),()=>o.retrying?.(0,o.file.size));
  const location=created.headers.get('Location');if(!location)throw Error('Server tidak memberikan sesi upload.');
  const target=new URL(location,endpoint);
  if(![direct,project.origin].includes(target.origin)||target.username||target.password||target.hash||!target.pathname.startsWith('/storage/v1/upload/resumable/'))throw Error('Lokasi sesi upload tidak valid.');
@@ -44,7 +44,7 @@ export async function uploadVideoResumable(o:Options){
      }
      throw e;
     }
-   });
+   },()=>o.retrying?.(sent,o.file.size));
   }catch(e){
    if(end===o.file.size&&retryable(e)&&o.confirmed&&await o.confirmed())sent=end;
    else throw e instanceof UploadFailure?e:Error('Koneksi upload video terputus. Coba lagi dengan tab tetap aktif.');
