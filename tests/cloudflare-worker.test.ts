@@ -7,7 +7,7 @@ const env={ASSETS:{fetch:async(r:Request)=>{requests.push(new URL(r.url).pathnam
 test('worker serves distinct public and admin shells, no shared HTML cache',async()=>{
  for(const [url,path] of [['https://ootd.web.id/','/index.html'],['https://studio.ootd.web.id/','/admin/index.html']]){
   const original=globalThis.fetch;let r:Response;try{globalThis.fetch=async()=>Response.json([]);r=await worker.fetch(new Request(url),env);}finally{globalThis.fetch=original;}
-  assert.equal(r.status,200);assert.equal(requests.at(-1),path);assert.equal(r.headers.get('cache-control'),'no-store');
+  assert.equal(r.status,200);assert.equal(requests.at(-1),path);assert.equal(r.headers.get('cache-control'),'no-store, no-transform');
   assert.match(r.headers.get('content-security-policy')??'',/frame-ancestors 'none'/);
   assert.match(r.headers.get('content-security-policy')??'',/manifest-src 'self'/);
   if(url.startsWith('https://studio.')){assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');assert.ok(!r.headers.get('content-security-policy')?.includes('unsafe-inline'));}
@@ -43,7 +43,7 @@ test('studio root serves only admin shell with private noindex headers',async()=
  const origin='https://studio.ootd.web.id';
  const r=await worker.fetch(new Request(origin+'/'),env);
  assert.equal(r.status,200);assert.equal(requests.at(-1),'/admin/index.html');
- assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');
+ assert.equal(r.headers.get('cache-control'),'no-store, no-transform');assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');
  assert.ok(!r.headers.get('content-security-policy')?.includes('unsafe-inline'));
  assert.match(await (await worker.fetch(new Request(origin+'/robots.txt'),env)).text(),/Disallow: \//);
  assert.equal((await worker.fetch(new Request(origin+'/assets/main-ABC123.js'),env)).status,404);
@@ -120,4 +120,4 @@ test('legacy public links use only canonical same-site query routes',async()=>{
  }
 });
 
-test('OAuth callback is a private Studio-only no-store/no-referrer shell',async()=>{const r=await worker.fetch(new Request('https://studio.ootd.web.id/integrasi/oauth/callback?code=fixture&state=fixture'),env);assert.equal(r.status,200);assert.equal(requests.at(-1),'/admin/index.html');assert.equal(r.headers.get('referrer-policy'),'no-referrer');assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');assert.equal((await worker.fetch(new Request('https://ootd.web.id/integrasi/oauth/callback?code=fixture'),env)).status,404);});
+test('OAuth callback is a private Studio-only no-store/no-referrer shell',async()=>{const r=await worker.fetch(new Request('https://studio.ootd.web.id/integrasi/oauth/callback?code=fixture&state=fixture'),env);assert.equal(r.status,200);assert.equal(requests.at(-1),'/admin/index.html');assert.equal(r.headers.get('referrer-policy'),'no-referrer');assert.equal(r.headers.get('cache-control'),'no-store, no-transform');assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');assert.equal((await worker.fetch(new Request('https://ootd.web.id/integrasi/oauth/callback?code=fixture'),env)).status,404);});
