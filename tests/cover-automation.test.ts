@@ -72,3 +72,15 @@ test('gallery reference preflight accepts only a complete bounded index and reje
 test('source review distinguishes evidence of the sold garment from final model framing',async()=>{const {referencePayload}=await import('../supabase/functions/ootd-cover/model');const refs=[{id:'a',bytes:fake,rejected:false}];const dress=String(referencePayload({name:'Gamis Dhelisa',category:'Busana Muslim'},refs).input[0].content);assert.match(dress,/Supporting model crown, face, shoes and feet are not sold/);assert.match(dress,/FINAL OUTPUT framing/);assert.match(dress,/do not require one/);const bottom=String(referencePayload({name:'Celana Kulot',category:'Bawahan'},refs).input[0].content);assert.match(bottom,/Supporting head, torso, hands, footwear or feet need not be visible/);assert.match(bottom,/specific missing PRODUCT construction/);assert.match(promptFor({name:'Gamis Dhelisa',category:'Busana Muslim'}),/permissible to extend the plain studio scene/);});
 
 test('dress generation has an input-only wide shot guide, while output framing stays strict',async()=>{const {wideGuideSize}=await import('../supabase/functions/ootd-cover/model');assert.deepEqual(wideGuideSize(1080,1620),{width:480,height:720,x:272,y:152});assert.deepEqual(wideGuideSize(1080,1080),{width:720,height:720,x:152,y:152});const p={name:'Gamis Dhelisa',category:'Busana Muslim'};const f=imageForm(new Blob([fake],{type:'image/webp'}),p,'catalog_cover',true);assert.match(String(f.get('prompt')),/WIDE SHOT OUTPAINTING TASK/);assert.match(String(f.get('prompt')),/Never enlarge or crop the subject/);assert.equal(f.get('size'),'1024x1024');assert.match(String(fidelityPayload(fake,fake,p).input[0].content),/from head to toe/);assert.doesNotMatch(String(imageForm(new Blob([fake],{type:'image/webp'}),p).get('prompt')),/WIDE SHOT OUTPAINTING TASK/);});
+
+test('lookbook uses separate art direction and rejects duplicate source indices',async()=>{
+ const {lookbookPrompt,alternateReference}=await import('../supabase/functions/ootd-cover/model');
+ const product={name:'Gamis bordir',category:'Busana Muslim'};
+ const first=lookbookPrompt(product,0),second=lookbookPrompt(product,1);
+ assert.match(first,/espresso/);
+ assert.match(second,/Ivory plaster/);
+ assert.match(first,/Never recolor/);
+ assert.match(second,/Outfit Of The Deen/);
+ assert.equal(alternateReference(response('{"alternate":2}'),2,0),1);
+ for(const alternate of [0,1,3,1.5])assert.equal(alternateReference(response(JSON.stringify({alternate})),2,0),null);
+});

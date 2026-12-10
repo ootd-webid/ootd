@@ -61,24 +61,14 @@ export async function threadsAction(db:SupabaseClient,b:any){
  }else if(b.action==='threads_schedule'){
   if(c.state!=='valid'||Date.parse(c.expires_at)<=Date.now())throw Error('threads_not_connected');
   if(typeof b.product!=='string'||!/^[a-f0-9-]{36}$/i.test(b.product)||typeof b.slot!=='string'||!Number.isFinite(Date.parse(b.slot))||Date.parse(b.slot)<Date.now()+60000||Date.parse(b.slot)>Date.now()+90*86400000||typeof b.caption!=='string'||typeof b.topic!=='string'||!b.topic.trim()||b.topic.length>50||/[#\r\n]/.test(b.topic)||!['text','photo','multi','reels'].includes(b.kind))throw Error('threads_schedule_invalid');
-  const p=await db.from('products').select('id,name,affiliate_url,video_path,video_paths').eq('id',b.product).eq('status','active').is('deleted_at',null).single();if(p.error||!p.data)throw Error('product_changed');
-  const text=threadsText(b.caption,p.data.affiliate_url);let paths:string[]=[];
-  if(b.kind==='reels')paths=(p.data.video_paths?.length?p.data.video_paths:p.data.video_path?[p.data.video_path]:[]).slice(0,1);
-  else if(b.kind!=='text'){
-   const imgs=await db.from('product_images').select('url,alt').eq('product_id',p.data.id).order('position',{ascending:true}).limit(10);if(imgs.error)throw Error('media_lookup_failed');
-   paths=(imgs.data??[]).filter(i=>!String(i.alt??'').startsWith('Visual AI:')).map(i=>i.url).slice(0,b.kind==='photo'?1:4);
-   if(b.kind==='photo'){const cover=await db.rpc('ootd_cover_social_media',{target:p.data.id,kind:'photo'});if(!cover.error&&Array.isArray(cover.data)&&cover.data.length===1)paths=cover.data;}
-  }
-  if(b.kind==='multi'?paths.length<2:b.kind!=='text'&&paths.length!==1)throw Error('threads_media_missing');
-  // Use the existing compatible rendition pipeline rather than another converter.
-  if(b.kind==='reels'){
-   // Queue demand first; require the source, not a pre-existing cache.
-   const source=await db.storage.from('product-videos').createSignedUrl(paths[0],60);
-   if(source.error||!source.data?.signedUrl)throw Error('threads_media_missing');
-   const exists=await fetch(source.data.signedUrl,{method:'HEAD',signal:AbortSignal.timeout(8000),redirect:'error'});
-   if(!exists.ok)throw Error('threads_media_missing');
-  }else await assets(db,{mode:'publish',queue_id:'',platform:'threads',product_id:p.data.id,caption:text,affiliate_url:p.data.affiliate_url,content_kind:b.kind,media_paths:paths,comment_hashtags:[]});
-  const r=await db.from('ootd_threads_queue').insert({slot:new Date(b.slot).toISOString(),product_id:p.data.id,product_name:p.data.name,affiliate_url:p.data.affiliate_url,caption:text,topic:b.topic.trim(),content_kind:b.kind,media_paths:paths});
+  const p=await db.from('products').select('id,name,affiliate_url').eq('id',b.product).eq('status','active').is('deleted_at',null).single();if(p.error||!p.data)throw Error('product_changed');
+  if(b.kind!=='photo')throw Error('threads_lookbook_required');
+  const text=threadsText(b.caption,p.data.affiliate_url);
+  const cover=await db.rpc('ootd_threads_lookbook_photo',{target:p.data.id});
+  if(cover.error||typeof cover.data!=='string')throw Error('threads_lookbook_required');
+  const paths=[cover.data];
+  // Queue the source so the existing feed rendition worker can prepare it.
+  const r=await db.from('ootd_threads_queue').insert({slot:new Date(b.slot).toISOString(),product_id:p.data.id,product_name:p.data.name,affiliate_url:p.data.affiliate_url,caption:text,topic:b.topic.trim(),content_kind:'photo',media_paths:paths});
   if(r.error)throw Error(r.error.code==='23505'?'threads_slot_exists':'threads_schedule_failed');
  }else if(b.action==='threads_cancel'){
   if(typeof b.id!=='string'||!/^[a-f0-9-]{36}$/i.test(b.id))throw Error('threads_schedule_invalid');

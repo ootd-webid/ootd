@@ -434,7 +434,7 @@ Deno.serve(async(req:Request)=>{
     if(!response.ok)return local();
     const data=await response.json(),raw=data.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
     const result=importedProduct(input.raw,parseOutput(raw));
-    if(!result.title)return json(422,{error:'Nama produk belum jelas. Lengkapi info atau isi manual.'});
+    if(!result.title)return local();
     return json(200,{...result,source:response.headers.get('x-ootd-ai-provider')??'ai'});
    }catch{return local();}
   }

@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {Image} from 'npm:imagescript@3.20.3';
-import {imageForm,webp,fidelityPayload,fidelityPass,fidelityDecision,containSize,safeRect,purposes,isPurpose,versionFor,referencePayload,selectedReference,productFocus,wideGuideSize,type ReferenceCandidate,type Purpose,type ProductContext} from './model.ts';
+import {imageForm,webp,fidelityPayload,fidelityPass,fidelityDecision,containSize,safeRect,purposes,isPurpose,versionFor,lookbookReferencePayload,alternateReference,selectedReference,productFocus,wideGuideSize,type ReferenceCandidate,type Purpose,type ProductContext} from './model.ts';
 const env=(n:string)=>{try{return Deno.env.get(n)||'';}catch{return '';}},named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),pub=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY'),openai=['OOTD APIGPT','OOTD_APIGPT','OPENAI_API_KEY'].map(n=>env(n).trim()).find(Boolean)||'';
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
@@ -30,7 +30,7 @@ async function chooseReference(j:any,context:ProductContext){
   try{const bytes=await download(row.url);if(bytes.length>400*1024)return null;return {id:row.id,bytes,rejected:failed.has(row.id)};}catch{return null;}
  }))).filter((v):v is ReferenceCandidate=>v!==null);
  if(!candidates.length)throw Error('source_review_unavailable');
- const response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+openai,'Content-Type':'application/json'},body:JSON.stringify(referencePayload(context,candidates)),signal:AbortSignal.timeout(22000)});
+ const response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+openai,'Content-Type':'application/json'},body:JSON.stringify(lookbookReferencePayload(context,candidates)),signal:AbortSignal.timeout(22000)});
  console.info('ootd-cover: reference_review_http='+response.status);
  if(!response.ok){await response.body?.cancel().catch(()=>{});throw Error('source_review_unavailable');}
  const review=await response.json(),selected=selectedReference(review,candidates.length);
@@ -39,7 +39,13 @@ async function chooseReference(j:any,context:ProductContext){
  const chosen=candidates[selected];
  if(!chosen)throw Error('source_review_unavailable');
  // Persist the exact source used; final fidelity and gallery snapshot use the same original.
- const saved=await update(j.id,'generating',{source_id:chosen.id,recovery_policy:2});
+ const alternate=alternateReference(review,candidates.length,selected);
+ const second=j.original_ids.length<59&&alternate!==null?candidates[alternate]:null;
+ const saved=await update(j.id,'generating',{
+  source_id:chosen.id,recovery_policy:2,
+  secondary_id:second?crypto.randomUUID():null,secondary_source_id:second?.id??null,
+  verification_result:{lookbook:true}
+ });
  if(!saved)throw Error('source_selection_stale');
  console.info('ootd-cover: reference_selected '+(selected+1)+'/'+candidates.length);
  return saved;
@@ -86,18 +92,29 @@ async function generate(id:string){
  if(!await permitted(j))throw Error('automation_disabled');if(!openai)throw Error('openai_key_missing');const context=await productContext(j);
  if(j.purpose==='catalog_cover')j=await chooseReference(j,context);
  if(!await permitted(j))throw Error('automation_disabled');await productContext(j);
- const original=await source(j);
- const wide=j.purpose==='catalog_cover'&&productFocus(context)==='dress';
- const reference=wide?await dressGuide(original):original;
- const r=await fetch('https://api.openai.com/v1/images/edits',{method:'POST',headers:{Authorization:'Bearer '+openai},body:imageForm(new Blob([new Uint8Array(reference)],{type:'image/webp'}),context,isPurpose(j.purpose)?j.purpose:'catalog_cover',wide),signal:AbortSignal.timeout(80000)});
- console.info('ootd-cover: image_api_status='+r.status);
- if(!r.ok){const e=await r.json().catch(()=>null);throw Error('image_http_'+r.status+'_'+String(e?.error?.code??'unknown').replace(/[^a-zA-Z0-9_]/g,'').slice(0,60));}
- const v=await r.json(),b=v?.data?.[0]?.b64_json;if(typeof b!=='string'||b.length>2*1024*1024)throw Error('image_output_invalid');
- const bytes=Uint8Array.from(atob(b),c=>c.charCodeAt(0));if(!webp(bytes)||bytes.length>1024*1024)throw Error('image_output_invalid');
  const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';
- const normalized=await normalize(bytes,purpose);
- await store(j,1080,normalized);
- const saved=await update(id,'generating',{state:'generated',pipeline_version:versionFor(purpose),usage:v.usage??null,output_width:purposes[purpose].width,output_height:purposes[purpose].height,error_code:null});
+ const render=async(outputId:string,sourceId:string,edition?:0|1)=>{
+  const original=await source({...j,source_id:sourceId});
+  const wide=j.purpose==='catalog_cover'&&productFocus(context)==='dress';
+  const reference=wide?await dressGuide(original):original;
+  const r=await fetch('https://api.openai.com/v1/images/edits',{method:'POST',headers:{Authorization:'Bearer '+openai},body:imageForm(new Blob([new Uint8Array(reference)],{type:'image/webp'}),context,purpose,wide,edition),signal:AbortSignal.timeout(80000)});
+  console.info('ootd-cover: image_api_status='+r.status);
+  if(!r.ok){const e=await r.json().catch(()=>null);throw Error('image_http_'+r.status+'_'+String(e?.error?.code??'unknown').replace(/[^a-zA-Z0-9_]/g,'').slice(0,60));}
+  const v=await r.json(),b=v?.data?.[0]?.b64_json;if(typeof b!=='string'||b.length>2*1024*1024)throw Error('image_output_invalid');
+  const bytes=Uint8Array.from(atob(b),c=>c.charCodeAt(0));if(!webp(bytes)||bytes.length>1024*1024)throw Error('image_output_invalid');
+  const normalized=await normalize(bytes,purpose);
+  await store({...j,id:outputId},1080,normalized);
+  return {bytes,usage:v.usage??null};
+ };
+ const renders=[render(j.id,j.source_id,purpose==='catalog_cover'?0:undefined)];
+ if(j.secondary_id)renders.push(render(j.secondary_id,j.secondary_source_id,1));
+ const outputs=await Promise.allSettled(renders);
+ const failure=outputs.find(output=>output.status==='rejected');
+ if(failure?.status==='rejected')throw failure.reason;
+ const primary=outputs[0];
+ if(primary.status!=='fulfilled')throw Error('image_output_invalid');
+ const {bytes,usage}=primary.value;
+ const saved=await update(id,'generating',{state:'generated',pipeline_version:versionFor(purpose),usage,output_width:purposes[purpose].width,output_height:purposes[purpose].height,error_code:null});
  if(!saved)return job(id);
  if(purpose==='catalog_cover'){
   // The catalog object is already durable. A master upload is optional and cannot invalidate it.
@@ -119,7 +136,13 @@ async function process(id:string){
  // Catalog output is accepted after deterministic media validation; never call a paid visual judge.
  if(purpose==='catalog_cover'){
   await thumbnail(j,img);
-  const ready=await update(id,'processing',{state:'ready',fidelity:'pass',error_code:null,verification_result:{stage:'technical_validation',reason:'Foto valid dan siap diterapkan tanpa penilaian AI tambahan.',previous_review:j.verification_result??null}});
+  if(j.secondary_id){
+   const second={...j,id:j.secondary_id};
+   const alternate=await Image.decode(await download(path(second,1080)));
+   if(alternate.width!==expected.width||alternate.height!==expected.height)throw Error('image_dimensions');
+   await thumbnail(second,alternate);
+  }
+  const ready=await update(id,'processing',{state:'ready',fidelity:'pass',error_code:null,verification_result:{lookbook:j.verification_result?.lookbook===true,stage:'technical_validation',reason:'Foto valid dan siap diterapkan tanpa penilaian AI tambahan.',previous_review:j.verification_result??null}});
   if(!ready)return job(id);
   const result=await apply(id);
   if(result!=='published'&&result!=='not_ready'&&result!=='missing_media')await update(id,'ready',{state:'failed',error_code:result});
