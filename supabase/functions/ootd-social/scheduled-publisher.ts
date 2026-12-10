@@ -1,4 +1,5 @@
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
+import {copyPublishedStory} from './story-copy.ts';
 import {inspectMedia,publicationComments,prepareMeta,facebookReelState,PublishProblem,type MetaTransport,type MediaAsset,type PublishDraft,type ContainerCheckpoint} from './meta-publisher.ts';
 
 type Credentials={token:string;appSecret:string};
@@ -132,6 +133,7 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
  };
  let publicSendStarted=false;
  let completed=false;
+ let storyEligible=false;
  try{
   const saved=await db.rpc('ootd_social_read_secret');
   if(saved.error||!saved.data?.value)throw new PublishProblem('connection_unavailable');
@@ -142,6 +144,7 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
    const state=facebookReelState(await t.get(q.remote_id,{fields:'status'}));
    await finish(state,q.remote_id,state==='failed'?'facebook_video_rejected':null);
    completed=state==='published';
+   storyEligible=completed;
    if(completed&&credentials.scopes.includes('pages_manage_engagement')){
     // Poll claims omit the draft. Only comment against the exact published revision.
     const [receipt,draft]=await Promise.all([
@@ -202,6 +205,7 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
   const sent=await prepared.send();
   await finish(sent.state,sent.id);
   completed=true;
+  storyEligible=sent.state==='published'&&!editorial;
   if(sent.state==='published'&&canComment)
    return {processed:true,state:sent.state,comment:await publishComments(db,t,ticket,sent.id,q,true)};
   return {processed:true,state:sent.state};
@@ -215,5 +219,9 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
   const state=publicSendStarted?'uncertain':e instanceof PublishProblem&&e.retryable?'retry':'failed';
   await finish(state,null,safeCode(e));
   return {processed:true,state};
+ }finally{
+  // Publication and both comment receipts take priority. A copy failure cannot
+  // change their outcome or replay a provider request.
+  if(storyEligible)await copyPublishedStory(db,q.queue_id).catch(()=>false);
  }
 }
