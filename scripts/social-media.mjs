@@ -3,7 +3,6 @@ import {promisify} from 'node:util';
 import {mkdtemp,readFile,writeFile,stat,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {renderStoryPhoto,renderStoryText} from './story-artwork.mjs';
 const exec=promisify(execFile);
 const endpoint='https://iwpnvfoyjxhgaiegnaza.supabase.co/functions/v1/ootd-social-media';
 const sourceOrigin='https://iwpnvfoyjxhgaiegnaza.supabase.co';
@@ -201,24 +200,19 @@ async function journalRun(refresh=false){
   finally{await rm(dir,{recursive:true,force:true});}
  }
 }
-async function renderRefreshEditorial(dir,job){
- const story=join(dir,'story.jpg'),photo=job.photo?join(dir,'editorial.jpg'):null;
- if(photo){await renderEditorial(dir,photo,job.caption,job.style);await renderStoryPhoto(photo,story);}
- else await renderStoryText(job.caption,dir,story);
- return {photo,story};
-}
 async function refreshEditorialRun(){
  for(let i=0;i<12;i++){
   const {job}=await call('refresh-editorial-claim');if(!job)break;
   const headers={'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease};
   const dir=await mkdtemp(join(tmpdir(),'ootd-refresh-editorial-'));
   try{
-   const {photo,story}=await renderRefreshEditorial(dir,job);
-   for(const [role,path] of [['editorial',photo],['story',story]]){
-    if(!path)continue;const bytes=await readFile(path);
-    await call('refresh-editorial-upload',{...headers,'x-ootd-refresh-asset':role,'Content-Type':'image/jpeg','Content-Length':String(bytes.length)},bytes);
+   if(job.photo){
+    const path=join(dir,'editorial.jpg');
+    await renderEditorial(dir,path,job.caption,job.style);
+    const bytes=await readFile(path);
+    await call('refresh-editorial-upload',{...headers,'x-ootd-refresh-asset':'editorial','Content-Type':'image/jpeg','Content-Length':String(bytes.length)},bytes);
    }
-   await call('refresh-editorial-finish',headers);console.log('Replacement editorial artwork ready.');
+   await call('refresh-editorial-finish',headers);console.log('Replacement editorial draft ready.');
   }catch{try{await call('refresh-editorial-fail',headers);}catch{}console.log('Replacement artwork deferred; original retained.');}
   finally{await rm(dir,{recursive:true,force:true});}
  }
@@ -243,8 +237,6 @@ async function selfTest(){
   if(Number.isFinite(Number(liveProbe.format?.duration)))throw problem('live_webm_fixture_has_duration');
   await convert(live,liveMp4,'reels');
   await renderEditorial(dir,join(dir,'editorial.jpg'),'Tampilan elegan tidak harus berlebihan. Mulai dari satu warna dasar dan detail yang serasi.','inspiration');
-  const refreshDir=await mkdtemp(join(dir,'refresh-'));await renderRefreshEditorial(refreshDir,{photo:true,style:'inspiration',caption:'Aku suka warna netral dipadukan dengan satu aksesori kecil. Rasanya sederhana tanpa menghilangkan detail.'});
-  const textDir=await mkdtemp(join(dir,'text-'));await renderRefreshEditorial(textDir,{photo:false,caption:'Aku suka warna netral dipadukan dengan satu aksesori kecil. Rasanya sederhana tanpa menghilangkan detail.'});
   const wave=join(dir,'narration.wav'),mp3=join(dir,'narration.mp3');
   await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','sine=frequency=440:sample_rate=24000','-t','2','-ac','1',wave]);
   if(await convertJournal(wave,mp3,'audio/wav')!==2)throw problem('output_invalid');
