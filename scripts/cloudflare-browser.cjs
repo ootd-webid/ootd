@@ -90,6 +90,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   await route.fulfill({status:r.status,headers:Object.fromEntries(r.headers),body:Buffer.from(await r.arrayBuffer())});
  };
  await page.route(origin+'/**',serve);await page.route(studio+'/**',serve);
+ await page.route('https://static.cloudflareinsights.com/beacon.min.js',route=>route.fulfill({contentType:'text/javascript',body:'window.ootdRumFixtureLoaded=true;'}));
  // Build-only info fragments are exposed through their canonical page, not as separate URLs.
  const infoRes=await worker.fetch(new Request(origin+'/?halaman=kontak'),env);
  assert.equal(infoRes.status,200);
@@ -103,6 +104,8 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   globalThis.fetch=async(input,init)=>{const u=new URL(String(input));if(u.hostname==='iwpnvfoyjxhgaiegnaza.supabase.co')return Response.json(u.pathname.includes('ootd_journal_articles')?[{id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',slug:'panduan-hijab',title:'Tampil Rapi Tanpa Banyak Ornamen: Cara Menyeimbangkan Siluet dan Detail',excerpt:'Padukan busana berpotongan atau bertekstur kuat dengan item sederhana, lalu cek kecocokan siluet dan kebutuhan sebelum memilih.',body:'Mulai dari kebutuhan nyata sebelum memilih busana.\n\n## Pilihan produk\n\nIsi artikel berikutnya.',topic:'Padu padan',product_ids:['bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'],published_at:'2026-12-05T00:00:00Z',updated_at:'2026-12-05T00:00:00Z',ootd_journal_audio_jobs:[{state:'ready',duration_seconds:120,article_revision:3}]}]:u.pathname.endsWith('/products')?[{id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',slug:'hijab',name:'Produk fixture',price:10000,status:'active',product_images:[{id:'cccccccc-cccc-cccc-cccc-cccccccccccc',position:0}]}]:[]);return originalFetch(input,init);};
   await page.emulateMedia({colorScheme:'dark'});
   const journal=await page.goto(origin+'/journal');assert.equal(journal.status(),200);
+  assert.equal(journal.headers()['cache-control'],'no-store, no-transform');
+  await page.waitForFunction(()=>window.ootdRumFixtureLoaded===true);
   await page.setViewportSize({width:390,height:844});
   await page.waitForFunction(()=>document.querySelector('.journal-controls>.header-search'));
   const mobileControls=await page.evaluate(()=>{
@@ -205,7 +208,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  }
  const login=await page.goto(studio+'/');assert.equal(login.status(),200);
  assert.match(login.headers()['content-security-policy'],/frame-ancestors 'none'/);
- assert.equal(login.headers()['cache-control'],'no-store');
+ assert.equal(login.headers()['cache-control'],'no-store, no-transform');
  assert.equal(login.headers()['x-robots-tag'],'noindex, nofollow');assert.equal(login.headers()['strict-transport-security'],'max-age=15552000');assert.equal(login.headers()['x-frame-options'],'DENY');assert.ok(!login.headers()['content-security-policy'].includes('unsafe-inline'));
  await page.getByRole('heading',{name:'Masuk admin'}).waitFor();
  assert.equal(await page.getByLabel('Email',{exact:true}).inputValue(),'');assert.equal(await page.getByLabel('Kata sandi',{exact:true}).getAttribute('type'),'password');
