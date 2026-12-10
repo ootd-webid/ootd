@@ -1,4 +1,5 @@
 import {useState,useRef,useEffect} from 'react';
+import {commissionDisclosure,commercialTag} from '../supabase/functions/ootd-caption/format';
 import {requireAdmin} from './auth';
 import {recordCopy,type CopyAction} from './activity';
 import {Icon,channels,type Platform} from './studio-icons';
@@ -24,9 +25,9 @@ async function refill(sessions:CaptionSessions,s:DraftSession,product:CaptionPro
   if(!response.ok)return;
   const result=await response.json();
   if(typeof result.text!=='string')return;
-  const body=result.text.replace(/#[\p{L}\p{N}_]+/gu,'').trim().replace(/(?:^|\n)\s*Afiliasi\s*$/i,'').trim();
-  if(!body||/https?:\/\/|www\.|\b(?:dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d)\b/i.test(body))return;
-  const suffix='\n\n'+(pack[channel][0].match(/#[\p{L}\p{N}_]+/gu)??[]).join(' ')+'\n\nAfiliasi';
+  const body=result.text.replace(/#[\p{L}\p{N}_]+/gu,'').trim().replace(/(?:^|\n)\s*(?:Afiliasi|Saya dapat menerima komisi\.)\s*$/i,'').trim();
+  if(!body||/\b(?:afiliasi|affiliate)\b/i.test(body)||/https?:\/\/|www\.|\b(?:dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d)\b/i.test(body))return;
+  const suffix='\n\n'+(pack[channel][0].match(/#[\p{L}\p{N}_]+/gu)??[]).filter(t=>!commercialTag(t)).join(' ')+'\n\n'+commissionDisclosure;
   const limit=channel==='shopee'?150:channel==='tiktok'?500:channel==='instagram'?1500:2000;
   if(body.length+suffix.length>limit)return;
   const next=body+suffix;if(next!==s.current[channel]&&!pack[channel].includes(next))s.refill[channel]=next;
