@@ -54,30 +54,33 @@ export function productKeywords(p:CaptionProduct){
  return {label,type,identity:tags[0]||'#OutfitOfTheDeen',tags,tip,phraseTags,detail};
 }
 export function readyCaptions(p:CaptionProduct):ReadyCaptions{
- const {label,type,identity,tags,tip,detail,phraseTags}=productKeywords(p);
+ const {label,type,identity,tags,detail,phraseTags}=productKeywords(p);
  const next=uniq([...tags,...copyContextTags(type)]).filter(t=>t.toLowerCase()!==identity.toLowerCase()&&t.toLowerCase()!=='#afiliasi');
  const brand='#OutfitOfTheDeen';
- const suggestion=tip.startsWith('cek ')?'':('Ide styling: '+tip+'.');
- const mofu=[
-  detail?label+' — '+detail+'.':label+'.',
-  'Suka '+type.toLowerCase()+' dengan model begini? '+label+'.',
-  'Simpan dulu buat inspirasi outfit: '+label+'.',
-  label+'. Buat yang lagi cari inspirasi '+type.toLowerCase()+'.',
-  'Nggak harus ganti semua isi lemari. '+label+'.',
-  'Satu model buat wishlist: '+label+'.'
+ // Category-specific editorial angles; do not manufacture first-person experiences.
+ const kind=type.toLowerCase(),short=label.replace(/[.!?]+$/,'');
+ const detailLine=detail?short+', dengan '+detail+'.':short+'.';
+ const angles:[RegExp,string,string,string][]=[
+  [/sarung/i,'Sarung bermotif dan koko polos, kombinasi yang nggak perlu banyak tambahan.','Motif sarungnya sudah jadi pusat perhatian.','Buat yang lebih suka sarung bermotif daripada polos'],
+  [/gamis|abaya|kaftan|jubah|dress|gaun/i,'Kalau pakai dress panjang, aksesori nggak harus ikut ramai.','Hijab polos bisa jadi pasangan yang menarik untuk busana bermotif.','Kalau lagi cari satu busana terusan'],
+  [/hijab|jilbab|bergo|pashmina|khimar|kerudung/i,'Kadang yang mengubah seluruh outfit cuma pilihan hijab.','Paduan hijab dan atasan yang sederhana juga bisa menarik.','Buat yang lagi lihat-lihat model hijab'],
+  [/mukena/i,'Model mukena itu soal preferensi; ada yang suka model sederhana, ada yang lebih suka detail.','Bentuk dan detail mukena lebih penting daripada judul panjang di etalase.','Kalau sedang memilih mukena'],
+  [/koko|kurta/i,'Koko dan celana polos sudah cukup buat satu kombinasi yang rapi.','Untuk koko bermotif, bawahan polos bisa jadi pasangannya.','Buat yang sedang mencari baju koko'],
+  [/rok|skirt|kulot|celana|jeans|pants/i,'Satu bawahan bisa kelihatan berbeda hanya karena ganti atasan.','Kalau ingin siluet yang lebih sederhana, coba atasan polos.','Lagi cari alternatif bawahan'],
+  [/atasan|blouse|blus|kemeja|tunik|kaos|shirt|sweater/i,'Atasan yang menarik nggak perlu ditemani banyak aksesori.','Bawahan polos bisa bikin detail atasan lebih kelihatan.','Kalau lagi cari atasan'],
+  [/outer|cardigan|jaket|blazer|vest/i,'Outfit yang biasa dipakai bisa berubah dengan satu outer.','Coba lihat outer ini sebagai lapisan untuk inner polos.','Buat yang suka outfit berlapis'],
+  [/tas|handbag|tote|sling|backpack/i,'Kadang satu tas cukup untuk mengubah karakter satu outfit.','Tas nggak harus selalu sewarna dengan sepatu.','Kalau lagi mencari tas'],
+  [/sepatu|sneakers|sandal|loafers|heels/i,'Ganti alas kaki, suasana outfit pun bisa ikut berubah.','Warna alas kaki bisa disambungkan dengan salah satu warna outfit.','Kalau lagi lihat-lihat alas kaki'],
+  [/jam|watch/i,'Aksesori kecil kadang justru jadi bagian yang paling menarik.','Jam tangan bisa jadi satu-satunya aksesori dalam outfit yang simpel.','Buat yang sedang cari jam tangan'],
+  [/setelan|one set|oneset/i,'Setelan nggak harus selalu dipakai satu pasang.','Kalau modelnya sesuai, bagian atas dan bawah bisa dicoba dengan isi lemari lain.','Kalau sedang mencari setelan']
  ];
- const bofu=[
-  label+'. Lihat modelnya, yuk.',
-  'Lagi cari '+type.toLowerCase()+'? Ini '+label+'.',
-  'Masukkan '+label+' ke wishlist kalau suka modelnya.',
-  label+'. Cek pilihan produknya.',
-  'Pilihan hari ini: '+label+'.',
-  'Suka modelnya? '+label+'. Lihat produknya.'
- ];
- const body=(channel:Platform,i:number)=>{
-  if(copyFunnelStage(channel,i)==='bofu')return bofu[i];
-  return [mofu[i],i===0||i===1||i===4?suggestion:'',channel==='facebook'&&i===0?'Cek modelnya, ya.':''].filter(Boolean).join(' ');
- };
+ const chosen=angles.find(([pattern])=>pattern.test(kind));
+ const opening=chosen?.[1]??'Model yang simpel pun bisa punya detail menarik.';
+ const pairing=chosen?.[2]??'Pilihan model tetap soal selera masing-masing.';
+ const decision=chosen?.[3]??'Kalau sedang mencari model seperti ini';
+ const mofu=[detailLine,opening+' '+short+'.',short+' — '+pairing,detail?short+'. Fokusnya di '+detail+'.':short+'. '+opening,pairing+' '+short+'.',short+'. '+(chosen?pairing:'Lihat bentuk dan modelnya.')];
+ const bofu=[short+'. Lihat modelnya di etalase.',decision+'? '+short+'.',detail?detailLine+' Lihat pilihan produknya.':short+'. Cek modelnya.',short+' — kalau model ini yang kamu cari, lihat produknya.',decision+', '+short+' bisa masuk daftar pilihan.',short+'. Lihat detailnya di tautan produk.'];
+ const body=(channel:Platform,i:number)=>copyFunnelStage(channel,i)==='bofu'?bofu[i]:mofu[i];
  const suffix=(a:string[])=>'\n\n'+uniq(a).join(' ');
  const shopee=Array.from({length:6},(_,i)=>{
   const selected=uniq([identity,brand]);
@@ -88,7 +91,7 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
   const s=suffix(selected);const prefix=['','Lihat ','Cek ','Pilihan ','Referensi ','Ide '][i];
   return clip(prefix+label,150-s.length)+s;
  });
- const instagram=Array.from({length:6},(_,i)=>(copyFunnelStage('instagram',i)==='bofu'?(i===1?'Lagi cari '+type.toLowerCase()+'? '+label+'.':'Masuk wishlist nggak? '+label+'.'):body('instagram',i))+' Cek link di bio, ya.'+suffix([identity,...next.filter(t=>t!==brand).slice(0,1)]));
+ const instagram=Array.from({length:6},(_,i)=>body('instagram',i).replace(/(?: Lihat modelnya di etalase\.| Lihat pilihan produknya\.| Cek modelnya\.| Lihat detailnya di tautan produk\.|, lihat produknya\.)$/,'')+(copyFunnelStage('instagram',i)==='bofu'?' Link produk ada di bio.':'')+suffix([identity,...next.filter(t=>t!==brand).slice(0,1)]));
  const facebook=Array.from({length:6},(_,i)=>body('facebook',i)+suffix([identity,...next.filter(t=>t!==brand).slice(0,3),brand]));
  const tiktok=Array.from({length:6},(_,i)=>body('tiktok',i)+suffix([identity,...next.filter(t=>t!==brand).slice(0,3),brand]));
  // Keep specific tags first; rotate only the remaining relevant tags.
