@@ -223,6 +223,51 @@ async function authorizeMessages(revision:number,provider:string){
  return {token:verified.credentials.token,account:provider==='facebook'?PAGE:IG,graph:GRAPH,scopes:verified.scopes};
 }
 const messageCallback='https://iwpnvfoyjxhgaiegnaza.supabase.co/functions/v1/ootd-social/webhook';
+async function publishPinterest(ticket:string){
+ if(!uuid(ticket))return false;
+ const claim=await db.from('ootd_pinterest_jobs').update({state:'sending'}).eq('ticket',ticket).eq('state','queued')
+  .gte('created_at',new Date(Date.now()-15*60_000).toISOString()).select('*').maybeSingle();
+ if(claim.error||!claim.data)return false;
+ const job=claim.data;
+ let sending=false;
+ try{
+  const [session,connection,product,photo]=await Promise.all([
+   db.rpc('ootd_pinterest_board_session'),
+   db.from('ootd_pinterest_connection').select('board_id,publishing_enabled').eq('id',true).single(),
+   db.from('products').select('status,deleted_at,affiliate_url').eq('id',job.product_id).single(),
+   db.from('product_images').select('id').eq('product_id',job.product_id).eq('url',job.image_path).like('alt','Visual AI:%').limit(1).maybeSingle(),
+  ]);
+  if(session.error||!session.data?.token||session.data.revision!==job.connection_revision||
+    !connection.data?.publishing_enabled||connection.data.board_id!==job.board_id)throw Error('connection_changed');
+  if(product.error||product.data?.status!=='active'||product.data.deleted_at||!photo.data||
+    (job.stage==='BOFU'&&product.data.affiliate_url!==job.destination))throw Error('product_changed');
+  const signed=await db.storage.from('fashion-images').createSignedUrl(job.image_path,1800);
+  if(signed.error||!signed.data?.signedUrl)throw Error('photo_unavailable');
+  const afternoon=new Date(job.slot).getUTCHours()===9;
+  const title=job.stage==='TOFU'?'Inspirasi outfit modest: ':job.stage==='BOFU'?'Pilihan outfit modest: ':afternoon?'Ide warna outfit: ':'Ide padu padan outfit: ';
+  const description=job.stage==='TOFU'?'Simpan ide outfit ini untuk referensi gaya modest.':job.stage==='BOFU'?'Lihat detail produk dan cek pilihan warna di toko. Tautan afiliasi.':afternoon?'Ambil inspirasi dari warna pada foto dan padukan dengan aksesori bernuansa netral.':'Coba padukan dengan aksesori sederhana agar detail produk tetap terlihat.';
+  sending=true;
+  const response=await fetch('https://api.pinterest.com/v5/pins',{
+   method:'POST',redirect:'error',signal:AbortSignal.timeout(18000),
+   headers:{Authorization:'Bearer '+session.data.token,'Content-Type':'application/json'},
+   body:JSON.stringify({board_id:job.board_id,title:(title+job.product_name).slice(0,100),
+    description:(job.product_name+'. '+description).slice(0,500),alt_text:('Foto editorial '+job.product_name).slice(0,500),
+    link:job.destination,media_source:{source_type:'image_url',url:signed.data.signedUrl}})
+  });
+  if(!response.ok){
+   if(response.status<500) sending=false;
+   throw Error('pinterest_http_'+response.status);
+  }
+  const pin=await response.json();
+  if(typeof pin.id!=='string'||!/^[0-9]{1,32}$/.test(pin.id))throw Error('confirmation_missing');
+  await db.from('ootd_pinterest_jobs').update({state:'published',remote_id:pin.id}).eq('slot',job.slot).eq('state','sending');
+ }catch(e){
+  const code=e instanceof Error&&/^(connection_changed|product_changed|photo_unavailable|confirmation_missing|pinterest_http_[0-9]{3})$/.test(e.message)?e.message:'worker_error';
+  await db.from('ootd_pinterest_jobs').update({state:sending?'unknown':'failed',error_code:code}).eq('slot',job.slot).eq('state','sending');
+ }
+ return true;
+}
+
 Deno.serve(async req=>{
  if(new URL(req.url).pathname.endsWith('/ootd-social/webhook'))return messageWebhook(db,req,PAGE,IG);
  const origin=req.headers.get('origin')||'',headers:Record<string,string>={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
@@ -298,6 +343,8 @@ Deno.serve(async req=>{
    // Do not reveal work IDs, credentials, signed URLs, or the ticket itself.
    return respond(result.processed?200:403,{accepted:result.processed});
   }
+  const pinterestTicket=req.headers.get('x-ootd-pinterest-ticket');
+  if(pinterestTicket){const accepted=await publishPinterest(pinterestTicket);return respond(accepted?200:403,{accepted});}
   const token=req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];if(!token)return respond(401,{error:'Sesi tidak sah.'});
   const client=createClient(url,key,{...opts,global:{headers:{Authorization:'Bearer '+token}}});
   const user=await client.auth.getUser(token);if(user.error||!user.data.user)return respond(401,{error:'Sesi tidak sah.'});
@@ -386,7 +433,17 @@ Deno.serve(async req=>{
    if(saved.error||!saved.data)return respond(409,{error:'Koneksi Pinterest berubah. Muat ulang daftar board.'});
    return respond(200,saved.data);
   }
-  if(b.action==='pinterest_status'){const c=await db.from('ootd_pinterest_connection').select('state,username,account_type,expires_at,checked_at,board_id,board_name').eq('id',true).single();if(c.error)throw Error('pinterest_status_failed');return respond(200,{connection:c.data,oauth_config:await oauthPublicConfig(db,'pinterest')});}
+  if(b.action==='pinterest_schedule_save'){
+   if(typeof b.enabled!=='boolean')return respond(400,{error:'Pengaturan jadwal tidak valid.'});
+   // Public publishing is enabled only after Pinterest grants Standard access.
+   if(b.enabled&&env('OOTD_PINTEREST_STANDARD_ACCESS')!=='true')return respond(409,{error:'Aktifkan akses Standard Pinterest untuk menerbitkan Pin publik.'});
+   let update=db.from('ootd_pinterest_connection').update({publishing_enabled:b.enabled}).eq('id',true);
+   if(b.enabled)update=update.eq('state','valid').not('board_id','is',null).gt('expires_at',new Date().toISOString());
+   const saved=await update.select('id').maybeSingle();
+   if(saved.error||!saved.data)return respond(409,{error:'Pilih board publik dan pastikan akun Pinterest terhubung.'});
+   return respond(200,{saved:true});
+  }
+  if(b.action==='pinterest_status'){const c=await db.from('ootd_pinterest_connection').select('state,username,account_type,expires_at,checked_at,board_id,board_name,publishing_enabled').eq('id',true).single();if(c.error)throw Error('pinterest_status_failed');return respond(200,{connection:c.data,oauth_config:await oauthPublicConfig(db,'pinterest')});}
   if(b.action==='pinterest_disconnect'){const c=await db.from('ootd_pinterest_connection').select('revision,secret_id').eq('id',true).single();if(c.error)throw Error('pinterest_status_failed');const saved=await db.rpc('ootd_pinterest_disconnect',{p_expected:c.data.revision});if(saved.error||saved.data!==true)throw Error('pinterest_connection_changed');return respond(200,{connection:{state:'disconnected'},oauth_config:await oauthPublicConfig(db,'pinterest')});}
   if(b.action==='threads_status'){const snapshot=await threadsAction(db,b);return respond(200,{...snapshot,oauth_config:await oauthPublicConfig(db,'threads'),health:await healthStatus('threads')});}
   if(typeof b.action==='string'&&b.action.startsWith('threads_')){try{return respond(200,await threadsAction(db,b));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed'});}}
