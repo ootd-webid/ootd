@@ -426,12 +426,14 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.match(await field.inputValue(),/#OutfitOfTheDeen/);
  assert.ok((await field.inputValue()).includes('#ProdukFixture'));
   assert.doesNotMatch(await field.inputValue(),/#afiliasi\b/i);
+  assert.ok((await field.inputValue()).trim().split(/\s+/).length>=12);
  await page.getByRole('button',{name:'Facebook',exact:true}).click();
  const fb=await field.inputValue();
  assert.ok(fb.endsWith(item.affiliate_url));
   assert.doesNotMatch(fb,/#afiliasi\b/i);
  await page.getByRole('button',{name:'Instagram',exact:true}).click();
  assert.match(await field.inputValue(),/link di bio/i);
+  assert.doesNotMatch(await field.inputValue(),/#afiliasi\b/i);
  await page.getByRole('button',{name:'Shopee Video',exact:true}).click();
  assert.equal(await field.inputValue(),initial);
  assert.equal(captionCount,0,'switching tabs never consumes generation quota');
@@ -440,6 +442,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),initial);
  const next=await field.inputValue();
  assert.ok(next!==initial&&next.length<=150,'successful copy rotates to an immediately ready version');
+  assert.doesNotMatch(next,/#afiliasi\b/i);
  await page.waitForFunction(()=>document.querySelector('#affiliate-content')?.getAttribute('data-caption-revision')==='1');
  await page.getByRole('button',{name:'Buat ulang caption',exact:true}).click();
  assert.notEqual(await field.inputValue(),next);
