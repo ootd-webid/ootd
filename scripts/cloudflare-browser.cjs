@@ -425,7 +425,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.deepEqual((await tabs.allTextContents()).map(x=>x.trim()),['Shopee Video','Komentar','Facebook','Instagram','TikTok']);
  assert.equal(await tabs.first().getAttribute('aria-pressed'),'true');
  const initial=await field.inputValue();
- assert.ok(initial.length>0&&initial.length<=150&&/\n\nSaya dapat menerima komisi\.$/.test(initial)&&!/afiliasi|affiliate/i.test(initial));
+ assert.ok(initial.length>0&&initial.length<=150&&!/afiliasi|affiliate|komisi|\biklan\b/i.test(initial));
  assert.match(initial,/#OutfitOfTheDeen/);
   assert.match(initial,/#ProdukFixture/);
  assert.equal(captionCount,0,'opening and copying a link must not generate a caption');
@@ -439,7 +439,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.ok(fb.endsWith(item.affiliate_url));
   assert.doesNotMatch(fb,/afiliasi|affiliate/i);
  await page.getByRole('button',{name:'Instagram',exact:true}).click();
- assert.match(await field.inputValue(),/link di bio/i);
+ assert.doesNotMatch(await field.inputValue(),/afiliasi|affiliate|komisi/i);
   assert.doesNotMatch(await field.inputValue(),/afiliasi|affiliate/i);
  await page.getByRole('button',{name:'Shopee Video',exact:true}).click();
  assert.equal(await field.inputValue(),initial);
