@@ -8,6 +8,10 @@ on:
         description: 'Read-only legacy master compression pilot (one video; no uploads)'
         type: boolean
         default: false
+      legacy_stage:
+        description: 'Stage one verified candidate and rollback copy privately; no catalog replacement'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -28,7 +32,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   convert:
-    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.legacy_dry_run == true)
+    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && (inputs.legacy_dry_run == true || inputs.legacy_stage == true))
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -74,7 +78,7 @@ jobs:
         if: matrix.lane == 'story'
         run: node scripts/story-artwork.mjs
   legacy-audit:
-    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.legacy_dry_run == true
+    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.legacy_dry_run == true || inputs.legacy_stage == true)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -94,4 +98,14 @@ jobs:
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
       - name: Verify one master and test local compression
-        run: node scripts/drive-video-mp4.mjs --legacy-dry-run
+        env:
+          LEGACY_STAGE: ${{ inputs.legacy_stage }}
+          LEGACY_DRY_RUN: ${{ inputs.legacy_dry_run }}
+        run: |
+          if [ "$LEGACY_STAGE" = true ] && [ "$LEGACY_DRY_RUN" = true ]; then
+            echo 'Choose only one legacy mode.'; exit 1
+          elif [ "$LEGACY_STAGE" = true ]; then
+            node scripts/drive-video-mp4.mjs --legacy-stage
+          else
+            node scripts/drive-video-mp4.mjs --legacy-dry-run
+          fi
