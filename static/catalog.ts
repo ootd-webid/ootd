@@ -1,4 +1,5 @@
 import type {Product,Look} from '../lib/catalog-types';
+import {cardTitle} from '../lib/storefront-labels';
 import {visibleLooks} from '../lib/catalog-integrity';
 import {rankRelated} from '../lib/recommendations';
 import {parseStorefrontSettings,storefrontDefaults} from '../lib/storefront-config';
@@ -7,7 +8,7 @@ const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPAB
 type Category={id:string;name:string;slug:string};
 export const emptyCatalog={...storefrontDefaults,categories:[] as Category[],products:[] as Product[],looks:[] as Look[],failed:false};
 export type PublicCatalog=typeof emptyCatalog&{initialReceived?:number};
-const cacheKey='ootd-public-catalog-v3',cacheLifetime=120_000;
+const cacheKey='ootd-public-catalog-v4',cacheLifetime=120_000;
 export function readCatalogCache():PublicCatalog|null{
  if(!url||!key)return null;
  try{
@@ -47,7 +48,7 @@ async function edgeCatalog(slug?:string):Promise<FirstPage|null>{
   return Array.isArray(d.categories)&&Array.isArray(d.products)&&Array.isArray(d.settings)&&Number.isInteger(d.received)&&d.received>=d.products.length&&d.received<=(slug?1:firstCatalogSize)?d:null;
  }catch{return null;}
 }
-function asProduct(p:ProductRow):Product{return {...p,popularity:0,product_images:[...p.product_images].sort((a,b)=>a.position-b.position)};}
+function asProduct(p:ProductRow):Product{return {...p,name:cardTitle(p.name),popularity:0,product_images:[...p.product_images].sort((a,b)=>a.position-b.position)};}
 export function readInitialCatalog(slug:string|null):PublicCatalog|null{
  try{
   const node=document.getElementById('ootd-initial-catalog');if(!node)return null;
