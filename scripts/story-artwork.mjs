@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 
 const origin='https://iwpnvfoyjxhgaiegnaza.supabase.co';
@@ -40,4 +41,17 @@ async function run(){
  if(failed)throw Error('story_batch_deferred');
 }
 
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{await run();}catch(e){console.error('Story worker stopped: '+(String(e?.message).match(/^story_[a-z0-9_]{1,60}$/)?.[0]??'story_worker_failed'));process.exitCode=1;}
+async function selfTest(){
+ const id='00000000-0000-4000-8000-000000000001';
+ for(const [kind,mime] of [['photo','image/jpeg'],['video','video/mp4']]){
+  const original=Buffer.from([1,7,11,3]);
+  await copyStoryMedia({id,lease:id,kind},async()=>original,async(action,headers,data)=>{
+   assert.equal(action,'story-upload');
+   assert.equal(headers['Content-Type'],mime);
+   assert.equal(data,original);
+  });
+ }
+ console.log('Story source media copy self-test passed.');
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{if(process.argv.includes('--self-test'))await selfTest();else await run();}catch(e){console.error('Story worker stopped: '+(String(e?.message).match(/^story_[a-z0-9_]{1,60}$/)?.[0]??'story_worker_failed'));process.exitCode=1;}
