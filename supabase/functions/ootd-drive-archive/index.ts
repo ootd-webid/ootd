@@ -129,8 +129,9 @@ async function legacyOriginal(req:Request,action:string){
    .eq('quality','original').eq('mime','video/mp4').eq('source_bucket','ootd-media-masters')
    .not('verified_at','is',null).like('archive_key','asset:%:video:%').order('archive_key').limit(100);
   if(r.error)throw Error('ledger_read');
-  const jobs=[];
+  const jobs=[];const deadline=Date.now()+30000;
   for(const row of r.data??[]){
+   if(Date.now()>deadline)throw Error('legacy_scan_timeout');
    if(!archiveVideoKey(row.archive_key)||!uuid(row.source_object_id)||!row.verified_at||!/^[a-f0-9]{64}$/.test(row.sha256??'')||
       !Number.isSafeInteger(Number(row.bytes))||Number(row.bytes)<16||Number(row.bytes)>videoMax)continue;
    const [,product,,asset]=row.archive_key.split(':');
