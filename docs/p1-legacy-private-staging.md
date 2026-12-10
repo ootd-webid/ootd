@@ -1,0 +1,11 @@
+# P1 closing — private legacy video staging
+
+This manual workflow is a staging gate, not a catalog migration. The SQL selector returns at most one original MP4 with a verified ledger, exact web-object identity and version, product revision, no retained publication/Story reference, no active media/Drive lease, and current aggregate storage under 700 MB. Only service_role may execute the selector. The selector may return no candidate when references or storage usage change.
+
+After the CI gate and deployment of the matching Drive Edge Function, run Social media renditions on main with `legacy_stage` enabled (and `legacy_dry_run` disabled). Normal scheduled lanes are skipped. The runner verifies the original master and the candidate's duration, aspect ratio, audio, frames, decoding and <=5 MiB size. The Edge Function rechecks the original Drive metadata, current source snapshot and digest, then saves exact old web bytes and the candidate in the existing private master bucket under `legacy-staging/`. Both are downloaded and rehashed. No upsert, deletion, product pointer update or public artifact is performed. The existing authenticated master policy rejects noncanonical paths; the anonymous restrictive policy rejects the bucket.
+
+The source revision and file digests are bound into the staging paths. A partial upload or changed snapshot must be reconciled before proceeding; do not blindly create another candidate. At most one asset may occupy the staging prefix at a time. This is a bounded private rollback preparation, not a tested catalog rollback or final storage saving. Staging temporarily increases storage; do not start a second asset until the first is reconciled.
+
+**Promotion remains disabled:** all heavy web objects are MP4 at canonical UUID paths, which are used as archive identities. Replacing the same path can serve stale CDN bytes; using a new UUID without mapping it can misassociate the original archive. A subsequent version-aware pointer/identity change and verified restoration procedure must be developed and tested before switching the catalog or removing the old object.
+
+No schedule or billing change. Do not use the staging bucket as a public download service.

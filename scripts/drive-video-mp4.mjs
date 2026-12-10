@@ -92,13 +92,14 @@ async function legacyDerivative(input,output){
  }
  throw Error('legacy_output_size');
 }
-async function legacyDryRun(){
- const {jobs}=await (await call('legacy-list')).json();
+async function legacyDryRun(stage=false){
+ const {jobs}=await (await call(stage?'legacy-stage-list':'legacy-list')).json();
  if(!Array.isArray(jobs)||jobs.length>1)throw Error('invalid_queue');
  if(!jobs.length){console.log('Legacy pilot: no candidate.');return;}
  const job=jobs[0];
  if(!/^asset:[a-f0-9-]{36}:video:[a-f0-9-]{36}$/.test(job.archive_key)||!/^[a-f0-9]{64}$/.test(job.sha256)||
     !Number.isSafeInteger(job.bytes)||job.bytes<16||job.bytes>limit||!Number.isSafeInteger(job.web_bytes)||job.web_bytes<=webLimit)throw Error('invalid_job');
+ if(stage&&!/^[a-f0-9]{64}$/.test(job.snapshot??''))throw Error('invalid_job');
  const dir=await mkdtemp(join(tmpdir(),'ootd-legacy-pilot-'));
  try{
   const r=await call('legacy-read',{'x-ootd-archive-key':job.archive_key,'x-ootd-archive-sha':job.sha256});
@@ -108,7 +109,13 @@ async function legacyDryRun(){
   const input=join(dir,'master.mp4'),output=join(dir,'derivative.mp4');
   await writeFile(input,bytes);
   const size=await legacyDerivative(input,output);
-  console.log('Legacy pilot: one verified master; candidate bytes='+size+'; potential reduction bytes='+(job.web_bytes-size)+'; no writes.');
+  if(stage){
+   const candidate=await readFile(output);
+   if(candidate.length!==size||size>webLimit)throw Error('legacy_output_size');
+   const receipt=await (await call('legacy-stage',{'x-ootd-archive-key':job.archive_key,'x-ootd-archive-sha':job.sha256,'x-ootd-legacy-snapshot':job.snapshot,'x-ootd-legacy-sha':sha(candidate),'Content-Type':'video/mp4','Content-Length':String(candidate.length)},candidate)).json();
+   if(receipt.staged!==true||receipt.web_unchanged!==true||receipt.backup_bytes!==job.web_bytes||receipt.candidate_bytes!==size)throw Error('legacy_stage_receipt');
+   console.log('Legacy stage: rollback bytes='+receipt.backup_bytes+'; candidate bytes='+size+'; both verified; catalog unchanged.');
+  }else console.log('Legacy pilot: one verified master; candidate bytes='+size+'; potential reduction bytes='+(job.web_bytes-size)+'; no writes.');
  }finally{await rm(dir,{recursive:true,force:true});}
 }
 async function run(){
@@ -157,4 +164,4 @@ async function selfTest(){
   console.log('Drive archive and legacy derivative self-tests passed.');
  }finally{await rm(dir,{recursive:true,force:true});}
 }
-try{if(process.argv.includes('--self-test'))await selfTest();else if(process.argv.includes('--legacy-dry-run'))await legacyDryRun();else await run();}catch(e){console.error('Drive archive converter stopped: '+(String(e?.message).match(/^(legacy_[a-z_]+|archive_http_[0-9]+|source_[a-z]+|invalid_queue|invalid_job|ffmpeg_failed|ffprobe_failed)$/)?.[0]??'conversion_failed'));process.exitCode=1;}
+try{if(process.argv.includes('--self-test'))await selfTest();else if(process.argv.includes('--legacy-stage'))await legacyDryRun(true);else if(process.argv.includes('--legacy-dry-run'))await legacyDryRun();else await run();}catch(e){console.error('Drive archive converter stopped: '+(String(e?.message).match(/^(legacy_[a-z_]+|archive_http_[0-9]+|source_[a-z]+|invalid_queue|invalid_job|ffmpeg_failed|ffprobe_failed)$/)?.[0]??'conversion_failed'));process.exitCode=1;}
