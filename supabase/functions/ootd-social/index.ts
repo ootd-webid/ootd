@@ -7,6 +7,7 @@ import {readEngagement} from './meta-engagement.ts';
 import {probeMetaCapabilities,probeStoryCapabilities} from './meta-capabilities.ts';
 import {scheduledPublication,transport,verifyInstagramHashtagComment} from './scheduled-publisher.ts';
 import {storyWorker} from './story-publisher.ts';
+import {facebookStoryReceiptMatches} from './story-adapter.ts';
 import {interpretRecovery} from './publication-recovery.ts';
 import {commentWorker,commentStatus} from './comment-worker.ts';
 import {messageWebhook,messageSetup} from './message-webhook.ts';
@@ -161,6 +162,25 @@ async function healthCheck(ticket:string){
        .eq('provider','meta').eq('ticket',ticket).not('claimed_at','is',null);
      }
     }catch{/* A capability observation is optional and never initiates a public send. */}
+    // Confirm only already acknowledged Facebook Story sends. Never issue a public POST.
+    try{
+     if(v.scopes.includes('pages_read_engagement')){
+      const pending=await db.from('ootd_story_jobs').select('queue_id,draft_revision,provider_post_id,updated_at')
+       .eq('state','uncertain').eq('error_code','story_receipt_pending').is('remote_id',null).not('provider_post_id','is',null)
+       .gte('slot',new Date(Date.now()-24*3600000).toISOString()).order('slot').limit(12);
+      if(!pending.error&&pending.data?.length){
+       const result=await transport(GRAPH,v.credentials.token).get(PAGE+'/stories',{fields:'post_id,status',limit:'100'});
+       for(const story of pending.data){
+        if(!facebookStoryReceiptMatches(result,story.provider_post_id))continue;
+        const latest=await db.from('ootd_social_connection').select('revision').eq('id',true).single();
+        if(latest.error||latest.data?.revision!==rev)break;
+        // Exact same queue/revision/receipt, with no other recovery having resolved it.
+        await db.from('ootd_story_jobs').update({state:'published',remote_id:story.provider_post_id,published_at:story.updated_at,error_code:null,updated_at:new Date().toISOString()})
+         .eq('queue_id',story.queue_id).eq('draft_revision',story.draft_revision).eq('provider_post_id',story.provider_post_id).eq('state','uncertain').eq('error_code','story_receipt_pending').is('remote_id',null);
+       }
+      }
+     }
+    }catch{/* Lack of a matching receipt remains uncertain. */}
     // Bounded backlog read-back using recorded comment IDs only; never create a second comment.
     // Prioritize unverified receipts over recent successful reads, and keep failures isolated.
     try{
