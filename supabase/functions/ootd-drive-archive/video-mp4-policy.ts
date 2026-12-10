@@ -22,3 +22,23 @@ export function legacyStageFolder(key:string,snapshot:string){
  const prefix='legacy-staging/'+product+'/'+asset+'.mp4';
  return {prefix,folder:prefix+'/'+snapshot};
 }
+
+const canonicalAsset=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+export function validatedArchiveAliases(value:unknown):ReadonlyMap<string,string>{
+ if(!value||typeof value!=='object'||Array.isArray(value))throw Error('legacy_alias_invalid');
+ const entries=Object.entries(value);
+ const result=new Map<string,string>(),originals=new Set<string>();
+ for(const [id,original] of entries){
+  if(!canonicalAsset.test(id)||typeof original!=='string'||!canonicalAsset.test(original)||id===original||originals.has(original))throw Error('legacy_alias_invalid');
+  result.set(id,original);originals.add(original);
+ }
+ for(const original of originals)if(result.has(original))throw Error('legacy_alias_chain');
+ return result;
+}
+export function resolvedArchiveKey(product:string,asset:{kind:string;asset_id:string},aliases:ReadonlyMap<string,string>){
+ const original=asset.kind==='video'?aliases.get(asset.asset_id):undefined;
+ return 'asset:'+product+':'+asset.kind+':'+(original??asset.asset_id);
+}
+export function aliasArchiveIsOriginal(row:any,product:string,original:string){
+ return row?.product_id===product&&row.archive_key==='asset:'+product+':video:'+original&&row.quality==='original'&&row.source_bucket==='ootd-media-masters'&&row.source_path===product+'/'+original+'-video-master'&&canonicalAsset.test(row.source_object_id??'')&&row.mime==='video/mp4'&&typeof row.verified_at==='string'&&row.verified_at.length>0&&/^[a-f0-9]{64}$/.test(row.sha256??'')&&Number.isSafeInteger(Number(row.bytes))&&Number(row.bytes)>0&&typeof row.drive_id==='string'&&row.drive_id.length>0;
+}
