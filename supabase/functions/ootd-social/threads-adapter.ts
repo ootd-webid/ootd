@@ -11,7 +11,11 @@ export function threadsText(body:string,link:string){
  if(threadsPublicText(full).length>500)throw Error('threads_caption_too_long');
  return full;
 }
-export function threadsPublicText(text:string){return text.replace(/https?:\/\/\S+|#[\p{L}\p{N}_]+|\b(?:afiliasi|affiliate)\b/giu,part=>/^https?:/i.test(part)?part:/^#afiliasi$/i.test(part)?'Saya dapat menerima komisi.':/afiliasi|affiliate/i.test(part)?'':part).replace(/[ \t]+$/gm,'').trim();}
+export function threadsPublicText(text:string){
+ const commercial=/#afiliasi(?![\p{L}\p{N}_])/iu.test(text.replace(/https?:\/\/\S+/gi,''));
+ const body=text.replace(/https?:\/\/\S+|#[\p{L}\p{N}_]+|\b(?:afiliasi|affiliate)\b/giu,part=>/^https?:/i.test(part)?part:/afiliasi|affiliate/i.test(part)?'':part).replace(/[ \t]+$/gm,'').replace(/\n{3,}/g,'\n\n').trim();
+ return commercial?'Iklan\n\n'+body:body;
+}
 function knownContainerStatus(value:unknown){return ['FINISHED','IN_PROGRESS','PUBLISHED','EXPIRED','ERROR'].includes(String(value))?String(value):'UNKNOWN';}
 export type ThreadsVideoCheckpoint={container?:string;save:(container:string)=>Promise<void>};
 export function threadsRetryReason(code:string){return ['media_probe_network','media_unavailable','social_rendition_pending','media_lookup_failed','catalog_lookup_failed'].includes(code)?'threads_network_error':code;}
