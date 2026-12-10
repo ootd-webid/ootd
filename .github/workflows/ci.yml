@@ -289,7 +289,7 @@ jobs:
       - name: Cloudflare Worker assets build
         if: steps.scope.outputs.docs_only != 'true'
         run: npm run build:cloudflare
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         if: steps.scope.outputs.docs_only != 'true'
         id: chromium
         with:
