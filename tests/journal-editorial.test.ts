@@ -24,3 +24,16 @@ test('new Journal permits a relevant subset but rejects mixing unrelated menswea
  assert.equal(parseJournal({...value,product_ids:[koko.id,sport.id]},[koko,sport],[]),null);
  assert.ok(parseJournal({...value,product_ids:[sport.id]},[koko,sport],[]));
 });
+
+import {journalCohort,journalValidationIssue} from '../supabase/functions/ootd-caption/journal-editorial';
+test('coherent cohort removes unrelated hijab when menswear dominates',()=>{
+ const men=[{id:'k1',name:'Koko Zeintin'},{id:'k2',name:'Koko Ammaz'},{id:'p',name:'Peci Purboyo'}];
+ assert.deepEqual(journalCohort([{id:'h',name:'Hijab sport'},...men]),men);
+ assert.deepEqual(journalCohort([p]),[p]);
+});
+test('journal diagnostics distinguish invalid excerpt, short body and missing product IDs',()=>{
+ assert.equal(journalValidationIssue({...value,excerpt:'Pendek'},[p],[]),'journal_excerpt_length');
+ assert.equal(journalValidationIssue({...value,body:'Singkat'},[p],[]),'journal_body_length');
+ assert.equal(journalValidationIssue({...value,product_ids:[]},[p],[],true),'journal_product_set_invalid');
+ assert.equal(journalValidationIssue(value,[p],[]),null);
+});

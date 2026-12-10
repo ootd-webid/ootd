@@ -4,7 +4,7 @@ import {naturalVoice,editorialPolicy,platformGuidance,titleInstruction,contentAn
 import {acceptableContent,variationGuidance,nextContentAngle,repeatedOpening} from './content-quality.ts';
 import {cleanDescription} from './clean-description.ts';
 import {importedProduct,importPrompt} from './product-import.ts';
-import {journalPrompt,parseJournal} from './journal-editorial.ts';
+import {journalPrompt,parseJournal,journalCohort,journalValidationIssue} from './journal-editorial.ts';
 import {expandProductDescription,stripLegacyDescription,contextualDraft} from './catalog-description.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {formatCaption,isPlatform,platformNames,type Platform} from './format.ts';
@@ -184,10 +184,12 @@ async function generateThreads(ticket:string,refresh=false){
    if(provider!=='openai'&&provider!=='gemini'){reason='provider_missing';throw Error(reason);}
    return {output,provider};
   }
-  let {output,provider}=await requestDraft(prompt);
-  if(hasBureaucraticThreadsVoice(output.caption)||!respectsFunnel(output.caption,plan,commercial)||!acceptableContent(output.caption,q.recent)){
-   ({output,provider}=await requestDraft(prompt+' Hasil pertama ditolak. Tulis ulang dari nol, pendek dan enak diucapkan; buang gaya laporan, pola pembuka lama dan kalimat pengisi. Pertahankan fakta dan tahap funnel.'));
+  let draft:Awaited<ReturnType<typeof requestDraft>>|null=null;
+  try{draft=await requestDraft(prompt);}catch(e){if(reason!=='threads_caption_invalid'||!(e instanceof SyntaxError||e instanceof Error&&e.message.startsWith('threads_caption_invalid')))throw e;}
+  if(!draft||hasBureaucraticThreadsVoice(draft.output.caption)||!respectsFunnel(draft.output.caption,plan,commercial)||!acceptableContent(draft.output.caption,q.recent)){
+   draft=await requestDraft(prompt+' Hasil pertama ditolak. JSON harus berisi caption 60–220 karakter dan topic 1–50 karakter, hanya huruf, angka, spasi atau tanda hubung. Tulis ulang dari nol; pertahankan fakta dan tahap funnel.');
   }
+  const {output,provider}=draft;
   if(hasBureaucraticThreadsVoice(output.caption)||!respectsFunnel(output.caption,plan,commercial)||(commercial&&!supportedCatalogClaims(output.caption.split(/\n\s*#afiliasi\b/i)[0],JSON.stringify(q.product)))||!acceptableContent(output.caption,q.recent)){reason='threads_quality_rejected';throw Error(reason);}
   if(refresh)return await refreshFinish(ticket,q.refresh_job,output,provider,null);
   const finished=await admin.rpc('ootd_threads_generation_finish',{run_ticket:ticket,body:output.caption,topic_value:output.topic,ai_provider:provider,reason:null});
@@ -235,16 +237,20 @@ async function generateJournal(ticket:string,refresh=false){
   if(!Array.isArray(q.products)||!q.products.length){reason='no_catalog_products';throw Error(reason);}
   const seasonal=await contentContext(q.slot),selected=await model(),thinkingConfig=fastThinking(selected);
   const plan=readContentPlan(q.content_plan,false,'mofu');
-  const exact=refresh&&q.engine_version!=='2.1';
-  const prompt=journalPrompt(q.products,q.recent??[],seasonalHint(seasonal),exact)+funnelPrompt(plan,false)+(refresh?' Pilih tema yang benar-benar koheren dan sudut berbeda dari versi lama. Gunakan hanya ID yang tersedia.':'');
+  const legacyExact=refresh&&q.engine_version!=='2.1';
+  const products=refresh&&!legacyExact?journalCohort(q.products):q.products;
+  const exact=refresh;
+  const prompt=journalPrompt(products,q.recent??[],seasonalHint(seasonal),exact)+funnelPrompt(plan,false)+(refresh?' Pilih tema yang benar-benar koheren dan sudut berbeda dari versi lama. Gunakan hanya ID yang tersedia.':'');
   const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.5,maxOutputTokens:1800,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
   if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
   const data=await response.json(),candidate=data.candidates?.[0];
   if(data.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','RECITATION','MAX_TOKENS'].includes(candidate?.finishReason)){reason='journal_provider_rejected';throw Error(reason);}
   const raw=candidate?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
   reason='journal_validation_failed';
-  const reviewed=await editorialReview(prompt,raw,1800);
-  const output=parseJournal(parseOutput(reviewed.raw),q.products,q.recent??[],exact),provider=reviewed.provider;
+  const reviewed=await editorialReview(prompt+' Pertahankan artikel lengkap minimal 280 kata, jangan ringkas. Salin UUID persis, excerpt 85–140 karakter, minimal dua subjudul ##. Jangan menyalin judul sebelumnya.',raw,1800);
+  const reviewedValue=parseOutput(reviewed.raw);
+  reason=journalValidationIssue(reviewedValue,products,q.recent??[],exact)??'journal_editorial_quality_rejected';
+  const output=parseJournal(reviewedValue,products,q.recent??[],exact),provider=reviewed.provider;
   if(!output||!acceptableContent(output.title+' '+output.excerpt,[])||!respectsFunnel(output.title+' '+output.excerpt+' '+output.body,plan,false)||!['openai','gemini'].includes(provider??''))throw Error(reason);
   reason='journal_store_failed';
   if(refresh){
