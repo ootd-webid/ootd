@@ -35,10 +35,10 @@ export function productDetailParagraphs(name:string,note:string,maxLength=3000):
  if(titleLike&&!/\b(?:bukan|tanpa|tidak|mirip|alternatif)\b/i.test(raw)){
   // This narrowly scoped pattern matches the complete old supplier title, not arbitrary mukena products.
   if(/^mukena\s+silk\s+premium\s+dewasa\s+jumbo\s+2\s*in\s*1\s+(?:sleting|resleting|ritsleting)\s+dagu\s+set\s+tas\s+cantik\s+renda\s+mewah\s+mukena\s+maxmara\s+silk$/i.test(source)){
-   return ['Mukena dewasa ukuran jumbo model 2in1 berbahan Maxmara silk dengan aksen renda yang memberikan kesan elegan pada tampilannya. Desain ritsleting di bagian dagu memudahkan saat mengenakan dan melepas mukena.','Dilengkapi tas untuk menyimpan mukena agar lebih praktis dibawa saat bepergian. Pilihan untuk kebutuhan salat sehari-hari maupun dibawa ke masjid.'];
+   return ['Mukena dewasa ukuran jumbo, model 2in1 berbahan Maxmara silk. Ada detail renda dan ritsleting di bagian dagu.','Satu set dengan tas penyimpanan.'];
   }
   if(/^(?:jilbab|hijab|kerudung)\s+bergo\s+(?:bahan|berbahan)\s+rayon\s+viscose$/i.test(source)){
-   return ['Jilbab bergo berbahan rayon viscose dengan model hijab instan yang praktis dikenakan tanpa perlu menata lilitan kain. Bahan rayon viscose dikenal memiliki karakter kain yang cenderung jatuh, sehingga dapat menjadi pertimbangan saat memilih hijab untuk aktivitas sehari-hari.'];
+   return ['Jilbab bergo berbahan rayon viscose. Model instan yang bisa langsung dikenakan tanpa perlu menata lilitan kain.'];
   }
  }
  return base?base.split(/\n\n/):[];
