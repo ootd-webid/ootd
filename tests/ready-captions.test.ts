@@ -21,7 +21,10 @@ test('ready packs cover every channel and contain grounded identity, specific ty
  assert.ok(pack.instagram.every(v=>v.includes('link di bio')&&(v.match(/#[\p{L}\p{N}_]+/gu)||[]).length===2));
  assert.ok(pack.facebook[0].match(/#/g)!.length>=7);
  assert.equal(pack.tiktok[0].match(/#/g)!.length,5);
- assert.ok(pack.comment[0].split(' ').length>10);
+ assert.ok(pack.comment[0].split(' ').length>=16);
+ assert.ok(pack.comment.every(v=>v.split(' ').length<=20&&v.includes('#OutfitOfTheDeen')&&!/#afiliasi\b/i.test(v)));
+ assert.equal(instagramComment('#AFILIASI #Gamis #gamis #Rok #OOTD #Tas','#Gamis #BusanaMuslim #Hijab #Fashion'),'#Rok');
+ assert.equal(instagramComment('#OOTD #Tas','#A #B #C #D #E'),'');
  const ig=instagramComment(pack.comment[0],pack.instagram[0]).split(' ');
  assert.equal(ig.length,3);assert.ok(ig.every(t=>!pack.instagram[0].toLowerCase().includes(t.toLowerCase())||!(pack.instagram[0].match(/#[\p{L}\p{N}_]+/gu)||[]).some(x=>x.toLowerCase()===t.toLowerCase())));
 });
