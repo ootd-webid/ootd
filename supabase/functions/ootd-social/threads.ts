@@ -128,6 +128,16 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
  const q=claim.data;const prewarm=q.prewarm===true;let sending=false;let savedVideoContainer:string|undefined;
  try{
   const s=await secret(db);const me=await threadsOAuthTransport('me',{fields:'id,username'},s.credentials.token);if(me.id!==s.account_id||String(me.username).toLowerCase()!==THREADS_USER)throw Error('threads_account_mismatch');
+  // Explicit missed-slot retry: read back this account's recent posts first.
+  // Never create a duplicate if the exact original payload already exists.
+  if(q.recovery_slot){
+   const normalize=(v:unknown)=>typeof v==='string'?v.replace(/\s+/g,' ').trim():'';
+   const after=Date.parse(q.slot)-60000;
+   const recent=await threadsOAuthTransport(s.account_id+'/threads',{fields:'id,text,timestamp',limit:'100',since:String(Math.floor(after/1000))},s.credentials.token);
+   if(!Array.isArray(recent.data)||recent.paging?.next||recent.data.some((p:any)=>!validId(p.id)||!Number.isFinite(Date.parse(p.timestamp))))throw Error('threads_recovery_readback_incomplete');
+   const matches=recent.data.filter((p:any)=>Date.parse(p.timestamp)>=after&&normalize(p.text)===normalize(q.caption));
+   if(matches.length>0)throw Error('threads_recovery_existing_match');
+  }
   const noncommercial=q.source==='auto'&&['conversation','education','interaction'].includes(q.style)&&q.content_kind==='text'&&!q.product_id&&q.affiliate_url==='';
   const media=noncommercial?[]:await assets(db,{...q,mode:'publish',queue_id:q.id,platform:'threads',comment_hashtags:[]});
   const t:ThreadsTransport={get:(p,v)=>threadsOAuthTransport(p,v,s.credentials.token),post:(p,v)=>threadsOAuthTransport(p,v,s.credentials.token,'POST'),wait:ms=>new Promise(resolve=>setTimeout(resolve,ms))};
