@@ -33,11 +33,12 @@ export function brandVoiceIssues(value:string):string[]{
  if(/^(?:memilih\s+.{1,60}\s+untuk agenda|aku suka ide\b|saat (?:merencanakan|memilih|menentukan)\b|produk ini merupakan\b)/i.test(body))issues.push('robotic_opening');
  if(/\b(?:disebut sebagai pilihan|menjadi pertimbangan|dapat menjadi pertimbangan|agenda mendatang|sesuai kebutuhan|berdasarkan (?:data|informasi)|cek detail produknya (?:sebelum|untuk melihat)|sebelum menentukan pilihan|rencana padu padan(?:mu)?|memberi aksen|memberikan kesan elegan|tampilan tetap seimbang|potongannya yang berbentuk|koleksi pakaian yang lebih fungsional)\b/i.test(body))issues.push('report_language');
   if(/\b(?:tercatat|katalog menyebut|dalam keterangan produk|belanja terencana|rencanakan belanja|rencana 12\.12|sebelum belanja 12\.12|untuk 12\.12|buat rencana 12\.12|pertimbangkan dulu apakah|alasan untuk mengecek detail|lemari pun tetap adem)\b/i.test(body))issues.push('editorial_report_or_forced_season');
+ if(/\b(?:pilihan (?:yang )?tepat|cocok untuk berbagai (?:acara|aktivitas)|menunjang penampilan|tampil (?:lebih )?percaya diri|wajib masuk wishlist|simpel dan elegan|rapi dan nyaman|perpaduan sempurna|sentuhan elegan|tak hanya.{0,55}tetapi juga|bukan hanya.{0,55}melainkan juga)\b/i.test(body))issues.push('generic_brochure');
  if((body.match(/\b(?:padu padan|padukan|pasangkan|tampilan|detail)\b/gi)||[]).length>=5)issues.push('repetitive_filler');
  return issues;
 }
 export function acceptableContent(value:string,recent:unknown):boolean{
- return brandVoiceIssues(value).length===0&&!containsUnsupportedPromotion(value)&&!repeatedContent(value,recent);
+ return brandVoiceIssues(value).length===0&&!containsUnsupportedPromotion(value)&&!repeatedContent(value,recent)&&!repeatedOpening(value,recent);
 }
 export const variationGuidance='Jangan pakai pola hook, isi, CTA yang sama terus. Ubah sudut dan ritme, bukan sinonim. Gunakan satu gagasan, kalimat yang enak diucapkan, dan buang setiap kalimat yang tidak menambah makna. Riwayat adalah contoh yang harus dihindari, bukan ditiru.';
 
