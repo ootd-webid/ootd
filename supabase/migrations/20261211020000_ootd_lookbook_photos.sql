@@ -164,3 +164,95 @@ begin
   end if;
  end loop;
 end $$;
+
+CREATE OR REPLACE FUNCTION ootd_private.social_media_refs(retain boolean)
+ RETURNS TABLE(bucket text, path text, purpose text, slot timestamp with time zone)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+ select distinct case when q.content_kind='reels' then 'product-videos' else 'fashion-images' end,
+ case when q.content_kind='photo' and coalesce(i.alt,'') like 'Visual AI:%' and coalesce(i.alt,'') not like 'Visual AI: Lookbook · %'
+      then case when cardinality(v.paths)=1 then v.paths[1] else x.path end else x.path end,
+ case when q.content_kind='reels' then 'reels' else 'feed' end,q.slot
+ from public.ootd_social_queue q
+ join public.products p on p.id=q.product_id
+ left join public.ootd_social_publications pub on pub.queue_id=q.id
+ cross join lateral unnest(q.media_paths) x(path)
+ left join public.product_images i on i.product_id=q.product_id and i.url=x.path
+ cross join lateral (select public.ootd_cover_social_media(q.product_id,q.content_kind) as paths) v
+ where q.content_kind in ('reels','photo','multi','stories')
+ and (
+  (q.state='draft' and q.archived_at is null and p.status='active' and p.deleted_at is null
+   and q.slot>=now()-interval '15 minutes' and q.slot<now()+interval '72 hours'
+   and (pub.state is null or pub.state in ('queued','preparing','retry','sending','submitted')))
+  or pub.state in ('queued','preparing','retry','sending','submitted','uncertain')
+  or (retain and (
+   (pub.state='published' and coalesce(pub.published_at,pub.updated_at)>now()-interval '1 hour')
+   or (pub.state='failed' and pub.updated_at>now()-interval '24 hours')
+   or (pub.state is null and q.state='draft' and q.archived_at is null and q.slot<now() and q.slot>now()-interval '24 hours')
+  ))
+ )
+ and (
+  (q.content_kind='reels' and x.path=any(coalesce(nullif(p.video_paths,'{}'),case when p.video_path is null then '{}'::text[] else array[p.video_path] end)))
+  or (q.content_kind<>'reels' and (i.url is not null or x.path=any(v.paths)))
+  or (retain and pub.state in ('queued','preparing','retry','sending','submitted','uncertain','published','failed'))
+ )
+ union
+ select distinct 'fashion-images'::text,
+ case when coalesce(i.alt,'') like 'Visual AI:%' and coalesce(i.alt,'') not like 'Visual AI: Lookbook · %' and cardinality(v.paths)=1 then v.paths[1] else x.path end,
+ 'feed'::text,q.slot
+ from public.ootd_threads_queue q
+ join public.products p on p.id=q.product_id and p.status='active' and p.deleted_at is null and p.affiliate_url=q.affiliate_url
+ cross join lateral unnest(q.media_paths) x(path)
+ left join public.product_images i on i.product_id=q.product_id and i.url=x.path
+ cross join lateral (select public.ootd_cover_social_media(q.product_id,'photo') as paths) v
+ where q.content_kind='photo'
+ and ((q.state in ('generating','queued','preparing') and q.slot>=now()-interval '15 minutes' and q.slot<now()+interval '72 hours')
+ or (q.state='failed' and q.error_code='social_rendition_pending' and q.remote_id is null and q.slot>now()-interval '24 hours')
+ or (retain and (q.state in ('sending','uncertain') or (q.state='published' and q.updated_at>now()-interval '1 hour'))))
+ and ((i.url is not null and (coalesce(i.alt,'') not like 'Visual AI:%' or i.alt like 'Visual AI: Lookbook · %')) or x.path=any(v.paths) or (coalesce(i.alt,'') like 'Visual AI:%' and coalesce(i.alt,'') not like 'Visual AI: Lookbook · %' and cardinality(v.paths)=1))
+
+
+ union
+ select distinct 'product-videos'::text,x.path,q.video_rendition_profile,q.slot
+ from public.ootd_threads_queue q
+ join public.products p on p.id=q.product_id
+ cross join lateral unnest(q.media_paths) x(path)
+ where q.content_kind='reels' and (
+  (p.status='active' and p.deleted_at is null and p.affiliate_url=q.affiliate_url
+   and x.path=any(coalesce(nullif(p.video_paths,'{}'),case when p.video_path is null then '{}'::text[] else array[p.video_path] end))
+   and ((q.state in ('generating','queued','preparing') and q.slot>=now()-interval '15 minutes' and q.slot<now()+interval '72 hours')
+    or (q.state='failed' and q.error_code='social_rendition_pending' and q.remote_id is null and q.slot>now()-interval '24 hours')))
+  or (retain and (q.state in ('sending','uncertain') or (q.state='published' and q.updated_at>now()-interval '1 hour')))
+ )
+ union
+ -- Prepare a replacement for recent unresolved legacy videos without changing their publication state.
+ select distinct 'product-videos'::text,x.path,'threads_video'::text,q.slot
+ from public.ootd_threads_queue q join public.products p on p.id=q.product_id
+ cross join lateral unnest(q.media_paths) x(path)
+ where q.content_kind='reels' and q.video_rendition_profile='reels'
+ and q.state in ('failed','uncertain') and q.updated_at>now()-interval '24 hours'
+ and q.remote_id is null and p.status='active' and p.deleted_at is null
+ and p.affiliate_url=q.affiliate_url
+ and x.path=any(coalesce(nullif(p.video_paths,'{}'),case when p.video_path is null then '{}'::text[] else array[p.video_path] end))
+$function$;
+
+-- The scheduler keeps its current caption, video and cooldown policy.
+do $$
+declare
+ definition text:=pg_get_functiondef('ootd_private.social_schedule_minute(timestamp without time zone)'::regprocedure);
+ old_photos text:=$old$select coalesce(array_agg(i.url order by i.position,i.id),'{}') into photos from public.product_images i where i.product_id=picked.id and i.url is not null and not exists(select 1 from public.ootd_social_queue q where split_part(q.platform,'_',1)=channel and i.url=any(q.media_paths));$old$;
+ new_photos text:=$new$select coalesce(array_agg(i.url order by last_use.slot asc nulls first,i.position,i.id),'{}') into photos
+    from public.product_images i
+    left join lateral (select max(q.slot) as slot from public.ootd_social_queue q
+     where q.product_id=picked.id and split_part(q.platform,'_',1)=channel and q.state<>'deleted'
+      and q.archived_at is null and i.url=any(q.media_paths)) last_use on true
+    where i.product_id=picked.id and i.alt like 'Visual AI: Lookbook · %'
+     and exists(select 1 from storage.objects o where o.bucket_id='fashion-images' and o.name=i.url);$new$;
+begin
+ if position(old_photos in definition)=0 then raise exception 'Unexpected social photo scheduler definition';end if;
+ definition:=replace(definition,old_photos,new_photos);
+ definition:=replace(definition,$old$when cardinality(photos)>1 then 'multi' when cardinality(photos)>0 then 'photo'$old$,$new$when cardinality(photos)>0 then 'photo'$new$);
+ execute definition;
+end $$;
