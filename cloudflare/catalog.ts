@@ -16,7 +16,6 @@ export async function catalog(request:Request,ctx?:Context,cache:EdgeCache|undef
  const u=new URL(request.url),slug=u.searchParams.get('slug'),category=u.searchParams.get('category');
  if(!['GET','HEAD'].includes(request.method)||u.pathname!=='/api/catalog'||[...u.searchParams.keys()].some(k=>k!=='slug'&&k!=='category')||u.searchParams.getAll('slug').length>1||u.searchParams.getAll('category').length>1||(slug!==null&&!validSlug(slug))||(category!==null&&!validSlug(category))||(slug!==null&&category!==null))return unavailable(400);
  const canonical=new URL('/api/catalog',u.origin);if(slug)canonical.searchParams.set('slug',slug);if(category)canonical.searchParams.set('category',category);
- canonical.searchParams.set('_v','4');
  const key=new Request(canonical,{method:'GET'});
  try{
   const hit=await cache?.match(key);
