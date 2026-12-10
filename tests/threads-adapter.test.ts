@@ -78,3 +78,11 @@ test('Threads pre-send media failures use supported bounded retry reason',()=>{
   assert.equal(threadsRetryReason(code),code);
  }
 });
+
+test('text readiness is double-checked before a public send',async()=>{
+ let polls=0,posts=0;
+ const t:ThreadsTransport={get:async()=>({status:++polls===1?'FINISHED':'IN_PROGRESS'}),post:async()=>{posts++;return {id:'42'};},wait:async ms=>assert.equal(ms,5000)};
+ await assert.rejects(prepareThreads(t,'1','Caption','OOTD','text',[]),/threads_container_processing/);
+ assert.equal(posts,1);assert.equal(polls,2);
+ assert.equal(threadsErrorDiagnostic(400,{error:{code:24,error_subcode:4279009}}).category,'media_not_found');
+});

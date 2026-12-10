@@ -55,12 +55,17 @@ export async function prepareFacebookStory(t:MetaTransport,page:string,mediaUrl:
   return fbId(result.post_id);
  };
 }
+export function facebookStoryReceiptMatches(result:unknown,postId:string){
+ if(!/^[0-9_]{1,100}$/.test(postId)||!result||typeof result!=='object')return false;
+ const rows=(result as {data?:unknown}).data;
+ return Array.isArray(rows)&&rows.some(row=>row&&typeof row==='object'&&typeof row.post_id==='string'&&row.post_id===postId&&typeof row.status==='string'&&row.status.toUpperCase()==='PUBLISHED');
+}
 export async function confirmFacebookStory(t:MetaTransport,page:string,postId:string){
  // Match the exact provider post ID. A missing/unknown receipt is not proof of failure.
  for(let i=0;i<3;i++){
   try{
    const result=await t.get(page+'/stories',{fields:'post_id,status',limit:'25'});
-   if(Array.isArray(result.data)&&result.data.some((row:{post_id?:unknown;status?:unknown})=>String(row.post_id)===postId&&row.status==='PUBLISHED'))return true;
+   if(facebookStoryReceiptMatches(result,postId))return true;
   }catch{/* No public retry after a send. */}
   if(i<2)await t.wait(2000);
  }

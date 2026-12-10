@@ -218,18 +218,17 @@ async function generateJournal(ticket:string,refresh=false){
   if(!Array.isArray(q.products)||!q.products.length){reason='no_catalog_products';throw Error(reason);}
   const seasonal=await contentContext(q.slot),selected=await model(),thinkingConfig=fastThinking(selected);
   const plan=readContentPlan(q.content_plan,false,'mofu');
-  const prompt=journalPrompt(q.products,q.recent,seasonalHint(seasonal))+funnelPrompt(plan,false)+(refresh?' Pertahankan semua ID produk katalog yang diberikan secara persis. Tulis artikel dengan sudut berbeda dari versi lama.':'');
+  const prompt=journalPrompt(q.products,q.recent??[],seasonalHint(seasonal),refresh)+funnelPrompt(plan,false)+(refresh?' Pertahankan semua ID produk katalog yang diberikan secara persis. Tulis artikel dengan sudut berbeda dari versi lama.':'');
   const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.5,maxOutputTokens:1800,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
   if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
   const data=await response.json(),candidate=data.candidates?.[0];
   if(data.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','RECITATION','MAX_TOKENS'].includes(candidate?.finishReason)){reason='journal_provider_rejected';throw Error(reason);}
   const raw=candidate?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
   reason='journal_validation_failed';
-  const output=parseJournal(parseOutput(raw),q.products,q.recent),provider=response.headers.get('x-ootd-ai-provider');
+  const output=parseJournal(parseOutput(raw),q.products,q.recent??[],refresh),provider=response.headers.get('x-ootd-ai-provider');
   if(!output||!respectsFunnel(output.title+' '+output.excerpt+' '+output.body,plan,false)||!['openai','gemini'].includes(provider??''))throw Error(reason);
   reason='journal_store_failed';
   if(refresh){
-   if(output.product_ids.length!==q.products.length||q.products.some((p:{id:string})=>!output.product_ids.includes(p.id)))throw Error('journal_product_changed');
    return await refreshFinish(ticket,q.refresh_job,output,provider,null);
   }
   const saved=await admin.rpc('ootd_journal_finish',{run_ticket:ticket,output,ai_provider:provider,reason:null});
