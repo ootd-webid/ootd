@@ -103,10 +103,10 @@ function response(v:unknown,status=200,studio=false){return Response.json(v,{sta
 const workflowIssuer='https://token.actions.githubusercontent.com',workflowAudience='ootd-social-media-renditions-v1';
 const workflowKeys=createRemoteJWKSet(new URL(workflowIssuer+'/.well-known/jwks'),{timeoutDuration:5000});
 const videoMax=25*1024*1024;
-async function authorizedWorkflow(req:Request){
+async function authorizedWorkflow(req:Request,manual=false){
  const jwt=req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_.-]+)$/)?.[1];
  if(req.headers.has('origin')||!jwt||jwt.length>8192)return false;
- try{const {payload}=await jwtVerify(jwt,workflowKeys,{issuer:workflowIssuer,audience:workflowAudience,algorithms:['RS256'],requiredClaims:['exp','iat','nbf'],maxTokenAge:'10m',clockTolerance:10});return trustedArchiveWorkflow(payload);}catch{return false;}
+ try{const {payload}=await jwtVerify(jwt,workflowKeys,{issuer:workflowIssuer,audience:workflowAudience,algorithms:['RS256'],requiredClaims:['exp','iat','nbf'],maxTokenAge:'10m',clockTolerance:10});return trustedArchiveWorkflow(payload)&&(!manual||payload.event_name==='workflow_dispatch');}catch{return false;}
 }
 async function boundedVideo(req:Request){
  const size=Number(req.headers.get('content-length'));
@@ -164,7 +164,68 @@ async function legacyOriginal(req:Request,action:string){
  if(blob.size!==Number(row.bytes)||await sha(blob)!==expected)throw Error('archive_checksum_mismatch');
  return new Response(blob,{headers:{'Content-Type':'video/mp4','Cache-Control':'no-store'}});
 }
+// Manual staging only: neither the catalog object nor its product pointer is mutated.
+const stageBucket='ootd-media-masters',stageLimit=5*1024*1024;
+async function stageSelection(key:string|null){
+ const r=await db.rpc('ootd_legacy_video_stage_candidate',{target_key:key});
+ if(r.error)throw Error('legacy_preflight_failed');
+ const j=r.data;
+ if(!j)return null;
+ if(!archiveVideoKey(j.archive_key)||!uuid(j.web_object_id)||!uuid(j.master_object_id)||typeof j.web_version!=='string'||!j.web_version||
+    typeof j.product_revision!=='string'||!/^[a-f0-9]{64}$/.test(j.sha256??'')||
+    !Number.isSafeInteger(j.web_bytes)||j.web_bytes<=stageLimit||j.web_bytes>videoMax||
+    !Number.isSafeInteger(j.master_bytes)||j.master_bytes<16||j.master_bytes>videoMax)throw Error('legacy_preflight_invalid');
+ const [,product,,asset]=j.archive_key.split(':');
+ if(j.web_path!==product+'/'+asset+'.mp4')throw Error('legacy_preflight_invalid');
+ const snapshot=await sha(new Blob([JSON.stringify([j.archive_key,j.sha256,j.master_bytes,j.master_object_id,j.web_path,j.web_object_id,j.web_version,j.web_bytes,j.product_revision])]));
+ return {...j,snapshot};
+}
+async function verifyPrivateStage(path:string,blob:Blob,hash:string){
+ const bucket=db.storage.from(stageBucket);
+ const uploaded=await bucket.upload(path,blob,{upsert:false,contentType:'video/mp4',cacheControl:'0'});
+ // A lost response or conflict is recoverable only by exact byte verification.
+ const stored=await bucket.download(path);
+ if(stored.error||!stored.data||stored.data.size!==blob.size||await sha(stored.data)!==hash)throw Error(uploaded.error?'legacy_stage_upload_failed':'legacy_stage_checksum_mismatch');
+}
+async function legacyStage(req:Request,action:string){
+ if(!await authorizedWorkflow(req,true))return response({error:'workflow_auth'},403);
+ if(action==='legacy-stage-list'){
+  const j=await stageSelection(null);
+  return response({jobs:j?[{archive_key:j.archive_key,sha256:j.sha256,bytes:j.master_bytes,web_bytes:j.web_bytes,snapshot:j.snapshot}]:[]});
+ }
+ const key=req.headers.get('x-ootd-archive-key')??'',expected=req.headers.get('x-ootd-archive-sha')??'',snapshot=req.headers.get('x-ootd-legacy-snapshot')??'',digest=req.headers.get('x-ootd-legacy-sha')??'';
+ if(action!=='legacy-stage'||!archiveVideoKey(key)||![expected,snapshot,digest].every(s=>/^[a-f0-9]{64}$/.test(s)))return response({error:'legacy_stage_invalid'},400);
+ const j=await stageSelection(key);
+ if(!j||j.snapshot!==snapshot||j.sha256!==expected)return response({error:'legacy_candidate_changed'},409);
+ const length=Number(req.headers.get('content-length'));
+ if(!Number.isInteger(length)||length<16||length>stageLimit)return response({error:'video_size'},400);
+ const candidate=await boundedVideo(req);
+ if(candidate.size>stageLimit||await sha(candidate)!==digest)throw Error('legacy_candidate_checksum');
+ // Confirm that the archived original is still the exact source verified by the runner.
+ const drive=new Drive(await token()),row=await drive.row(key);
+ if(!row||row.quality!=='original'||row.sha256!==expected||row.source_object_id!==j.master_object_id||Number(row.bytes)!==j.master_bytes)throw Error('legacy_master_changed');
+ const remote=await drive.get(row.drive_id);
+ if(!remote||remote.trashed||remote.appProperties?.ootdKey!==key||remote.mimeType!=='video/mp4'||remote.sha256Checksum!==expected||String(remote.size)!==String(j.master_bytes))throw Error('archive_checksum_mismatch');
+ const old=await db.storage.from('product-videos').download(j.web_path);
+ if(old.error||!old.data||old.data.size!==j.web_bytes||!mp4Signature(new Uint8Array(await old.data.slice(0,64).arrayBuffer())))throw Error('legacy_source_changed');
+ const backup=new Blob([old.data],{type:'video/mp4'}),backupHash=await sha(backup);
+ const current=await stageSelection(key);
+ if(!current||current.snapshot!==snapshot)throw Error('legacy_candidate_changed');
+ const prefix='legacy-staging/'+j.web_path,folder=prefix+'/'+snapshot;
+ const existing=await db.storage.from(stageBucket).list(prefix,{limit:2});
+ if(existing.error||existing.data.some(x=>x.name!==snapshot))throw Error('legacy_stage_already_exists');
+ await verifyPrivateStage(folder+'/rollback-'+backupHash+'.mp4',backup,backupHash);
+ // Never create a second candidate after an ambiguous result.
+ const files=await db.storage.from(stageBucket).list(folder,{limit:4});
+ if(files.error||files.data.some(x=>x.name!=='rollback-'+backupHash+'.mp4'&&x.name!=='candidate-'+digest+'.mp4'))throw Error('legacy_stage_already_exists');
+ await verifyPrivateStage(folder+'/candidate-'+digest+'.mp4',candidate,digest);
+ const final=await stageSelection(key);
+ if(!final||final.snapshot!==snapshot)throw Error('legacy_candidate_changed');
+ return response({staged:true,backup_bytes:backup.size,candidate_bytes:candidate.size,web_unchanged:true});
+}
+
 async function normalizeArchive(req:Request,action:string){
+ if(action==='legacy-stage-list'||action==='legacy-stage')return await legacyStage(req,action);
  if(!await authorizedWorkflow(req))return response({error:'workflow_auth'},403);
  if(action==='legacy-list'||action==='legacy-read')return await legacyOriginal(req,action);
  if(action==='list'){
