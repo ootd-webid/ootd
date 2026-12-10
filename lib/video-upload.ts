@@ -4,6 +4,7 @@ import {uploadVideoResumable,videoChunkSize,UploadFailure,type VideoBucket} from
 export type TransferProgress={sent:number;total:number;status:'uploading'|'retrying'|'verifying';detail?:string;indeterminate?:boolean};
 type Options={project:string;key:string;bucket:VideoBucket;path:string;file:Blob;token:()=>Promise<string>;confirmed:()=>Promise<boolean>;sdkUpload?:()=>Promise<void>;relayUpload?:()=>Promise<void>;progress:(p:TransferProgress)=>void};
 export class VideoTransferError extends Error{constructor(public status:number,message:string){super(message);}}
+export class VideoConfirmationError extends VideoTransferError{constructor(){super(422,'Transfer diterima tetapi objek belum terkonfirmasi. Muat ulang dan periksa sebelum mencoba kembali.');}}
 const retryable=(e:unknown)=>!(e instanceof VideoTransferError||e instanceof UploadFailure)||[0,408,409,425,429,500,502,503,504].includes(e.status);
 function statusMessage(status:number){return status===401||status===403?'Izin upload ditolak. Masuk ulang atau periksa akses Studio.':status===413?'Ukuran video melebihi batas storage.':status===415?'Format video ditolak storage.':status===409?'Nama file sudah digunakan.':status?'Storage menolak upload (HTTP '+status+').':'Koneksi upload terputus atau waktu tunggu habis.';}
 // Storage's legacy API may return HTTP 400 for duplicate objects or RLS.
@@ -77,7 +78,7 @@ export async function reliableVideoUpload(o:Options,deps:{standard?:typeof stand
    if(i)await delay(400*i);
    if(await check())return;
   }
-  throw new VideoTransferError(422,'Transfer diterima tetapi objek belum terkonfirmasi. Muat ulang dan periksa sebelum mencoba kembali.');
+  throw new VideoConfirmationError();
  };
  const fallback = o.relayUpload
   ? o.sdkUpload ? ['relay','sdk'] as const : ['relay'] as const
