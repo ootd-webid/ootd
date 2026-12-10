@@ -24,9 +24,9 @@ async function refill(sessions:CaptionSessions,s:DraftSession,product:CaptionPro
   if(!response.ok)return;
   const result=await response.json();
   if(typeof result.text!=='string')return;
-  const body=result.text.replace(/#[\p{L}\p{N}_]+/gu,'').trim();
+  const body=result.text.replace(/#[\p{L}\p{N}_]+/gu,'').trim().replace(/\n\s*Afiliasi$/i,'').trim();
   if(!body||/https?:\/\/|www\.|\b(?:dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d)\b/i.test(body))return;
-  const suffix='\n\n'+(pack[channel][0].match(/#[\p{L}\p{N}_]+/gu)??[]).join(' ');
+  const suffix='\n\n'+(pack[channel][0].match(/#[\p{L}\p{N}_]+/gu)??[]).join(' ')+'\n\nAfiliasi';
   const limit=channel==='shopee'?150:channel==='tiktok'?500:channel==='instagram'?1500:2000;
   if(body.length+suffix.length>limit)return;
   const next=body+suffix;if(next!==s.current[channel]&&!pack[channel].includes(next))s.refill[channel]=next;
@@ -66,7 +66,7 @@ export function AffiliateContent({product,prepared,sessions,initialPlatform='sho
  const igTags=instagramComment(current('comment'),current('instagram'));
  return <section id="affiliate-content" className="affiliate-content" data-caption-revision={revision}>
  <div className="caption-tabs">{channels.map(([id,label])=><button type="button" className="chip" key={id} aria-pressed={platform===id} onClick={()=>{setPlatform(id);setStatus('');}}><Icon name={id}/>{label}</button>)}</div>
- <div className="caption-label"><strong>{platform==='comment'?'Hashtag komentar':platform==='facebook'?'Caption + link afiliasi':'Caption siap pakai'}</strong>{platform==='shopee'&&<small>{captionText.length}/150</small>}</div>
+ <div className="caption-label"><strong>{platform==='comment'?'Hashtag komentar ('+caption.trim().split(/\s+/).filter(Boolean).length+')':platform==='facebook'?'Caption + link afiliasi':'Caption siap pakai'}</strong>{platform==='shopee'&&<small>{captionText.length}/150</small>}</div>
  <textarea aria-label="Caption siap salin" readOnly rows={platform==='shopee'?3:5} value={captionText}/>
  <div className="caption-action-row"><button type="button" className="btn caption-copy" disabled={!captionText} onClick={()=>void copy(captionText,platform==='facebook'&&affiliateUrl?'copy_caption_link':'copy_caption',platform)}><Icon name="copy"/>Salin {platform==='comment'?'hashtag':'caption'}</button>{platform==='comment'&&<button type="button" className="btn alt" disabled={!igTags} onClick={()=>void copy(igTags,'copy_caption','comment')}>Salin 3 untuk IG</button>}<button type="button" className="btn alt" aria-label="Buat ulang caption" onClick={()=>{advance(platform);setStatus('Variasi berikutnya siap.');}}><Icon name="refresh"/>Variasi lain</button></div>
  <div className="caption-meta"><small role="status">{status||'Siap disalin'}</small></div>
