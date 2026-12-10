@@ -91,7 +91,7 @@ async function verifyRendition(output,purpose,inputDuration){
  }
  return size;
 }
-async function convert(input,output,purpose){
+async function convert(input,output,purpose,onReuse=()=>{}){
  const b=await readFile(input);
  const format=b.subarray(0,4).toString()==='RIFF'&&b.subarray(8,12).toString()==='WEBP'?'webp_pipe':
   b[0]===255&&b[1]===216?'jpeg_pipe':b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'png_pipe':
@@ -114,7 +114,7 @@ async function convert(input,output,purpose){
     await command('ffmpeg',[...common,'-map','0:v:0','-map','0:a:0','-c','copy','-movflags','+faststart','-use_editlist','0','-avoid_negative_ts','make_zero','-map_metadata','-1','-map_chapters','-1',output],30000);
     const size=await verifyRendition(output,purpose,duration);
     // Do not return a stream-copy rendition that exceeds the reuse budget.
-    if(size<=3*1024*1024){console.log('Compatible Reel streams reused.');return size;}
+    if(size<=3*1024*1024){console.log('Compatible Reel streams reused.');onReuse();return size;}
    }catch{/* Any uncertainty falls through to the existing normalized encoder. */}
   }
   const audio=source.streams.some(s=>s.codec_type==='audio');
@@ -274,7 +274,9 @@ async function selfTest(){
   const compatibleBytes=await readFile(mp4);
   if(!canRemuxReel(compatible,video,seconds,compatibleBytes.length))throw problem('compatible_reel_fixture_regression');
   const remux=join(dir,'remux.mp4');
-  await convert(mp4,remux,'reels');
+  let reused=false;
+  await convert(mp4,remux,'reels',()=>{reused=true;});
+  if(!reused)throw problem('compatible_reel_remux_regression');
   await verifyRendition(remux,'reels',seconds);
   for(const altered of [{width:1080},{has_b_frames:2},{pix_fmt:'yuv444p'},{side_data_list:[{rotation:90}]}]){
    if(canRemuxReel(compatible,{...video,...altered},seconds,compatibleBytes.length))throw problem('unsafe_reuse_regression');
