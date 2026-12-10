@@ -28,7 +28,13 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    timeout-minutes: 25
+    # Failure or a long archive conversion must never cancel another lane.
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [media, journal, archive, story]
+    name: Media / ${{ matrix.lane }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,23 +43,28 @@ jobs:
         with:
           node-version: '22'
       - name: Check FFmpeg
+        if: matrix.lane != 'story'
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
       - name: Ensure typography fonts
+        if: matrix.lane == 'media'
         run: |
           if [ ! -r /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf ] || [ ! -r /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf ]; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends fonts-dejavu-core
           fi
       - name: Normalize Google Drive video archives
+        if: matrix.lane == 'archive'
         run: node scripts/drive-video-mp4.mjs
       - name: Prepare compatible media
-        if: ${{ !cancelled() }}
-        run: node scripts/social-media.mjs
+        if: matrix.lane == 'media'
+        run: node scripts/social-media.mjs --lane=media
+      - name: Prepare Journal audio
+        if: matrix.lane == 'journal'
+        run: node scripts/social-media.mjs --lane=journal
       - name: Copy published media for Stories
-        # The database story_control is the single source of truth; disabled means no claim.
-        if: ${{ !cancelled() }}
+        if: matrix.lane == 'story'
         run: node scripts/story-artwork.mjs
