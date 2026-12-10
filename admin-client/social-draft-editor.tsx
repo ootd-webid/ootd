@@ -33,7 +33,31 @@ export function SocialDraftEditor({draft,busy,enabled,connectionValid,onClose,on
  const issues=draftReadiness({...draft,caption},kind,paths,media,loaded,linkCurrent,connectionValid,now);
  const overdue=Date.parse(draft.slot)<=now;
  const publication=draft.publication;
- if(publication&&['sending','submitted','published','uncertain'].includes(publication.state))return <div className="automation-confirm social-draft-editor"><div className="section-head"><strong>{draft.product_name}</strong><button type="button" className="btn alt" onClick={onClose}>Tutup</button></div><strong>{publicationLabels[publication.state]}</strong>{publication.remote_id&&<small>ID Meta: {publication.remote_id}</small>}{publication.published_at&&<small>{new Date(publication.published_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})} WIB</small>}{publication.comment_state!=='none'&&<small>Komentar hashtag: {publication.comment_state==='published'?(publication.comment_verification_code==='verified'?'Dikonfirmasi melalui API':publication.comment_verification_code==='hidden'?'Disembunyikan Instagram':publication.comment_verification_code==='mismatch'?'Isi perlu ditinjau':publication.comment_verification_code==='unavailable'?'ID diterima, belum terverifikasi':'ID diterima Meta'):publication.comment_state==='pending'?'Diproses':publication.comment_state==='failed'?'Gagal — periksa izin komentar Meta':'Perlu diperiksa'}</small>}{draft.story&&<small>Story: {({rendering:'Menyiapkan media',ready:'Siap',preparing:'Memproses',sending:'Mengirim',published:'Terbit',failed:'Gagal',uncertain:'Perlu verifikasi',cancelled:'Dibatalkan'} as Record<string,string>)[draft.story.state]??draft.story.state}{draft.story.error_code?' · '+draft.story.error_code:''}</small>}{publication.error_code&&<p role="status">{publicationErrors[publication.error_code]??publication.error_code}</p>}{publication.state==='uncertain'&&publication.reconcile_code&&<small role="status">{recoveryLabel[publication.reconcile_code]??'Perlu pemeriksaan admin'}{publication.reconcile_checked_at?' · '+new Date(publication.reconcile_checked_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB':''}</small>}<p>Konten ini dikunci untuk mencegah publikasi ganda.</p></div>;
+ if(publication&&['sending','submitted','published','uncertain'].includes(publication.state)){
+  const label=publication.state==='uncertain'&&publication.reconcile_code==='provider_published'
+   ? 'Meta mengonfirmasi penerbitan · ID posting belum tercatat'
+   : publicationLabels[publication.state];
+  const comment=publication.comment_state==='published'
+   ? (({verified:'Dikonfirmasi melalui API',hidden:'Disembunyikan Instagram',mismatch:'Isi perlu ditinjau',unavailable:'ID diterima, belum terverifikasi'} as Record<string,string>)[publication.comment_verification_code??'']??'ID diterima Meta')
+   : (({none:'Belum tercatat',pending:'Diproses',failed:'Gagal. Periksa izin komentar Meta.'} as Record<string,string>)[publication.comment_state]??'Perlu diperiksa');
+  const storyLabels:Record<string,string>={rendering:'Menyiapkan media',ready:'Siap',preparing:'Memproses',sending:'Mengirim',published:'Terbit',failed:'Gagal',uncertain:'Perlu verifikasi',cancelled:'Dibatalkan'};
+  const checkedAt=publication.reconcile_checked_at;
+  return <div className="automation-confirm social-draft-editor">
+   <div className="section-head"><strong>{draft.product_name}</strong><button type="button" className="btn alt" onClick={onClose}>Tutup</button></div>
+   <strong>{kindNames[kind]} · {label}</strong>
+   {publication.remote_id&&<small>ID Meta {publication.remote_id}</small>}
+   {publication.published_at&&<small>{new Date(publication.published_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})} WIB</small>}
+   {(publication.comment_state!=='none'||(isInstagram&&!!commentPreview&&publication.state==='published'))&&
+    <small>Komentar hashtag · {comment}</small>}
+   {draft.story&&<small>Story · {storyLabels[draft.story.state]??draft.story.state}{draft.story.error_code?' · '+draft.story.error_code:''}</small>}
+   {publication.error_code&&<p role="status">{publicationErrors[publication.error_code]??publication.error_code}</p>}
+   {publication.state==='uncertain'&&publication.reconcile_code&&(checkedAt||publication.reconcile_code!=='provider_published')&&<small role="status">
+    {publication.reconcile_code!=='provider_published'&&(recoveryLabel[publication.reconcile_code]??'Perlu pemeriksaan admin')}
+    {checkedAt&&(publication.reconcile_code==='provider_published'?'Dicek ':' · Dicek ')+new Date(checkedAt).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB'}
+   </small>}
+   <p>Konten ini dikunci untuk mencegah publikasi ganda.</p>
+  </div>;
+ }
  return <div className="automation-confirm social-draft-editor">
  <div className="section-head"><strong>{draft.product_name}</strong><button type="button" className="btn alt" onClick={onClose}>Tutup</button></div>
  {publication&&<p role="status"><strong>{publicationLabels[publication.state]}</strong>{publication.error_code?' · '+(publicationErrors[publication.error_code]??publication.error_code):''}</p>}
