@@ -1,9 +1,7 @@
 name: Social media renditions
 on:
   schedule:
-    # Hosted fallback runs hourly; fast cadence is enabled only with a provisioned media runner.
-    - cron: '7 * * * *'
-    - cron: '22,37,52 * * * *'
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -20,16 +18,16 @@ on:
       - 'supabase/migrations/*_ootd_editorial_recovery.sql'
 permissions:
   contents: read
-  id-token: write
 concurrency:
   group: ootd-social-media-production
   cancel-in-progress: false
 jobs:
   convert:
-    if: >-
-      github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main' &&
-      (github.event_name != 'schedule' || github.event.schedule == '7 * * * *' || vars.OOTD_MEDIA_SELF_HOSTED == 'true')
-    runs-on: ${{ fromJSON(vars.OOTD_MEDIA_SELF_HOSTED == 'true' && '["self-hosted","Linux","X64","ootd-media"]' || '["ubuntu-24.04"]') }}
+    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
