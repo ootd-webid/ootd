@@ -98,6 +98,7 @@ jobs:
             echo 'begin;'
             echo "alter table public.categories add column is_visible boolean not null default true; alter table public.products add column category_id uuid, add column first_published_at timestamptz; alter table public.settings add column key text;"
             cat supabase/migrations/20261209142000_ootd_contributor_draft_boundary.sql
+            cat supabase/migrations/20261211030000_ootd_studio_own_products.sql
             cat tests/studio-contributor-verify.sql
             echo 'rollback;'
           } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1

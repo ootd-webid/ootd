@@ -11,7 +11,7 @@ do $$ declare inserted uuid; begin
  if not public.ootd_studio_access() or public.ootd_team_owner() then raise exception 'Contributor identity invalid';end if;
  if exists(select 1 from products where id='20000000-0000-4000-8000-000000000003') then raise exception 'Foreign draft exposed';end if;
  if exists(select 1 from storage.objects where id='30000000-0000-4000-8000-000000000003') then raise exception 'Foreign draft media exposed';end if;
- if not exists(select 1 from products where id='20000000-0000-4000-8000-000000000001') then raise exception 'Active product missing for Copas';end if;
+ if exists(select 1 from products where id='20000000-0000-4000-8000-000000000001') then raise exception 'Foreign active product exposed';end if;
  perform public.ootd_record_copy('20000000-0000-4000-8000-000000000001','copy_caption');
  begin
  insert into products(id,name,affiliate_url,status) values('20000000-0000-4000-8000-000000000004','Forbidden','https://s.shopee.co.id/no','active');
@@ -34,6 +34,7 @@ reset role;
 set role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000002","email":"member@example.invalid","app_metadata":{"role":"admin"},"aal":"aal2","session_id":"10000000-0000-4000-8000-000000000002"}',false);
 do $$ begin
+ if not exists(select 1 from products where id='20000000-0000-4000-8000-000000000005') then raise exception 'Own published product missing';end if;
  if public.ootd_can_edit_product('20000000-0000-4000-8000-000000000005') then raise exception 'Published own product editable';end if;
  update products set name='Blocked' where id='20000000-0000-4000-8000-000000000005';if found then raise exception 'Published product changed';end if;
  delete from product_images where id='30000000-0000-4000-8000-000000000005';if found then raise exception 'Published media removed';end if;
