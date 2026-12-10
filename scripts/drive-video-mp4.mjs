@@ -148,7 +148,13 @@ async function selfTest(){
    const data=await convert(input,output);
    if(data.subarray(4,8).toString()!=='ftyp')throw Error('output_signature');
   }
-  console.log('Drive archive MP4 conversion self-test passed.');
+  for(const audible of [false,true]){
+   const input=join(dir,audible?'pilot-audio.mp4':'pilot-silent.mp4'),output=join(dir,audible?'pilot-audio-out.mp4':'pilot-silent-out.mp4');
+   await cmd('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x240:r=24',...(audible?['-f','lavfi','-i','sine=frequency=440:sample_rate=48000']:[]),'-t','3','-c:v','libx264','-pix_fmt','yuv420p','-threads','2',...(audible?['-c:a','aac']:['-an']),input]);
+   const bytes=await legacyDerivative(input,output);
+   if(bytes>webLimit||bytes<16)throw Error('legacy_fixture_size');
+  }
+  console.log('Drive archive and legacy derivative self-tests passed.');
  }finally{await rm(dir,{recursive:true,force:true});}
 }
-try{if(process.argv.includes('--self-test'))await selfTest();else await run();}catch{console.error('Drive archive converter stopped.');process.exitCode=1;}
+try{if(process.argv.includes('--self-test'))await selfTest();else if(process.argv.includes('--legacy-dry-run'))await legacyDryRun();else await run();}catch(e){console.error('Drive archive converter stopped: '+(String(e?.message).match(/^(legacy_[a-z_]+|archive_http_[0-9]+|source_[a-z]+|invalid_queue|invalid_job|ffmpeg_failed|ffprobe_failed)$/)?.[0]??'conversion_failed'));process.exitCode=1;}
