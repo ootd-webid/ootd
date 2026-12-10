@@ -1,9 +1,12 @@
 import {useEffect,useState} from 'react';
 import {requireAdmin} from './auth';
+import {datePlus,todayWib} from '../supabase/functions/ootd-social/calendar';
 
 type Proposal={before_time:string;after_time:string;kind:'photo'|'text';base_samples:number;new_samples:number;base_mean:number;new_mean:number};
 type Evidence={revision:number;proposals:Proposal[]};
-export function ThreadsTimeApproval({date,revision,onApproved}:{date:string;revision:number|null;onApproved:()=>void}){
+export function ThreadsTimeApproval({date:initialDate,revision,onApproved}:{date:string;revision:number|null;onApproved:()=>void}){
+ const minDate=datePlus(todayWib(),2),maxDate=datePlus(todayWib(),30);
+ const [date,setDate]=useState(()=>initialDate>=minDate&&initialDate<=maxDate?initialDate:minDate);
  const [report,setReport]=useState<{date:string;value:Evidence}|null>(null),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0);
  const [skipped,setSkipped]=useState<string[]>([]);
  useEffect(()=>{
@@ -30,7 +33,8 @@ export function ThreadsTimeApproval({date,revision,onApproved}:{date:string;revi
   finally{setBusy(false);setRefresh(v=>v+1);}
  }
  return <section aria-label="Rekomendasi jam Threads"><h3>Rekomendasi jam Threads</h3>
-  <p className="muted">{date} · Setiap persetujuan berlaku untuk satu slot pada tanggal ini.</p>
+  <label>Tanggal rekomendasi <input type="date" min={minDate} max={maxDate} value={date} disabled={busy} onChange={e=>{if(e.target.value){setMessage('');setDate(e.target.value);}}}/></label>
+  <p className="muted">Setiap persetujuan berlaku untuk satu slot pada tanggal ini.</p>
   {message&&<p role="status">{message}</p>}
   {report?.date===date&&report.value.proposals.length===0&&<p className="muted">Belum ada perubahan jam yang memenuhi syarat untuk tanggal ini.</p>}
   {report?.date===date&&report.value.proposals.map(item=>{
