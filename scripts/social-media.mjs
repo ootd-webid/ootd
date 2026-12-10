@@ -185,6 +185,7 @@ async function convertJournal(input,output,mime){
  return Math.round(duration);
 }
 async function journalRun(refresh=false){
+ let ready=0,deferred=0;
  const prefix=refresh?'journal-refresh-':'journal-';
  for(let i=0;i<(refresh?2:4);i++){
   const {job}=await call(prefix+'claim');if(!job)break;
@@ -195,12 +196,14 @@ async function journalRun(refresh=false){
    await writeFile(input,Buffer.from(job.audio,'base64'));
    const seconds=await convertJournal(input,output,job.mime),bytes=await readFile(output);
    await call(prefix+'upload',{...headers,'x-ootd-audio-duration':String(seconds),'Content-Type':'audio/mpeg','Content-Length':String(bytes.length)},bytes);
-   console.log('Journal narration ready.');
-  }catch{try{await call(prefix+'fail',headers);}catch{}console.log('Journal narration deferred.');}
+   ready++;console.log('Journal narration ready.');
+  }catch{deferred++;try{await call(prefix+'fail',headers);}catch{}console.log('Journal narration deferred.');}
   finally{await rm(dir,{recursive:true,force:true});}
  }
+ return {ready,deferred};
 }
 async function refreshEditorialRun(){
+ let ready=0,deferred=0;
  for(let i=0;i<12;i++){
   const {job}=await call('refresh-editorial-claim');if(!job)break;
   const headers={'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease};
@@ -212,12 +215,24 @@ async function refreshEditorialRun(){
     const bytes=await readFile(path);
     await call('refresh-editorial-upload',{...headers,'x-ootd-refresh-asset':'editorial','Content-Type':'image/jpeg','Content-Length':String(bytes.length)},bytes);
    }
-   await call('refresh-editorial-finish',headers);console.log('Replacement editorial draft ready.');
-  }catch{try{await call('refresh-editorial-fail',headers);}catch{}console.log('Replacement artwork deferred; original retained.');}
+   await call('refresh-editorial-finish',headers);ready++;console.log('Replacement editorial draft ready.');
+  }catch{deferred++;try{await call('refresh-editorial-fail',headers);}catch{}console.log('Replacement artwork deferred; original retained.');}
   finally{await rm(dir,{recursive:true,force:true});}
  }
+ return {ready,deferred};
 }
 async function selfTest(){
+ if(selectLane([])!=='all'||selectLane(['--lane=media'])!=='media'||selectLane(['--lane=journal'])!=='journal')throw problem('lane_selection_regression');
+ for(const args of [['--lane=invalid'],['--lane=media','--lane=journal']]){
+  let rejected=false;try{selectLane(args);}catch{rejected=true;}if(!rejected)throw problem('lane_validation_regression');
+ }
+ const stageOrder=[];
+ const failures=await runStages([
+  ['fixture failure',async()=>{stageOrder.push(1);throw Error('synthetic');}],
+  ['fixture deferred',async()=>{stageOrder.push(2);return {deferred:1};}],
+  ['fixture success',async()=>{stageOrder.push(3);return {deferred:0};}]
+ ]);
+ if(failures!==2||stageOrder.join(',')!=='1,2,3')throw problem('stage_isolation_regression');
  let next=0;const seen=[];
  const batch=await editorialBatch(async()=>next<3?++next:null,async job=>{seen.push(job);if(job===1)throw problem('conversion_failed');});
  if(batch.ready!==2||batch.deferred!==1||seen.join(',')!=='1,2,3')throw problem('editorial_batch_regression');
@@ -256,11 +271,18 @@ async function auditThreadsVideo(){
   console.log('Threads video audit: '+JSON.stringify(fields));
  }}finally{await rm(dir,{recursive:true,force:true});}
 }
-async function run(){
- let ready=0,failed=0,cleanupFailed=false,editorialFailed=false;
- try{await journalRun();}catch{console.log('Journal narration worker deferred.');}
- try{const result=await editorialRun();editorialFailed=result.deferred>0;}catch{editorialFailed=true;console.log('Editorial claim deferred.');}
- try{const {removed}=await call('cleanup');console.log('Expired social cache files removed: '+removed);}catch{cleanupFailed=true;console.log('Cache cleanup deferred.');}
+// Run every independent stage even if a previous stage fails. Never repeat a
+// claimed operation in-process: database leases own retries and attempt limits.
+async function runStages(stages){
+ let failed=0;
+ for(const [name,task] of stages){
+  try{const result=await task();if(result?.deferred>0)failed++;}
+  catch{failed++;console.log(name+' deferred.');}
+ }
+ return failed;
+}
+async function renditionRun(){
+ let ready=0,failed=0;
  for(let i=0;i<8;i++){
   const {job}=await call('claim');
   if(!job)break;
@@ -280,11 +302,26 @@ async function run(){
   }finally{await rm(dir,{recursive:true,force:true});}
  }
  console.log('Renditions ready: '+ready+'; deferred: '+failed);
- // Threads video delivery has been retired; no periodic legacy video audit.
- try{await refreshEditorialRun();}catch{console.log('Replacement editorial worker deferred.');}
- try{await journalRun(true);}catch{console.log('Replacement narration worker deferred.');}
- if(cleanupFailed)throw problem('cleanup_failed');
- if(editorialFailed)throw problem('editorial_batch_deferred');
+ return {ready,deferred:failed};
+}
+async function cleanupRun(){
+ const {removed}=await call('cleanup');console.log('Expired social cache files removed: '+removed);
+}
+function selectLane(args){
+ const lanes=args.filter(arg=>arg.startsWith('--lane='));
+ if(lanes.length>1||lanes.length===1&&!['--lane=media','--lane=journal'].includes(lanes[0]))throw problem('invalid_lane');
+ return lanes.length?lanes[0].slice(7):'all';
+}
+async function run(){
+ const lane=selectLane(process.argv.slice(2));
+ let failed=0;
+ if(lane!=='journal')failed+=await runStages([
+  ['Cache cleanup',cleanupRun],['Social renditions',renditionRun],['Editorial artwork',editorialRun],['Replacement editorial',refreshEditorialRun]
+ ]);
+ if(lane!=='media')failed+=await runStages([
+  ['Journal narration',()=>journalRun()],['Replacement narration',()=>journalRun(true)]
+ ]);
+ if(failed){console.error('Media stages deferred: '+failed);process.exitCode=1;}
 }
 try{if(process.argv.includes('--self-test'))await selfTest();else await run();}
-catch(e){console.error('Media worker stopped: '+(String(e?.message).match(/^(oidc_[a-z]+|worker_http_[0-9]+)$/)?.[0]??safeCode(e)));process.exitCode=1;}
+catch(e){console.error('Media worker stopped: '+(String(e?.message).match(/^(oidc_[a-z]+|worker_http_[0-9]+|invalid_lane)$/)?.[0]??safeCode(e)));process.exitCode=1;}

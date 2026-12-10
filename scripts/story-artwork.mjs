@@ -28,9 +28,9 @@ export async function copyStoryMedia(job,download=source,upload=call){
 }
 
 async function run(){
- const {removed}=await call('story-cleanup');
- console.log('Expired Story assets removed: '+removed);
  let ready=0,failed=0;
+ try{const {removed}=await call('story-cleanup');console.log('Expired Story assets removed: '+removed);}
+ catch{failed++;console.log('Story cleanup deferred; continuing media preparation.');}
  for(let i=0;i<24;i++){
   const {job}=await call('story-claim');
   if(!job)break;
