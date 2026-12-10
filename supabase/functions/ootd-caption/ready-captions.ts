@@ -1,5 +1,5 @@
 // Local, deterministic ready-to-copy drafts. Never wait for a provider on open/copy.
-import {commissionDisclosure,type Platform} from './format.ts';
+import type {Platform} from './format.ts';
 import {cleanCatalogIdentity,boundedIdentity} from './catalog-facts.ts';
 import {copyFunnelStage} from './content-intelligence.ts';
 export type CaptionProduct={id:string;name:string;note?:string;category?:string;slug?:string;status?:string;updated_at?:string;affiliate_url?:string};
@@ -78,7 +78,7 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
   if(copyFunnelStage(channel,i)==='bofu')return bofu[i];
   return [mofu[i],i===0||i===1||i===4?suggestion:'',channel==='facebook'&&i===0?'Cek modelnya, ya.':''].filter(Boolean).join(' ');
  };
- const suffix=(a:string[])=>'\n\n'+uniq(a).join(' ')+'\n\n'+commissionDisclosure;
+ const suffix=(a:string[])=>'\n\n'+uniq(a).join(' ');
  const shopee=Array.from({length:6},(_,i)=>{
   const selected=uniq([identity,brand]);
   for(const candidate of next.filter(t=>t!==brand)){
