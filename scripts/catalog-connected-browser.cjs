@@ -155,16 +155,19 @@ async function verifyFirstPaint(browser){
  assert.ok(edgeRequests>0);assert.ok(fullPhotoRequests>0,'catalog requests full-resolution photo before opening details');
  assert.match(await squarePhoto.getAttribute('src'),/-1080\.webp/,'catalog uses the same stored resolution as detail');
  // Real WebM fixture generated locally inside Chromium; no paid API or production media needed.
- videoFixture=Buffer.from(await page.evaluate(async()=>{
-  const canvas=document.createElement('canvas');canvas.width=64;canvas.height=64;const ctx=canvas.getContext('2d');
+ const makeVideoFixture=async(width,height)=>Buffer.from(await page.evaluate(async({width,height})=>{
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d');
   const stream=canvas.captureStream(15),recorder=new MediaRecorder(stream,{mimeType:'video/webm'}),chunks=[];
   const done=new Promise(resolve=>{recorder.onstop=resolve;});recorder.ondataavailable=e=>chunks.push(e.data);recorder.start();
-  for(let i=0;i<8;i++){ctx.fillStyle=i%2?'#a64':'#ddd';ctx.fillRect(0,0,64,64);await new Promise(resolve=>setTimeout(resolve,80));}
+  for(let i=0;i<8;i++){ctx.fillStyle=i%2?'#a64':'#ddd';ctx.fillRect(0,0,width,height);await new Promise(resolve=>setTimeout(resolve,80));}
   recorder.stop();await done;stream.getTracks().forEach(track=>track.stop());return Array.from(new Uint8Array(await new Blob(chunks,{type:'video/webm'}).arrayBuffer()));
- }));
+ },{width,height}));
+ videoFixture=await makeVideoFixture(90,160);
  await page.getByRole('button',{name:'Putar video Baju Uji',exact:true}).click();
  const video=page.locator('.catalog-video-dialog[open] video');await video.waitFor();
  await page.waitForFunction(()=>document.querySelector('.catalog-video-dialog[open] video')?.readyState>=2);
+ const assertAspect=async(expected)=>{await page.waitForFunction(ratio=>{const v=document.querySelector('.catalog-video-dialog[open] video');if(!v||!v.videoWidth)return false;const rect=v.getBoundingClientRect();return Math.abs(v.videoWidth/v.videoHeight-ratio)<.01&&Math.abs(rect.width/rect.height-ratio)<.02;},expected);assert.equal(await video.evaluate(v=>getComputedStyle(v).objectFit),'contain','no crop or stretch');};
+ await assertAspect(9/16);
  assert.equal(await video.evaluate(v=>v.muted),false,'explicit play defaults to sound on');
  const repeat=page.getByRole('button',{name:'Ulangi video',exact:true});assert.equal(await repeat.getAttribute('aria-pressed'),'true');assert.equal(await video.evaluate(v=>v.loop),true,'repeat enabled by default');await repeat.click();assert.equal(await video.evaluate(v=>v.loop),false);assert.equal(await repeat.getAttribute('aria-pressed'),'false');
  await page.getByRole('button',{name:'Matikan suara',exact:true}).click();assert.equal(await video.evaluate(v=>v.muted),true);await page.getByRole('button',{name:'Aktifkan suara',exact:true}).click();assert.equal(await video.evaluate(v=>v.muted),false);
@@ -172,16 +175,18 @@ async function verifyFirstPaint(browser){
  await repeat.click();await video.evaluate(v=>{v.currentTime=0;return v.play();});
  await page.locator('.catalog-video-dialog[open] .media-player[data-controls-visible=false]').waitFor();
  await page.locator('.catalog-video-dialog[open] .video-controls').waitFor({state:'hidden'});
- assert.equal(await page.locator('.catalog-video-dialog[open] .catalog-video-dismiss').isVisible(),true,'dismiss stays visible while controls hide');
+ const dismiss=page.locator('.catalog-video-dialog[open] .catalog-video-dismiss');await dismiss.waitFor({state:'hidden'});
  // Touch input must reveal the overlay without interrupting playback.
- await video.dispatchEvent('click',{pointerType:'touch'});await page.locator('.catalog-video-dialog[open] .video-controls').waitFor();
+ await video.dispatchEvent('click',{pointerType:'touch'});await page.locator('.catalog-video-dialog[open] .video-controls').waitFor();await dismiss.waitFor();
+ await video.dispatchEvent('click',{pointerType:'touch'});await dismiss.waitFor({state:'hidden'});await video.dispatchEvent('click',{pointerType:'touch'});await dismiss.waitFor();
  assert.equal(await video.evaluate(v=>v.paused),false);
  await page.getByRole('button',{name:'Jeda video',exact:true}).click();
  await page.waitForTimeout(2700);
  assert.equal(await page.locator('.catalog-video-dialog[open] .video-controls').isVisible(),true,'paused video keeps controls accessible');
  assert.equal(await page.getByRole('dialog').count(),1);await page.getByRole('button',{name:'Tutup video Baju Uji',exact:true}).click();
  await page.locator('.catalog-video-dialog[open]').waitFor({state:'hidden'});assert.equal(await page.locator('.catalog-video-dialog video').count(),0,'closing disposes video');
- await page.getByRole('button',{name:'Putar video Baju Uji',exact:true}).click();await video.waitFor();assert.equal(await video.evaluate(v=>v.loop&&!v.muted),true,'reopening resets defaults');await page.keyboard.press('Escape');await page.locator('.catalog-video-dialog[open]').waitFor({state:'hidden'});
+ videoFixture=await makeVideoFixture(128,72);
+ await page.getByRole('button',{name:'Putar video Baju Uji',exact:true}).click();await video.waitFor();await assertAspect(16/9);assert.equal(await video.evaluate(v=>v.loop&&!v.muted),true,'reopening resets defaults');await page.keyboard.press('Escape');await page.locator('.catalog-video-dialog[open]').waitFor({state:'hidden'});
  let releaseWarm;warmGate=new Promise(resolve=>{releaseWarm=resolve;});
  await page.reload();await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
  const oldGate=releaseWarm;warmGate=null;oldGate();
