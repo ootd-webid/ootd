@@ -529,7 +529,7 @@ Deno.serve(async(req:Request)=>{
    if(saved.error?.code==='23505'){recent.unshift(output.text);continue;}
    if(saved.error&&saved.error.code!=='23505')return json(503,{error:'Caption tidak dapat dicatat. Coba lagi.'});
    const activity=await admin.from('catalog_activity').insert({product_id:product.id,action:'caption_generated',actor_id:user.user.id,actor_email:user.user.email??null});if(activity.error)console.warn('ootd-caption: activity_not_recorded');
-   return json(200,{text:output.text.replace(/#afiliasi(?![\p{L}\p{N}_])/giu,'').trim()+'\n\nAfiliasi',platform:platformNames[platform],grounded:generated.grounded,provider:generated.provider});
+   return json(200,{text:output.text.replace(/[ \t]+#afiliasi$/iu,'\n\nAfiliasi'),platform:platformNames[platform],grounded:generated.grounded,provider:generated.provider});
   }
   return json(422,{error:'Caption baru belum memenuhi aturan atau terdeteksi duplikat. Klik buat ulang.'});
  }catch{console.warn('ootd-caption: request_failed');return json(503,{error:'Layanan caption sementara tidak tersedia.'});}
