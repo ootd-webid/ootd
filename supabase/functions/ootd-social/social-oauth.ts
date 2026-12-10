@@ -7,7 +7,7 @@ import {validateThreadsOAuth,threadsOAuthTransport} from './threads.ts';
 type Provider='meta'|'threads'|'pinterest';
 type Credentials={token:string;appSecret:string;refreshToken?:string};
 type MetaValidator=(c:Credentials)=>Promise<{verified:unknown;credentials:Credentials}>;
-const ready=(p:Provider)=>Deno.env.get(p==='meta'?'OOTD_META_OAUTH_READY':p==='threads'?'OOTD_THREADS_OAUTH_READY':'OOTD_PINTEREST_OAUTH_READY')==='true';
+const ready=(p:Provider)=>p==='pinterest'||Deno.env.get(p==='meta'?'OOTD_META_OAUTH_READY':'OOTD_THREADS_OAUTH_READY')==='true';
 const provider=(v:unknown):Provider=>{if(v!=='meta'&&v!=='threads'&&v!=='pinterest')throw Error('oauth_input_invalid');return v;};
 const secretValid=(v:unknown,p:Provider):v is string=>typeof v==='string'&&(p==='pinterest'?v.length>=16&&v.length<=256&&!/[\s\x00-\x1f]/.test(v):/^[a-f0-9]{32}$/i.test(v));
 async function config(db:SupabaseClient,p:Provider){const r=await db.rpc('ootd_oauth_config_read',{p_provider:p});if(r.error||!r.data||!Number.isSafeInteger(r.data.revision))throw Error('oauth_config_unavailable');return r.data as {revision:number;login_config_id:string|null;verified_at:string|null;app_secret:string|null};}
@@ -23,14 +23,11 @@ async function pinterestRequest(url:URL,headers:HeadersInit,body?:URLSearchParam
  if(!r.ok)throw Error('pinterest_http_'+r.status);
  const d=await r.json();return d&&typeof d==='object'&&!Array.isArray(d)?d:{};
 }
-async function pinterestToken(params:Record<string,string>,secret:string){
- return pinterestRequest(new URL('https://api.pinterest.com/v5/oauth/token'),{Authorization:'Basic '+btoa(PINTEREST_APP+':'+secret),'Content-Type':'application/x-www-form-urlencoded'},new URLSearchParams(params));
-}
 async function pinterestApi(path:string,token:string){
  return pinterestRequest(new URL('https://api.pinterest.com/v5'+path),{Authorization:'Bearer '+token},undefined,'GET');
 }
-async function verifyApp(p:Provider,secret:string){
- const result=p==='meta'?await metaTokenRequest({client_id:META_APP,client_secret:secret,grant_type:'client_credentials'}):p==='threads'?await threadsOAuthTransport('oauth/access_token',{client_id:THREADS_APP,client_secret:secret,grant_type:'client_credentials'}):await pinterestToken({grant_type:'client_credentials',scope:'boards:read,pins:read'},secret);
+async function verifyApp(p:Exclude<Provider,'pinterest'>,secret:string){
+ const result=p==='meta'?await metaTokenRequest({client_id:META_APP,client_secret:secret,grant_type:'client_credentials'}):await threadsOAuthTransport('oauth/access_token',{client_id:THREADS_APP,client_secret:secret,grant_type:'client_credentials'});
  if(typeof result?.access_token!=='string'||!result.access_token)throw Error('oauth_app_not_configured');
 }
 export async function socialOAuthAction(db:SupabaseClient,b:any,owner:string,token:string,validateMeta:MetaValidator){
@@ -43,7 +40,8 @@ export async function socialOAuthAction(db:SupabaseClient,b:any,owner:string,tok
   if(!secretValid(appSecret,p))throw Error('oauth_app_not_configured');
   const login=p==='meta'?(b.loginConfigId||null):null;
   if(login!==null&&(typeof login!=='string'||!/^[0-9]{1,100}$/.test(login)))throw Error('oauth_input_invalid');
-  await verifyApp(p,appSecret);
+  // Pinterest validates the app secret during authorization code exchange.
+  if(p!=='pinterest')await verifyApp(p,appSecret);
   const saved=await db.rpc('ootd_oauth_config_save',{p_provider:p,p_secret:appSecret,p_login_config_id:login,p_expected:c.revision});
   if(saved.error||saved.data!==true)throw Error('oauth_config_changed');
   return {config:await oauthPublicConfig(db,p)};
