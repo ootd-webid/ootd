@@ -35,7 +35,7 @@ Build default menghasilkan `out/cloudflare/`, menggabungkan storefront dan Studi
 
 - `npm run build:static`: pratinjau offline, tanpa data produksi.
 - `npm run build:catalog`: pratinjau terhubung dengan konfigurasi publik; akses data bergantung pada kebijakan origin API.
-- `npm run build:admin && npm run start:admin`: Studio privat lokal di http://127.0.0.1:4173. Jangan mengekspos server ke LAN/internet. Artifact admin privat juga menyediakan launcher Windows.
+- `npm run build:admin && npm run start:admin`: Studio privat lokal di http://127.0.0.1:4173. Jangan mengekspos server ke LAN/internet. Build admin lokal juga menyediakan launcher Windows; artifact CI tidak diunggah saat repositori publik.
 
 CI memeriksa satu runtime produksi: instalasi bersih, audit dependensi, typecheck seluruh kode TypeScript yang didukung Node, unit test, build dan browser regression. Pengujian aksesibilitas memakai storefront aktif, bukan Next lama.
 
@@ -48,6 +48,8 @@ Simpan produk sebelum mengunggah foto/video. Foto divalidasi dan dikonversi WebP
 Cron pemeriksaan harga berjalan pukul 02.00 WIB, maksimum tiga produk yang memenuhi usia 30 hari per hari. Tidak mengubah harga publik tanpa persetujuan admin. Detail lihat [affiliate-content](docs/affiliate-content.md).
 
 ## Keamanan dan rilis
+
+Repositori publik: gunakan GitHub-hosted runner standar saja, batasi izin token, jangan unggah artifact Studio atau bukti browser publik. Lihat [panduan keamanan repositori publik](docs/public-repository-security.md).
 
 Jangan commit secret key Supabase, OpenAI atau Gemini API key, token atau kredensial. Publishable key bukan identitas admin; RLS dan pemeriksaan server tetap wajib. API gambar/afiliasi menggunakan referensi publik yang tervalidasi; Storage tetap privat. Worker melayani metadata SEO dan sitemap di apex; Studio serta preview noindex. Studio menampilkan metrik kunjungan dan klik OOTD serta menyediakan tautan ke laporan GA4.
 
