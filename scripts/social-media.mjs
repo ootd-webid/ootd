@@ -60,6 +60,37 @@ function verifyMp4Layout(bytes){
  scan(0,bytes.length,0);
  if(moov<0||mdat<0||moov>mdat||edits)throw problem('output_invalid');
 }
+// Reuse an already conforming stream only under a conservative profile. Remux
+// rather than copy bytes so source container metadata is removed as before.
+function canRemuxReel(source,video,duration,size){
+ const streams=source.streams??[],audio=streams.find(s=>s.codec_type==='audio');
+ const ratio=String(video.avg_frame_rate??'').split('/').map(Number);
+ const fps=ratio[0]/ratio[1],bitrate=Number(video.bit_rate),audioRate=Number(audio?.bit_rate);
+ const limit=Math.min(1400000,Math.max(350000,(Math.floor((3*1024*1024*8)/duration/1000)-128)*1000));
+ return Number.isFinite(duration)&&duration>=3&&duration<=90&&size>12&&size<=3*1024*1024&&
+  streams.length===2&&video.codec_name==='h264'&&video.profile==='High'&&video.width===720&&video.height===1280&&
+  video.pix_fmt==='yuv420p'&&video.sample_aspect_ratio==='1:1'&&video.r_frame_rate==='30/1'&&
+  Number.isFinite(fps)&&Math.abs(fps-30)<=0.5&&video.has_b_frames===0&&
+  Number.isFinite(bitrate)&&bitrate>0&&bitrate<=limit&&
+  !video.side_data_list?.length&&!video.tags?.rotate&&audio?.codec_name==='aac'&&audio.profile==='LC'&&
+  Number(audio.sample_rate)===48000&&audio.channels===2&&Number.isFinite(audioRate)&&audioRate>0&&audioRate<=128000;
+}
+async function verifyRendition(output,purpose,inputDuration){
+ const out=await probe(output),ov=out.streams?.find(s=>s.codec_type==='video'),oa=out.streams?.find(s=>s.codec_type==='audio');
+ const size=(await stat(output)).size;
+ if(size<12||size>maxOutput)throw problem('media_limit');
+ if(purpose==='feed'){
+  if(ov?.codec_name!=='mjpeg'||ov.width!==1080||ov.height!==1350)throw problem('output_invalid');
+ }else{
+  verifyMp4Layout(await readFile(output));
+  const duration=Number(out.format?.duration);
+  const [frameNumerator,frameDenominator]=String(ov?.avg_frame_rate??'').split('/').map(Number);
+  const averageFps=frameNumerator/frameDenominator;
+  if(purpose==='threads_video'&&(ov?.profile!=='High'||ov?.has_b_frames!==0||oa?.profile!=='LC'||Number(oa?.sample_rate)!==48000||oa?.channels!==2||!Number.isFinite(Number(oa?.bit_rate))||Number(oa.bit_rate)>160000))throw problem('output_invalid');
+  if(ov?.codec_name!=='h264'||ov.width!==720||ov.height!==1280||ov.pix_fmt!=='yuv420p'||ov.r_frame_rate!=='30/1'||!Number.isFinite(averageFps)||Math.abs(averageFps-30)>0.5||oa?.codec_name!=='aac'||!Number.isFinite(duration)||Math.abs(duration-inputDuration)>0.5)throw problem('output_invalid');
+ }
+ return size;
+}
 async function convert(input,output,purpose){
  const b=await readFile(input);
  const format=b.subarray(0,4).toString()==='RIFF'&&b.subarray(8,12).toString()==='WEBP'?'webp_pipe':
@@ -77,6 +108,15 @@ async function convert(input,output,purpose){
   const duration=await videoDuration(input,format,source,v);
   inputDuration=duration;
   if(!Number.isFinite(duration)||duration<3||duration>90)throw problem('duration_invalid');
+  if(purpose==='reels'&&format==='mov'&&canRemuxReel(source,v,duration,b.length)){
+   try{
+    verifyMp4Layout(b);
+    await command('ffmpeg',[...common,'-map','0:v:0','-map','0:a:0','-c','copy','-movflags','+faststart','-use_editlist','0','-avoid_negative_ts','make_zero','-map_metadata','-1','-map_chapters','-1',output],30000);
+    const size=await verifyRendition(output,purpose,duration);
+    // Do not return a stream-copy rendition that exceeds the reuse budget.
+    if(size<=3*1024*1024){console.log('Compatible Reel streams reused.');return size;}
+   }catch{/* Any uncertainty falls through to the existing normalized encoder. */}
+  }
   const audio=source.streams.some(s=>s.codec_type==='audio');
   const audioKbps=purpose==='threads_video'?128:96;
   const kbps=Math.min(1400,Math.max(350,Math.floor((3*1024*1024*8)/duration/1000)-128));
@@ -86,20 +126,7 @@ async function convert(input,output,purpose){
    '-c:a','aac','-b:a',audioKbps+'k','-ar','48000','-ac','2','-movflags','+faststart','-use_editlist','0','-avoid_negative_ts','make_zero','-map_metadata','-1','-map_chapters','-1',output];
   await command('ffmpeg',args,180000);
  }else throw problem('unsupported_source');
- const out=await probe(output),ov=out.streams?.find(s=>s.codec_type==='video'),oa=out.streams?.find(s=>s.codec_type==='audio');
- const size=(await stat(output)).size;
- if(size<12||size>maxOutput)throw problem('media_limit');
- if(purpose==='feed'){
-  if(ov?.codec_name!=='mjpeg'||ov.width!==1080||ov.height!==1350)throw problem('output_invalid');
- }else{
-  verifyMp4Layout(await readFile(output));
-  const duration=Number(out.format?.duration);
-  const [frameNumerator,frameDenominator]=String(ov?.avg_frame_rate??'').split('/').map(Number);
-  const averageFps=frameNumerator/frameDenominator;
-  if(purpose==='threads_video'&&(ov?.profile!=='High'||ov?.has_b_frames!==0||oa?.profile!=='LC'||Number(oa?.sample_rate)!==48000||oa?.channels!==2||!Number.isFinite(Number(oa?.bit_rate))||Number(oa.bit_rate)>160000))throw problem('output_invalid');
-  if(ov?.codec_name!=='h264'||ov.width!==720||ov.height!==1280||ov.pix_fmt!=='yuv420p'||ov.r_frame_rate!=='30/1'||!Number.isFinite(averageFps)||Math.abs(averageFps-30)>0.5||oa?.codec_name!=='aac'||!Number.isFinite(duration)||Math.abs(duration-inputDuration)>0.5)throw problem('output_invalid');
- }
- return size;
+ return verifyRendition(output,purpose,inputDuration);
 }
 async function token(){
  const raw=process.env.ACTIONS_ID_TOKEN_REQUEST_URL,requestToken=process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
@@ -243,6 +270,16 @@ async function selfTest(){
   await convert(webp,jpg,'feed');
   await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x240:r=24','-t','4','-c:v','libvpx','-threads','2','-an',webm]);
   await convert(webm,mp4,'reels');
+  const compatible=await probe(mp4,'mov'),video=compatible.streams.find(s=>s.codec_type==='video'),seconds=Number(compatible.format.duration);
+  const compatibleBytes=await readFile(mp4);
+  if(!canRemuxReel(compatible,video,seconds,compatibleBytes.length))throw problem('compatible_reel_fixture_regression');
+  const remux=join(dir,'remux.mp4');
+  await convert(mp4,remux,'reels');
+  await verifyRendition(remux,'reels',seconds);
+  for(const altered of [{width:1080},{has_b_frames:2},{pix_fmt:'yuv444p'},{side_data_list:[{rotation:90}]}]){
+   if(canRemuxReel(compatible,{...video,...altered},seconds,compatibleBytes.length))throw problem('unsafe_reuse_regression');
+  }
+  if(canRemuxReel(compatible,video,seconds,4*1024*1024)||canRemuxReel(compatible,video,91,compatibleBytes.length))throw problem('reuse_budget_regression');
   await convert(webm,join(dir,'threads.mp4'),'threads_video');
   const audible=join(dir,'audible.mp4');
   await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x240:r=24','-f','lavfi','-i','sine=frequency=440:sample_rate=44100','-t','4','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',audible]);
