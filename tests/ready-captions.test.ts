@@ -125,6 +125,6 @@ test('public AI copy retains the platform character budget and internal schedule
  assert.equal(copy.length,150);
  assert.match(copy,/\nAfiliasi$/);
  assert.doesNotMatch(copy,/#afiliasi/i);
- assert.equal(publicCopyCaption('Gamis #AFILIASI'),'Gamis\nAfiliasi');
+ assert.equal(publicCopyCaption('Gamis #AFILIASI'),'Gamis\n\nAfiliasi');
  assert.equal(publicCopyCaption(copy),copy);
 });
