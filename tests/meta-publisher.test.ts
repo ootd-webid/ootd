@@ -27,7 +27,7 @@ test('Instagram does not send a public request until send()',async()=>{
  const {t,calls}=fixture();const p=await prepareMeta(t,'1','2',q,video);
  assert.deepEqual(calls.map(c=>c.path),['2/media','100']);
  assert.equal(calls[0].params.video_url,video[0].url);
- assert.equal(calls[0].params.caption,q.caption);
+ assert.equal(calls[0].params.caption,'Cek melalui link di bio.\n\nAfiliasi');
  assert.deepEqual(await p.send(),{state:'published',id:'101'});
  assert.equal(calls[2].path,'2/media_publish');
 });
