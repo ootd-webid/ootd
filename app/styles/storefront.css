@@ -481,16 +481,17 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
 
 /* Catalog video lightbox — preserve the storefront grid and use the top layer. */
 html:has(.catalog-video-dialog[open]){overflow:hidden}
-dialog.catalog-video-dialog{position:fixed;inset:0;margin:auto;width:min(80vw,460px,57dvh);max-width:calc(100vw - 28px);height:auto;aspect-ratio:4/5;max-height:72dvh;padding:0;border:1.5px solid rgb(255 255 255 / .72);border-radius:22px;background:#161616;color:#fff;overflow:hidden;box-shadow:0 18px 60px rgb(0 0 0 / .28);overscroll-behavior:contain}
+dialog.catalog-video-dialog{position:fixed;inset:0;margin:auto;--video-ratio:0.5625;width:min(88vw,520px,calc(76dvh * var(--video-ratio)));max-width:calc(100vw - 28px);height:auto;aspect-ratio:var(--video-ratio);max-height:76dvh;padding:0;border:1.5px solid rgb(255 255 255 / .72);border-radius:22px;background:#161616;color:#fff;overflow:hidden;box-shadow:0 18px 60px rgb(0 0 0 / .28);overscroll-behavior:contain}
 .catalog-video-dialog[open]{animation:catalog-video-pop .32s cubic-bezier(.22,.8,.3,1) both}
 .catalog-video-dialog::backdrop{background:rgb(15 16 14 / .32);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);animation:catalog-video-backdrop .22s ease-out both}
 @keyframes catalog-video-pop{0%{opacity:0;transform:scale(.76)}68%{opacity:1;transform:scale(1.025)}100%{opacity:1;transform:scale(1)}}
 @keyframes catalog-video-backdrop{from{opacity:0}to{opacity:1}}
-.catalog-video-panel{position:relative;width:100%;height:100%;display:grid;place-items:center;background:#161616}
+.catalog-video-panel{outline:none;position:relative;width:100%;height:100%;display:grid;place-items:center;background:#161616}
 .catalog-video-panel .media-player{width:100%;height:100%;aspect-ratio:auto;border-radius:inherit;min-height:0;background:#161616;color:#fff}
 .catalog-video-panel .media-player .product-video{width:100%;height:100%;object-fit:contain;border-radius:inherit;background:#161616}
 .catalog-video-panel .media-player p,.catalog-video-status{color:#fff;font-size:13px;padding:16px;margin:0;text-align:center}
-.catalog-video-dismiss{position:absolute;z-index:3;top:8px;right:8px;width:44px;height:44px;display:grid;place-items:center;border:0;padding:0;border-radius:50%;background:rgb(20 20 20 / .48);color:#fff;cursor:pointer}
+.catalog-video-dismiss{position:absolute;z-index:3;top:8px;right:8px;width:44px;height:44px;display:grid;place-items:center;border:0;padding:0;border-radius:50%;background:rgb(20 20 20 / .48);color:#fff;cursor:pointer;transition:opacity .18s ease,visibility .18s}
+.catalog-video-panel:has(.media-player[data-controls-visible=false]) .catalog-video-dismiss{opacity:0;visibility:hidden;pointer-events:none}
 .catalog-video-dismiss:focus-visible{outline:2px solid #fff;outline-offset:-3px}
 .catalog-video-panel .video-controls{padding:16px 9px 7px;background:linear-gradient(transparent,rgb(0 0 0 / .58) 65%)}
 .catalog-video-panel .video-control-row{display:grid;grid-template-columns:36px auto minmax(0,1fr) 36px 36px;gap:4px;align-items:center}
@@ -500,4 +501,8 @@ dialog.catalog-video-dialog{position:fixed;inset:0;margin:auto;width:min(80vw,46
 .catalog-video-panel .video-repeat[aria-pressed=true]{background:transparent;box-shadow:none}
 .catalog-video-panel .video-repeat[aria-pressed=false]{opacity:.5}
 @media(max-width:380px){.catalog-video-panel .video-control-row{grid-template-columns:32px auto minmax(0,1fr) 32px 32px;gap:3px}.catalog-video-panel .video-control-row button{width:32px}.catalog-video-panel .video-controls{padding-inline:6px}.catalog-video-panel .video-time{font-size:9px}}
-@media(prefers-reduced-motion:reduce){.catalog-video-dialog[open],.catalog-video-dialog::backdrop{animation:none}}
+@media(prefers-reduced-motion:reduce){.catalog-video-dialog[open],.catalog-video-dialog::backdrop{animation:none}.catalog-video-dismiss{transition:none}}
+
+/* Fit narrow portrait videos without squeezing the seek track. */
+.catalog-video-panel{container-type:inline-size}
+@container (max-width:245px){.catalog-video-panel .video-control-row{grid-template-columns:32px minmax(0,1fr) 32px 32px;gap:2px}.catalog-video-panel .video-time{display:none}.catalog-video-panel .video-control-row button{width:32px}.catalog-video-panel .video-controls{padding-inline:5px}}
