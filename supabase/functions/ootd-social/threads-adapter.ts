@@ -24,8 +24,9 @@ export async function prepareThreads(t:ThreadsTransport,account:string,text:stri
    if(i>0&&Date.now()>=deadline)break;
    const r=await t.get(container,{fields:'status,error_message'});
    if(r.status==='FINISHED'){
-    if(!video)return;
-    await t.wait(10000);
+    // FINISHED can precede availability at the publish endpoint for any media type.
+    // Recheck the same container before the first public request.
+    await t.wait(video?10000:5000);
     const confirmed=await t.get(container,{fields:'status,error_message'});
     if(confirmed.status==='FINISHED')return;
     if(confirmed.status!=='IN_PROGRESS'){
@@ -87,7 +88,7 @@ export function threadsErrorDiagnostic(status:number,payload:unknown){
  const e=obj.error&&typeof obj.error==='object'&&!Array.isArray(obj.error)?obj.error as Record<string,unknown>:{};
  const numeric=(x:unknown)=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0&&x<=2147483647?x:null;
  const message=typeof e.message==='string'?e.message.slice(0,4096):'';
- const category=/already (?:been )?publish/i.test(message)?'already_published':
+ const category=(status===400&&numeric(e.code)===24&&numeric(e.error_subcode)===4279009)?'media_not_found':/already (?:been )?publish/i.test(message)?'already_published':
  /not ready|in.progress|still processing/i.test(message)?'container_processing':
  /expired|expiration/i.test(message)?'expired':
  /rate limit|too many|quota/i.test(message)?'rate_limit':
