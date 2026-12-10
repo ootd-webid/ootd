@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {createRemoteJWKSet,jwtVerify} from 'npm:jose@6.1.3';
-import {trustedArchiveWorkflow,archiveVideoKey,convertedQuality,mp4Signature} from './video-mp4-policy.ts';
+import {trustedArchiveWorkflow,archiveVideoKey,convertedQuality,mp4Signature,legacyStageFolder} from './video-mp4-policy.ts';
 const env=(n:string)=>Deno.env.get(n)||'',named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),pub=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
@@ -106,7 +106,7 @@ const videoMax=25*1024*1024;
 async function authorizedWorkflow(req:Request,manual=false){
  const jwt=req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_.-]+)$/)?.[1];
  if(req.headers.has('origin')||!jwt||jwt.length>8192)return false;
- try{const {payload}=await jwtVerify(jwt,workflowKeys,{issuer:workflowIssuer,audience:workflowAudience,algorithms:['RS256'],requiredClaims:['exp','iat','nbf'],maxTokenAge:'10m',clockTolerance:10});return trustedArchiveWorkflow(payload)&&(!manual||payload.event_name==='workflow_dispatch');}catch{return false;}
+ try{const {payload}=await jwtVerify(jwt,workflowKeys,{issuer:workflowIssuer,audience:workflowAudience,algorithms:['RS256'],requiredClaims:['exp','iat','nbf'],maxTokenAge:'10m',clockTolerance:10});return trustedArchiveWorkflow(payload,manual);}catch{return false;}
 }
 async function boundedVideo(req:Request){
  const size=Number(req.headers.get('content-length'));
@@ -211,7 +211,7 @@ async function legacyStage(req:Request,action:string){
  const backup=new Blob([old.data],{type:'video/mp4'}),backupHash=await sha(backup);
  const current=await stageSelection(key);
  if(!current||current.snapshot!==snapshot)throw Error('legacy_candidate_changed');
- const prefix='legacy-staging/'+j.web_path,folder=prefix+'/'+snapshot;
+ const {prefix,folder}=legacyStageFolder(key,snapshot);
  const existing=await db.storage.from(stageBucket).list(prefix,{limit:2});
  if(existing.error||existing.data.some(x=>x.name!==snapshot))throw Error('legacy_stage_already_exists');
  await verifyPrivateStage(folder+'/rollback-'+backupHash+'.mp4',backup,backupHash);
