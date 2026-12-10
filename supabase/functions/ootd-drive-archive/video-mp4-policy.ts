@@ -42,3 +42,15 @@ export function resolvedArchiveKey(product:string,asset:{kind:string;asset_id:st
 export function aliasArchiveIsOriginal(row:any,product:string,original:string){
  return row?.product_id===product&&row.archive_key==='asset:'+product+':video:'+original&&row.quality==='original'&&row.source_bucket==='ootd-media-masters'&&row.source_path===product+'/'+original+'-video-master'&&canonicalAsset.test(row.source_object_id??'')&&row.mime==='video/mp4'&&typeof row.verified_at==='string'&&row.verified_at.length>0&&/^[a-f0-9]{64}$/.test(row.sha256??'')&&Number.isSafeInteger(Number(row.bytes))&&Number(row.bytes)>0&&typeof row.drive_id==='string'&&row.drive_id.length>0;
 }
+
+export function legacyStageHashes(files:readonly {name:string}[]){
+ if(files.length!==2)throw Error('legacy_stage_receipt_invalid');
+ const backup=files.map(x=>x.name.match(/^rollback-([a-f0-9]{64})\.mp4$/)?.[1]).filter(Boolean);
+ const candidate=files.map(x=>x.name.match(/^candidate-([a-f0-9]{64})\.mp4$/)?.[1]).filter(Boolean);
+ if(backup.length!==1||candidate.length!==1)throw Error('legacy_stage_receipt_invalid');
+ return {backup:backup[0]!,candidate:candidate[0]!};
+}
+export function legacyReplacementId(digest:string){
+ if(!/^[a-f0-9]{64}$/.test(digest))throw Error('legacy_stage_invalid');
+ return digest.slice(0,8)+'-'+digest.slice(8,12)+'-4'+digest.slice(13,16)+'-8'+digest.slice(17,20)+'-'+digest.slice(20,32);
+}
