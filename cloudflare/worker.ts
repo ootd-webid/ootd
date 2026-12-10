@@ -12,7 +12,7 @@ const assetPattern=/^\/(?:admin\/)?assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/;
 function secure(response:Response,admin:boolean,asset:boolean,demo=false,media=false,publicHtml=false){
  const headers=new Headers(response.headers);
  const google=!admin&&!demo;
- const googleScripts=(google?' https://www.googletagmanager.com https://www.google-analytics.com':'')+(publicHtml?' https://static.cloudflareinsights.com':'');
+ const googleScripts=(google?' https://www.googletagmanager.com https://www.google-analytics.com':'')+(publicHtml?' https://static.cloudflareinsights.com/beacon.min.js':'');
  const googleRequests=google?' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com':'';
  headers.set('X-Content-Type-Options','nosniff');
  headers.set('X-Frame-Options','DENY');
