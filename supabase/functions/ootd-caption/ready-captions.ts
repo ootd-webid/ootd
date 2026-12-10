@@ -26,7 +26,7 @@ const uniq=(a:string[])=>[...new Map(a.filter(x=>!/afiliasi|affiliate/i.test(x)&
 const copyContextTags=(type:string)=>[...['Padu Padan','Inspirasi','Ide OOTD','Referensi','Model','Pilihan','Gaya','Koleksi','Rekomendasi','Inspirasi Outfit','Ide Styling','Referensi Outfit','Pilihan Model','Inspirasi Gaya','Ide Padu Padan','Referensi Fashion','Detail','Tips Memilih','Pilihan Outfit'].map(prefix=>tag(prefix+' '+type)),...['Harian','Casual','Fashion','Style','Outfit','Indonesia','Inspiration','Look','Styling','Modest Style','Mix And Match','Fashion Indonesia'].map(suffix=>tag(type+' '+suffix))];
 const stop=/^(?:terbaru|kekinian|premium|viral|best|seller|original|mewah|murah|promo|diskon|super|ready|stock|fashion|model|baju|fyp|foryou|trending|hits|terlaris|termurah|recommended|rekomendasi)$/i;
 export function productKeywords(p:CaptionProduct){
- const name=clean(p.name).replace(/\b(?:afiliasi|affiliate)\b/gi,' ').replace(/\b(?:auto checkout|dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d+)\b/gi,'').replace(/\s+/g,' ').trim();
+ const name=clean(p.name).replace(/\b(?:afiliasi|affiliate|komisi)\b/gi,' ').replace(/\b(?:auto checkout|dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d+)\b/gi,'').replace(/\s+/g,' ').trim();
  // A title may mention another item as a styling suggestion; prefer the first
  // recognized type in its identity segment, not the order of the type dictionary.
  const identityName=name.split(/\s+(?:untuk|dipadukan dengan|cocok dengan|padu padan dengan)\s+/i)[0];
@@ -61,7 +61,7 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
  const kind=type.toLowerCase(),short=label.replace(/[.!?]+$/,'');
  const detailLine=detail?short+', dengan '+detail+'.':short+'.';
  const angles:[RegExp,string,string,string][]=[
-  [/sarung/i,'Sarung bermotif dan koko polos, kombinasi yang nggak perlu banyak tambahan.','Motif sarungnya sudah jadi pusat perhatian.','Buat yang lebih suka sarung bermotif daripada polos'],
+  [/sarung/i,'Sarung bermotif dan koko polos, kombinasi yang nggak perlu banyak tambahan.','Sarung bermotif bisa jadi pusat perhatian.','Buat yang sedang mencari sarung'],
   [/gamis|abaya|kaftan|jubah|dress|gaun/i,'Kalau pakai dress panjang, aksesori nggak harus ikut ramai.','Hijab polos bisa jadi pasangan yang menarik untuk busana bermotif.','Kalau lagi cari satu busana terusan'],
   [/hijab|jilbab|bergo|pashmina|khimar|kerudung/i,'Kadang yang mengubah seluruh outfit cuma pilihan hijab.','Paduan hijab dan atasan yang sederhana juga bisa menarik.','Buat yang lagi lihat-lihat model hijab'],
   [/mukena/i,'Model mukena itu soal preferensi; ada yang suka model sederhana, ada yang lebih suka detail.','Bentuk dan detail mukena lebih penting daripada judul panjang di etalase.','Kalau sedang memilih mukena'],
