@@ -17,3 +17,10 @@ test('refresh requires exactly all original products, ordinary generation may se
  assert.ok(parseJournal({...value,product_ids:[second.id,p.id]},[p,second],[],true));
  assert.equal(parseJournal({...value,product_ids:[p.id,p.id]},[p,second],[],true),null);
 });
+
+test('new Journal permits a relevant subset but rejects mixing unrelated menswear and hijab',()=>{
+ const koko={id:'33333333-3333-3333-3333-333333333333',name:'Koko Zeintin'};
+ const sport={id:'44444444-4444-4444-4444-444444444444',name:'Hijab sport'};
+ assert.equal(parseJournal({...value,product_ids:[koko.id,sport.id]},[koko,sport],[]),null);
+ assert.ok(parseJournal({...value,product_ids:[sport.id]},[koko,sport],[]));
+});
