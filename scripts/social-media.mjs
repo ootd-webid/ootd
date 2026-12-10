@@ -187,7 +187,7 @@ async function convertJournal(input,output,mime){
 }
 async function journalRun(refresh=false){
  const prefix=refresh?'journal-refresh-':'journal-';
- for(let i=0;i<(refresh?1:4);i++){
+ for(let i=0;i<(refresh?2:4);i++){
   const {job}=await call(prefix+'claim');if(!job)break;
   const headers={'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease};
   const dir=await mkdtemp(join(tmpdir(),'ootd-journal-'));
@@ -208,7 +208,7 @@ async function renderRefreshEditorial(dir,job){
  return {photo,story};
 }
 async function refreshEditorialRun(){
- for(let i=0;i<4;i++){
+ for(let i=0;i<12;i++){
   const {job}=await call('refresh-editorial-claim');if(!job)break;
   const headers={'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease};
   const dir=await mkdtemp(join(tmpdir(),'ootd-refresh-editorial-'));
@@ -288,7 +288,7 @@ async function run(){
   }finally{await rm(dir,{recursive:true,force:true});}
  }
  console.log('Renditions ready: '+ready+'; deferred: '+failed);
- try{await auditThreadsVideo();}catch{console.log('Threads video audit deferred (read-only).');}
+ // Threads video delivery has been retired; no periodic legacy video audit.
  try{await refreshEditorialRun();}catch{console.log('Replacement editorial worker deferred.');}
  try{await journalRun(true);}catch{console.log('Replacement narration worker deferred.');}
  if(cleanupFailed)throw problem('cleanup_failed');
