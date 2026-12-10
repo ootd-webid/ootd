@@ -11,7 +11,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   verify:
-    runs-on: ubuntu-24.04
+    # A separate isolated runner for CI; never route fork PRs to it.
+    runs-on: ${{ fromJSON(vars.OOTD_CI_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","Linux","X64","ootd-ci"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 15
     env:
       NEXT_TELEMETRY_DISABLED: '1'
@@ -19,28 +20,59 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Determine conservative test scope
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          docs_only=false
+          if [ "$EVENT_NAME" = pull_request ] && git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/ootd-changed-paths"; then
+            if [ -s "$RUNNER_TEMP/ootd-changed-paths" ]; then
+              docs_only=true
+              while IFS= read -r -d '' file; do
+                case "$file" in
+                  README.md|docs/*.md) ;;
+                  *) docs_only=false; break ;;
+                esac
+              done < "$RUNNER_TEMP/ootd-changed-paths"
+            fi
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "Documentation-only PR: $docs_only"
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.docs_only != 'true'
         with:
           node-version: '22'
           cache: npm
       - name: Reproducible install
+        if: steps.scope.outputs.docs_only != 'true'
         run: npm ci
       - name: Dependency audit
+        if: steps.scope.outputs.docs_only != 'true'
         run: npm run audit
       - name: Typecheck
+        if: steps.scope.outputs.docs_only != 'true'
         run: npm run typecheck:production
       - name: Unit tests
+        if: steps.scope.outputs.docs_only != 'true'
         run: npm test
       - uses: denoland/setup-deno@v2
+        if: steps.scope.outputs.docs_only != 'true'
         with:
           deno-version: v2.x
       - name: Scheduled publisher Edge typecheck
+        if: steps.scope.outputs.docs_only != 'true'
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-social/scheduled-publisher.ts supabase/functions/ootd-social/threads.ts supabase/functions/ootd-social/threads-oauth.ts supabase/functions/ootd-social/social-oauth.ts supabase/functions/ootd-social/comment-worker.ts supabase/functions/ootd-social/message-worker.ts supabase/functions/ootd-social/message-webhook.ts supabase/functions/ootd-social/index.ts supabase/functions/ootd-drive-archive/index.ts
       - name: Cover, team and media worker Edge typecheck
+        if: steps.scope.outputs.docs_only != 'true'
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-cover/index.ts supabase/functions/ootd-team/index.ts supabase/functions/ootd-social-media/index.ts
       - name: Catalog search Edge typecheck
+        if: steps.scope.outputs.docs_only != 'true'
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-search/index.ts
       - name: Isolated catalog search index tests
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           set -euo pipefail
           docker run -d --rm --name ootd-search-test -e POSTGRES_PASSWORD=fixture-only pgvector/pgvector:0.8.2-pg17
@@ -51,6 +83,7 @@ jobs:
           docker cp supabase ootd-search-test:/tmp/supabase
           docker exec ootd-search-test psql -U postgres -v ON_ERROR_STOP=1 -f /tmp/tests/catalog-search-db.sql
       - name: Isolated PostgreSQL Studio authorization tests
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           set -euo pipefail
           docker run -d --rm --name ootd-studio-test -e POSTGRES_PASSWORD=fixture-only postgres:17-alpine
@@ -237,25 +270,34 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210134500_ootd_editorial_v21.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210153500_ootd_editorial_recovery.sql
       - name: Journal Edge typecheck
+        if: steps.scope.outputs.docs_only != 'true'
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-public/index.ts supabase/functions/ootd-caption/journal-editorial.ts supabase/functions/ootd-caption/index.ts
       - name: Public edge live smoke test
+        if: steps.scope.outputs.docs_only != 'true'
         run: node scripts/edge-live.cjs
       - name: SEO live catalog smoke test
+        if: steps.scope.outputs.docs_only != 'true'
         run: npx --no-install tsx scripts/seo-live.ts
       - name: Static migration preview build
+        if: steps.scope.outputs.docs_only != 'true'
         run: npm run build:static
       - name: Connected catalog build
+        if: steps.scope.outputs.docs_only != 'true'
         run: npm run build:catalog
       - name: Private admin build
+        if: steps.scope.outputs.docs_only != 'true'
         run: npm run build:admin
       - name: Cloudflare Worker assets build
+        if: steps.scope.outputs.docs_only != 'true'
         run: npm run build:cloudflare
       - uses: actions/cache@v4
+        if: steps.scope.outputs.docs_only != 'true'
         id: chromium
         with:
           path: ~/.cache/ms-playwright
           key: ootd-chromium-${{ runner.os }}-${{ runner.arch }}-playwright-1.56.1
       - name: Install isolated browser test tools
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           command -v ffmpeg && command -v ffprobe || (sudo apt-get update && sudo apt-get install -y ffmpeg)
           npm install --prefix /tmp/ootd-browser --no-save playwright@1.56.1 axe-core@4.10.3
@@ -264,6 +306,7 @@ jobs:
           fi
           /tmp/ootd-browser/node_modules/.bin/playwright install-deps chromium
       - name: Production and preview browser regression tests
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           mkdir -p browser-evidence
           node scripts/static-browser.cjs
@@ -274,26 +317,35 @@ jobs:
           node scripts/video-audio-browser.cjs
           node scripts/cloudflare-browser.cjs
       - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.docs_only != 'true'
         with:
           name: ootd-cloudflare-assets
+          retention-days: 3
           path: out/cloudflare/
       - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.docs_only != 'true'
         with:
           name: ootd-admin-private
+          retention-days: 3
           path: out/admin-private/
       - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.docs_only != 'true'
         with:
           name: catalog-connected-preview
+          retention-days: 3
           path: out/catalog-preview/
           include-hidden-files: true
       - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.docs_only != 'true'
         with:
           name: static-migration-preview
+          retention-days: 3
           path: out/static-preview/
           include-hidden-files: true
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ always() && steps.scope.outputs.docs_only != 'true' }}
         with:
           name: ootd-browser-and-performance-evidence
+          retention-days: 3
           path: browser-evidence/
           if-no-files-found: warn

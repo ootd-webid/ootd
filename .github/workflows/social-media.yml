@@ -1,7 +1,9 @@
 name: Social media renditions
 on:
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    # Hosted fallback runs hourly; fast cadence is enabled only with a provisioned media runner.
+    - cron: '7 * * * *'
+    - cron: '22,37,52 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -24,8 +26,10 @@ concurrency:
   cancel-in-progress: false
 jobs:
   convert:
-    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    if: >-
+      github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' || github.event.schedule == '7 * * * *' || vars.OOTD_MEDIA_SELF_HOSTED == 'true')
+    runs-on: ${{ fromJSON(vars.OOTD_MEDIA_SELF_HOSTED == 'true' && '["self-hosted","Linux","X64","ootd-media"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -41,7 +45,11 @@ jobs:
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
       - name: Ensure typography fonts
-        run: sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+        run: |
+          if [ ! -r /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf ] || [ ! -r /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+          fi
       - name: Normalize Google Drive video archives
         run: node scripts/drive-video-mp4.mjs
       - name: Prepare compatible media
