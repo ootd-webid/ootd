@@ -8,12 +8,12 @@ const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPAB
 type Category={id:string;name:string;slug:string};
 export const emptyCatalog={...storefrontDefaults,categories:[] as Category[],products:[] as Product[],looks:[] as Look[],failed:false};
 export type PublicCatalog=typeof emptyCatalog&{initialReceived?:number};
-const cacheKey='ootd-public-catalog-v4',cacheLifetime=120_000;
+const cacheKey='ootd-public-catalog-v3',cacheLifetime=120_000;
 export function readCatalogCache():PublicCatalog|null{
  if(!url||!key)return null;
  try{
   const e=JSON.parse(localStorage.getItem(cacheKey)||'null');
-  if(e?.project===url&&Number.isFinite(e.saved)&&Date.now()>=e.saved&&Date.now()-e.saved<cacheLifetime&&Array.isArray(e.products)&&e.products.every((p:Product)=>typeof p.audience==='string')&&Array.isArray(e.categories))return {...emptyCatalog,...parseStorefrontSettings([{key:'hero_title',value:e.title},{key:'hero_description',value:e.description},{key:'affiliate_disclosure',value:e.disclosure}]),products:e.products,categories:e.categories};
+  if(e?.project===url&&Number.isFinite(e.saved)&&Date.now()>=e.saved&&Date.now()-e.saved<cacheLifetime&&Array.isArray(e.products)&&e.products.every((p:Product)=>typeof p.audience==='string')&&Array.isArray(e.categories))return {...emptyCatalog,...parseStorefrontSettings([{key:'hero_title',value:e.title},{key:'hero_description',value:e.description},{key:'affiliate_disclosure',value:e.disclosure}]),products:e.products.map((p:Product)=>({...p,name:cardTitle(p.name)})),categories:e.categories};
   localStorage.removeItem(cacheKey);
  }catch{}
  return null;
