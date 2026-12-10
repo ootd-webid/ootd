@@ -54,7 +54,7 @@ export function productKeywords(p:CaptionProduct){
  return {label,type,identity:tags[0]||'#OutfitOfTheDeen',tags,tip,phraseTags,detail};
 }
 export function readyCaptions(p:CaptionProduct):ReadyCaptions{
- const {label,type,identity,tags,tip,detail}=productKeywords(p);
+ const {label,type,identity,tags,tip,detail,phraseTags}=productKeywords(p);
  const next=uniq([...tags,...copyContextTags(type)]).filter(t=>t.toLowerCase()!==identity.toLowerCase()&&t.toLowerCase()!=='#afiliasi');
  const brand='#OutfitOfTheDeen';
  const suggestion=tip.startsWith('cek ')?'':('Ide styling: '+tip+'.');
@@ -92,7 +92,7 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
  const facebook=Array.from({length:6},(_,i)=>body('facebook',i)+suffix([identity,...next.filter(t=>t!==brand).slice(0,3),brand]));
  const tiktok=Array.from({length:6},(_,i)=>body('tiktok',i)+suffix([identity,...next.filter(t=>t!==brand).slice(0,3),brand]));
  // Keep specific tags first; rotate only the remaining relevant tags.
- const typeTag=tag(type),extras=uniq([...copyContextTags(type),...next]).filter(t=>t.toLowerCase()!==typeTag.toLowerCase()&&t!==brand);
+ const typeTag=tag(type),extras=uniq([...phraseTags,...next.filter(t=>!copyContextTags(type).includes(t)),...copyContextTags(type)]).filter(t=>t.toLowerCase()!==typeTag.toLowerCase()&&t!==brand);
  const comment=Array.from({length:6},(_,i)=>{const offset=i%Math.max(1,extras.length);return uniq([...uniq([identity,typeTag,...extras.slice(offset),...extras.slice(0,offset)]).slice(0,29),brand]).join(' ');});
  return {shopee,comment,facebook,instagram,tiktok};
 }
