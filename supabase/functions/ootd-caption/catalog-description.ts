@@ -1,3 +1,4 @@
+import {brandVoiceIssues} from './content-quality.ts';
 import {supportedCatalogClaims} from './catalog-facts.ts';
 // Legacy auto-generated paragraphs: retained solely to remove exact matches from stored descriptions.
 // Source notes: CFDA Fiber Guide: Rayon; RRI Mengenal Bergo; standard fashion terminology.
@@ -51,7 +52,7 @@ export function contextualDraft(value:unknown,source:string):string|null{
  if(/\b(?:berdasarkan (?:informasi|data|deskripsi|judul|keterangan)(?: produk)?|(?:informasi|data|detail|deskripsi|keterangan) (?:yang |produk )?(?:tersedia|tertera|diberikan|tercantum|disebutkan)|tidak (?:ada informasi|disebutkan|tercantum)|tidak dapat dipastikan|sesuai (?:informasi|data) (?:produk|yang tersedia)|sebagai AI)\b/i.test(text))return null;
  if(/(?:^|\n)\s*(?:mengenal|apa itu|pengertian|definisi)\b|(?:^|\n)\s*(?:mukena|renda|ritsleting|rayon(?: viscose)?|jilbab bergo)\s+(?:adalah|merupakan)\s+(?:perlengkapan|tekstil|bukaan|serat|kelompok serat|hijab instan)\b/i.test(text))return null;
  if(/\b(?:dijamin|anti gerah|anti kusut|tidak menerawang|100\s*%|terlaris|termurah|hipoalergenik|waterproof|antibakteri)\b/i.test(text)&&!normalize(source).includes(normalize(text.match(/\b(?:dijamin|anti gerah|anti kusut|tidak menerawang|100\s*%|terlaris|termurah|hipoalergenik|waterproof|antibakteri)\b/i)![0])))return null;
- if(!supportedCatalogClaims(text,source))return null;
+ if(brandVoiceIssues(text).length||!supportedCatalogClaims(text,source))return null;
  const numbers=new Set(source.match(/\d+(?:[.,]\d+)?/g)||[]);
  if((text.match(/\d+(?:[.,]\d+)?/g)||[]).some(n=>!numbers.has(n)))return null;
  return text;

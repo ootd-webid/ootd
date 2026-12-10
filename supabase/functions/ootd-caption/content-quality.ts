@@ -26,10 +26,19 @@ export function repeatedContent(candidate:string,recent:unknown):boolean{
 export function containsUnsupportedPromotion(value:string):boolean{
  return /\b(?:dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d|auto checkout)\b/i.test(value);
 }
-export function acceptableContent(value:string,recent:unknown):boolean{
- return !containsUnsupportedPromotion(value)&&!repeatedContent(value,recent);
+// Reject characteristic report-like copy without penalizing legitimate catalog facts.
+export function brandVoiceIssues(value:string):string[]{
+ const body=value.split(/\n\s*#afiliasi\b/i)[0].replace(/#[\p{L}\p{N}_]+/gu,'').trim();
+ const issues:string[]=[];
+ if(/^(?:memilih\s+.{1,60}\s+untuk agenda|aku suka ide\b|saat (?:merencanakan|memilih|menentukan)\b|produk ini merupakan\b)/i.test(body))issues.push('robotic_opening');
+ if(/\b(?:disebut sebagai pilihan|menjadi pertimbangan|dapat menjadi pertimbangan|agenda mendatang|sesuai kebutuhan|berdasarkan (?:data|informasi)|cek detail produknya (?:sebelum|untuk melihat)|sebelum menentukan pilihan|rencana padu padan(?:mu)?|memberi aksen|memberikan kesan elegan|tampilan tetap seimbang|potongannya yang berbentuk|koleksi pakaian yang lebih fungsional)\b/i.test(body))issues.push('report_language');
+ if((body.match(/\b(?:padu padan|padukan|pasangkan|tampilan|detail)\b/gi)||[]).length>=5)issues.push('repetitive_filler');
+ return issues;
 }
-export const variationGuidance='Pilih satu sudut yang berbeda dari contoh terdahulu. Jangan sekadar mengganti sinonim atau tanda baca. Gunakan pembuka yang spesifik, manfaat yang didukung data, atau tips padu padan konkret; cukup satu gagasan utama. Hindari nada menggurui dan ajakan membeli yang berulang.';
+export function acceptableContent(value:string,recent:unknown):boolean{
+ return brandVoiceIssues(value).length===0&&!containsUnsupportedPromotion(value)&&!repeatedContent(value,recent);
+}
+export const variationGuidance='Jangan pakai pola hook, isi, CTA yang sama terus. Ubah sudut dan ritme, bukan sinonim. Gunakan satu gagasan, kalimat yang enak diucapkan, dan buang setiap kalimat yang tidak menambah makna. Riwayat adalah contoh yang harus dihindari, bukan ditiru.';
 
 export function repeatedOpening(candidate:string,recent:unknown):boolean{
  const opening=words(candidate).slice(0,6);

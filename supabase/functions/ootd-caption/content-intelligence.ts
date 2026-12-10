@@ -52,11 +52,11 @@ export function readContentPlan(value:unknown,commercial:boolean,fallback:Funnel
 }
 export function funnelPrompt(plan:ContentPlan,commercial:boolean,category?:unknown){
  const goal=plan.stage==='tofu'
-  ?'Beri satu ide atau pengamatan fashion yang bermanfaat. Tanpa ajakan membeli atau tautan.'
+  ?'TOFU: bikin orang merasa relate, tersenyum, penasaran atau punya sudut pandang baru. Pilih dilema sehari-hari, opini, humor ringan, atau pengamatan. Tidak wajib memberi tips. Tanpa jualan, produk, tautan atau CTA pembelian.'
   :plan.stage==='mofu'
-  ?'Bantu pembaca mempertimbangkan pilihan lewat satu detail atau saran praktis. Jangan mendesak membeli; ajakan melihat detail hanya jika relevan.'
-  :'Sebut jenis produk dan satu pembeda yang tercatat, lalu satu ajakan tenang untuk mengecek detail. Jangan mengarang fakta, urgensi, stok atau diskon.';
- return '\nSTRATEGI EDITORIAL TERKUNCI: '+plan.stage.toUpperCase()+'. '+goal+' Fokus: '+plan.topic+'. '+(categoryTopic(category??plan.contextCategory)?'Konteks kategori: '+categoryTopic(category??plan.contextCategory)+'. ':'')+'Jangan memaksakan topik jika data tidak mendukung; pilih contoh konkret yang aman. '+(commercial?'Tautan/pengungkapan afiliasi ditangani sistem; jangan menulis URL atau hashtag sendiri.':'Tidak ada tautan afiliasi, CTA pembelian atau promosi produk.')+' Ikuti format platform dan batas fakta yang sudah ditentukan. Jangan menulis label tahap atau menyebut strategi.';
+  ?'MOFU: bantu orang membayangkan pilihan yang cocok lewat satu contoh nyata, perbandingan atau detail. Jangan berubah jadi iklan atau nasihat. Untuk konten produk, biarkan manfaat nyata terlihat; CTA tidak wajib.'
+  :'BOFU: bantu orang yang sudah tertarik mengambil keputusan. Sebut model pendek dan alasan spesifik yang diketahui, satu CTA pendek bila perlu. Bukan ceramah styling. Tanpa diskon, kelangkaan, atau klaim palsu.';
+ return '\nTAHAP FUNNEL: '+goal+' Sudut: '+plan.topic+'. '+(categoryTopic(category??plan.contextCategory)?'Konteks: '+categoryTopic(category??plan.contextCategory)+'. ':'')+' Tahap ini mengalahkan gaya slot jika bertentangan. Jangan memaksakan topik yang tidak didukung; tetap pada satu ide. '+(commercial?'Tautan dan disclosure ditangani sistem; jangan tulis URL atau hashtag.':'Tanpa tautan, promosi atau CTA pembelian.')+' Jangan menyebut tahap funnel dalam tulisan.';
 }
 export function respectsFunnel(text:string,plan:ContentPlan,commercial:boolean){
  // Validate the model's body, not a subsequently attached affiliate URL.
