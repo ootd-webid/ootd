@@ -30,7 +30,7 @@ async function run(){
  const {removed}=await call('story-cleanup');
  console.log('Expired Story assets removed: '+removed);
  let ready=0,failed=0;
- for(let i=0;i<8;i++){
+ for(let i=0;i<24;i++){
   const {job}=await call('story-claim');
   if(!job)break;
   try{await copyStoryMedia(job);ready++;}
