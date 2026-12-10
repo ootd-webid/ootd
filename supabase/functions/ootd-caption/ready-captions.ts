@@ -78,7 +78,7 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
  const opening=chosen?.[1]??'Model yang simpel pun bisa punya detail menarik.';
  const pairing=chosen?.[2]??'Pilihan model tetap soal selera masing-masing.';
  const decision=chosen?.[3]??'Kalau sedang mencari model seperti ini';
- const mofu=[detailLine,opening+' '+short+'.',opening+' '+short+'.',detail?short+'. Fokusnya di '+detail+'.':short+'. '+opening,pairing+' '+short+'.',chosen?short+'. '+pairing:short+'. Lihat bentuk dan modelnya.'];
+ const mofu=[detailLine,pairing+' '+short+'.',opening+' '+short+'.',detail?short+'. Fokusnya di '+detail+'.':short+'. '+opening,pairing+' '+short+'.',chosen?short+'. '+pairing:short+'. Lihat bentuk dan modelnya.'];
  const bofu=[short+'. Lihat modelnya di etalase.',decision+'? '+short+'.',detail?detailLine+' Lihat pilihan produknya.':short+'. Cek modelnya.',short+' — kalau model ini yang kamu cari, lihat produknya.',decision+', '+short+' bisa masuk daftar pilihan.',short+'. Lihat detailnya di tautan produk.'];
  const body=(channel:Platform,i:number)=>copyFunnelStage(channel,i)==='bofu'?bofu[i]:mofu[i];
  const suffix=(a:string[])=>'\n\n'+uniq(a).join(' ');
