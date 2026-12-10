@@ -8,11 +8,11 @@ test('Story uploads the exact source bytes for both photos and video',async()=>{
   const original=Buffer.from([1,7,11,3]);
   const source={...job,kind};
   let uploads=0;
-  await copyStoryMedia(source,async (received:typeof source)=>{assert.equal(received,source);return original;},async(action:string,headers:Record<string,string>,bytes:Buffer)=>{
+  await copyStoryMedia(source,async (received:typeof source)=>{assert.equal(received,source);return original;},async(action:string, headers:Record<string,unknown>|undefined, bytes:Buffer)=>{
    uploads++;
    assert.equal(action,'story-upload');
-   assert.equal(headers['Content-Type'],mime);
-   assert.equal(headers['Content-Length'],String(original.length));
+   assert.equal(headers?.['Content-Type'],mime);
+   assert.equal(headers?.['Content-Length'],String(original.length));
    assert.equal(bytes,original);
   });
   assert.equal(uploads,1);
