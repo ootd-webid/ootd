@@ -114,3 +114,17 @@ test('Copas prioritizes Sarung, removes marketplace noise and avoids repeated CT
  const thin=readyCaptions({id:'m',name:'Mukena Nara',category:'Busana Muslim'});
  assert.equal((thin.facebook[0].match(/\bcek\b/gi)||[]).length,1);
 });
+
+import {formatCaption,publicCopyCaption} from '../supabase/functions/ootd-caption/format';
+test('public AI copy retains the platform character budget and internal scheduler sentinel',()=>{
+ const tags=['#OutfitOfTheDeen','#BusanaMuslim','#Gamis','#GamisDina'];
+ const draft=formatCaption('shopee',{caption:'G'.repeat(200)},tags).text;
+ assert.equal(draft.length,150);
+ assert.match(draft,/#afiliasi$/);
+ const copy=publicCopyCaption(draft);
+ assert.equal(copy.length,150);
+ assert.match(copy,/\nAfiliasi$/);
+ assert.doesNotMatch(copy,/#afiliasi/i);
+ assert.equal(publicCopyCaption('Gamis #AFILIASI'),'Gamis\nAfiliasi');
+ assert.equal(publicCopyCaption(copy),copy);
+});
