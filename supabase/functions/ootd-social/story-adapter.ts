@@ -60,7 +60,7 @@ export async function confirmFacebookStory(t:MetaTransport,page:string,postId:st
  for(let i=0;i<3;i++){
   try{
    const result=await t.get(page+'/stories',{fields:'post_id,status',limit:'25'});
-   if(Array.isArray(result.data)&&result.data.some((row:{post_id?:unknown;status?:unknown})=>String(row.post_id)===postId&&row.status==='PUBLISHED'))return true;
+   if(Array.isArray(result.data)&&result.data.some((row:{post_id?:unknown;status?:unknown})=>String(row.post_id)===postId&&typeof row.status==='string'&&row.status.toUpperCase()==='PUBLISHED'))return true;
   }catch{/* No public retry after a send. */}
   if(i<2)await t.wait(2000);
  }
