@@ -41,10 +41,10 @@ test('final lost response resolves only when exact object is confirmed',async()=
  assert.equal(confirmed,1);
 });
 test('bounded network retry does not report success when no bytes were received',async()=>{
- let patches=0;
- await assert.rejects(uploadVideoResumable({...base,fetcher:async(_input,init)=>{
+ let patches=0;const retries:number[]=[];
+ await assert.rejects(uploadVideoResumable({...base,retrying:sent=>retries.push(sent),fetcher:async(_input,init)=>{
   if(init?.method==='POST')return new Response(null,{status:201,headers:{Location:session}});
   if(init?.method==='HEAD')return new Response(null,{headers:{'Upload-Offset':'0'}});
   patches++;throw new TypeError('offline');
- }}),/Koneksi upload video terputus/);assert.equal(patches,3);
+ }}),/Koneksi upload video terputus/);assert.equal(patches,3);assert.deepEqual(retries,[0,0]);
 });
