@@ -146,7 +146,7 @@ test('editorial copy is not a repeated commercial footer and category context is
  const sarung=readyCaptions({id:'s',name:'Sarung bordir',category:'Busana Muslim'});
  const tas=readyCaptions({id:'t',name:'Tas Nara',category:'Tas'});
  assert.ok(sarung.facebook.some(v=>v.includes('koko polos')));
- assert.ok(tas.facebook.some(v=>v.includes('tas')&&v.includes('sepatu')));
+ assert.ok(tas.facebook.some(v=>/\btas\b/i.test(v)&&/\bsepatu\b/i.test(v)));
  assert.ok(!tas.facebook.some(v=>v.includes('koko')));
  assert.ok(Object.values(tas).flat().every(v=>!/afiliasi|affiliate|komisi/i.test(v)));
  assert.equal(acceptableContent('Pilihan tepat untuk berbagai acara. Tampil lebih percaya diri.',[]),false);
