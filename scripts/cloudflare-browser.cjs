@@ -659,7 +659,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await social.getByRole('button',{name:'Terbit',exact:true}).click();
 
  await page.getByRole('button',{name:'7 hari',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.analytics-period strong')&&document.querySelector('.analytics-period small')?.textContent.includes('7 hari'));
- await page.getByRole('slider',{name:'Detail tanggal',exact:true}).fill('0');assert.match(await page.locator('.analytics-day-detail').textContent(),/0 tampilan/);
+ await page.getByRole('slider',{name:'Detail tanggal',exact:true}).fill('0');assert.match(await page.locator('.analytics-trend').locator('.analytics-day-detail').textContent(),/0 tampilan/);
  await page.getByLabel('Kanal',{exact:true}).selectOption('google');await page.waitForFunction(()=>document.querySelector('.analytics-stat strong')?.textContent==='32');
  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Unduh CSV',exact:true}).click();const csv=await download;assert.match(csv.suggestedFilename(),/^ootd-analytics-/);const stream=await csv.createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);const exported=Buffer.concat(chunks).toString('utf8');assert.match(exported,/bukan laporan Google Analytics/);assert.match(exported,/Gamis Analytics fixture/);
  await page.getByLabel('Cari produk',{exact:true}).fill('tidak-ada-fixture');await page.getByText('Produk tidak ditemukan.',{exact:true}).waitFor();await page.getByLabel('Cari produk',{exact:true}).fill('');
