@@ -269,6 +269,13 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210134000_ootd_threads_primary_photo.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210134500_ootd_editorial_v21.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210153500_ootd_editorial_recovery.sql
+          {
+            echo 'begin;'
+            cat supabase/migrations/20261211031000_ootd_weekday_posting_evidence.sql
+            cat supabase/migrations/20261211032000_ootd_threads_date_approval.sql
+            cat tests/weekday-posting-evidence-verify.sql
+            echo 'rollback;'
+          } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
       - name: Journal Edge typecheck
         if: steps.scope.outputs.docs_only != 'true'
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-public/index.ts supabase/functions/ootd-caption/journal-editorial.ts supabase/functions/ootd-caption/index.ts
