@@ -224,7 +224,7 @@ async function authorizeMessages(revision:number,provider:string){
 }
 const messageCallback='https://iwpnvfoyjxhgaiegnaza.supabase.co/functions/v1/ootd-social/webhook';
 async function publishPinterest(ticket:string){
- if(!uuid(ticket))return false;
+ if(!uuid(ticket)||env('OOTD_PINTEREST_STANDARD_ACCESS')!=='true')return false;
  const claim=await db.from('ootd_pinterest_jobs').update({state:'sending'}).eq('ticket',ticket).eq('state','queued')
   .gte('created_at',new Date(Date.now()-15*60_000).toISOString()).select('*').maybeSingle();
  if(claim.error||!claim.data)return false;
@@ -243,14 +243,20 @@ async function publishPinterest(ticket:string){
     (job.stage==='BOFU'&&product.data.affiliate_url!==job.destination))throw Error('product_changed');
   const signed=await db.storage.from('fashion-images').createSignedUrl(job.image_path,1800);
   if(signed.error||!signed.data?.signedUrl)throw Error('photo_unavailable');
-  const afternoon=new Date(job.slot).getUTCHours()===9;
-  const title=job.stage==='TOFU'?'Inspirasi outfit modest: ':job.stage==='BOFU'?'Pilihan outfit modest: ':afternoon?'Ide warna outfit: ':'Ide padu padan outfit: ';
-  const description=job.stage==='TOFU'?'Simpan ide outfit ini untuk referensi gaya modest.':job.stage==='BOFU'?'Lihat detail produk dan cek pilihan warna di toko. Tautan afiliasi.':afternoon?'Ambil inspirasi dari warna pada foto dan padukan dengan aksesori bernuansa netral.':'Coba padukan dengan aksesori sederhana agar detail produk tetap terlihat.';
+  const copy:Record<string,[string,string]>={
+   inspiration:['Inspirasi outfit modest','Simpan ide outfit ini untuk referensi gaya modest.'],
+   styling:['Ide padu padan outfit','Padukan dengan aksesori sederhana agar detail pada foto tetap jadi fokus.'],
+   color:['Inspirasi warna outfit','Gunakan warna pada foto sebagai titik awal untuk memilih aksesori bernuansa netral.'],
+   product_details:['Detail pilihan outfit modest','Lihat detail, pilihan warna, dan ukuran yang tersedia di toko. Tautan afiliasi.'],
+   product_pick:['Rekomendasi outfit modest','Cek produk ini di toko untuk mengetahui harga dan stok terbaru. Tautan afiliasi.'],
+  };
+  const fallback=job.stage==='BOFU'?'product_pick':job.stage==='MOFU'?'styling':'inspiration';
+  const [title,description]=copy[job.style]??copy[fallback];
   sending=true;
   const response=await fetch('https://api.pinterest.com/v5/pins',{
    method:'POST',redirect:'error',signal:AbortSignal.timeout(18000),
    headers:{Authorization:'Bearer '+session.data.token,'Content-Type':'application/json'},
-   body:JSON.stringify({board_id:job.board_id,title:(title+job.product_name).slice(0,100),
+   body:JSON.stringify({board_id:job.board_id,title:(title+': '+job.product_name).slice(0,100),
     description:(job.product_name+'. '+description).slice(0,500),alt_text:('Foto editorial '+job.product_name).slice(0,500),
     link:job.destination,media_source:{source_type:'image_url',url:signed.data.signedUrl}})
   });
@@ -443,7 +449,7 @@ Deno.serve(async req=>{
    if(saved.error||!saved.data)return respond(409,{error:'Pilih board publik dan pastikan akun Pinterest terhubung.'});
    return respond(200,{saved:true});
   }
-  if(b.action==='pinterest_status'){const c=await db.from('ootd_pinterest_connection').select('state,username,account_type,expires_at,checked_at,board_id,board_name,publishing_enabled').eq('id',true).single();if(c.error)throw Error('pinterest_status_failed');return respond(200,{connection:c.data,oauth_config:await oauthPublicConfig(db,'pinterest')});}
+  if(b.action==='pinterest_status'){const c=await db.from('ootd_pinterest_connection').select('state,username,account_type,expires_at,checked_at,board_id,board_name,publishing_enabled').eq('id',true).single();if(c.error)throw Error('pinterest_status_failed');const slots=await db.from('ootd_pinterest_slots').select('at_time,stage,label').order('at_time');if(slots.error)throw Error('pinterest_schedule_failed');return respond(200,{connection:c.data,slots:slots.data,oauth_config:await oauthPublicConfig(db,'pinterest')});}
   if(b.action==='pinterest_disconnect'){const c=await db.from('ootd_pinterest_connection').select('revision,secret_id').eq('id',true).single();if(c.error)throw Error('pinterest_status_failed');const saved=await db.rpc('ootd_pinterest_disconnect',{p_expected:c.data.revision});if(saved.error||saved.data!==true)throw Error('pinterest_connection_changed');return respond(200,{connection:{state:'disconnected'},oauth_config:await oauthPublicConfig(db,'pinterest')});}
   if(b.action==='threads_status'){const snapshot=await threadsAction(db,b);return respond(200,{...snapshot,oauth_config:await oauthPublicConfig(db,'threads'),health:await healthStatus('threads')});}
   if(typeof b.action==='string'&&b.action.startsWith('threads_')){try{return respond(200,await threadsAction(db,b));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed'});}}
