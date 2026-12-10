@@ -7,7 +7,7 @@ import './social-integrations.css';
 type Provider='meta'|'threads'|'pinterest';
 type MetaConnection={state:string;page_name:string|null;instagram_username:string|null;expires_at:string|null;data_expires_at:string|null;checked_at:string|null};
 type ThreadsConnection={state:string;username:string|null;expires_at:string|null;checked_at:string|null;enabled:boolean};
-type PinterestConnection={board_name?:string|null;board_id?:string|null;state:string;username:string|null;account_type:string|null;expires_at:string|null;checked_at:string|null};
+type PinterestConnection={publishing_enabled?:boolean;board_name?:string|null;board_id?:string|null;state:string;username:string|null;account_type:string|null;expires_at:string|null;checked_at:string|null};
 type OAuthConfig={app_id:string;redirect_uri:string;configured:boolean;revision:number;login_config_id:string|null;verified_at:string|null;ready:boolean};
 type Health={state:string;code:string|null;checked_at:string|null;last_success_at:string|null;running:boolean;expired_lease:boolean};
 type MetaSnapshot={connection:MetaConnection;oauth_config?:OAuthConfig;health?:Health|null};
@@ -83,6 +83,15 @@ function PinterestBoard({connection,onSaved}:{connection:PinterestConnection;onS
   }catch(e){setMessage(e instanceof Error?e.message:'Daftar board gagal dimuat.');}
   finally{setBusy(false);}
  }
+ async function setPublishing(enabled:boolean){
+  setBusy(true);setMessage('');
+  try{
+   await requestSocial('pinterest_schedule_save',{enabled});
+   await onSaved();
+   setMessage(enabled?'Jadwal Pinterest aktif.':'Jadwal Pinterest dijeda.');
+  }catch(e){setMessage(e instanceof Error?e.message:'Jadwal Pinterest gagal diperbarui.');}
+  finally{setBusy(false);}
+ }
  async function save(){
   setBusy(true);setMessage('');
   try{
@@ -98,6 +107,8 @@ function PinterestBoard({connection,onSaved}:{connection:PinterestConnection;onS
   {loaded&&boards.length>0&&<><label>Board publik<select value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">Pilih board</option>{boards.map(board=><option key={board.id} value={board.id}>{board.name}</option>)}</select></label>
   <button type="button" className="btn" disabled={busy||!boards.some(board=>board.id===selected)||selected===connection.board_id} onClick={()=>void save()}>Simpan board tujuan</button></>}
   {loaded&&!boards.length&&<p>Belum ada board publik pada halaman ini.</p>}
+  <p>Jadwal WIB: 08.00 inspirasi · 12.30 padu padan · 16.30 warna · 20.00 rekomendasi produk.</p>
+  <button type="button" className="btn alt" disabled={busy||(!connection.board_id&&!connection.publishing_enabled)} onClick={()=>void setPublishing(!connection.publishing_enabled)}>{connection.publishing_enabled?'Jeda jadwal Pinterest':'Aktifkan jadwal Pinterest'}</button>
   {message&&<p role="status">{message}</p>}
  </div>;
 }
