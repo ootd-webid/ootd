@@ -291,13 +291,13 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
 .video-thumbnail-frame .video-thumbnail-play{right:50%;bottom:50%;transform:translate(50%,50%)}
 
 /* Inline video replaces only the square media area; never expands or opens product details. */
-.catalog-editorial .card-inline-player{position:relative;width:100%;aspect-ratio:1;border-radius:12px;overflow:hidden;background:#111}
-.catalog-editorial .card-inline-player .media-player{width:100%;height:100%;aspect-ratio:auto;border-radius:inherit;background:#111;color:#fff}
-.catalog-editorial .card-inline-player .media-player .product-video{width:100%;height:100%;object-fit:contain;border-radius:inherit}
-.catalog-editorial .card-inline-player .media-player p{padding:12px;margin:0;color:#fff;font-size:12px;text-align:center;display:block}
-.card-video-close{position:absolute;top:4px;right:4px;width:44px;height:44px;padding:0;border:0;background:transparent;color:#fff;display:grid;place-items:center;isolation:isolate}
-.card-video-close::before{content:'';position:absolute;inset:4px;background:#111c;border-radius:50%;z-index:-1}
-@media(max-width:620px){.catalog-editorial .card-inline-player{border-radius:9px}.catalog-editorial .card-video{left:2px;bottom:2px}}
+
+
+
+
+
+
+@media(max-width:620px){.catalog-editorial .card-video{left:2px;bottom:2px}}
 /* Fade the actual square photo, not the much wider hero grid column. */
 
 
@@ -311,14 +311,14 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
 .video-control-row .video-repeat[aria-pressed=true]{color:#fff;background:#ffffff42;box-shadow:inset 0 -2px #fff}
 .media-player:fullscreen{width:100%;height:100%;max-height:none;border-radius:0;background:#000}
 .media-player:fullscreen .video-controls{padding:12px max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
-@media(max-width:620px){.catalog-editorial .card-inline-player .video-controls{padding:5px 2px 2px}.catalog-editorial .card-inline-player .video-control-row button{height:34px}.catalog-editorial .card-inline-player .video-control-row svg{width:17px;height:17px}}
+
 
 /* Playback chrome disappears together: controls, progress and return-to-photo action. */
-.media-player :is(.video-controls,.card-video-close){opacity:1;visibility:visible;transition:opacity .18s ease,visibility .18s}
-.media-player[data-controls-visible=false] :is(.video-controls,.card-video-close){opacity:0;visibility:hidden;pointer-events:none}
-.media-player .card-video-close{z-index:2}
+.media-player .video-controls{opacity:1;visibility:visible;transition:opacity .18s ease,visibility .18s}
+.media-player[data-controls-visible=false] .video-controls{opacity:0;visibility:hidden;pointer-events:none}
+
 .media-player .product-video{cursor:pointer}
-@media(prefers-reduced-motion:reduce){.media-player :is(.video-controls,.card-video-close){transition:none}}
+@media(prefers-reduced-motion:reduce){.media-player .video-controls{transition:none}}
 
 .product-description{line-height:1.7;overflow-wrap:anywhere}.product-description p{margin:0 0 12px;white-space:pre-wrap}
 
@@ -335,7 +335,7 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
  .catalog-editorial .product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 8px}
  .catalog-editorial .fashion-card-price{gap:2px}
  .catalog-editorial .fashion-card-price>b{font-size:12px}
- .catalog-editorial .card-inline-player .video-control-row button{min-width:0;flex:1 1 0;width:auto}
+
 }
 
 .video-thumbnail-frame img{display:block;width:100%;height:100%;object-fit:cover}
@@ -353,7 +353,7 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
  .catalog-editorial .fashion-card-price>b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 }
 
-.card-inline-player .deferred-media-error{width:100%;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:4px;font-size:12px}
+
 
 /* Keep discovery controls compact without changing the product grid. */
 .site-header .header-search { position:relative; gap:4px; padding-inline:4px; }
@@ -478,3 +478,26 @@ body:has(.header-search) .catalog-editorial .catalog-controls>.catalog-toolbar{f
 .catalog-editorial .product-grid article.catalog-appended{animation:catalog-reveal .26s ease-out}
 @keyframes catalog-reveal{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.catalog-loading-dots>span[aria-hidden=true],.catalog-editorial .product-grid article.catalog-appended{animation:none}}
+
+/* Catalog video lightbox — preserve the storefront grid and use the top layer. */
+html:has(.catalog-video-dialog[open]){overflow:hidden}
+dialog.catalog-video-dialog{position:fixed;inset:0;margin:auto;width:min(80vw,460px,57dvh);max-width:calc(100vw - 28px);height:auto;aspect-ratio:4/5;max-height:72dvh;padding:0;border:1.5px solid rgb(255 255 255 / .72);border-radius:22px;background:#161616;color:#fff;overflow:hidden;box-shadow:0 18px 60px rgb(0 0 0 / .28);overscroll-behavior:contain}
+.catalog-video-dialog[open]{animation:catalog-video-pop .32s cubic-bezier(.22,.8,.3,1) both}
+.catalog-video-dialog::backdrop{background:rgb(15 16 14 / .32);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);animation:catalog-video-backdrop .22s ease-out both}
+@keyframes catalog-video-pop{0%{opacity:0;transform:scale(.76)}68%{opacity:1;transform:scale(1.025)}100%{opacity:1;transform:scale(1)}}
+@keyframes catalog-video-backdrop{from{opacity:0}to{opacity:1}}
+.catalog-video-panel{position:relative;width:100%;height:100%;display:grid;place-items:center;background:#161616}
+.catalog-video-panel .media-player{width:100%;height:100%;aspect-ratio:auto;border-radius:inherit;min-height:0;background:#161616;color:#fff}
+.catalog-video-panel .media-player .product-video{width:100%;height:100%;object-fit:contain;border-radius:inherit;background:#161616}
+.catalog-video-panel .media-player p,.catalog-video-status{color:#fff;font-size:13px;padding:16px;margin:0;text-align:center}
+.catalog-video-dismiss{position:absolute;z-index:3;top:8px;right:8px;width:44px;height:44px;display:grid;place-items:center;border:0;padding:0;border-radius:50%;background:rgb(20 20 20 / .48);color:#fff;cursor:pointer}
+.catalog-video-dismiss:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+.catalog-video-panel .video-controls{padding:16px 9px 7px;background:linear-gradient(transparent,rgb(0 0 0 / .58) 65%)}
+.catalog-video-panel .video-control-row{display:grid;grid-template-columns:36px auto minmax(0,1fr) 36px 36px;gap:4px;align-items:center}
+.catalog-video-panel .video-control-row button{width:36px;height:40px;min-width:0}
+.catalog-video-panel .video-time{font-size:10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.catalog-video-panel .video-controls .video-progress{min-width:0;width:100%;height:20px}
+.catalog-video-panel .video-repeat[aria-pressed=true]{background:transparent;box-shadow:none}
+.catalog-video-panel .video-repeat[aria-pressed=false]{opacity:.5}
+@media(max-width:380px){.catalog-video-panel .video-control-row{grid-template-columns:32px auto minmax(0,1fr) 32px 32px;gap:3px}.catalog-video-panel .video-control-row button{width:32px}.catalog-video-panel .video-controls{padding-inline:6px}.catalog-video-panel .video-time{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.catalog-video-dialog[open],.catalog-video-dialog::backdrop{animation:none}}

@@ -163,23 +163,25 @@ async function verifyFirstPaint(browser){
   recorder.stop();await done;stream.getTracks().forEach(track=>track.stop());return Array.from(new Uint8Array(await new Blob(chunks,{type:'video/webm'}).arrayBuffer()));
  }));
  await page.getByRole('button',{name:'Putar video Baju Uji',exact:true}).click();
- const video=page.locator('.card-inline-player video');await video.waitFor();
- await page.waitForFunction(()=>document.querySelector('.card-inline-player video')?.readyState>=2);
+ const video=page.locator('.catalog-video-dialog[open] video');await video.waitFor();
+ await page.waitForFunction(()=>document.querySelector('.catalog-video-dialog[open] video')?.readyState>=2);
  assert.equal(await video.evaluate(v=>v.muted),false,'explicit play defaults to sound on');
- const repeat=page.getByRole('button',{name:'Ulangi video',exact:true});assert.equal(await repeat.getAttribute('aria-pressed'),'false');await repeat.click();assert.equal(await video.evaluate(v=>v.loop),true);assert.equal(await repeat.getAttribute('aria-pressed'),'true');await repeat.click();assert.equal(await video.evaluate(v=>v.loop),false);
+ const repeat=page.getByRole('button',{name:'Ulangi video',exact:true});assert.equal(await repeat.getAttribute('aria-pressed'),'true');assert.equal(await video.evaluate(v=>v.loop),true,'repeat enabled by default');await repeat.click();assert.equal(await video.evaluate(v=>v.loop),false);assert.equal(await repeat.getAttribute('aria-pressed'),'false');
  await page.getByRole('button',{name:'Matikan suara',exact:true}).click();assert.equal(await video.evaluate(v=>v.muted),true);await page.getByRole('button',{name:'Aktifkan suara',exact:true}).click();assert.equal(await video.evaluate(v=>v.muted),false);
  // Loop the short real fixture while checking the inactivity timeout.
  await repeat.click();await video.evaluate(v=>{v.currentTime=0;return v.play();});
- await page.locator('.card-inline-player .media-player[data-controls-visible=false]').waitFor();
- await page.locator('.card-inline-player .video-controls').waitFor({state:'hidden'});
- await page.locator('.card-inline-player .card-video-close').waitFor({state:'hidden'});
+ await page.locator('.catalog-video-dialog[open] .media-player[data-controls-visible=false]').waitFor();
+ await page.locator('.catalog-video-dialog[open] .video-controls').waitFor({state:'hidden'});
+ assert.equal(await page.locator('.catalog-video-dialog[open] .catalog-video-dismiss').isVisible(),true,'dismiss stays visible while controls hide');
  // Touch input must reveal the overlay without interrupting playback.
- await video.dispatchEvent('click',{pointerType:'touch'});await page.locator('.card-inline-player .video-controls').waitFor();
+ await video.dispatchEvent('click',{pointerType:'touch'});await page.locator('.catalog-video-dialog[open] .video-controls').waitFor();
  assert.equal(await video.evaluate(v=>v.paused),false);
  await page.getByRole('button',{name:'Jeda video',exact:true}).click();
  await page.waitForTimeout(2700);
- assert.equal(await page.locator('.card-inline-player .video-controls').isVisible(),true,'paused video keeps controls accessible');
- assert.equal(await page.getByRole('dialog').count(),0);await page.getByRole('button',{name:'Tutup video Baju Uji',exact:true}).click();
+ assert.equal(await page.locator('.catalog-video-dialog[open] .video-controls').isVisible(),true,'paused video keeps controls accessible');
+ assert.equal(await page.getByRole('dialog').count(),1);await page.getByRole('button',{name:'Tutup video Baju Uji',exact:true}).click();
+ await page.locator('.catalog-video-dialog[open]').waitFor({state:'hidden'});assert.equal(await page.locator('.catalog-video-dialog video').count(),0,'closing disposes video');
+ await page.getByRole('button',{name:'Putar video Baju Uji',exact:true}).click();await video.waitFor();assert.equal(await video.evaluate(v=>v.loop&&!v.muted),true,'reopening resets defaults');await page.keyboard.press('Escape');await page.locator('.catalog-video-dialog[open]').waitFor({state:'hidden'});
  let releaseWarm;warmGate=new Promise(resolve=>{releaseWarm=resolve;});
  await page.reload();await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
  const oldGate=releaseWarm;warmGate=null;oldGate();
