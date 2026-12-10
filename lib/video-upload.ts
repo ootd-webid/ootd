@@ -4,6 +4,7 @@ import {uploadVideoResumable,videoChunkSize,UploadFailure,type VideoBucket} from
 export type TransferProgress={sent:number;total:number;status:'uploading'|'retrying'|'verifying';detail?:string;indeterminate?:boolean};
 type Options={project:string;key:string;bucket:VideoBucket;path:string;file:Blob;token:()=>Promise<string>;confirmed:()=>Promise<boolean>;sdkUpload?:()=>Promise<void>;relayUpload?:()=>Promise<void>;progress:(p:TransferProgress)=>void};
 export class VideoTransferError extends Error{constructor(public status:number,message:string){super(message);}}
+export class VideoConfirmationError extends VideoTransferError{constructor(){super(422,'Transfer diterima tetapi objek belum terkonfirmasi. Muat ulang dan periksa sebelum mencoba kembali.');}}
 const retryable=(e:unknown)=>!(e instanceof VideoTransferError||e instanceof UploadFailure)||[0,408,409,425,429,500,502,503,504].includes(e.status);
 function statusMessage(status:number){return status===401||status===403?'Izin upload ditolak. Masuk ulang atau periksa akses Studio.':status===413?'Ukuran video melebihi batas storage.':status===415?'Format video ditolak storage.':status===409?'Nama file sudah digunakan.':status?'Storage menolak upload (HTTP '+status+').':'Koneksi upload terputus atau waktu tunggu habis.';}
 // Storage's legacy API may return HTTP 400 for duplicate objects or RLS.
@@ -65,7 +66,20 @@ export async function relayVideoUpload(o:Options){
 export async function reliableVideoUpload(o:Options,deps:{standard?:typeof standardVideoUpload;resumable?:typeof uploadVideoResumable;delay?:(ms:number)=>Promise<void>}={}){
  const standard=deps.standard??standardVideoUpload,resumable=deps.resumable??uploadVideoResumable,delay=deps.delay??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
  const finish=()=>o.progress({sent:o.file.size,total:o.file.size,status:'verifying',detail:'Storage mengonfirmasi file'});
- const check=async()=>{try{return await o.confirmed();}catch{return false;}};
+ const check=async()=>{
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{return await Promise.race([o.confirmed(),new Promise<boolean>(resolve=>{timer=setTimeout(()=>resolve(false),8000);})]);}
+  catch{return false;}finally{clearTimeout(timer);}
+ };
+ // A successful HTTP response is not enough to link an asset. Wait briefly
+ // for storage metadata; never retransmit an acknowledged object blindly.
+ const confirmAcknowledged=async()=>{
+  for(let i=0;i<3;i++){
+   if(i)await delay(400*i);
+   if(await check())return;
+  }
+  throw new VideoConfirmationError();
+ };
  const fallback = o.relayUpload
   ? o.sdkUpload ? ['relay','sdk'] as const : ['relay'] as const
   : o.sdkUpload ? ['sdk'] as const : [];
@@ -76,6 +90,7 @@ export async function reliableVideoUpload(o:Options,deps:{standard?:typeof stand
  let last:unknown;
  for(const [i,method] of methods.entries()){
   if(i){o.progress({sent:0,total:o.file.size,status:'retrying',detail:'Percobaan '+(i+1)+' dari '+methods.length});await delay(800*i);}
+  let acknowledged=false;
   try{
    o.progress({sent:0,total:o.file.size,status:'uploading'});
    if(method==='standard')await standard(o);
@@ -85,8 +100,11 @@ export async function reliableVideoUpload(o:Options,deps:{standard?:typeof stand
     progress:(sent,total)=>o.progress({sent,total,status:'uploading'}),
     retrying:(sent,total)=>o.progress({sent,total,status:'retrying',detail:'Koneksi terputus. Melanjutkan dari bagian yang sudah diterima.'})
    });
-   finish();return;
+   acknowledged=true;
+   o.progress({sent:o.file.size,total:o.file.size,status:'verifying',detail:'Memeriksa objek di storage'});
+   await confirmAcknowledged();finish();return;
   }catch(e){
+   if(acknowledged)throw e;
    last=e;
    const unavailableRoute=(method==='relay'&&e instanceof VideoTransferError||
     method==='resumable'&&e instanceof UploadFailure)&&[404,405,501].includes(e.status);
