@@ -23,7 +23,7 @@ const clean=(s:string)=>s.normalize('NFKC').replace(/https?:\/\/\S+|www\.\S+|#[\
 const clip=boundedIdentity;
 const tag=(s:string)=>'#'+(s.match(/[\p{L}\p{N}]+/gu)??[]).map(x=>x[0].toUpperCase()+x.slice(1).toLowerCase()).join('').slice(0,42);
 const uniq=(a:string[])=>[...new Map(a.filter(x=>x.toLowerCase()!=='#afiliasi'&&/^#[\p{L}\p{N}_]{2,50}$/u.test(x)).map(x=>[x.toLowerCase(),x])).values()];
-const copyContextTags=(type:string)=>['Padu Padan','Inspirasi','Ide OOTD','Referensi','Model'].map(prefix=>tag(prefix+' '+type));
+const copyContextTags=(type:string)=>['Padu Padan','Inspirasi','Ide OOTD','Referensi','Model','Pilihan','Gaya'].map(prefix=>tag(prefix+' '+type));
 const stop=/^(?:terbaru|kekinian|premium|viral|best|seller|original|mewah|murah|promo|diskon|super|ready|stock|fashion|model|baju|fyp|foryou|trending|hits|terlaris|termurah|recommended|rekomendasi)$/i;
 export function productKeywords(p:CaptionProduct){
  const name=clean(p.name).replace(/\b(?:auto checkout|dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d+)\b/gi,'').replace(/\s+/g,' ').trim();
