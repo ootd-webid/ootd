@@ -423,25 +423,53 @@ Deno.serve(async req=>{
   if(b.action==='pinterest_trial_preview'||b.action==='pinterest_trial_send'){
    if(env('OOTD_PINTEREST_STANDARD_ACCESS')==='true')return respond(409,{error:'Mode Pin Uji hanya tersedia sebelum jadwal Standard diaktifkan.'});
    const sandboxToken=env('OOTD_PINTEREST_SANDBOX_TOKEN').trim();
-   const boardId=env('OOTD_PINTEREST_SANDBOX_BOARD_ID').trim();
-   const missing=[
-    !sandboxToken?'OOTD_PINTEREST_SANDBOX_TOKEN':null,
-    !boardId?'OOTD_PINTEREST_SANDBOX_BOARD_ID':null,
-   ].filter(Boolean);
-   if(missing.length)return respond(409,{error:'Secret Sandbox belum terbaca: '+missing.join(', ')+'.'});
-   if(!/^[0-9]{1,32}$/.test(boardId))
-    return respond(409,{error:'OOTD_PINTEREST_SANDBOX_BOARD_ID harus berupa angka saja, tanpa URL atau tanda kutip.'});
+   if(!sandboxToken)return respond(409,{error:'Secret Sandbox belum terbaca: OOTD_PINTEREST_SANDBOX_TOKEN.'});
    const sending=b.action==='pinterest_trial_send';
-   if(sending&&(typeof b.image_id!=='string'||!uuid(b.image_id)||b.revision!==boardId))
+   if(sending&&(typeof b.image_id!=='string'||!uuid(b.image_id)))
     return respond(400,{error:'Buka ulang pratinjau Pin Uji.'});
-   const sandboxBoard=await fetch('https://api-sandbox.pinterest.com/v5/boards/'+boardId,{
-    headers:{Authorization:'Bearer '+sandboxToken},redirect:'error',signal:AbortSignal.timeout(10000)
-   }).catch(()=>null);
-   if(sandboxBoard?.status===401)return respond(409,{error:'Pinterest Sandbox menolak token. Periksa apakah token benar untuk Sandbox dan masih berlaku.'});
-   if(sandboxBoard?.status===403)return respond(409,{error:'Pinterest Sandbox menolak akses board. Periksa izin boards:read dan akses akun ke board Sandbox.'});
-   const board=sandboxBoard?.ok?await sandboxBoard.json().catch(()=>null):null;
-   if(board?.id!==boardId||typeof board.name!=='string')
-    return respond(409,{error:'Board Sandbox tidak dapat dibuka. Periksa ID board dan izin boards:read.'});
+   const sandboxApi='https://api-sandbox.pinterest.com/v5';
+   const sandboxHeaders={Authorization:'Bearer '+sandboxToken};
+   const boardName='OOTD Studio Pin Uji';
+   const validBoard=(v:unknown):v is {id:string;name:string}=>{
+    const item=v as {id?:unknown;name?:unknown}|null;
+    return typeof item?.id==='string'&&/^[0-9]{1,32}$/.test(item.id)&&typeof item.name==='string';
+   };
+   const boardReadError=(status?:number)=>status===401?'Pinterest Sandbox menolak token. Periksa token dan masa berlakunya.':
+    status===403?'Pinterest Sandbox menolak akses board. Periksa izin boards:read.':'Daftar board Sandbox gagal dimuat. Coba lagi.';
+   const boardDeadline=AbortSignal.timeout(12000);
+   const readSandbox=async(path:string)=>fetch(sandboxApi+path,{headers:sandboxHeaders,redirect:'error',signal:boardDeadline}).catch(()=>null);
+   let board:{id:string;name:string}|null=null;
+   // Keep a valid explicit destination, otherwise find the dedicated Sandbox board.
+   const configuredId=env('OOTD_PINTEREST_SANDBOX_BOARD_ID').trim();
+   if(/^[0-9]{1,32}$/.test(configuredId)){
+    const result=await readSandbox('/boards/'+configuredId);
+    if(result?.ok){
+     const item=await result.json().catch(()=>null);
+     if(!validBoard(item)||item.id!==configuredId)return respond(502,{error:'Respons board Sandbox tidak valid.'});
+     board=item;
+    }else if(result?.status!==404)return respond(502,{error:boardReadError(result?.status)});
+   }
+   if(!board){
+    let bookmark='';
+    const seen=new Set<string>();
+    for(let page=0;page<12;page++){
+     const params=new URLSearchParams({page_size:'250'});
+     if(bookmark)params.set('bookmark',bookmark);
+     const result=await readSandbox('/boards?'+params);
+     if(!result?.ok)return respond(502,{error:boardReadError(result?.status)});
+     const data=await result.json().catch(()=>null);
+     if(!Array.isArray(data?.items))return respond(502,{error:'Respons daftar board Sandbox tidak valid.'});
+     board=data.items.find((item:unknown)=>validBoard(item)&&item.name===boardName)??null;
+     if(board||!data.bookmark)break;
+     if(typeof data.bookmark!=='string'||seen.has(data.bookmark)||page===11)
+      return respond(502,{error:'Daftar board Sandbox belum selesai diperiksa. Coba lagi.'});
+     bookmark=data.bookmark;
+     seen.add(bookmark);
+    }
+   }
+   let boardId=board?.id;
+   const previewDestination=boardId??'create-sandbox-board';
+   if(sending&&b.revision!==previewDestination)return respond(409,{error:'Board Sandbox berubah. Buka ulang pratinjau Pin Uji.'});
    let images=db.from('product_images').select('id,url,products!inner(name,status,deleted_at)').like('alt','Visual AI:%')
     .eq('products.status','active').is('products.deleted_at',null);
    if(sending)images=images.eq('id',b.image_id);
@@ -453,7 +481,17 @@ Deno.serve(async req=>{
    const signed=await db.storage.from('fashion-images').createSignedUrl(item.url,600);
    if(signed.error||!signed.data?.signedUrl)return respond(409,{error:'Foto produk tidak tersedia.'});
    const title=('Inspirasi '+product.name).slice(0,100);
-   if(!sending)return respond(200,{image_id:item.id,image_url:signed.data.signedUrl,title,board:board.name,revision:boardId});
+   if(!sending)return respond(200,{image_id:item.id,image_url:signed.data.signedUrl,title,board:board?.name??boardName+' (dibuat saat dikirim)',revision:previewDestination});
+   if(!boardId){
+    const created=await fetch(sandboxApi+'/boards',{
+     method:'POST',headers:{...sandboxHeaders,'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(10000),
+     body:JSON.stringify({name:boardName,privacy:'PUBLIC'})
+    }).catch(()=>null);
+    if(!created?.ok)return respond(502,{error:created?.status===403?'Sandbox menolak pembuatan board. Gunakan token dengan izin boards:write.':'Board uji belum terkonfirmasi. Buka ulang pratinjau sebelum mencoba lagi.'});
+    const item=await created.json().catch(()=>null);
+    if(!validBoard(item))return respond(502,{error:'Board uji belum terkonfirmasi. Buka ulang pratinjau sebelum mencoba lagi.'});
+    boardId=item.id;
+   }
    let upstream:Response;
    try{
     upstream=await fetch('https://api-sandbox.pinterest.com/v5/pins',{
