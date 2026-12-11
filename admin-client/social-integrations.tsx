@@ -13,7 +13,7 @@ type Health={state:string;code:string|null;checked_at:string|null;last_success_a
 type MetaSnapshot={connection:MetaConnection;oauth_config?:OAuthConfig;health?:Health|null};
 type ThreadsSnapshot={connection:ThreadsConnection;oauth_config?:OAuthConfig;health?:Health|null};
 type PinterestSlot={at_time:string;stage:'TOFU'|'MOFU'|'BOFU';label:string};
-type PinterestSnapshot={connection:PinterestConnection;oauth_config?:OAuthConfig;slots?:PinterestSlot[]};
+type PinterestSnapshot={standard_ready?:boolean;connection:PinterestConnection;oauth_config?:OAuthConfig;slots?:PinterestSlot[]};
 const connectionErrors:Record<string,string>={oauth_not_ready:'OAuth belum diaktifkan. Gunakan koneksi yang sudah tersimpan.',oauth_start_rejected:'Terlalu banyak percobaan atau sesi berubah. Coba lagi nanti.',oauth_state_expired_or_used:'Otorisasi kedaluwarsa atau sudah digunakan. Hubungkan ulang dari Studio.',oauth_app_not_configured:'Konfigurasi App Secret diperlukan terlebih dahulu.',oauth_session_invalid:'Sesi berubah. Masuk kembali dan mulai otorisasi baru.',oauth_account_invalid:'Identitas akun Threads tidak valid.',oauth_token_invalid:'Meta tidak mengembalikan token yang valid.',oauth_input_invalid:'Respons otorisasi tidak valid.',threads_connection_changed:'Koneksi sudah berubah. Mulai otorisasi baru.',threads_debug_missing:'Meta tidak mengembalikan metadata token. Buat token baru melalui Generator Token Pengguna.',threads_token_invalid:'Token Threads ditolak atau sudah tidak valid.',threads_app_mismatch:'Token bukan milik aplikasi OOTD Studio.',threads_basic_missing:'Token belum memiliki izin threads_basic.',threads_publish_scope_missing:'Token belum memiliki izin threads_content_publish. Buat token baru dengan izin ini.',threads_debug_user_missing:'Identitas pengguna tidak tersedia pada metadata token.',threads_account_mismatch:'Token bukan untuk akun @ootd.web.id.',threads_expiry_invalid:'Masa berlaku token tidak valid atau telah habis.',threads_credentials_invalid:'Periksa format token dan Threads App Secret.',threads_app_token_invalid:'Meta tidak mengembalikan token aplikasi. Periksa Threads App Secret.',threads_http_400:'Meta menolak permintaan. Periksa token dan Threads App Secret.',threads_http_401:'Meta menolak autentikasi Threads.',threads_http_403:'Meta menolak izin akses Threads.',threads_network_error:'Koneksi ke Threads API gagal. Coba kembali.'};
 function oauthFailureText(code:string){
  const m=/^threads_(code_exchange|long_exchange|app_token|debug_token|profile)_(?:http_[0-9]{3}|network_error)$/.exec(code);
@@ -71,8 +71,24 @@ function AppConfiguration({provider,config,onSaved}:{provider:Provider;config:OA
  async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();if(busy||!config)return;const form=e.currentTarget,v=new FormData(form);setBusy(true);setMessage('');setFailed(false);try{await requestSocial('social_oauth_config_save',{provider,revision:config.revision,appSecret:String(v.get('appSecret')||''),loginConfigId:String(v.get('loginConfigId')||'')});form.reset();await onSaved();setMessage('App Secret diverifikasi dan disimpan. Token publikasi tidak diubah.');}catch(e){setFailed(true);setMessage(e instanceof Error?(connectionErrors[e.message]||'Konfigurasi aplikasi belum dapat diverifikasi. Periksa pengaturan aplikasi provider.'):'Konfigurasi gagal.');}finally{setBusy(false);}}
  return <details className="social-connect-app"><summary>Konfigurasi aplikasi</summary><form className="product-form social-connect-form" autoComplete="off" onSubmit={submit}><label>App ID<input readOnly value={config.app_id}/></label><label>Redirect URI<input readOnly value={config.redirect_uri} onFocus={e=>e.currentTarget.select()}/></label>{provider==='meta'&&<label>Login Configuration ID (opsional)<input name="loginConfigId" defaultValue={config.login_config_id??''} pattern="[0-9]{1,100}" maxLength={100} inputMode="numeric" disabled={busy}/></label>}<label>{provider==='pinterest'?'Kunci rahasia aplikasi':'App Secret'}<input name="appSecret" type="password" maxLength={provider==='pinterest'?256:32} autoComplete="new-password" spellCheck={false} disabled={busy} placeholder={config.configured?'Kosongkan untuk memakai secret tersimpan':'Masukkan secret aplikasi'}/></label><small>{config.configured?'App Secret tersimpan · '+when(config.verified_at):'Belum dikonfigurasi. Gunakan secret aplikasi yang sama.'} OAuth hanya aktif setelah konfigurasi provider diverifikasi.</small><button className="btn" disabled={busy}>{busy?'Memvalidasi…':'Validasi & simpan aplikasi'}</button>{message&&<p role={failed?'alert':'status'}>{message}</p>}</form></details>;
 }
-function PinterestBoard({connection,slots,onSaved}:{connection:PinterestConnection;slots:PinterestSlot[];onSaved:()=>Promise<boolean>}){
+function PinterestBoard({connection,slots,standard,onSaved}:{connection:PinterestConnection;slots:PinterestSlot[];standard:boolean;onSaved:()=>Promise<boolean>}){
  type Board={id:string;name:string};
+ type Preview={image_id:string;image_url:string;title:string;board:string;revision:number};
+ const [preview,setPreview]=useState<Preview|null>(null),[pinUrl,setPinUrl]=useState(''),[testBusy,setTestBusy]=useState(false),[testError,setTestError]=useState('');
+ async function testPin(send=false){
+  if(testBusy||send&&!preview)return;
+  setTestBusy(true);setTestError('');
+  try{
+   if(send&&preview){
+    const result=await requestSocial<{url:string}>('pinterest_trial_send',{image_id:preview.image_id,revision:preview.revision});
+    setPinUrl(result.url);
+   }else{
+    setPinUrl('');
+    setPreview(await requestSocial<Preview>('pinterest_trial_preview'));
+   }
+  }catch(e){setTestError(e instanceof Error?e.message:'Pin Uji gagal diproses.');}
+  finally{setTestBusy(false);}
+ }
  const [boards,setBoards]=useState<Board[]>([]),[selected,setSelected]=useState(connection.board_id??''),[affiliate,setAffiliate]=useState(connection.affiliate_board_id??''),[bookmark,setBookmark]=useState<string|null>(null);
  const [busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[message,setMessage]=useState('');
  async function loadBoards(next?:string){
@@ -102,16 +118,25 @@ function PinterestBoard({connection,slots,onSaved}:{connection:PinterestConnecti
   finally{setBusy(false);}
  }
  return <div className="product-form social-connect-form">
-  <p>Inspirasi: {connection.board_name||'Belum dipilih'}</p>
-  <p>Afiliasi: {connection.affiliate_board_name||'Belum dipilih'}</p>
-  <div className="social-connect-actions"><button type="button" className="btn alt" disabled={busy} onClick={()=>void loadBoards()}>Muat board Pinterest</button>
+  {!standard&&<button type="button" className="btn" disabled={testBusy||!connection.board_id} onClick={()=>void testPin()}>Buat Pin Uji</button>}
+  {!preview&&testError&&<p role="alert">{testError}</p>}
+  {preview&&<StudioModal title="Pratinjau Pin Uji" close={()=>{if(!testBusy)setPreview(null);}}>
+   <div className="pinterest-pin-preview"><img src={preview.image_url} alt={preview.title}/><strong>{preview.title}</strong>
+    <span>Board tujuan · {preview.board}</span>
+    {testError&&<p role="alert">{testError}</p>}
+    {pinUrl?<a className="btn" href={pinUrl} target="_blank" rel="noreferrer">Lihat Pin</a>:<button type="button" className="btn" disabled={testBusy||!!testError} onClick={()=>void testPin(true)}>{testBusy?'Mengirim…':'Kirim Pin Uji'}</button>}
+   </div>
+  </StudioModal>}
+  <section className="pinterest-daily"><div className="social-connect-group-heading"><h3>Jadwal harian</h3><small>WIB</small></div>
+  {[{affiliate:false,name:connection.board_name||'Board inspirasi'},{affiliate:true,name:connection.affiliate_board_name||'Board afiliasi'}].map(group=><div className="pinterest-day-row" key={group.name}><strong>{group.name}</strong><div>{slots.filter(slot=>(slot.stage==='BOFU')===group.affiliate).map(slot=><time key={slot.at_time} title={slot.label}>{slot.at_time.slice(0,5).replace(":",".")}</time>)}</div></div>)}
+  </section>
+  <div className="social-connect-actions"><button type="button" className="btn alt" disabled={busy} onClick={()=>void loadBoards()}>Ubah board</button>
   {bookmark&&<button type="button" className="btn alt" disabled={busy} onClick={()=>void loadBoards(bookmark)}>Muat board lainnya</button>}</div>
   {loaded&&boards.length>0&&<><label>Board inspirasi<select value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">Pilih board</option>{boards.map(board=><option key={board.id} value={board.id}>{board.name}</option>)}</select></label>
   <label>Board afiliasi<select value={affiliate} disabled={busy} onChange={e=>setAffiliate(e.target.value)}><option value="">Pilih board</option>{boards.map(board=><option key={board.id} value={board.id}>{board.name}</option>)}</select></label>
   <button type="button" className="btn" disabled={busy||selected===affiliate||!boards.some(board=>board.id===selected)||!boards.some(board=>board.id===affiliate)||(selected===connection.board_id&&affiliate===connection.affiliate_board_id)} onClick={()=>void save()}>Simpan board tujuan</button></>}
   {loaded&&!boards.length&&<p>Belum ada board publik pada halaman ini.</p>}
-  {slots.length>0&&<dl className="social-connect-meta">{slots.map(slot=><div key={slot.at_time}><dt>{slot.at_time.slice(0,5).replace(":",".")} WIB</dt><dd>{slot.label}{slot.stage==='BOFU'?' · Tautan produk':''}</dd></div>)}</dl>}
-  <button type="button" className="btn alt" disabled={busy||((!connection.board_id||!connection.affiliate_board_id)&&!connection.publishing_enabled)} onClick={()=>void setPublishing(!connection.publishing_enabled)}>{connection.publishing_enabled?'Jeda jadwal kedua board':'Aktifkan jadwal kedua board'}</button>
+  <div className="pinterest-day-row"><div><strong>Publikasi otomatis</strong>{!standard&&<small>Perlu akses Standard</small>}</div><input type="checkbox" role="switch" aria-label="Publikasi otomatis kedua board" checked={!!connection.publishing_enabled} disabled={busy||(!connection.publishing_enabled&&(!standard||!connection.board_id||!connection.affiliate_board_id))} onChange={e=>void setPublishing(e.target.checked)}/></div>
   {message&&<p role="status">{message}</p>}
  </div>;
 }
@@ -160,7 +185,7 @@ export function SocialIntegrations(){
  <div className="social-connect-advanced-content">
  <section><h3>Facebook &amp; Instagram</h3><AppConfiguration provider="meta" config={meta.data?.oauth_config} onSaved={()=>meta.run('status')}/><div className="social-connect-actions"><button className="btn alt" disabled={meta.busy} onClick={()=>{meta.clearManualError();threads.clearManualError();setManual(manual==='meta'?null:'meta');}}>Token manual Meta</button>{activeMeta&&<button className="social-connect-disconnect" disabled={meta.busy} onClick={()=>setDisconnect('meta')}>Putuskan koneksi Meta</button>}</div>{manual==='meta'&&<><ManualForm provider="meta" busy={meta.busy} save={body=>meta.run('connect',body,'Token baru tersimpan secara aman.')} cancel={()=>{meta.clearManualError();setManual(null);}}/>{meta.manualError&&<p role="alert" className="automation-notice is-error">{meta.manualError}</p>}</>}</section>
  <section><h3>Threads</h3><AppConfiguration provider="threads" config={threads.data?.oauth_config} onSaved={()=>threads.run('threads_status')}/><div className="social-connect-actions"><button className="btn alt" disabled={threads.busy} onClick={()=>{meta.clearManualError();threads.clearManualError();setManual(manual==='threads'?null:'threads');}}>Token manual Threads</button>{activeThreads&&<button className="social-connect-disconnect" disabled={threads.busy} onClick={()=>setDisconnect('threads')}>Putuskan koneksi Threads</button>}</div>{manual==='threads'&&<><ManualForm provider="threads" busy={threads.busy} save={body=>threads.run('threads_connect',body,'Token baru tersimpan secara aman.')} cancel={()=>{threads.clearManualError();setManual(null);}}/>{threads.manualError&&<p role="alert" className="automation-notice is-error">{threads.manualError}</p>}</>}</section>
- <section><h3>Pinterest</h3>{pc?.state==="valid"&&<PinterestBoard key={pc.username} connection={pc} slots={pinterest.data?.slots??[]} onSaved={()=>pinterest.run("pinterest_status")}/ >}{activePinterest&&<button className="social-connect-disconnect" onClick={()=>setDisconnect("pinterest")}>Putuskan koneksi Pinterest</button>}<AppConfiguration provider="pinterest" config={pinterest.data?.oauth_config} onSaved={()=>pinterest.run('pinterest_status')}/></section>
+ <section><h3>Pinterest</h3>{pc?.state==="valid"&&<PinterestBoard key={pc.username} connection={pc} slots={pinterest.data?.slots??[]} standard={pinterest.data?.standard_ready===true} onSaved={()=>pinterest.run("pinterest_status")}/ >}{activePinterest&&<button className="social-connect-disconnect" onClick={()=>setDisconnect("pinterest")}>Putuskan koneksi Pinterest</button>}<AppConfiguration provider="pinterest" config={pinterest.data?.oauth_config} onSaved={()=>pinterest.run('pinterest_status')}/></section>
  </div></details>
  {disconnect&&<StudioModal title={disconnect==='meta'?'Putuskan koneksi Meta?':disconnect==='threads'?'Putuskan koneksi Threads?':'Putuskan koneksi Pinterest?'} close={()=>{if(!selected.busy)setDisconnect(null);}}><p>{disconnect==='meta'?'Hapus kredensial Facebook dan Instagram dari OOTD? Publikasi yang membutuhkan koneksi ini tidak dapat berjalan.':disconnect==='threads'?'Publikasi Threads akan dihentikan.':'Koneksi Pinterest akan diputus.'}</p><div className="social-connect-actions"><button className="btn alt" disabled={selected.busy} onClick={()=>setDisconnect(null)}>Batal</button><button className="btn" disabled={selected.busy} onClick={async()=>{if(await selected.run(disconnect==='meta'?'disconnect':disconnect==='threads'?'threads_disconnect':'pinterest_disconnect',{},'Koneksi diputus.')){setManual(null);setDisconnect(null);}}}>Putuskan</button></div>{selected.error&&<p role="alert">{selected.error}</p>}</StudioModal>}
  </section>;
