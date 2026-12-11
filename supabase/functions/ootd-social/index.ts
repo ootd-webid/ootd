@@ -472,6 +472,18 @@ Deno.serve(async req=>{
    const saving=b.action==='pinterest_board_save';
    const validBoardId=(v:unknown):v is string=>typeof v==='string'&&/^[0-9]{1,32}$/.test(v);
    const publicBoard=(v:any)=>v?.privacy==='PUBLIC'&&validBoardId(v.id)&&typeof v.name==='string'&&v.name.length>0&&v.name.length<=250;
+   // A short-lived receipt attests to the public board seen in this connection's list.
+   const encoder=new TextEncoder();
+   const signingKey=await crypto.subtle.importKey('raw',encoder.encode(session.data.token),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
+   const receiptBody=(id:string,name:string,expires:number)=>encoder.encode(JSON.stringify(['ootd-pinterest-board-v1',session.data.revision,id,name,expires]));
+   const verifyBoard=async(id:string,proof:unknown)=>{
+    if(!proof||typeof proof!=='object')return null;
+    const {name,expires,signature}=proof as Record<string,unknown>;
+    if(typeof name!=='string'||!name.length||name.length>250||typeof expires!=='number'||!Number.isSafeInteger(expires)
+      ||expires<=Date.now()||expires>Date.now()+300_000||typeof signature!=='string'||!/^[A-Za-z0-9+/]{43}=$/.test(signature))return null;
+    const bytes=Uint8Array.from(atob(signature),v=>v.charCodeAt(0));
+    return await crypto.subtle.verify('HMAC',signingKey,bytes,receiptBody(id,name,expires))?{id,name,privacy:'PUBLIC'}:null;
+   };
    const getBoardData=async(path:string,params?:URLSearchParams)=>{
     const u=new URL('https://api.pinterest.com/v5/boards'+path);
     if(params)u.search=params.toString();
@@ -483,11 +495,17 @@ Deno.serve(async req=>{
     if(typeof b.bookmark==='string'&&b.bookmark.length<=4096&&b.bookmark)params.set('bookmark',b.bookmark);
     const result=await getBoardData('',params);
     if(!result)return respond(502,{error:'Pinterest tidak dapat memuat board. Periksa kembali koneksi akun.'});
-    return respond(200,{boards:Array.isArray(result.items)?result.items.filter(publicBoard).map((v:any)=>({id:v.id,name:v.name})):[],bookmark:typeof result.bookmark==='string'?result.bookmark:null});
+    const expires=Date.now()+300_000;
+    const boards=Array.isArray(result.items)?await Promise.all(result.items.filter(publicBoard).map(async({id,name}:{id:string;name:string})=>{
+     const signature=await crypto.subtle.sign('HMAC',signingKey,receiptBody(id,name,expires));
+     return {id,name,proof:{name,expires,signature:btoa(String.fromCharCode(...new Uint8Array(signature)))}};
+    })):[];
+    return respond(200,{boards,bookmark:typeof result.bookmark==='string'?result.bookmark:null});
    }
    if(!validBoardId(b.board_id)||!validBoardId(b.affiliate_board_id)||b.board_id===b.affiliate_board_id)
     return respond(400,{error:'Pilih dua board publik yang berbeda.'});
-   const [social,affiliate]=await Promise.all([getBoardData('/'+b.board_id),getBoardData('/'+b.affiliate_board_id)]);
+   const resolveBoard=async(id:string,proof:unknown)=>await verifyBoard(id,proof)??await getBoardData('/'+id);
+   const [social,affiliate]=await Promise.all([resolveBoard(b.board_id,b.board_proof),resolveBoard(b.affiliate_board_id,b.affiliate_board_proof)]);
    if(!publicBoard(social)||social.id!==b.board_id||!publicBoard(affiliate)||affiliate.id!==b.affiliate_board_id)
     return respond(400,{error:'Kedua board harus publik dan bisa diakses dari akun Pinterest ini.'});
    const saved=await db.from('ootd_pinterest_connection').update({

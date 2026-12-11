@@ -74,7 +74,7 @@ function AppConfiguration({provider,config,onSaved}:{provider:Provider;config:OA
 }
 type PinterestBoardSelection=Pick<PinterestConnection,'board_id'|'board_name'|'affiliate_board_id'|'affiliate_board_name'>;
 function PinterestBoard({connection,slots,standard,onSaved,onBoardsSaved}:{connection:PinterestConnection;slots:PinterestSlot[];standard:boolean;onSaved:()=>Promise<boolean>;onBoardsSaved:(selection:PinterestBoardSelection)=>void}){
- type Board={id:string;name:string};
+ type Board={id:string;name:string;proof?:{name:string;expires:number;signature:string}};
  type Preview={image_id:string;image_url:string;title:string;board:string;revision:string};
  const [preview,setPreview]=useState<Preview|null>(null),[pinUrl,setPinUrl]=useState(''),[testBusy,setTestBusy]=useState(false),[testError,setTestError]=useState('');
  async function testPin(send=false){
@@ -122,7 +122,7 @@ function PinterestBoard({connection,slots,standard,onSaved,onBoardsSaved}:{conne
  async function save(){
   setBusy(true);setMessage('');
   try{
-   const saved=await requestSocial<PinterestBoardSelection>('pinterest_board_save',{board_id:selected,affiliate_board_id:affiliate});
+   const saved=await requestSocial<PinterestBoardSelection>('pinterest_board_save',{board_id:selected,affiliate_board_id:affiliate,board_proof:boards.find(board=>board.id===selected)?.proof,affiliate_board_proof:boards.find(board=>board.id===affiliate)?.proof});
    onBoardsSaved(saved);setMessage('Board tujuan tersimpan.');
   }catch(e){setMessage(e instanceof Error?e.message:'Board tujuan gagal disimpan.');}
   finally{setBusy(false);}
