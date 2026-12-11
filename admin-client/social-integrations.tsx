@@ -92,7 +92,7 @@ function PinterestBoard({connection,slots,standard,onSaved,onBoardsSaved}:{conne
   finally{setTestBusy(false);}
  }
  const [boards,setBoards]=useState<Board[]>([]),[selected,setSelected]=useState(connection.board_id??''),[affiliate,setAffiliate]=useState(connection.affiliate_board_id??''),[bookmark,setBookmark]=useState<string|null>(null);
- const [busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[message,setMessage]=useState('');
+ const [busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[message,setMessage]=useState(''),[saveMessage,setSaveMessage]=useState('');
  const [editing,setEditing]=useState(false),[loadingBoards,setLoadingBoards]=useState(false),[boardLoadError,setBoardLoadError]=useState('');
  const boardRequest=useRef(false);
  const loadBoards=useCallback(async(next?:string)=>{
@@ -120,11 +120,11 @@ function PinterestBoard({connection,slots,standard,onSaved,onBoardsSaved}:{conne
   finally{setBusy(false);}
  }
  async function save(){
-  setBusy(true);setMessage('');
+  setBusy(true);setSaveMessage('');
   try{
    const saved=await requestSocial<PinterestBoardSelection>('pinterest_board_save',{board_id:selected,affiliate_board_id:affiliate,board_proof:boards.find(board=>board.id===selected)?.proof,affiliate_board_proof:boards.find(board=>board.id===affiliate)?.proof});
-   onBoardsSaved(saved);setMessage('Board tujuan tersimpan.');
-  }catch(e){setMessage(e instanceof Error?e.message:'Board tujuan gagal disimpan.');}
+   onBoardsSaved(saved);setEditing(false);setSaveMessage('Board tujuan tersimpan.');
+  }catch(e){setSaveMessage(e instanceof Error?e.message:'Board tujuan gagal disimpan.');}
   finally{setBusy(false);}
  }
  return <div className="product-form social-connect-form">
@@ -140,7 +140,7 @@ function PinterestBoard({connection,slots,standard,onSaved,onBoardsSaved}:{conne
   <section className="pinterest-daily"><div className="social-connect-group-heading"><h3>Jadwal harian</h3><small>WIB</small></div>
   {[{affiliate:false,name:connection.board_name||'Board inspirasi'},{affiliate:true,name:connection.affiliate_board_name||'Board afiliasi'}].map(group=><div className="pinterest-day-row" key={group.name}><strong>{group.name}</strong><div>{slots.filter(slot=>(slot.stage==='BOFU')===group.affiliate).map(slot=><time key={slot.at_time} title={slot.label}>{slot.at_time.slice(0,5).replace(":",".")}</time>)}</div></div>)}
   </section>
-  <div className="social-connect-actions"><button type="button" className="btn alt" disabled={busy} aria-expanded={editing} onClick={()=>setEditing(open=>!open)}>{editing?'Tutup pilihan board':'Ubah board'}</button>
+  <div className="social-connect-actions"><button type="button" className="btn alt" disabled={busy} aria-expanded={editing} onClick={()=>{setSaveMessage('');setEditing(open=>!open);}}>{editing?'Tutup pilihan board':'Ubah board'}</button>
   {editing&&bookmark&&<button type="button" className="btn alt" disabled={busy||loadingBoards} onClick={()=>void loadBoards(bookmark)}>Muat board lainnya</button>}</div>
   {editing&&loadingBoards&&<small role="status">Memuat board dari Pinterest…</small>}
   {editing&&boardLoadError&&<div><small role="alert">{boardLoadError}</small> <button type="button" className="btn alt" disabled={loadingBoards||busy} onClick={()=>void loadBoards(loaded?bookmark??undefined:undefined)}>Coba lagi</button></div>}
@@ -148,7 +148,8 @@ function PinterestBoard({connection,slots,standard,onSaved,onBoardsSaved}:{conne
   <label>Board afiliasi<select value={affiliate} disabled={busy} onChange={e=>setAffiliate(e.target.value)}><option value="">Pilih board</option>{boards.map(board=><option key={board.id} value={board.id}>{board.name}</option>)}</select></label>
   <button type="button" className="btn" disabled={busy||selected===affiliate||!boards.some(board=>board.id===selected)||!boards.some(board=>board.id===affiliate)||(selected===connection.board_id&&affiliate===connection.affiliate_board_id)} onClick={()=>void save()}>{busy?'Menyimpan…':'Simpan board tujuan'}</button></>}
   {editing&&loaded&&!boards.length&&<p>Belum ada board publik pada halaman ini.</p>}
-  <div className="pinterest-day-row"><div><span className="studio-help-label"><strong>Publikasi otomatis</strong>{!standard&&<StudioHelp title="Publikasi otomatis Pinterest">Akses Standard diperlukan untuk menjalankan jadwal publik kedua board.</StudioHelp>}</span></div><input type="checkbox" role="switch" aria-label="Publikasi otomatis kedua board" checked={!!connection.publishing_enabled} disabled={busy||(!connection.publishing_enabled&&(!standard||!connection.board_id||!connection.affiliate_board_id))} onChange={e=>void setPublishing(e.target.checked)}/></div>
+  {saveMessage&&<p className="pinterest-save-feedback" role="status">{saveMessage}</p>}
+  <div className="pinterest-day-row"><div><span className="studio-help-label"><strong>Publikasi otomatis</strong>{!standard&&<StudioHelp title="Publikasi otomatis Pinterest">Akses Standard diperlukan untuk menjalankan jadwal publik kedua board.</StudioHelp>}</span></div>{!standard&&!connection.publishing_enabled?<small>Perlu akses Standard</small>:<button type="button" className="pinterest-publish-switch" role="switch" aria-label="Publikasi otomatis kedua board" aria-checked={!!connection.publishing_enabled} disabled={busy||(!connection.publishing_enabled&&(!connection.board_id||!connection.affiliate_board_id))} onClick={()=>void setPublishing(!connection.publishing_enabled)}><span aria-hidden="true"/></button>}</div>
   {message&&<p role="status">{message}</p>}
  </div>;
 }
