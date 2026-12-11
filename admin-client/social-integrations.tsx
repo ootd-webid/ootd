@@ -1,5 +1,5 @@
 import {StudioHelp} from './studio-help';
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {requestSocial} from './studio-data';
 import {Icon} from './studio-icons';
 import {StudioModal} from './studio-modal';
@@ -93,17 +93,23 @@ function PinterestBoard({connection,slots,standard,onSaved,onBoardsSaved}:{conne
  }
  const [boards,setBoards]=useState<Board[]>([]),[selected,setSelected]=useState(connection.board_id??''),[affiliate,setAffiliate]=useState(connection.affiliate_board_id??''),[bookmark,setBookmark]=useState<string|null>(null);
  const [busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[message,setMessage]=useState('');
- const [editing,setEditing]=useState(false),[loadingBoards,setLoadingBoards]=useState(false);
- async function loadBoards(next?:string){
-  if(loadingBoards)return;
-  setLoadingBoards(true);setMessage('');
+ const [editing,setEditing]=useState(false),[loadingBoards,setLoadingBoards]=useState(false),[boardLoadError,setBoardLoadError]=useState('');
+ const boardRequest=useRef(false);
+ const loadBoards=useCallback(async(next?:string)=>{
+  if(boardRequest.current)return;
+  boardRequest.current=true;
+  setLoadingBoards(true);
+  setBoardLoadError('');
   try{
    const result=await requestSocial<{boards:Board[];bookmark:string|null}>('pinterest_boards',next?{bookmark:next}:{});
    setBoards(previous=>next?[...new Map([...previous,...result.boards].map(board=>[board.id,board])).values()]:result.boards);
-   setBookmark(result.bookmark);setLoaded(true);
-  }catch(e){setMessage(e instanceof Error?e.message:'Daftar board gagal dimuat.');}
-  finally{setLoadingBoards(false);}
- }
+   setBookmark(result.bookmark);
+   setLoaded(true);
+  }catch(e){setBoardLoadError(e instanceof Error?e.message:'Daftar board gagal dimuat.');}
+  finally{boardRequest.current=false;setLoadingBoards(false);}
+ },[]);
+ // Start the read on opening Pinterest settings, before the edit control is used.
+ useEffect(()=>{void loadBoards();},[loadBoards]);
  async function setPublishing(enabled:boolean){
   setBusy(true);setMessage('');
   try{
@@ -134,9 +140,10 @@ function PinterestBoard({connection,slots,standard,onSaved,onBoardsSaved}:{conne
   <section className="pinterest-daily"><div className="social-connect-group-heading"><h3>Jadwal harian</h3><small>WIB</small></div>
   {[{affiliate:false,name:connection.board_name||'Board inspirasi'},{affiliate:true,name:connection.affiliate_board_name||'Board afiliasi'}].map(group=><div className="pinterest-day-row" key={group.name}><strong>{group.name}</strong><div>{slots.filter(slot=>(slot.stage==='BOFU')===group.affiliate).map(slot=><time key={slot.at_time} title={slot.label}>{slot.at_time.slice(0,5).replace(":",".")}</time>)}</div></div>)}
   </section>
-  <div className="social-connect-actions"><button type="button" className="btn alt" disabled={busy} aria-expanded={editing} onClick={()=>{setEditing(!editing);if(!editing&&!loaded)void loadBoards();}}>{editing?'Tutup pilihan board':'Ubah board'}</button>
+  <div className="social-connect-actions"><button type="button" className="btn alt" disabled={busy} aria-expanded={editing} onClick={()=>setEditing(open=>!open)}>{editing?'Tutup pilihan board':'Ubah board'}</button>
   {editing&&bookmark&&<button type="button" className="btn alt" disabled={busy||loadingBoards} onClick={()=>void loadBoards(bookmark)}>Muat board lainnya</button>}</div>
   {editing&&loadingBoards&&<small role="status">Memuat board dari Pinterest…</small>}
+  {editing&&boardLoadError&&<div><small role="alert">{boardLoadError}</small> <button type="button" className="btn alt" disabled={loadingBoards||busy} onClick={()=>void loadBoards(loaded?bookmark??undefined:undefined)}>Coba lagi</button></div>}
   {editing&&loaded&&boards.length>0&&<><label>Board inspirasi<select value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">Pilih board</option>{boards.map(board=><option key={board.id} value={board.id}>{board.name}</option>)}</select></label>
   <label>Board afiliasi<select value={affiliate} disabled={busy} onChange={e=>setAffiliate(e.target.value)}><option value="">Pilih board</option>{boards.map(board=><option key={board.id} value={board.id}>{board.name}</option>)}</select></label>
   <button type="button" className="btn" disabled={busy||selected===affiliate||!boards.some(board=>board.id===selected)||!boards.some(board=>board.id===affiliate)||(selected===connection.board_id&&affiliate===connection.affiliate_board_id)} onClick={()=>void save()}>{busy?'Menyimpan…':'Simpan board tujuan'}</button></>}
