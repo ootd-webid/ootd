@@ -323,6 +323,10 @@ jobs:
           node scripts/admin-local-browser.cjs
           node scripts/video-audio-browser.cjs
           node scripts/cloudflare-browser.cjs
+      - name: Live Lookbook network audit (read-only)
+        if: steps.scope.outputs.docs_only != 'true'
+        continue-on-error: true
+        run: node scripts/lookbook-live-browser.cjs
       - uses: actions/upload-artifact@v7
         if: github.event.repository.private == true && steps.scope.outputs.docs_only != 'true'
         with:
