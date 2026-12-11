@@ -110,7 +110,7 @@ async function normalize(bytes:Uint8Array,purpose:Purpose){
  const canvas=new Image(fit.width,fit.height).fill(0xf3eee8ff);
  canvas.composite(decoded,fit.x,fit.y);
  const encoded=purpose==='catalog_cover'?(await adaptiveLookbook(canvas,1080)).bytes:await canvas.encodeWebP({quality:78,effort:0,threads:1});
- if(!webp(encoded)||encoded.length>2*1024*1024)throw Error('normalized_media_invalid');
+ if(!webp(encoded)||encoded.length>(purpose==='catalog_cover'?2:1)*1024*1024)throw Error('normalized_media_invalid');
  return encoded;
 }
 async function dressGuide(original:Uint8Array){
@@ -167,7 +167,7 @@ async function generate(id:string){
 async function thumbnail(j:any,img:Image){
  if(j.purpose==='catalog_cover'){
   img.resize({width:Math.min(360,img.width)});
-  const result=await adaptiveLookbook(img,360);await store(j,360,result.bytes);return;
+  const result=await adaptiveLookbook(img,360);if(result.bytes.length>512*1024)throw Error('thumbnail_transport_limit');await store(j,360,result.bytes);return result.metrics;
  }
  img.resize({width:Math.min(360,img.width)});let thumb=await img.encodeWebP({quality:75,effort:0,threads:1});if(thumb.length>80*1024)thumb=await img.encodeWebP({quality:60,effort:0,threads:1});if(thumb.length>100*1024||!webp(thumb))throw Error('thumbnail_invalid');
  await store(j,360,thumb);
