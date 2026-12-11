@@ -2,7 +2,7 @@ import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {Image} from 'npm:imagescript@3.20.3';
 import {imageForm,webp,fidelityPayload,fidelityPass,fidelityDecision,containSize,safeRect,purposes,isPurpose,versionFor,lookbookReferencePayload,alternateReference,selectedReference,productFocus,wideGuideSize,type ReferenceCandidate,type Purpose,type ProductContext} from './model.ts';
 const env=(n:string)=>{try{return Deno.env.get(n)||'';}catch{return '';}},named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
-const url=env('SUPABASE_URL'),pub=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY'),openai=['OOTD APIGPT','OOTD_APIGPT','OPENAI_API_KEY'].map(n=>env(n).trim()).find(Boolean)||'';
+const url=env('SUPABASE_URL'),pub=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY'),openai:string=''; // Paid image generation is disabled in free-only mode.
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const db=createClient(url,secret,opts),bucket=db.storage.from('fashion-images');
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -217,7 +217,7 @@ Deno.serve(async(req)=>{
   if(!queued||req.headers.get('x-ootd-cover-ticket')!==queued.internal_ticket)return respond(403,{error:'Job tidak sah.'});
   if(b.action==='preview')return respond(200,{job:await view(queued)});
   if(b.action==='apply'){const result=await apply(internal);if(result==='missing_media')await update(internal,'ready',{state:'generated',error_code:result});else if(result!=='published'&&result!=='not_ready')await update(internal,'ready',{state:'failed',error_code:result});return respond(200,{result});}
-  const j=b.action==='generate'?await generate(internal):await process(internal);return respond(200,{state:j?.state,error_code:j?.error_code});
+  return respond(409,{error:'Generator berbayar dinonaktifkan. Gunakan foto asli atau unggah Lookbook yang sudah dibuat.'});
  }
  const token=req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];if(!token)return respond(401,{error:'Masuk ke Studio.'});
  const client=createClient(url,pub,{...opts,global:{headers:{Authorization:'Bearer '+token}}}),{data,error}=await client.auth.getUser(token);if(error||data.user?.app_metadata?.role!=='admin')return respond(403,{error:'Akses admin diperlukan.'});
@@ -229,6 +229,7 @@ Deno.serve(async(req)=>{
   if(b.action==='cover_status')return respond(200,await coverSnapshot());
   if(b.action==='cover_preview'){if(!uuid(b.job_id))return respond(400,{error:'Job tidak valid.'});const j=await job(b.job_id);if(!j)return respond(404,{error:'Job tidak ditemukan.'});const permission=await client.rpc('ootd_can_edit_product',{target:j.product_id});if(permission.error||permission.data!==true)return respond(403,{error:'Akses edit produk diperlukan.'});return respond(200,{job:await view(j)});}
   if(b.action==='cover_configure'){
+   if(b.enabled===true)return respond(409,{error:'Generator berbayar dinonaktifkan dalam mode gratis.'});
    if(typeof b.enabled!=='boolean'||typeof b.version!=='string'||!Number.isFinite(Date.parse(b.version)))return respond(400,{error:'Pengaturan tidak valid.'});
    const r=await db.rpc('ootd_cover_configure',{active:b.enabled,expected:b.version});if(r.error)throw Error('settings_write');
    if(r.data!==true)return respond(409,{error:'Pengaturan berubah. Muat ulang.'});
@@ -237,6 +238,7 @@ Deno.serve(async(req)=>{
   if(!uuid(b.product_id))return respond(400,{error:'Produk tidak valid.'});
   const perm=await client.rpc('ootd_can_edit_product',{target:b.product_id});if(perm.error||perm.data!==true)return respond(403,{error:'Akses edit produk diperlukan.'});
   if(b.action==='cover_enqueue'){
+   if(!openai)return respond(409,{error:'Generator berbayar dinonaktifkan. Unggah foto Lookbook secara manual.'});
    if(b.purpose!==undefined&&!isPurpose(b.purpose))return respond(400,{error:'Tujuan gambar tidak valid.'});
    const r=await db.rpc('ootd_cover_enqueue_variant',{target:b.product_id,job:crypto.randomUUID(),variant:b.purpose??'catalog_cover'});
    if(r.error)return respond(409,{error:'Produk tidak aktif, galeri penuh, foto sumber tidak tersedia, atau job masih berjalan.'});
@@ -247,6 +249,7 @@ Deno.serve(async(req)=>{
   return respond(200,await coverSnapshot());
  }
  if(!uuid(b.product_id)||!uuid(b.job_id))return respond(400,{error:'Produk atau job tidak valid.'});const perm=await client.rpc('ootd_can_edit_product',{target:b.product_id});if(perm.error||perm.data!==true)return respond(403,{error:'Akses edit produk diperlukan.'});
+ if(['generate','process'].includes(b.action)&&!openai)return respond(409,{error:'Generator berbayar dinonaktifkan.'});
  let j=await job(b.job_id);if(j&&j.product_id!==b.product_id)return respond(403,{error:'Job tidak sesuai produk.'});
  if(b.action==='generate'){if(!j){const queued=await db.rpc('ootd_cover_enqueue',{target:b.product_id,job:b.job_id});if(queued.error)return respond(409,{error:'Galeri penuh, cover AI sudah ada, produk tidak aktif, atau job berjalan.'});}j=await generate(b.job_id);}
  else if(b.action==='process')j=await process(b.job_id);
