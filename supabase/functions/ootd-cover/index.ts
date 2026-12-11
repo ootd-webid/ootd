@@ -157,8 +157,6 @@ async function generate(id:string){
  const saved=await update(id,'generating',{state:'generated',pipeline_version:versionFor(purpose),usage,output_width:purposes[purpose].width,output_height:purposes[purpose].height,error_code:null});
  if(!saved)return job(id);
  if(purpose==='catalog_cover'){
-  // The catalog object is already durable. A master upload is optional and cannot invalidate it.
-  try{const master=await db.storage.from('ootd-media-masters').upload(j.product_id+'/'+j.id+'-photo-master',bytes,{contentType:'image/webp',cacheControl:'3600',upsert:false});if(master.error)console.warn('ootd-cover: master_storage_failed');}catch{console.warn('ootd-cover: master_storage_failed');}
   return process(id);
  }
  return saved;
