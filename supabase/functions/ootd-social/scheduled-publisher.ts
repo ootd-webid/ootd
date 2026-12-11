@@ -42,7 +42,7 @@ export async function assets(db:SupabaseClient,q:Work):Promise<MediaAsset[]>{
  const [p,images,variants]=await Promise.all([
   db.from('products').select('video_path,video_paths,affiliate_url').eq('id',productId).eq('status','active').is('deleted_at',null).maybeSingle(),
   db.from('product_images').select('url,alt').eq('product_id',productId),
-  db.rpc('ootd_cover_social_media',{target:productId,kind:q.content_kind})
+  q.content_kind==='stories'?db.rpc('ootd_cover_social_media',{target:productId,kind:q.content_kind}):Promise.resolve({data:[],error:null})
  ]);
  if(p.error||images.error||variants.error)throw new PublishProblem('catalog_lookup_failed',true);
  if(!p.data||p.data.affiliate_url!==q.affiliate_url)throw new PublishProblem('product_changed');
@@ -53,16 +53,15 @@ export async function assets(db:SupabaseClient,q:Work):Promise<MediaAsset[]>{
  for(const selected of paths){
   if(typeof selected!=='string'||!selected.startsWith(productId+'/')||selected.includes('..'))throw new PublishProblem('invalid_media_path');
   const video=q.content_kind==='reels';
-  let path=selected;
+  const path=selected;
   if(video){
    if(!videos.includes(path))throw new PublishProblem('video_not_current');
 
   }else{
-   if(!photos.has(path)&&!approvedVariants.includes(path))throw new PublishProblem('photo_not_current');
-   if(q.platform!=='threads'&&photos.get(path)?.startsWith('Visual AI:')&&!photos.get(path)?.startsWith('Visual AI: Lookbook · ')){
-    if(q.content_kind!=='photo'||approvedVariants.length!==1)throw new PublishProblem('social_cover_required');
-    path=approvedVariants[0];
-   }
+   if(q.content_kind==='photo'||q.content_kind==='multi'){
+    // Scheduled product photos never use original/legacy AI/independent cover variants.
+    if(!photos.get(path)?.startsWith('Visual AI: Lookbook · ')||!path.endsWith('-1080.webp'))throw new PublishProblem('social_cover_required');
+   }else if(!photos.has(path)&&!approvedVariants.includes(path))throw new PublishProblem('photo_not_current');
 
   }
   const bucket=video?'product-videos':'fashion-images';
