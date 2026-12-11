@@ -420,6 +420,44 @@ Deno.serve(async req=>{
    if(!await healthCheck(started.data))return respond(409,{error:'health_revision_changed'});
    return respond(200,{...p==='meta'?await snapshot():await threadsAction(db,{action:'threads_status'}),oauth_config:await oauthPublicConfig(db,p),health:await healthStatus(p)});
   }
+  if(b.action==='pinterest_trial_preview'||b.action==='pinterest_trial_send'){
+   if(env('OOTD_PINTEREST_STANDARD_ACCESS')==='true')return respond(409,{error:'Mode Pin Uji hanya tersedia sebelum jadwal Standard diaktifkan.'});
+   const sending=b.action==='pinterest_trial_send';
+   if(sending&&(typeof b.image_id!=='string'||!uuid(b.image_id)))return respond(400,{error:'Buka ulang pratinjau Pin Uji.'});
+   const [connection,session]=await Promise.all([
+    db.from('ootd_pinterest_connection').select('board_id,board_name,revision,publishing_enabled').eq('id',true).single(),
+    db.rpc('ootd_pinterest_board_session'),
+   ]);
+   const c=connection.data;
+   if(!c?.board_id||c.publishing_enabled||!session.data?.token||c.revision!==session.data.revision)
+    return respond(409,{error:'Hubungkan Pinterest dan simpan board inspirasi terlebih dahulu.'});
+   if(sending&&c.revision!==b.revision)return respond(409,{error:'Board berubah. Buka ulang pratinjau.'});
+   let images=db.from('product_images').select('id,url,products!inner(name,status,deleted_at)').like('alt','Visual AI:%')
+    .eq('products.status','active').is('products.deleted_at',null);
+   if(sending)images=images.eq('id',b.image_id);
+   const image=await images.order('id').limit(1).maybeSingle();
+   if(image.error||!image.data)return respond(409,{error:'Belum ada foto editorial AI dari produk aktif.'});
+   const item=image.data;
+   const product=(Array.isArray(item.products)?item.products[0]:item.products) as {name:string}|null;
+   if(!product?.name)return respond(409,{error:'Produk tidak tersedia.'});
+   const signed=await db.storage.from('fashion-images').createSignedUrl(item.url,600);
+   if(signed.error||!signed.data?.signedUrl)return respond(409,{error:'Foto produk tidak tersedia.'});
+   const title=('Inspirasi '+product.name).slice(0,100);
+   if(!sending)return respond(200,{image_id:item.id,image_url:signed.data.signedUrl,title,board:c.board_name,revision:c.revision});
+   let upstream:Response;
+   try{
+    upstream=await fetch('https://api.pinterest.com/v5/pins',{
+     method:'POST',redirect:'error',signal:AbortSignal.timeout(18000),
+     headers:{Authorization:'Bearer '+session.data.token,'Content-Type':'application/json'},
+     body:JSON.stringify({board_id:c.board_id,title,alt_text:product.name.slice(0,500),
+      media_source:{source_type:'image_url',url:signed.data.signedUrl}})
+    });
+   }catch{return respond(502,{error:'Hasil kirim belum pasti. Cek Pinterest sebelum mencoba lagi.'});}
+   if(!upstream.ok)return respond(502,{error:upstream.status>=500?'Hasil kirim belum pasti. Cek Pinterest sebelum mencoba lagi.':'Pinterest menolak Pin Uji ('+upstream.status+').'});
+   const pin=await upstream.json().catch(()=>null);
+   if(!pin||(typeof pin.id!=='string'||!/^[0-9]{1,32}$/.test(pin.id)))return respond(502,{error:'Hasil kirim belum pasti. Cek Pinterest sebelum mencoba lagi.'});
+   return respond(200,{url:'https://www.pinterest.com/pin/'+pin.id+'/'});
+  }
   if(b.action==='pinterest_boards'||b.action==='pinterest_board_save'){
    const session=await db.rpc('ootd_pinterest_board_session');
    if(session.error||!session.data?.token)return respond(409,{error:'Hubungkan ulang Pinterest sebelum memilih board.'});
@@ -460,7 +498,7 @@ Deno.serve(async req=>{
    if(saved.error||!saved.data)return respond(409,{error:'Pilih dua board publik dan pastikan akun Pinterest terhubung.'});
    return respond(200,{saved:true});
   }
-  if(b.action==='pinterest_status'){const c=await db.from('ootd_pinterest_connection').select('state,username,account_type,expires_at,checked_at,board_id,board_name,affiliate_board_id,affiliate_board_name,publishing_enabled').eq('id',true).single();if(c.error)throw Error('pinterest_status_failed');const slots=await db.from('ootd_pinterest_slots').select('at_time,stage,label').order('at_time');if(slots.error)throw Error('pinterest_schedule_failed');return respond(200,{connection:c.data,slots:slots.data,oauth_config:await oauthPublicConfig(db,'pinterest')});}
+  if(b.action==='pinterest_status'){const c=await db.from('ootd_pinterest_connection').select('state,username,account_type,expires_at,checked_at,board_id,board_name,affiliate_board_id,affiliate_board_name,publishing_enabled').eq('id',true).single();if(c.error)throw Error('pinterest_status_failed');const slots=await db.from('ootd_pinterest_slots').select('at_time,stage,label').order('at_time');if(slots.error)throw Error('pinterest_schedule_failed');return respond(200,{connection:c.data,slots:slots.data,standard_ready:env('OOTD_PINTEREST_STANDARD_ACCESS')==='true',oauth_config:await oauthPublicConfig(db,'pinterest')});}
   if(b.action==='pinterest_disconnect'){const c=await db.from('ootd_pinterest_connection').select('revision,secret_id').eq('id',true).single();if(c.error)throw Error('pinterest_status_failed');const saved=await db.rpc('ootd_pinterest_disconnect',{p_expected:c.data.revision});if(saved.error||saved.data!==true)throw Error('pinterest_connection_changed');return respond(200,{connection:{state:'disconnected'},oauth_config:await oauthPublicConfig(db,'pinterest')});}
   if(b.action==='threads_status'){const snapshot=await threadsAction(db,b);return respond(200,{...snapshot,oauth_config:await oauthPublicConfig(db,'threads'),health:await healthStatus('threads')});}
   if(typeof b.action==='string'&&b.action.startsWith('threads_')){try{return respond(200,await threadsAction(db,b));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed'});}}
