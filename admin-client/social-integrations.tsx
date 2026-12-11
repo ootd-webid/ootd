@@ -141,6 +141,8 @@ function PinterestBoard({connection,slots,standard,onSaved}:{connection:Pinteres
  </div>;
 }
 export function SocialIntegrations(){
+ const [pinterestPage,setPinterestPage]=useState(false),[pinterestAdvanced,setPinterestAdvanced]=useState(false);
+ useEffect(()=>{if(pinterestPage)window.scrollTo(0,0);},[pinterestPage,pinterestAdvanced]);
  const meta=useConnection<MetaSnapshot>('meta'),threads=useConnection<ThreadsSnapshot>('threads'),pinterest=useConnection<PinterestSnapshot>('pinterest');
  const [manual,setManual]=useState<Provider|null>(null),[disconnect,setDisconnect]=useState<Provider|null>(null);
  const [callbackNotice,setCallbackNotice]=useState(''),[callbackBusy,setCallbackBusy]=useState(false);
@@ -152,6 +154,24 @@ export function SocialIntegrations(){
  const mc=meta.data?.connection,tc=threads.data?.connection,ms=connectionStatus(mc,meta.busy),ts=connectionStatus(tc,threads.busy);
  const pc=pinterest.data?.connection,ps=connectionStatus(pc,pinterest.busy);const activeMeta=!!mc&&mc.state!=='disconnected',activeThreads=!!tc&&tc.state!=='disconnected',activePinterest=!!pc&&pc.state!=='disconnected';
  const selected=disconnect==='meta'?meta:disconnect==='threads'?threads:pinterest;
+ const disconnectDialog=disconnect&&<StudioModal title={disconnect==='meta'?'Putuskan koneksi Meta?':disconnect==='threads'?'Putuskan koneksi Threads?':'Putuskan koneksi Pinterest?'} close={()=>{if(!selected.busy)setDisconnect(null);}}><p>{disconnect==='meta'?'Hapus kredensial Facebook dan Instagram dari OOTD? Publikasi yang membutuhkan koneksi ini tidak dapat berjalan.':disconnect==='threads'?'Publikasi Threads akan dihentikan.':'Koneksi Pinterest akan diputus.'}</p><div className="social-connect-actions"><button className="btn alt" disabled={selected.busy} onClick={()=>setDisconnect(null)}>Batal</button><button className="btn" disabled={selected.busy} onClick={async()=>{if(await selected.run(disconnect==='meta'?'disconnect':disconnect==='threads'?'threads_disconnect':'pinterest_disconnect',{},'Koneksi diputus.')){setManual(null);setDisconnect(null);}}}>Putuskan</button></div>{selected.error&&<p role="alert">{selected.error}</p>}</StudioModal>;
+ if(pinterestPage)return <section className="social-connect pinterest-page" aria-label="Pengaturan Pinterest">
+ <header className="pinterest-page-heading"><button type="button" className="btn alt" aria-label="Kembali" onClick={()=>{if(pinterestAdvanced)setPinterestAdvanced(false);else setPinterestPage(false);}}>←</button><h2>{pinterestAdvanced?'Pengaturan lanjutan':'Pinterest'}</h2></header>
+ {pinterestAdvanced?<div className="panel pinterest-account-panel">
+ <AppConfiguration provider="pinterest" config={pinterest.data?.oauth_config} onSaved={()=>pinterest.run('pinterest_status')}/>
+ </div>:<>
+ <div className="panel pinterest-account-panel">
+  <Account icon="pinterest" name="Pinterest" account={pc?.username?'@'+pc.username:'Akun Pinterest'} status={ps==='Valid saat diperiksa'?'Terhubung':ps} tone={connectionTone(ps,pinterest.error)}/>
+ <details className="pinterest-account-menu"><summary aria-label="Opsi akun Pinterest">⋯</summary><div className="pinterest-account-actions">
+ {pinterest.data?.oauth_config?.ready&&<button className="btn alt" disabled={pinterest.busy||callbackBusy} onClick={()=>void pinterest.beginOAuth()}>{activePinterest?'Hubungkan ulang':'Hubungkan Pinterest'}</button>}
+ {activePinterest&&<button type="button" className="social-connect-disconnect" onClick={()=>setDisconnect('pinterest')}>Putuskan koneksi</button>}
+ </div></details></div>
+ {pinterest.error&&<p role="alert">{pinterest.error}</p>}
+ {pc?.state==='valid'&&<PinterestBoard key={pc.username} connection={pc} slots={pinterest.data?.slots??[]} standard={pinterest.data?.standard_ready===true} onSaved={()=>pinterest.run('pinterest_status')}/>}
+ <button type="button" className="btn alt pinterest-advanced-link" onClick={()=>setPinterestAdvanced(true)}>Pengaturan lanjutan <span aria-hidden="true">›</span></button>
+ </>}
+ {disconnectDialog}
+ </section>;
  return <section className="social-connect" aria-label="Integrasi media sosial">
  <header className="social-connect-heading"><h2>Integrasi akun</h2><button className="btn alt social-connect-check-all" disabled={meta.busy||threads.busy||pinterest.busy} onClick={()=>{void meta.run('social_health_check',{provider:'meta'});void threads.run('social_health_check',{provider:'threads'});void pinterest.run('pinterest_status');}}><Icon name="refresh"/>Cek semua</button></header>
  {callbackBusy&&<p role="status">Memvalidasi otorisasi…</p>}{callbackNotice&&<p role="status">{callbackNotice}</p>}
@@ -173,20 +193,17 @@ export function SocialIntegrations(){
  <HealthNotice health={threads.data?.health} expires={tc?.expires_at}/>
  {!threads.data?.oauth_config?.ready&&<small className="social-connect-pending">OAuth Threads belum diaktifkan</small>}
  </section>
- <section className="social-connect-group" aria-label="Koneksi Pinterest">
- {pinterest.data?.oauth_config?.ready&&<div className="social-connect-actions"><button className="btn" disabled={pinterest.busy||callbackBusy} onClick={()=>void pinterest.beginOAuth()}>{activePinterest?'Hubungkan ulang Pinterest':'Hubungkan Pinterest'}</button></div>}
- <Account icon="pinterest" name="Pinterest" account={pc?.username?'@'+pc.username:'Akun Pinterest'} status={ps} tone={connectionTone(ps,pinterest.error)}/>
- {activePinterest&&<dl className="social-connect-meta"><div><dt>Jenis akun</dt><dd>{pc?.account_type||'—'}</dd></div><div><dt>Token hingga</dt><dd>{when(pc?.expires_at)}</dd></div><div><dt>Terakhir diperiksa</dt><dd>{when(pc?.checked_at)}</dd></div></dl>}
- {pinterest.error&&<p className="automation-notice is-error" role="alert">{pinterest.error}</p>}{pinterest.notice&&<p className="automation-notice" role="status">{pinterest.notice}</p>}
- {!pinterest.data?.oauth_config?.ready&&<small className="social-connect-pending">Pinterest belum dikonfigurasi. Masukkan App Secret di konfigurasi lanjutan.</small>}
+ <section className="social-connect-group pinterest-entry" aria-label="Koneksi Pinterest">
+  <Account icon="pinterest" name="Pinterest" account={pc?.username?'@'+pc.username:'Akun Pinterest'} status={ps} tone={connectionTone(ps,pinterest.error)}/>
+ <button type="button" className="btn alt" aria-label="Buka pengaturan Pinterest" onClick={()=>setPinterestPage(true)}>›</button>
  </section>
  </div>
  <details className="panel social-connect-advanced"><summary><Icon name="settings"/><span><strong>Konfigurasi lanjutan</strong><small>Token manual dan App Secret</small></span></summary>
  <div className="social-connect-advanced-content">
  <section><h3>Facebook &amp; Instagram</h3><AppConfiguration provider="meta" config={meta.data?.oauth_config} onSaved={()=>meta.run('status')}/><div className="social-connect-actions"><button className="btn alt" disabled={meta.busy} onClick={()=>{meta.clearManualError();threads.clearManualError();setManual(manual==='meta'?null:'meta');}}>Token manual Meta</button>{activeMeta&&<button className="social-connect-disconnect" disabled={meta.busy} onClick={()=>setDisconnect('meta')}>Putuskan koneksi Meta</button>}</div>{manual==='meta'&&<><ManualForm provider="meta" busy={meta.busy} save={body=>meta.run('connect',body,'Token baru tersimpan secara aman.')} cancel={()=>{meta.clearManualError();setManual(null);}}/>{meta.manualError&&<p role="alert" className="automation-notice is-error">{meta.manualError}</p>}</>}</section>
  <section><h3>Threads</h3><AppConfiguration provider="threads" config={threads.data?.oauth_config} onSaved={()=>threads.run('threads_status')}/><div className="social-connect-actions"><button className="btn alt" disabled={threads.busy} onClick={()=>{meta.clearManualError();threads.clearManualError();setManual(manual==='threads'?null:'threads');}}>Token manual Threads</button>{activeThreads&&<button className="social-connect-disconnect" disabled={threads.busy} onClick={()=>setDisconnect('threads')}>Putuskan koneksi Threads</button>}</div>{manual==='threads'&&<><ManualForm provider="threads" busy={threads.busy} save={body=>threads.run('threads_connect',body,'Token baru tersimpan secara aman.')} cancel={()=>{threads.clearManualError();setManual(null);}}/>{threads.manualError&&<p role="alert" className="automation-notice is-error">{threads.manualError}</p>}</>}</section>
- <section><h3>Pinterest</h3>{pc?.state==="valid"&&<PinterestBoard key={pc.username} connection={pc} slots={pinterest.data?.slots??[]} standard={pinterest.data?.standard_ready===true} onSaved={()=>pinterest.run("pinterest_status")}/ >}{activePinterest&&<button className="social-connect-disconnect" onClick={()=>setDisconnect("pinterest")}>Putuskan koneksi Pinterest</button>}<AppConfiguration provider="pinterest" config={pinterest.data?.oauth_config} onSaved={()=>pinterest.run('pinterest_status')}/></section>
+
  </div></details>
- {disconnect&&<StudioModal title={disconnect==='meta'?'Putuskan koneksi Meta?':disconnect==='threads'?'Putuskan koneksi Threads?':'Putuskan koneksi Pinterest?'} close={()=>{if(!selected.busy)setDisconnect(null);}}><p>{disconnect==='meta'?'Hapus kredensial Facebook dan Instagram dari OOTD? Publikasi yang membutuhkan koneksi ini tidak dapat berjalan.':disconnect==='threads'?'Publikasi Threads akan dihentikan.':'Koneksi Pinterest akan diputus.'}</p><div className="social-connect-actions"><button className="btn alt" disabled={selected.busy} onClick={()=>setDisconnect(null)}>Batal</button><button className="btn" disabled={selected.busy} onClick={async()=>{if(await selected.run(disconnect==='meta'?'disconnect':disconnect==='threads'?'threads_disconnect':'pinterest_disconnect',{},'Koneksi diputus.')){setManual(null);setDisconnect(null);}}}>Putuskan</button></div>{selected.error&&<p role="alert">{selected.error}</p>}</StudioModal>}
+ {disconnectDialog}
  </section>;
 }
