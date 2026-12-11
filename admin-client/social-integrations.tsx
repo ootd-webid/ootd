@@ -141,6 +141,8 @@ function PinterestBoard({connection,slots,standard,onSaved}:{connection:Pinteres
  </div>;
 }
 export function SocialIntegrations(){
+ const [providerPage,setProviderPage]=useState<'meta'|'threads'|null>(null);
+ useEffect(()=>{if(providerPage)window.scrollTo(0,0);},[providerPage]);
  const [pinterestPage,setPinterestPage]=useState(false),[pinterestAdvanced,setPinterestAdvanced]=useState(false);
  useEffect(()=>{if(pinterestPage)window.scrollTo(0,0);},[pinterestPage,pinterestAdvanced]);
  const meta=useConnection<MetaSnapshot>('meta'),threads=useConnection<ThreadsSnapshot>('threads'),pinterest=useConnection<PinterestSnapshot>('pinterest');
@@ -155,6 +157,30 @@ export function SocialIntegrations(){
  const pc=pinterest.data?.connection,ps=connectionStatus(pc,pinterest.busy);const activeMeta=!!mc&&mc.state!=='disconnected',activeThreads=!!tc&&tc.state!=='disconnected',activePinterest=!!pc&&pc.state!=='disconnected';
  const selected=disconnect==='meta'?meta:disconnect==='threads'?threads:pinterest;
  const disconnectDialog=disconnect&&<StudioModal title={disconnect==='meta'?'Putuskan koneksi Meta?':disconnect==='threads'?'Putuskan koneksi Threads?':'Putuskan koneksi Pinterest?'} close={()=>{if(!selected.busy)setDisconnect(null);}}><p>{disconnect==='meta'?'Hapus kredensial Facebook dan Instagram dari OOTD? Publikasi yang membutuhkan koneksi ini tidak dapat berjalan.':disconnect==='threads'?'Publikasi Threads akan dihentikan.':'Koneksi Pinterest akan diputus.'}</p><div className="social-connect-actions"><button className="btn alt" disabled={selected.busy} onClick={()=>setDisconnect(null)}>Batal</button><button className="btn" disabled={selected.busy} onClick={async()=>{if(await selected.run(disconnect==='meta'?'disconnect':disconnect==='threads'?'threads_disconnect':'pinterest_disconnect',{},'Koneksi diputus.')){setManual(null);setDisconnect(null);}}}>Putuskan</button></div>{selected.error&&<p role="alert">{selected.error}</p>}</StudioModal>;
+ if(providerPage)return <section className="social-connect pinterest-page" aria-label="Pengaturan integrasi">
+ <header className="pinterest-page-heading"><button type="button" className="btn alt" aria-label="Kembali ke integrasi" onClick={()=>{setManual(null);setProviderPage(null);}}>←</button><h2>{providerPage==='meta'?'Meta':'Threads'}</h2></header>
+ <div className="panel social-connect-card">{providerPage==='meta'?<> <section className="social-connect-group" aria-label="Meta Facebook dan Instagram">
+ <div className="social-connect-group-heading"><div className="social-connect-actions"><button className="btn alt" disabled={meta.busy} onClick={()=>void meta.run('social_health_check',{provider:'meta'})}><Icon name="refresh"/>Cek status Meta</button>{meta.data?.oauth_config?.ready&&<button className="btn" disabled={meta.busy||callbackBusy} onClick={()=>void meta.beginOAuth()}>{activeMeta?'Hubungkan ulang Meta':'Hubungkan Meta'}</button>}</div></div>
+ <Account icon="facebook" name="Facebook" account={mc?.page_name||'OOTD'} status={ms} tone={connectionTone(ms,meta.error)}/>
+ <Account icon="instagram" name="Instagram" account={mc?.instagram_username?'@'+mc.instagram_username:'@ootd.web.id'} status={ms} tone={connectionTone(ms,meta.error)}/>
+ <dl className="social-connect-meta"><div><dt>Token</dt><dd>{mc?.expires_at?when(mc.expires_at):ms==='Valid saat diperiksa'?'Tanpa tanggal tetap':'—'}</dd></div><div><dt>Akses data</dt><dd>{when(mc?.data_expires_at)}</dd></div><div><dt>Terakhir diperiksa</dt><dd>{when(mc?.checked_at)}</dd></div></dl>
+ {meta.error&&<p className="automation-notice is-error" role="alert">{meta.error}</p>}{meta.notice&&<p className="automation-notice" role="status">{meta.notice}</p>}
+ <HealthNotice health={meta.data?.health} expires={mc?.expires_at} dataExpires={mc?.data_expires_at}/>
+ {!meta.data?.oauth_config?.ready&&<small className="social-connect-pending">OAuth Meta belum diaktifkan</small>}
+ </section>
+</>:<> <section className="social-connect-group" aria-label="Koneksi Threads">
+ <div className="social-connect-group-heading"><div className="social-connect-actions"><button className="btn alt" disabled={threads.busy} onClick={()=>void threads.run('social_health_check',{provider:'threads'})}><Icon name="refresh"/>Cek token Threads</button>{threads.data?.oauth_config?.ready&&<button className="btn" disabled={threads.busy} onClick={()=>void threads.beginOAuth()}>{activeThreads?'Hubungkan ulang Threads':'Hubungkan Threads'}</button>}</div></div>
+ <Account icon="threads" name="Threads" account={tc?.username?'@'+tc.username:'@ootd.web.id'} status={ts} tone={connectionTone(ts,threads.error)}/>
+ <dl className="social-connect-meta"><div><dt>Token hingga</dt><dd>{when(tc?.expires_at)}</dd></div><div><dt>Publikasi otomatis</dt><dd>{tc?tc.enabled?'Aktif':'Nonaktif':'—'}</dd></div><div><dt>Terakhir diperiksa</dt><dd>{when(tc?.checked_at)}</dd></div></dl>
+ {threads.error&&<p className="automation-notice is-error" role="alert">{threads.error}</p>}{threads.notice&&<p className="automation-notice" role="status">{threads.notice}</p>}
+ <HealthNotice health={threads.data?.health} expires={tc?.expires_at}/>
+ {!threads.data?.oauth_config?.ready&&<small className="social-connect-pending">OAuth Threads belum diaktifkan</small>}
+ </section>
+</>}</div>
+ <details className="panel social-connect-advanced"><summary><Icon name="settings"/><span><strong>Konfigurasi lanjutan</strong></span></summary>
+ <div className="social-connect-advanced-content">{providerPage==='meta'?<> <section><AppConfiguration provider="meta" config={meta.data?.oauth_config} onSaved={()=>meta.run('status')}/><div className="social-connect-actions"><button className="btn alt" disabled={meta.busy} onClick={()=>{meta.clearManualError();threads.clearManualError();setManual(manual==='meta'?null:'meta');}}>Token manual Meta</button>{activeMeta&&<button className="social-connect-disconnect" disabled={meta.busy} onClick={()=>setDisconnect('meta')}>Putuskan koneksi Meta</button>}</div>{manual==='meta'&&<><ManualForm provider="meta" busy={meta.busy} save={body=>meta.run('connect',body,'Token baru tersimpan secara aman.')} cancel={()=>{meta.clearManualError();setManual(null);}}/>{meta.manualError&&<p role="alert" className="automation-notice is-error">{meta.manualError}</p>}</>}</section></>:<> <section><AppConfiguration provider="threads" config={threads.data?.oauth_config} onSaved={()=>threads.run('threads_status')}/><div className="social-connect-actions"><button className="btn alt" disabled={threads.busy} onClick={()=>{meta.clearManualError();threads.clearManualError();setManual(manual==='threads'?null:'threads');}}>Token manual Threads</button>{activeThreads&&<button className="social-connect-disconnect" disabled={threads.busy} onClick={()=>setDisconnect('threads')}>Putuskan koneksi Threads</button>}</div>{manual==='threads'&&<><ManualForm provider="threads" busy={threads.busy} save={body=>threads.run('threads_connect',body,'Token baru tersimpan secara aman.')} cancel={()=>{threads.clearManualError();setManual(null);}}/>{threads.manualError&&<p role="alert" className="automation-notice is-error">{threads.manualError}</p>}</>}</section></>}</div></details>
+ {disconnectDialog}
+ </section>;
  if(pinterestPage)return <section className="social-connect pinterest-page" aria-label="Pengaturan Pinterest">
  <header className="pinterest-page-heading"><button type="button" className="btn alt" aria-label="Kembali" onClick={()=>{if(pinterestAdvanced)setPinterestAdvanced(false);else setPinterestPage(false);}}>←</button><h2>{pinterestAdvanced?'Pengaturan lanjutan':'Pinterest'}</h2></header>
  {pinterestAdvanced?<div className="panel pinterest-account-panel">
@@ -176,34 +202,21 @@ export function SocialIntegrations(){
  <header className="social-connect-heading"><h2>Integrasi akun</h2><button className="btn alt social-connect-check-all" disabled={meta.busy||threads.busy||pinterest.busy} onClick={()=>{void meta.run('social_health_check',{provider:'meta'});void threads.run('social_health_check',{provider:'threads'});void pinterest.run('pinterest_status');}}><Icon name="refresh"/>Cek semua</button></header>
  {callbackBusy&&<p role="status">Memvalidasi otorisasi…</p>}{callbackNotice&&<p role="status">{callbackNotice}</p>}
  <div className="panel social-connect-card" aria-label="Koneksi Meta, Threads, dan Pinterest">
- <section className="social-connect-group" aria-label="Meta Facebook dan Instagram">
- <div className="social-connect-group-heading"><h3>Meta</h3><div className="social-connect-actions"><button className="btn alt" disabled={meta.busy} onClick={()=>void meta.run('social_health_check',{provider:'meta'})}><Icon name="refresh"/>Cek status Meta</button>{meta.data?.oauth_config?.ready&&<button className="btn" disabled={meta.busy||callbackBusy} onClick={()=>void meta.beginOAuth()}>{activeMeta?'Hubungkan ulang Meta':'Hubungkan Meta'}</button>}</div></div>
- <Account icon="facebook" name="Facebook" account={mc?.page_name||'OOTD'} status={ms} tone={connectionTone(ms,meta.error)}/>
- <Account icon="instagram" name="Instagram" account={mc?.instagram_username?'@'+mc.instagram_username:'@ootd.web.id'} status={ms} tone={connectionTone(ms,meta.error)}/>
- <dl className="social-connect-meta"><div><dt>Token</dt><dd>{mc?.expires_at?when(mc.expires_at):ms==='Valid saat diperiksa'?'Tanpa tanggal tetap':'—'}</dd></div><div><dt>Akses data</dt><dd>{when(mc?.data_expires_at)}</dd></div><div><dt>Terakhir diperiksa</dt><dd>{when(mc?.checked_at)}</dd></div></dl>
- {meta.error&&<p className="automation-notice is-error" role="alert">{meta.error}</p>}{meta.notice&&<p className="automation-notice" role="status">{meta.notice}</p>}
- <HealthNotice health={meta.data?.health} expires={mc?.expires_at} dataExpires={mc?.data_expires_at}/>
- {!meta.data?.oauth_config?.ready&&<small className="social-connect-pending">OAuth Meta belum diaktifkan</small>}
+ <section className="social-connect-group pinterest-entry" aria-label="Meta Facebook dan Instagram">
+ <div> <Account icon="facebook" name="Facebook" account={mc?.page_name||'OOTD'} status={ms} tone={connectionTone(ms,meta.error)}/>
+ <Account icon="instagram" name="Instagram" account={mc?.instagram_username?'@'+mc.instagram_username:'@ootd.web.id'} status={ms} tone={connectionTone(ms,meta.error)}/></div>
+ <button type="button" className="btn alt" aria-label="Buka pengaturan Meta" onClick={()=>setProviderPage('meta')}>›</button>
  </section>
- <section className="social-connect-group" aria-label="Koneksi Threads">
- <div className="social-connect-group-heading"><h3>Threads</h3><div className="social-connect-actions"><button className="btn alt" disabled={threads.busy} onClick={()=>void threads.run('social_health_check',{provider:'threads'})}><Icon name="refresh"/>Cek token Threads</button>{threads.data?.oauth_config?.ready&&<button className="btn" disabled={threads.busy} onClick={()=>void threads.beginOAuth()}>{activeThreads?'Hubungkan ulang Threads':'Hubungkan Threads'}</button>}</div></div>
- <Account icon="threads" name="Threads" account={tc?.username?'@'+tc.username:'@ootd.web.id'} status={ts} tone={connectionTone(ts,threads.error)}/>
- <dl className="social-connect-meta"><div><dt>Token hingga</dt><dd>{when(tc?.expires_at)}</dd></div><div><dt>Publikasi otomatis</dt><dd>{tc?tc.enabled?'Aktif':'Nonaktif':'—'}</dd></div><div><dt>Terakhir diperiksa</dt><dd>{when(tc?.checked_at)}</dd></div></dl>
- {threads.error&&<p className="automation-notice is-error" role="alert">{threads.error}</p>}{threads.notice&&<p className="automation-notice" role="status">{threads.notice}</p>}
- <HealthNotice health={threads.data?.health} expires={tc?.expires_at}/>
- {!threads.data?.oauth_config?.ready&&<small className="social-connect-pending">OAuth Threads belum diaktifkan</small>}
+ <section className="social-connect-group pinterest-entry" aria-label="Koneksi Threads">
+ <div> <Account icon="threads" name="Threads" account={tc?.username?'@'+tc.username:'@ootd.web.id'} status={ts} tone={connectionTone(ts,threads.error)}/></div>
+ <button type="button" className="btn alt" aria-label="Buka pengaturan Threads" onClick={()=>setProviderPage('threads')}>›</button>
  </section>
  <section className="social-connect-group pinterest-entry" aria-label="Koneksi Pinterest">
   <Account icon="pinterest" name="Pinterest" account={pc?.username?'@'+pc.username:'Akun Pinterest'} status={ps} tone={connectionTone(ps,pinterest.error)}/>
  <button type="button" className="btn alt" aria-label="Buka pengaturan Pinterest" onClick={()=>setPinterestPage(true)}>›</button>
  </section>
  </div>
- <details className="panel social-connect-advanced"><summary><Icon name="settings"/><span><strong>Konfigurasi lanjutan</strong><small>Token manual dan App Secret</small></span></summary>
- <div className="social-connect-advanced-content">
- <section><h3>Facebook &amp; Instagram</h3><AppConfiguration provider="meta" config={meta.data?.oauth_config} onSaved={()=>meta.run('status')}/><div className="social-connect-actions"><button className="btn alt" disabled={meta.busy} onClick={()=>{meta.clearManualError();threads.clearManualError();setManual(manual==='meta'?null:'meta');}}>Token manual Meta</button>{activeMeta&&<button className="social-connect-disconnect" disabled={meta.busy} onClick={()=>setDisconnect('meta')}>Putuskan koneksi Meta</button>}</div>{manual==='meta'&&<><ManualForm provider="meta" busy={meta.busy} save={body=>meta.run('connect',body,'Token baru tersimpan secara aman.')} cancel={()=>{meta.clearManualError();setManual(null);}}/>{meta.manualError&&<p role="alert" className="automation-notice is-error">{meta.manualError}</p>}</>}</section>
- <section><h3>Threads</h3><AppConfiguration provider="threads" config={threads.data?.oauth_config} onSaved={()=>threads.run('threads_status')}/><div className="social-connect-actions"><button className="btn alt" disabled={threads.busy} onClick={()=>{meta.clearManualError();threads.clearManualError();setManual(manual==='threads'?null:'threads');}}>Token manual Threads</button>{activeThreads&&<button className="social-connect-disconnect" disabled={threads.busy} onClick={()=>setDisconnect('threads')}>Putuskan koneksi Threads</button>}</div>{manual==='threads'&&<><ManualForm provider="threads" busy={threads.busy} save={body=>threads.run('threads_connect',body,'Token baru tersimpan secara aman.')} cancel={()=>{threads.clearManualError();setManual(null);}}/>{threads.manualError&&<p role="alert" className="automation-notice is-error">{threads.manualError}</p>}</>}</section>
 
- </div></details>
  {disconnectDialog}
  </section>;
 }
