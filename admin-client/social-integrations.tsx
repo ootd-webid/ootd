@@ -7,7 +7,7 @@ import './social-integrations.css';
 type Provider='meta'|'threads'|'pinterest';
 type MetaConnection={state:string;page_name:string|null;instagram_username:string|null;expires_at:string|null;data_expires_at:string|null;checked_at:string|null};
 type ThreadsConnection={state:string;username:string|null;expires_at:string|null;checked_at:string|null;enabled:boolean};
-type PinterestConnection={publishing_enabled?:boolean;board_name?:string|null;board_id?:string|null;state:string;username:string|null;account_type:string|null;expires_at:string|null;checked_at:string|null};
+type PinterestConnection={affiliate_board_id?:string|null;affiliate_board_name?:string|null;publishing_enabled?:boolean;board_name?:string|null;board_id?:string|null;state:string;username:string|null;account_type:string|null;expires_at:string|null;checked_at:string|null};
 type OAuthConfig={app_id:string;redirect_uri:string;configured:boolean;revision:number;login_config_id:string|null;verified_at:string|null;ready:boolean};
 type Health={state:string;code:string|null;checked_at:string|null;last_success_at:string|null;running:boolean;expired_lease:boolean};
 type MetaSnapshot={connection:MetaConnection;oauth_config?:OAuthConfig;health?:Health|null};
@@ -73,7 +73,7 @@ function AppConfiguration({provider,config,onSaved}:{provider:Provider;config:OA
 }
 function PinterestBoard({connection,slots,onSaved}:{connection:PinterestConnection;slots:PinterestSlot[];onSaved:()=>Promise<boolean>}){
  type Board={id:string;name:string};
- const [boards,setBoards]=useState<Board[]>([]),[selected,setSelected]=useState(connection.board_id??''),[bookmark,setBookmark]=useState<string|null>(null);
+ const [boards,setBoards]=useState<Board[]>([]),[selected,setSelected]=useState(connection.board_id??''),[affiliate,setAffiliate]=useState(connection.affiliate_board_id??''),[bookmark,setBookmark]=useState<string|null>(null);
  const [busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[message,setMessage]=useState('');
  async function loadBoards(next?:string){
   setBusy(true);setMessage('');
@@ -96,20 +96,22 @@ function PinterestBoard({connection,slots,onSaved}:{connection:PinterestConnecti
  async function save(){
   setBusy(true);setMessage('');
   try{
-   await requestSocial('pinterest_board_save',{board_id:selected});
+   await requestSocial('pinterest_board_save',{board_id:selected,affiliate_board_id:affiliate});
    await onSaved();setMessage('Board tujuan tersimpan.');
   }catch(e){setMessage(e instanceof Error?e.message:'Board tujuan gagal disimpan.');}
   finally{setBusy(false);}
  }
  return <div className="product-form social-connect-form">
-  <p>Board tujuan: {connection.board_name||'Belum dipilih'}</p>
+  <p>Inspirasi: {connection.board_name||'Belum dipilih'}</p>
+  <p>Afiliasi: {connection.affiliate_board_name||'Belum dipilih'}</p>
   <div className="social-connect-actions"><button type="button" className="btn alt" disabled={busy} onClick={()=>void loadBoards()}>Muat board Pinterest</button>
   {bookmark&&<button type="button" className="btn alt" disabled={busy} onClick={()=>void loadBoards(bookmark)}>Muat board lainnya</button>}</div>
-  {loaded&&boards.length>0&&<><label>Board publik<select value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">Pilih board</option>{boards.map(board=><option key={board.id} value={board.id}>{board.name}</option>)}</select></label>
-  <button type="button" className="btn" disabled={busy||!boards.some(board=>board.id===selected)||selected===connection.board_id} onClick={()=>void save()}>Simpan board tujuan</button></>}
+  {loaded&&boards.length>0&&<><label>Board inspirasi<select value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">Pilih board</option>{boards.map(board=><option key={board.id} value={board.id}>{board.name}</option>)}</select></label>
+  <label>Board afiliasi<select value={affiliate} disabled={busy} onChange={e=>setAffiliate(e.target.value)}><option value="">Pilih board</option>{boards.map(board=><option key={board.id} value={board.id}>{board.name}</option>)}</select></label>
+  <button type="button" className="btn" disabled={busy||selected===affiliate||!boards.some(board=>board.id===selected)||!boards.some(board=>board.id===affiliate)||(selected===connection.board_id&&affiliate===connection.affiliate_board_id)} onClick={()=>void save()}>Simpan board tujuan</button></>}
   {loaded&&!boards.length&&<p>Belum ada board publik pada halaman ini.</p>}
   {slots.length>0&&<dl className="social-connect-meta">{slots.map(slot=><div key={slot.at_time}><dt>{slot.at_time.slice(0,5).replace(":",".")} WIB</dt><dd>{slot.label}{slot.stage==='BOFU'?' · Tautan produk':''}</dd></div>)}</dl>}
-  <button type="button" className="btn alt" disabled={busy||(!connection.board_id&&!connection.publishing_enabled)} onClick={()=>void setPublishing(!connection.publishing_enabled)}>{connection.publishing_enabled?'Jeda jadwal Pinterest':'Aktifkan jadwal Pinterest'}</button>
+  <button type="button" className="btn alt" disabled={busy||((!connection.board_id||!connection.affiliate_board_id)&&!connection.publishing_enabled)} onClick={()=>void setPublishing(!connection.publishing_enabled)}>{connection.publishing_enabled?'Jeda jadwal Pinterest':'Aktifkan jadwal Pinterest'}</button>
   {message&&<p role="status">{message}</p>}
  </div>;
 }
