@@ -663,11 +663,11 @@ Deno.serve(async req=>{
    if(typeof b.id!=='string'||!uuid(b.id))return respond(400,{error:'Draf tidak valid.'});
    const q=await db.from('ootd_social_queue').select('product_id,state,content_kind,platform,affiliate_url').eq('id',b.id).neq('state','deleted').maybeSingle();
    if(q.error||!q.data?.product_id)return respond(404,{error:'Draf tidak ditemukan.'});
-   const [p,i]=await Promise.all([db.from('products').select('video_paths,video_path,affiliate_url').eq('id',q.data.product_id).eq('status','active').is('deleted_at',null).maybeSingle(),db.from('product_images').select('url,position').eq('product_id',q.data.product_id).order('position',{ascending:true}).limit(10)]);
+   const [p,i]=await Promise.all([db.from('products').select('video_paths,video_path,affiliate_url').eq('id',q.data.product_id).eq('status','active').is('deleted_at',null).maybeSingle(),db.from('product_images').select('url,position,alt').eq('product_id',q.data.product_id).order('position',{ascending:true}).limit(10)]);
    if(p.error||i.error||!p.data)return respond(409,{error:'Produk tidak lagi aktif.'});
    const kind=q.data.content_kind??(q.data.platform.endsWith('_reels')?'reels':'photo');
-   const variants=await db.rpc('ootd_cover_social_media',{target:q.data.product_id,kind});if(variants.error)throw Error('Media AI belum tersedia.');
-   const photos=(i.data??[]).map(x=>x.url).filter((x):x is string=>typeof x==='string'&&x.startsWith(q.data!.product_id+'/'));
+   const variants=kind==='stories'?await db.rpc('ootd_cover_social_media',{target:q.data.product_id,kind}):{data:[],error:null};if(variants.error)throw Error('Media AI belum tersedia.');
+   const photos=(i.data??[]).filter(x=>kind==='stories'||String(x.alt??'').startsWith('Visual AI: Lookbook · ')).map(x=>x.url).filter((x):x is string=>typeof x==='string'&&x.startsWith(q.data!.product_id+'/')&&x.endsWith('-1080.webp'));
    const videos=((p.data.video_paths?.length?p.data.video_paths:p.data.video_path?[p.data.video_path]:[]) as string[]).filter(x=>x.startsWith(q.data!.product_id+'/'));
    photos.push(...(Array.isArray(variants.data)?variants.data:[]));
    const entries=[...(['photo','multi','stories'].includes(kind)?photos.map(path=>({path,type:'photo',bucket:'fashion-images'})):[]),...(['reels','stories'].includes(kind)?videos.map(path=>({path,type:'video',bucket:'product-videos'})):[])];
