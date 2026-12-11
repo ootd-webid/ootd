@@ -250,7 +250,12 @@ async function generateJournal(ticket:string,refresh=false){
   const reviewed=await editorialReview(prompt+' Pertahankan artikel lengkap minimal 280 kata, jangan ringkas. Salin UUID persis, excerpt 85–140 karakter, minimal dua subjudul ##. Jangan menyalin judul sebelumnya.',raw,1800);
   const reviewedValue=parseOutput(reviewed.raw);
   reason=journalValidationIssue(reviewedValue,products,q.recent??[],exact)??'journal_editorial_quality_rejected';
-  const output=parseJournal(reviewedValue,products,q.recent??[],exact),provider=reviewed.provider;
+  let output=parseJournal(reviewedValue,products,q.recent??[],exact),provider=reviewed.provider;
+  // Keep the original draft only if the review introduced invalid catalog references.
+  if(!output&&reason==='journal_product_ids_invalid'){
+   const initial=parseJournal(parseOutput(raw),products,q.recent??[],exact);
+   if(initial){output=initial;provider='gemini';}
+  }
   if(!output||!acceptableContent(output.title+' '+output.excerpt,[])||!respectsFunnel(output.title+' '+output.excerpt+' '+output.body,plan,false)||!['openai','gemini'].includes(provider??''))throw Error(reason);
   reason='journal_store_failed';
   if(refresh){

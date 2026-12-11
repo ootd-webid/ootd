@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {publicStudio,publicReviewAllowed,requireAdmin} from './auth';
+import {publicStudio,publicReviewAccess,requireAdmin} from './auth';
 import {Icon,type IconName} from './studio-icons';
 import ThemeToggle from '../components/theme-toggle';
 import {brandSymbol,brandName} from '../lib/brand-mark';
@@ -49,7 +49,7 @@ function PreviewContent(){
 export function PublicStudioReview({login,closed}:{login:()=>void;closed:()=>void}){
  const initial=()=>tabs.find(t=>t[1]===new URLSearchParams(location.search).get('halaman'))?.[1]??'produk';
  const [tab,setTab]=useState(initial),[menu,setMenu]=useState(false),[more,setMore]=useState(false),[products,setProducts]=useState<Product[]>([]),[categories,setCategories]=useState<Category[]>([]),[search,setSearch]=useState(''),[category,setCategory]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState('');
- useEffect(()=>{let active=true;const verify=async()=>{if(!await publicReviewAllowed()&&active)closed();};const timer=window.setInterval(()=>void verify(),15000);const visible=()=>{if(document.visibilityState==='visible')void verify();};const pop=()=>setTab(initial());window.addEventListener('popstate',pop);document.addEventListener('visibilitychange',visible);return()=>{active=false;window.clearInterval(timer);window.removeEventListener('popstate',pop);document.removeEventListener('visibilitychange',visible);};},[]);
+ useEffect(()=>{let active=true;const verify=async()=>{if(await publicReviewAccess()==='closed'&&active)closed();};const timer=window.setInterval(()=>void verify(),15000);const visible=()=>{if(document.visibilityState==='visible')void verify();};const pop=()=>setTab(initial());window.addEventListener('popstate',pop);document.addEventListener('visibilitychange',visible);return()=>{active=false;window.clearInterval(timer);window.removeEventListener('popstate',pop);document.removeEventListener('visibilitychange',visible);};},[]);
  useEffect(()=>{let alive=true;void(async()=>{if(!publicStudio)throw Error();const [p,c]=await Promise.all([publicStudio.from('products').select('id,name,price,slug,category_id,marketplace,product_images(id,position)').eq('status','active').is('deleted_at',null).order('created_at',{ascending:false}).limit(100),publicStudio.from('categories').select('id,name').eq('is_visible',true).order('position').limit(100)]);if(p.error||c.error)throw Error();if(alive){setProducts(p.data);setCategories(c.data);}})().catch(()=>{if(alive)setError('Data etalase belum dapat dimuat.');}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[]);
  function navigate(next:string){const u=new URL(location.href);u.searchParams.set('halaman',next);history.pushState(null,'',u);setTab(next);setMenu(false);setMore(false);}
  const rows=products.filter(p=>(!category||p.category_id===category)&&p.name.toLowerCase().includes(search.toLowerCase()));
