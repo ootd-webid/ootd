@@ -247,6 +247,7 @@ async function publishPinterest(ticket:string){
    inspiration:['Inspirasi outfit modest','Simpan ide outfit ini untuk referensi gaya modest.'],
    styling:['Ide padu padan outfit','Padukan dengan aksesori sederhana agar detail pada foto tetap jadi fokus.'],
    color:['Inspirasi warna outfit','Gunakan warna pada foto sebagai titik awal untuk memilih aksesori bernuansa netral.'],
+   product_shop:['Ide belanja outfit modest','Buka halaman produk untuk melihat pilihan warna dan ukuran. Tautan afiliasi.'],
    product_details:['Detail pilihan outfit modest','Lihat detail, pilihan warna, dan ukuran yang tersedia di toko. Tautan afiliasi.'],
    product_pick:['Rekomendasi outfit modest','Cek produk ini di toko untuk mengetahui harga dan stok terbaru. Tautan afiliasi.'],
   };
