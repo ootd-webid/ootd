@@ -272,7 +272,8 @@ async function generateJournal(ticket:string,refresh=false){
   // Keep the original draft only if the review introduced invalid catalog references.
   if(!output&&reason==='journal_product_ids_invalid'){
    const initial=parseJournal(parseOutput(raw),products,q.recent??[],exact);
-   if(initial){output=initial;provider=response.headers.get('x-ootd-ai-provider');}
+   const initialProvider=response.headers.get('x-ootd-ai-provider');
+   if(initial&&(initialProvider==='openai'||initialProvider==='gemini')){output=initial;provider=initialProvider;}
   }
   if(!output||!acceptableContent(output.title+' '+output.excerpt,[])||!respectsFunnel(output.title+' '+output.excerpt+' '+output.body,plan,false)||!['openai','gemini'].includes(provider??''))throw Error(reason);
   reason='journal_store_failed';
