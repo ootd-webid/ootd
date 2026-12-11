@@ -51,7 +51,7 @@ async function chooseReference(j:any,context:ProductContext){
  console.info('ootd-cover: reference_selected '+(selected+1)+'/'+candidates.length);
  return saved;
 }
-async function store(j:any,w:number,b:Uint8Array){const r=await bucket.upload(path(j,w),b,{contentType:'image/webp',cacheControl:'31536000',upsert:false});if(r.error){try{await download(path(j,w));}catch{throw Error('storage_failed');}}}
+async function store(j:any,w:number,b:Uint8Array){const r=await bucket.upload(path(j,w),b,{contentType:'image/webp',cacheControl:'31536000',upsert:false});if(r.error&&j.purpose!=='catalog_cover'){try{await download(path(j,w));return;}catch{throw Error('storage_failed');}}if(j.purpose==='catalog_cover'){const saved=await download(path(j,w));if(saved.length!==b.length||saved.some((v,i)=>v!==b[i]))throw Error('storage_content_mismatch');}}
 function errorCode(e:unknown){if(e instanceof Error&&['AbortError','TimeoutError'].includes(e.name))return 'provider_timeout';return e instanceof Error&&/^[a-z0-9_]{1,100}$/i.test(e.message)?e.message:'request_uncertain';}
 async function permitted(j:any){
  if(!j?.automatic)return true;
@@ -79,12 +79,16 @@ async function adaptiveLookbook(img:Image,width:360|1080){
   const candidate=await encode(lower);
   // Compare decoded pixels, including edge/color differences; conservative local error gate.
   const decoded=await Image.decode(candidate),base=img.bitmap,test=decoded.bitmap;
-  let total=0,peak=0,count=0;
+  let total=0,peak=0,count=0,edgeBase=0,edgeTest=0,edgeError=0;
+  const luma=(a:Uint8Array|Uint8ClampedArray,i:number)=>(77*a[i]+150*a[i+1]+29*a[i+2])/256;
   if(decoded.width===img.width&&decoded.height===img.height&&base.length===test.length){
    for(let i=0;i<base.length;i+=4){
     for(let c=0;c<3;c++){const d=Math.abs(base[i+c]-test[i+c]);total+=d;peak=Math.max(peak,d);count++;}
    }
-   if(count>0&&total/count<=2.5&&peak<=32&&candidate.length<bytes.length){bytes=candidate;used=lower;}
+   // Measure local luminance gradients in both directions, including fine text/fabric edges.
+   for(let y=0;y<img.height-1;y+=2)for(let x=0;x<img.width-1;x+=2){const i=(y*img.width+x)*4;for(const k of [i+4,i+img.width*4]){const a=luma(base,k)-luma(base,i),b=luma(test,k)-luma(test,i);if(Math.abs(a)<12)continue;edgeBase+=Math.abs(a);edgeTest+=Math.abs(b);edgeError+=Math.abs(a-b);}}
+   const edgesPreserved=edgeBase===0||(edgeTest/edgeBase>=.93&&edgeTest/edgeBase<=1.07&&edgeError/edgeBase<=.14);
+   if(count>0&&total/count<=2.5&&peak<=32&&edgesPreserved&&candidate.length<bytes.length){bytes=candidate;used=lower;}
   }
   if(bytes.length>target)reason='quality_preserved_over_target';
  }
@@ -97,21 +101,19 @@ async function adaptiveLookbook(img:Image,width:360|1080){
 async function saveMaster(j:any,id:string,bytes:Uint8Array){
  const master=db.storage.from('ootd-media-masters'),key=j.product_id+'/'+id+'-photo-master';
  const stored=await master.upload(key,bytes,{contentType:'image/webp',cacheControl:'3600',upsert:false});
- if(stored.error){
-  const existing=await master.download(key);
-  if(existing.error||!existing.data)throw Error('master_storage_failed');
-  const old=new Uint8Array(await existing.data.arrayBuffer());
-  if(old.length!==bytes.length||old.some((value,i)=>value!==bytes[i]))throw Error('master_storage_conflict');
- }
+ const existing=await master.download(key);
+ if(existing.error||!existing.data)throw Error(stored.error?'master_storage_failed':'master_readback_failed');
+ const old=new Uint8Array(await existing.data.arrayBuffer());
+ if(old.length!==bytes.length||old.some((value,i)=>value!==bytes[i]))throw Error('master_storage_conflict');
 }
 async function normalize(bytes:Uint8Array,purpose:Purpose){
  const decoded=await Image.decode(bytes),fit=containSize(decoded.width,decoded.height,purpose);
  decoded.resize(fit.innerWidth,fit.innerHeight);
  const canvas=new Image(fit.width,fit.height).fill(0xf3eee8ff);
  canvas.composite(decoded,fit.x,fit.y);
- const encoded=purpose==='catalog_cover'?(await adaptiveLookbook(canvas,1080)).bytes:await canvas.encodeWebP({quality:78,effort:0,threads:1});
- if(!webp(encoded)||encoded.length>(purpose==='catalog_cover'?2:1)*1024*1024)throw Error('normalized_media_invalid');
- return encoded;
+ const result=purpose==='catalog_cover'?await adaptiveLookbook(canvas,1080):{bytes:await canvas.encodeWebP({quality:78,effort:0,threads:1}),metrics:null};
+ if(!webp(result.bytes)||result.bytes.length>(purpose==='catalog_cover'?2:1)*1024*1024)throw Error('normalized_media_invalid');
+ return result;
 }
 async function dressGuide(original:Uint8Array){
  const decoded=await Image.decode(original),fit=wideGuideSize(decoded.width,decoded.height);
@@ -143,8 +145,8 @@ async function generate(id:string){
   const bytes=Uint8Array.from(atob(b),c=>c.charCodeAt(0));if(!webp(bytes)||bytes.length>1024*1024)throw Error('image_output_invalid');
   const normalized=await normalize(bytes,purpose);
   if(purpose==='catalog_cover')await saveMaster(j,outputId,bytes);
-  await store({...j,id:outputId},1080,normalized);
-  return {bytes,usage:v.usage??null};
+  await store({...j,id:outputId},1080,normalized.bytes);
+  return {id:outputId,master_bytes:bytes.length,detail:normalized.metrics,usage:v.usage??null};
  };
  const renders=[render(j.id,j.source_id,purpose==='catalog_cover'?0:undefined)];
  if(j.secondary_id)renders.push(render(j.secondary_id,j.secondary_source_id,1));
@@ -154,7 +156,8 @@ async function generate(id:string){
  const primary=outputs[0];
  if(primary.status!=='fulfilled')throw Error('image_output_invalid');
  const {usage}=primary.value;
- const saved=await update(id,'generating',{state:'generated',pipeline_version:versionFor(purpose),usage,output_width:purposes[purpose].width,output_height:purposes[purpose].height,error_code:null});
+ const compression=outputs.flatMap(o=>o.status==='fulfilled'?[{id:o.value.id,master_bytes:o.value.master_bytes,detail:o.value.detail}]:[]);
+ const saved=await update(id,'generating',{state:'generated',pipeline_version:versionFor(purpose),usage,output_width:purposes[purpose].width,output_height:purposes[purpose].height,error_code:null,...(purpose==='catalog_cover'?{verification_result:{...j.verification_result,compression}}:{})});
  if(!saved)return job(id);
  if(purpose==='catalog_cover'){
   return process(id);
@@ -177,14 +180,14 @@ async function process(id:string){
  const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';const img=await Image.decode(b),expected=purposes[purpose];if(j.pipeline_version!==versionFor(purpose)||img.width!==expected.width||img.height!==expected.height)throw Error('image_dimensions');
  // Catalog output is accepted after deterministic media validation; never call a paid visual judge.
  if(purpose==='catalog_cover'){
-  await thumbnail(j,img);
+  const thumbMetrics=[{id:j.id,thumbnail:await thumbnail(j,img)}];
   if(j.secondary_id){
    const second={...j,id:j.secondary_id};
    const alternate=await Image.decode(await download(path(second,1080)));
    if(alternate.width!==expected.width||alternate.height!==expected.height)throw Error('image_dimensions');
-   await thumbnail(second,alternate);
+   thumbMetrics.push({id:j.secondary_id,thumbnail:await thumbnail(second,alternate)});
   }
-  const ready=await update(id,'processing',{state:'ready',fidelity:'pass',error_code:null,verification_result:{lookbook:j.verification_result?.lookbook===true,stage:'technical_validation',reason:'Foto valid dan siap diterapkan tanpa penilaian AI tambahan.',previous_review:j.verification_result??null}});
+  const ready=await update(id,'processing',{state:'ready',fidelity:'pass',error_code:null,verification_result:{lookbook:j.verification_result?.lookbook===true,stage:'technical_validation',reason:'Foto valid dan siap diterapkan tanpa penilaian AI tambahan.',compression:thumbMetrics.map(t=>({...((j.verification_result?.compression??[]).find((c:any)=>c.id===t.id)??{}),...t})),previous_review:j.verification_result??null}});
   if(!ready)return job(id);
   const result=await apply(id);
   if(result!=='published'&&result!=='not_ready'&&result!=='missing_media')await update(id,'ready',{state:'failed',error_code:result});

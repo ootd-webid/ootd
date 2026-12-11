@@ -85,3 +85,5 @@ test('lookbook uses separate art direction and rejects duplicate source indices'
  assert.equal(alternateReference(response('{"alternate":2}'),2,0),1);
  for(const alternate of [0,1,3,1.5])assert.equal(alternateReference(response(JSON.stringify({alternate})),2,0),null);
 });
+
+test('Lookbook native source retains a higher WebP quality setting',()=>{assert.equal(imageForm(new Blob([fake],{type:'image/webp'}),hijab).get('output_compression'),'90');assert.equal(imageForm(new Blob([fake],{type:'image/webp'}),hijab,'social_thumbnail_feed').get('output_compression'),'72');});
