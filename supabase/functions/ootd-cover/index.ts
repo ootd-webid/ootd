@@ -69,13 +69,48 @@ async function coverSnapshot(){
  const current=new Set(images.data.map(i=>i.id));
  return {settings:cfg.data,jobs:h.data.map(j=>({...j,current:current.has(j.id)})),covered:images.data.map(i=>i.product_id)};
 }
+// The size budgets are soft: prefer the high-quality candidate over destructive compression.
+async function adaptiveLookbook(img:Image,width:360|1080){
+ const target=(width===360?80:250)*1024;
+ const quality=width===360?92:94,lower=width===360?88:90;
+ const encode=async(q:number)=>{const b=await img.encodeWebP({quality:q,effort:1,threads:1});if(!webp(b))throw Error('lookbook_webp_invalid');return b;};
+ let bytes=await encode(quality),used=quality,reason:string|null=null;
+ if(bytes.length>target){
+  const candidate=await encode(lower);
+  // Compare decoded pixels, including edge/color differences; conservative local error gate.
+  const decoded=await Image.decode(candidate),base=img.bitmap,test=decoded.bitmap;
+  let total=0,peak=0,count=0;
+  if(decoded.width===img.width&&decoded.height===img.height&&base.length===test.length){
+   for(let i=0;i<base.length;i+=4){
+    for(let c=0;c<3;c++){const d=Math.abs(base[i+c]-test[i+c]);total+=d;peak=Math.max(peak,d);count++;}
+   }
+   if(count>0&&total/count<=2.5&&peak<=32&&candidate.length<bytes.length){bytes=candidate;used=lower;}
+  }
+  if(bytes.length>target)reason='quality_preserved_over_target';
+ }
+ const check=await Image.decode(bytes);
+ if(check.width!==img.width||check.height!==img.height)throw Error('lookbook_dimensions');
+ const metrics={width:img.width,height:img.height,bytes:bytes.length,quality:used,target_bytes:target,exception:reason};
+ console.info('ootd-cover: lookbook_compression '+JSON.stringify(metrics));
+ return {bytes,metrics};
+}
+async function saveMaster(j:any,id:string,bytes:Uint8Array){
+ const master=db.storage.from('ootd-media-masters'),key=j.product_id+'/'+id+'-photo-master';
+ const stored=await master.upload(key,bytes,{contentType:'image/webp',cacheControl:'3600',upsert:false});
+ if(stored.error){
+  const existing=await master.download(key);
+  if(existing.error||!existing.data)throw Error('master_storage_failed');
+  const old=new Uint8Array(await existing.data.arrayBuffer());
+  if(old.length!==bytes.length||old.some((value,i)=>value!==bytes[i]))throw Error('master_storage_conflict');
+ }
+}
 async function normalize(bytes:Uint8Array,purpose:Purpose){
  const decoded=await Image.decode(bytes),fit=containSize(decoded.width,decoded.height,purpose);
  decoded.resize(fit.innerWidth,fit.innerHeight);
  const canvas=new Image(fit.width,fit.height).fill(0xf3eee8ff);
  canvas.composite(decoded,fit.x,fit.y);
- const encoded=await canvas.encodeWebP({quality:78,effort:0,threads:1});
- if(!webp(encoded)||encoded.length>1024*1024)throw Error('normalized_media_invalid');
+ const encoded=purpose==='catalog_cover'?(await adaptiveLookbook(canvas,1080)).bytes:await canvas.encodeWebP({quality:78,effort:0,threads:1});
+ if(!webp(encoded)||encoded.length>2*1024*1024)throw Error('normalized_media_invalid');
  return encoded;
 }
 async function dressGuide(original:Uint8Array){
@@ -107,6 +142,7 @@ async function generate(id:string){
   const v=await r.json(),b=v?.data?.[0]?.b64_json;if(typeof b!=='string'||b.length>2*1024*1024)throw Error('image_output_invalid');
   const bytes=Uint8Array.from(atob(b),c=>c.charCodeAt(0));if(!webp(bytes)||bytes.length>1024*1024)throw Error('image_output_invalid');
   const normalized=await normalize(bytes,purpose);
+  if(purpose==='catalog_cover')await saveMaster(j,outputId,bytes);
   await store({...j,id:outputId},1080,normalized);
   return {bytes,usage:v.usage??null};
  };
@@ -117,7 +153,7 @@ async function generate(id:string){
  if(failure?.status==='rejected')throw failure.reason;
  const primary=outputs[0];
  if(primary.status!=='fulfilled')throw Error('image_output_invalid');
- const {bytes,usage}=primary.value;
+ const {usage}=primary.value;
  const saved=await update(id,'generating',{state:'generated',pipeline_version:versionFor(purpose),usage,output_width:purposes[purpose].width,output_height:purposes[purpose].height,error_code:null});
  if(!saved)return job(id);
  if(purpose==='catalog_cover'){
@@ -129,6 +165,10 @@ async function generate(id:string){
  }catch(e){const code=errorCode(e);console.warn('ootd-cover: '+code);return update(id,'generating',{state:'failed',error_code:code});}
 }
 async function thumbnail(j:any,img:Image){
+ if(j.purpose==='catalog_cover'){
+  img.resize({width:Math.min(360,img.width)});
+  const result=await adaptiveLookbook(img,360);await store(j,360,result.bytes);return;
+ }
  img.resize({width:Math.min(360,img.width)});let thumb=await img.encodeWebP({quality:75,effort:0,threads:1});if(thumb.length>80*1024)thumb=await img.encodeWebP({quality:60,effort:0,threads:1});if(thumb.length>100*1024||!webp(thumb))throw Error('thumbnail_invalid');
  await store(j,360,thumb);
 }
