@@ -111,7 +111,7 @@ function PinterestBoard({connection,slots,onSaved}:{connection:PinterestConnecti
   <button type="button" className="btn" disabled={busy||selected===affiliate||!boards.some(board=>board.id===selected)||!boards.some(board=>board.id===affiliate)||(selected===connection.board_id&&affiliate===connection.affiliate_board_id)} onClick={()=>void save()}>Simpan board tujuan</button></>}
   {loaded&&!boards.length&&<p>Belum ada board publik pada halaman ini.</p>}
   {slots.length>0&&<dl className="social-connect-meta">{slots.map(slot=><div key={slot.at_time}><dt>{slot.at_time.slice(0,5).replace(":",".")} WIB</dt><dd>{slot.label}{slot.stage==='BOFU'?' · Tautan produk':''}</dd></div>)}</dl>}
-  <button type="button" className="btn alt" disabled={busy||((!connection.board_id||!connection.affiliate_board_id)&&!connection.publishing_enabled)} onClick={()=>void setPublishing(!connection.publishing_enabled)}>{connection.publishing_enabled?'Jeda jadwal Pinterest':'Aktifkan jadwal Pinterest'}</button>
+  <button type="button" className="btn alt" disabled={busy||((!connection.board_id||!connection.affiliate_board_id)&&!connection.publishing_enabled)} onClick={()=>void setPublishing(!connection.publishing_enabled)}>{connection.publishing_enabled?'Jeda jadwal kedua board':'Aktifkan jadwal kedua board'}</button>
   {message&&<p role="status">{message}</p>}
  </div>;
 }
