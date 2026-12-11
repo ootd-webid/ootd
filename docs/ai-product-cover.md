@@ -36,3 +36,7 @@ The catalog worker selects a primary original and, when the gallery has room and
 Threads narrative slots use plain text without links. Product slots require a current Lookbook photo and prefer the least recently scheduled or used photo for that product. Manual Threads product scheduling uses the same rule.
 
 Facebook and Instagram scheduled photo slots likewise select Lookbook photos and rotate by channel. Reels continue to use videos and narrative cards keep their own editorial assets.
+
+## Lookbook media delivery (2a)
+
+Cards use only the 360px WebP derivative, including signed URL fallback and SSR. The responsive srcset intentionally has no 1080px candidate; detail/viewer requests 1080px only upon opening. Gallery tiles are small and lazy. The Lookbook encoder begins at high quality and lowers quality only if needed and the decoded-pixel guard passes; budget overruns are logged, not treated as an automatic failure. Hard transport ceilings are separate. New primary and alternate native outputs must be retained in the private master bucket before publication. Original product references remain untouched. Existing small WebPs are not recompressed solely to satisfy a lower size target; do not regenerate AI images for compression. Social jobs continue to use full derivatives and existing compatible JPEG rendering, never the 360px gallery tile. Old native masters that cannot be recovered must not be reconstructed or described as originals. Production browser and storage verification is required independently of merge.

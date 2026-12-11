@@ -16,7 +16,9 @@ export function useCatalogImage(path:string,priority=false,nativeLoading=false){
  return {ref,src,fail:()=>{if(cdn){setCdnFailed(path);setVisible(true);}else setFailed(true);}};
 }
 export function CatalogImage({path,alt,priority=false,lazy=true,sizes}:{path:string;alt:string;priority?:boolean;lazy?:boolean;sizes?:string}){
- const {ref,src,fail}=useCatalogImage(path,priority,true);
- const thumbnail=sizes&&src.startsWith('/thumb/')?src.split('?')[0]:undefined;
- return <div ref={ref} className="catalog-image-frame">{src?<img className="product-photo" width={sizes?360:undefined} height={sizes?360:undefined} loading={lazy&&!priority?'lazy':'eager'} fetchPriority={priority?'high':'auto'} decoding="async" src={thumbnail||src} srcSet={thumbnail?thumbnail+' 360w, '+thumbnail+'?size=full 1080w':undefined} sizes={sizes} alt={alt} onError={fail}/>:<div className="missing-photo" role={alt?'img':undefined} aria-label={alt?'Foto belum tersedia':undefined} aria-hidden={!alt||undefined}>OOTD</div>}</div>;
+ // Card candidates are deliberately thumbnail-only, including signed-URL fallback.
+ const cardPath=sizes&&/^\/foto\/[0-9a-f-]{36}$/i.test(path)?path+'?size=small':path;
+ const {ref,src,fail}=useCatalogImage(cardPath,priority,true);
+ const thumbnail=sizes&&src?src:undefined;
+ return <div ref={ref} className="catalog-image-frame">{src?<img className="product-photo" width={sizes?360:undefined} height={sizes?360:undefined} loading={lazy&&!priority?'lazy':'eager'} fetchPriority={priority?'high':'auto'} decoding="async" src={thumbnail||src} srcSet={thumbnail?thumbnail+' 360w':undefined} sizes={sizes} alt={alt} onError={fail}/>:<div className="missing-photo" role={alt?'img':undefined} aria-label={alt?'Foto belum tersedia':undefined} aria-hidden={!alt||undefined}>OOTD</div>}</div>;
 }

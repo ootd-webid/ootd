@@ -17,7 +17,7 @@ export function brandIdentitySchema(){return jsonScript({'@context':'https://sch
 function images(p:SeoCatalog['products'][number]){return [...p.product_images].sort((a,b)=>a.position-b.position).map((item,index)=>({url:photoUrl(item.id),alt:photoAlt(p,item.alt,index)})).filter(x=>x.url);}
 function photo(p:SeoCatalog['products'][number],priority=false,card=false,eager=priority){const image=images(p)[0];if(!image)return '<div class="catalog-image-frame"><div class="missing-photo" role="img" aria-label="Foto belum tersedia">OOTD</div></div>';
  const url=esc(card?image.url:image.url+'?size=full');
- const responsive=card?' srcset="'+url+' 360w, '+url+'?size=full 1080w" sizes="'+catalogImageSizes()+'"':'';
+ const responsive=card?' srcset="'+url+' 360w" sizes="'+catalogImageSizes()+'"':'';
  return '<div class="catalog-image-frame"><img class="product-photo" src="'+url+'"'+responsive+' alt="'+esc(image.alt)+'" width="'+(card?360:1080)+'" height="'+(card?360:1080)+'" decoding="async" loading="'+(eager?'eager':'lazy')+'"'+(priority?' fetchpriority="high"':'')+'></div>';}
 
 function storefrontHeader(home:boolean){
