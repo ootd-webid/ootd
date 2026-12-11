@@ -276,6 +276,12 @@ jobs:
             cat tests/weekday-posting-evidence-verify.sql
             echo 'rollback;'
           } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
+          {
+            echo 'begin;'
+            cat supabase/migrations/20261211180559_ootd_lookbook_media_integrity.sql
+            cat tests/lookbook-media-integrity-verify.sql
+            echo 'rollback;'
+          } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
       - name: Journal Edge typecheck
         if: steps.scope.outputs.docs_only != 'true'
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-public/index.ts supabase/functions/ootd-caption/journal-editorial.ts supabase/functions/ootd-caption/index.ts
