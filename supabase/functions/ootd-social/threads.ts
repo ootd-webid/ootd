@@ -129,10 +129,10 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
    if(matches.length>0)throw Error('threads_recovery_existing_match');
   }
   if(q.affiliate_url||/https?:\/\/|www\./i.test(q.caption)){
-   if(!q.affiliate_url||q.content_kind!=='photo'||!q.product_id||q.media_paths?.length!==1)throw Error('threads_ai_photo_required');
-   const photo=await db.from('product_images').select('id').eq('product_id',q.product_id).eq('url',q.media_paths[0]).like('alt','Visual AI:%').limit(1).maybeSingle();
+   if(!q.affiliate_url||q.content_kind!=='photo'||!q.product_id||q.media_paths?.length!==1)throw Error('threads_lookbook_required');
+   const photo=await db.from('product_images').select('id').eq('product_id',q.product_id).eq('url',q.media_paths[0]).like('alt','Visual AI: Lookbook · %').limit(1).maybeSingle();
    if(photo.error)throw Error('catalog_lookup_failed');
-   if(!photo.data)throw Error('threads_ai_photo_required');
+   if(!photo.data)throw Error('threads_lookbook_required');
   }
   const noncommercial=q.source==='auto'&&['conversation','education','interaction'].includes(q.style)&&q.content_kind==='text'&&!q.product_id&&q.affiliate_url==='';
   const media=noncommercial?[]:await assets(db,{...q,mode:'publish',queue_id:q.id,platform:'threads',comment_hashtags:[]});
