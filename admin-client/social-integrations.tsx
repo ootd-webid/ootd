@@ -75,7 +75,7 @@ function AppConfiguration({provider,config,onSaved}:{provider:Provider;config:OA
 type PinterestBoardSelection=Pick<PinterestConnection,'board_id'|'board_name'|'affiliate_board_id'|'affiliate_board_name'>;
 function PinterestBoard({connection,slots,standard,onSaved,onBoardsSaved}:{connection:PinterestConnection;slots:PinterestSlot[];standard:boolean;onSaved:()=>Promise<boolean>;onBoardsSaved:(selection:PinterestBoardSelection)=>void}){
  type Board={id:string;name:string};
- type Preview={image_id:string;image_url:string;title:string;board:string;revision:number};
+ type Preview={image_id:string;image_url:string;title:string;board:string;revision:string};
  const [preview,setPreview]=useState<Preview|null>(null),[pinUrl,setPinUrl]=useState(''),[testBusy,setTestBusy]=useState(false),[testError,setTestError]=useState('');
  async function testPin(send=false){
   if(testBusy||send&&!preview)return;
@@ -128,11 +128,11 @@ function PinterestBoard({connection,slots,standard,onSaved,onBoardsSaved}:{conne
   finally{setBusy(false);}
  }
  return <div className="product-form social-connect-form">
-  {!standard&&<button type="button" className="btn" disabled={testBusy||!connection.board_id} onClick={()=>void testPin()}>Buat Pin Uji</button>}
+  {!standard&&<button type="button" className="btn" disabled={testBusy} onClick={()=>void testPin()}>Buat Pin Uji</button>}
   {!preview&&testError&&<p role="alert">{testError}</p>}
   {preview&&<StudioModal title="Pratinjau Pin Uji" close={()=>{if(!testBusy)setPreview(null);}}>
    <div className="pinterest-pin-preview"><img src={preview.image_url} alt={preview.title}/><strong>{preview.title}</strong>
-    <span>Board tujuan · {preview.board}</span>
+    <span>Board Sandbox · {preview.board}</span>
     {testError&&<p role="alert">{testError}</p>}
     {pinUrl?<a className="btn" href={pinUrl} target="_blank" rel="noreferrer">Lihat Pin</a>:<button type="button" className="btn" disabled={testBusy||!!testError} onClick={()=>void testPin(true)}>{testBusy?'Mengirim…':'Kirim Pin Uji'}</button>}
    </div>
