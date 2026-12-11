@@ -14,7 +14,11 @@ export function threadsText(body:string,link:string){
 export function threadsPublicText(text:string){
  const commercial=/#afiliasi(?![\p{L}\p{N}_])/iu.test(text.replace(/https?:\/\/\S+/gi,''));
  const body=text.replace(/https?:\/\/\S+|#[\p{L}\p{N}_]+|\b(?:afiliasi|affiliate)\b/giu,part=>/^https?:/i.test(part)?part:/afiliasi|affiliate/i.test(part)?'':part).replace(/[ \t]+$/gm,'').replace(/\n{3,}/g,'\n\n').trim();
- return commercial?'Iklan\n\n'+body:body;
+ if(!commercial)return body;
+ const linkStart=body.search(/\nhttps:\/\/\S+$/i);
+ const disclosure='Tautan ini bisa memberi kami komisi.';
+ if(linkStart<0)return body+'\n\n'+disclosure;
+ return body.slice(0,linkStart).trimEnd()+'\n\n'+disclosure+body.slice(linkStart);
 }
 function knownContainerStatus(value:unknown){return ['FINISHED','IN_PROGRESS','PUBLISHED','EXPIRED','ERROR'].includes(String(value))?String(value):'UNKNOWN';}
 export type ThreadsVideoCheckpoint={container?:string;save:(container:string)=>Promise<void>};
