@@ -422,16 +422,19 @@ Deno.serve(async req=>{
   }
   if(b.action==='pinterest_trial_preview'||b.action==='pinterest_trial_send'){
    if(env('OOTD_PINTEREST_STANDARD_ACCESS')==='true')return respond(409,{error:'Mode Pin Uji hanya tersedia sebelum jadwal Standard diaktifkan.'});
+   const sandboxToken=env('OOTD_PINTEREST_SANDBOX_TOKEN');
+   const boardId=env('OOTD_PINTEREST_SANDBOX_BOARD_ID');
+   if(!sandboxToken||!boardId||!/^[0-9]{1,32}$/.test(boardId))
+    return respond(409,{error:'Token dan board khusus Pinterest Sandbox belum dikonfigurasi.'});
    const sending=b.action==='pinterest_trial_send';
-   if(sending&&(typeof b.image_id!=='string'||!uuid(b.image_id)))return respond(400,{error:'Buka ulang pratinjau Pin Uji.'});
-   const [connection,session]=await Promise.all([
-    db.from('ootd_pinterest_connection').select('board_id,board_name,revision,publishing_enabled').eq('id',true).single(),
-    db.rpc('ootd_pinterest_board_session'),
-   ]);
-   const c=connection.data;
-   if(!c?.board_id||c.publishing_enabled||!session.data?.token||c.revision!==session.data.revision)
-    return respond(409,{error:'Hubungkan Pinterest dan simpan board inspirasi terlebih dahulu.'});
-   if(sending&&c.revision!==b.revision)return respond(409,{error:'Board berubah. Buka ulang pratinjau.'});
+   if(sending&&(typeof b.image_id!=='string'||!uuid(b.image_id)||b.revision!==boardId))
+    return respond(400,{error:'Buka ulang pratinjau Pin Uji.'});
+   const sandboxBoard=await fetch('https://api-sandbox.pinterest.com/v5/boards/'+boardId,{
+    headers:{Authorization:'Bearer '+sandboxToken},redirect:'error',signal:AbortSignal.timeout(10000)
+   }).catch(()=>null);
+   const board=sandboxBoard?.ok?await sandboxBoard.json().catch(()=>null):null;
+   if(board?.id!==boardId||typeof board.name!=='string')
+    return respond(409,{error:'Board Sandbox tidak dapat dibuka. Periksa ID board dan izin boards:read.'});
    let images=db.from('product_images').select('id,url,products!inner(name,status,deleted_at)').like('alt','Visual AI:%')
     .eq('products.status','active').is('products.deleted_at',null);
    if(sending)images=images.eq('id',b.image_id);
@@ -443,17 +446,22 @@ Deno.serve(async req=>{
    const signed=await db.storage.from('fashion-images').createSignedUrl(item.url,600);
    if(signed.error||!signed.data?.signedUrl)return respond(409,{error:'Foto produk tidak tersedia.'});
    const title=('Inspirasi '+product.name).slice(0,100);
-   if(!sending)return respond(200,{image_id:item.id,image_url:signed.data.signedUrl,title,board:c.board_name,revision:c.revision});
+   if(!sending)return respond(200,{image_id:item.id,image_url:signed.data.signedUrl,title,board:board.name,revision:boardId});
    let upstream:Response;
    try{
-    upstream=await fetch('https://api.pinterest.com/v5/pins',{
+    upstream=await fetch('https://api-sandbox.pinterest.com/v5/pins',{
      method:'POST',redirect:'error',signal:AbortSignal.timeout(18000),
-     headers:{Authorization:'Bearer '+session.data.token,'Content-Type':'application/json'},
-     body:JSON.stringify({board_id:c.board_id,title,alt_text:product.name.slice(0,500),
+     headers:{Authorization:'Bearer '+sandboxToken,'Content-Type':'application/json'},
+     body:JSON.stringify({board_id:boardId,title,alt_text:product.name.slice(0,500),
       media_source:{source_type:'image_url',url:signed.data.signedUrl}})
     });
    }catch{return respond(502,{error:'Hasil kirim belum pasti. Cek Pinterest sebelum mencoba lagi.'});}
-   if(!upstream.ok)return respond(502,{error:upstream.status>=500?'Hasil kirim belum pasti. Cek Pinterest sebelum mencoba lagi.':'Pinterest menolak Pin Uji ('+upstream.status+').'});
+   if(!upstream.ok){
+    const details=await upstream.json().catch(()=>null);
+    const code=typeof details?.code==='number'&&Number.isSafeInteger(details.code)?details.code:null;
+    console.warn(JSON.stringify({event:'pinterest_sandbox_pin_rejected',status:upstream.status,code}));
+    return respond(502,{error:upstream.status>=500?'Hasil kirim belum pasti. Cek Pinterest sebelum mencoba lagi.':upstream.status===403?'Sandbox menolak pembuatan Pin. Periksa izin pins:write pada token Sandbox.':'Pinterest Sandbox menolak Pin Uji ('+upstream.status+').'});
+   }
    const pin=await upstream.json().catch(()=>null);
    if(!pin||(typeof pin.id!=='string'||!/^[0-9]{1,32}$/.test(pin.id)))return respond(502,{error:'Hasil kirim belum pasti. Cek Pinterest sebelum mencoba lagi.'});
    return respond(200,{url:'https://www.pinterest.com/pin/'+pin.id+'/'});
