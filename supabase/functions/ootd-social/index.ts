@@ -422,16 +422,23 @@ Deno.serve(async req=>{
   }
   if(b.action==='pinterest_trial_preview'||b.action==='pinterest_trial_send'){
    if(env('OOTD_PINTEREST_STANDARD_ACCESS')==='true')return respond(409,{error:'Mode Pin Uji hanya tersedia sebelum jadwal Standard diaktifkan.'});
-   const sandboxToken=env('OOTD_PINTEREST_SANDBOX_TOKEN');
-   const boardId=env('OOTD_PINTEREST_SANDBOX_BOARD_ID');
-   if(!sandboxToken||!boardId||!/^[0-9]{1,32}$/.test(boardId))
-    return respond(409,{error:'Token dan board khusus Pinterest Sandbox belum dikonfigurasi.'});
+   const sandboxToken=env('OOTD_PINTEREST_SANDBOX_TOKEN').trim();
+   const boardId=env('OOTD_PINTEREST_SANDBOX_BOARD_ID').trim();
+   const missing=[
+    !sandboxToken?'OOTD_PINTEREST_SANDBOX_TOKEN':null,
+    !boardId?'OOTD_PINTEREST_SANDBOX_BOARD_ID':null,
+   ].filter(Boolean);
+   if(missing.length)return respond(409,{error:'Secret Sandbox belum terbaca: '+missing.join(', ')+'.'});
+   if(!/^[0-9]{1,32}$/.test(boardId))
+    return respond(409,{error:'OOTD_PINTEREST_SANDBOX_BOARD_ID harus berupa angka saja, tanpa URL atau tanda kutip.'});
    const sending=b.action==='pinterest_trial_send';
    if(sending&&(typeof b.image_id!=='string'||!uuid(b.image_id)||b.revision!==boardId))
     return respond(400,{error:'Buka ulang pratinjau Pin Uji.'});
    const sandboxBoard=await fetch('https://api-sandbox.pinterest.com/v5/boards/'+boardId,{
     headers:{Authorization:'Bearer '+sandboxToken},redirect:'error',signal:AbortSignal.timeout(10000)
    }).catch(()=>null);
+   if(sandboxBoard?.status===401)return respond(409,{error:'Pinterest Sandbox menolak token. Periksa apakah token benar untuk Sandbox dan masih berlaku.'});
+   if(sandboxBoard?.status===403)return respond(409,{error:'Pinterest Sandbox menolak akses board. Periksa izin boards:read dan akses akun ke board Sandbox.'});
    const board=sandboxBoard?.ok?await sandboxBoard.json().catch(()=>null):null;
    if(board?.id!==boardId||typeof board.name!=='string')
     return respond(409,{error:'Board Sandbox tidak dapat dibuka. Periksa ID board dan izin boards:read.'});
