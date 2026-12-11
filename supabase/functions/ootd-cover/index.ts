@@ -25,7 +25,8 @@ async function chooseReference(j:any,context:ProductContext){
  ]);
  if(gallery.error||history.error)throw Error('source_review_unavailable');
  const originalIds=new Set<string>(j.original_ids??[]),failed=new Set(history.data.map(row=>row.source_id));
- const eligible=gallery.data.filter(row=>originalIds.has(row.id)&&row.url===j.product_id+'/'+row.id+'-1080.webp'&&!String(row.alt??'').startsWith('Visual AI:')).slice(0,9);
+ const originals=gallery.data.filter(row=>originalIds.has(row.id)&&row.url===j.product_id+'/'+row.id+'-1080.webp'&&!String(row.alt??'').startsWith('Visual AI:'));
+ const eligible=originals.slice(0,9);
  const candidates=(await Promise.all(eligible.map(async (row):Promise<ReferenceCandidate|null>=>{
   try{const bytes=await download(row.url);if(bytes.length>400*1024)return null;return {id:row.id,bytes,rejected:failed.has(row.id)};}catch{return null;}
  }))).filter((v):v is ReferenceCandidate=>v!==null);
@@ -40,7 +41,7 @@ async function chooseReference(j:any,context:ProductContext){
  if(!chosen)throw Error('source_review_unavailable');
  // Persist the exact source used; final fidelity and gallery snapshot use the same original.
  const alternate=alternateReference(review,candidates.length,selected);
- const second=j.original_ids.length<59&&alternate!==null?candidates[alternate]:null;
+ const second=originals.length<59&&alternate!==null?candidates[alternate]:null;
  const saved=await update(j.id,'generating',{
   source_id:chosen.id,recovery_policy:2,
   secondary_id:second?crypto.randomUUID():null,secondary_source_id:second?.id??null,
@@ -90,7 +91,10 @@ async function generate(id:string){
  let j=await update(id,'queued',{state:'generating'});if(!j)return job(id);
  try{
  if(!await permitted(j))throw Error('automation_disabled');if(!openai)throw Error('openai_key_missing');const context=await productContext(j);
- if(j.purpose==='catalog_cover')j=await chooseReference(j,context);
+ if(j.purpose==='catalog_cover'){
+  if(j.pipeline_version!==versionFor('catalog_cover'))throw Error('catalog_pipeline_retired');
+  j=await chooseReference(j,context);
+ }
  if(!await permitted(j))throw Error('automation_disabled');await productContext(j);
  const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';
  const render=async(outputId:string,sourceId:string,edition?:0|1)=>{
@@ -132,7 +136,7 @@ async function process(id:string){
  const j=await update(id,'generated',{state:'processing'});if(!j)return job(id);
  try{
  if(!await permitted(j))throw Error('automation_disabled');const context=await productContext(j),b=await download(path(j,1080));
- const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';const img=await Image.decode(b),expected=purposes[purpose];if((j.pipeline_version!==versionFor(purpose)&&!(purpose==='catalog_cover'&&j.pipeline_version==='catalog-square-v5'))||img.width!==expected.width||img.height!==expected.height)throw Error('image_dimensions');
+ const purpose:Purpose=isPurpose(j.purpose)?j.purpose:'catalog_cover';const img=await Image.decode(b),expected=purposes[purpose];if(j.pipeline_version!==versionFor(purpose)||img.width!==expected.width||img.height!==expected.height)throw Error('image_dimensions');
  // Catalog output is accepted after deterministic media validation; never call a paid visual judge.
  if(purpose==='catalog_cover'){
   await thumbnail(j,img);
