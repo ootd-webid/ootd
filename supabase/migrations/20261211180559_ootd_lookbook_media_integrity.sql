@@ -6,8 +6,7 @@ CREATE OR REPLACE FUNCTION ootd_private.social_media_refs(retain boolean)
  SET search_path TO ''
 AS $function$
  select distinct case when q.content_kind='reels' then 'product-videos' else 'fashion-images' end,
- case when q.content_kind='photo' and coalesce(i.alt,'') like 'Visual AI:%' and coalesce(i.alt,'') not like 'Visual AI: Lookbook · %'
-      then case when cardinality(v.paths)=1 then v.paths[1] else x.path end else x.path end,
+ x.path,
  case when q.content_kind='reels' then 'reels' else 'feed' end,q.slot
  from public.ootd_social_queue q
  join public.products p on p.id=q.product_id
@@ -29,23 +28,23 @@ AS $function$
  )
  and (
   (q.content_kind='reels' and x.path=any(coalesce(nullif(p.video_paths,'{}'),case when p.video_path is null then '{}'::text[] else array[p.video_path] end)))
-  or (q.content_kind<>'reels' and (i.url is not null or x.path=any(v.paths)))
+  or (q.content_kind in ('photo','multi') and i.alt like 'Visual AI: Lookbook · %' and x.path like '%-1080.webp')
+  or (q.content_kind='stories' and (i.url is not null or x.path=any(v.paths)))
   or (retain and pub.state in ('queued','preparing','retry','sending','submitted','uncertain','published','failed'))
  )
  union
  select distinct 'fashion-images'::text,
- case when coalesce(i.alt,'') like 'Visual AI:%' and coalesce(i.alt,'') not like 'Visual AI: Lookbook · %' and cardinality(v.paths)=1 then v.paths[1] else x.path end,
+ x.path,
  'feed'::text,q.slot
  from public.ootd_threads_queue q
  join public.products p on p.id=q.product_id and p.status='active' and p.deleted_at is null and p.affiliate_url=q.affiliate_url
  cross join lateral unnest(q.media_paths) x(path)
  left join public.product_images i on i.product_id=q.product_id and i.url=x.path
- cross join lateral (select public.ootd_cover_social_media(q.product_id,'photo') as paths) v
  where q.content_kind='photo'
  and ((q.state in ('generating','queued','preparing') and q.slot>=now()-interval '15 minutes' and q.slot<now()+interval '72 hours')
  or (q.state='failed' and q.error_code='social_rendition_pending' and q.remote_id is null and q.slot>now()-interval '24 hours')
  or (retain and (q.state in ('sending','uncertain') or (q.state='published' and q.updated_at>now()-interval '1 hour'))))
- and ((i.url is not null and (coalesce(i.alt,'') not like 'Visual AI:%' or i.alt like 'Visual AI: Lookbook · %')) or x.path=any(v.paths) or (coalesce(i.alt,'') like 'Visual AI:%' and coalesce(i.alt,'') not like 'Visual AI: Lookbook · %' and cardinality(v.paths)=1))
+ and ((i.alt like 'Visual AI: Lookbook · %' and x.path like '%-1080.webp') or (retain and q.state in ('sending','uncertain','published')))
 
 
  union
