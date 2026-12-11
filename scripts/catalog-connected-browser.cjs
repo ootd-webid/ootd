@@ -43,6 +43,8 @@ async function verifyFirstPaint(browser){
   }));
   const first=await layout();
   assert.equal(await pages.locator('[data-ootd-prerender] .fashion-card-price').count(),2);
+  assert.ok((await pages.locator('.product-grid .product-photo').first().getAttribute('srcset')).endsWith(' 360w'));
+  assert.doesNotMatch(await pages.locator('.product-grid .product-photo').first().getAttribute('srcset'),/size=full/);
   assert.equal(await pages.getByRole('heading',{name:'Etalase fashion',exact:true}).count(),0);
   release();
   await pages.locator('.product-grid .save[type=button]').first().waitFor();
@@ -152,8 +154,8 @@ async function verifyFirstPaint(browser){
  assert.ok(await page.getByRole('heading',{name:'Baju Uji',exact:true}).evaluate(el=>el.getBoundingClientRect().top<innerHeight));const image=page.getByAltText('Foto baju uji').first();await image.waitFor();
  await page.waitForFunction(()=>Array.from(document.images).some(i=>i.alt==='Foto baju uji'&&i.complete&&i.naturalWidth>0));
  const squarePhoto=page.locator('.product-grid .card-media img').first();await squarePhoto.waitFor();assert.deepEqual(await squarePhoto.evaluate(img=>{const r=img.getBoundingClientRect(),frame=img.parentElement.getBoundingClientRect();return {square:Math.abs(r.width-r.height)<=1,fills:Math.abs(r.width-frame.width)<=1&&Math.abs(r.height-frame.height)<=1,fit:getComputedStyle(img).objectFit};}),{square:true,fills:true,fit:'cover'});
- assert.ok(edgeRequests>0);assert.ok(fullPhotoRequests>0,'catalog requests full-resolution photo before opening details');
- assert.match(await squarePhoto.getAttribute('src'),/-1080\.webp/,'catalog uses the same stored resolution as detail');
+ assert.ok(edgeRequests>0);assert.equal(fullPhotoRequests,0,'catalog must not request full-resolution photos before opening details');
+ assert.match(await squarePhoto.getAttribute('src'),/-360\.webp/,'catalog uses a small derivative');
  // Real WebM fixture generated locally inside Chromium; no paid API or production media needed.
  const makeVideoFixture=async(width,height)=>Buffer.from(await page.evaluate(async({width,height})=>{
   const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d');
@@ -271,7 +273,7 @@ async function verifyFirstPaint(browser){
  await page.getByRole('button',{name:'Baju Uji',exact:true}).click();
  await page.getByRole('link',{name:'Baju Uji · Lihat produk'}).click();
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
- const detailImage=page.locator('.product-details .detail-media .product-photo').first();await detailImage.waitFor();assert.equal(await detailImage.evaluate(el=>getComputedStyle(el).objectFit),'contain');
+ const detailImage=page.locator('.product-details .detail-media .product-photo').first();await detailImage.waitFor();assert.equal(await detailImage.evaluate(el=>getComputedStyle(el).objectFit),'contain');assert.match(await detailImage.getAttribute('src'),/-1080\.webp/,'detail requests the full derivative only after opening');
  const related=page.locator('.related-products');await related.getByRole('heading',{name:'Produk terkait',exact:true}).waitFor();
  assert.equal(await related.getByRole('link',{name:'Tambahan 0 · Rp120.000',exact:true}).getAttribute('href'),'/?produk=extra-0');
  assert.equal(await related.getByRole('link',{name:/Celana Uji/}).count(),0);
