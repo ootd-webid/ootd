@@ -1,0 +1,44 @@
+.studio-catalog-toolbar .studio-catalog-search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+  flex: 1 1 360px;
+  width: 100%;
+  min-width: 0;
+}
+.studio-catalog-search-row .catalog-search,
+.studio-catalog-search-row .catalog-search input {
+  width: 100%;
+  min-width: 0;
+}
+.studio-catalog-search-row .studio-filter {
+  position: relative;
+  width: auto;
+}
+.studio-catalog-search-row .studio-filter summary,
+.studio-catalog-search-row > .studio-icon {
+  min-width: 44px;
+  min-height: 44px;
+}
+.studio-catalog-search-row .studio-filter summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.studio-catalog-search-row .studio-filter summary::-webkit-details-marker {
+  display: none;
+}
+.studio-catalog-search-row .studio-filter summary svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+.studio-catalog-search-row .studio-filter-fields {
+  position: absolute;
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  width: min(255px, calc(100vw - 88px));
+  box-sizing: border-box;
+  z-index: 5;
+}
