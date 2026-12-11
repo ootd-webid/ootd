@@ -7,6 +7,7 @@ const response=(value:string)=>({status:'completed',output:[{type:'message',cont
 test('cover generation is reference-based and produces a single compressed webp',()=>{
  assert.ok(webp(fake));assert.ok(!webp(new Uint8Array(16)));
  const f=imageForm(new Blob([fake],{type:'image/webp'}),hijab);
+ assert.match(String(f.get('prompt')),/MODEST LOOKBOOK/);
  assert.equal(f.get('model'),coverModel);assert.equal(f.get('n'),'1');assert.equal(f.get('output_format'),'webp');assert.equal(f.getAll('image[]').length,1);assert.ok(f.get('image[]') instanceof Blob);
  assert.match(coverPrompt,/Preserve exact product/);
  assert.throws(()=>imageForm(new Blob(['invalid'],{type:'image/jpeg'}),hijab),/source_invalid/);
@@ -15,7 +16,7 @@ test('hijab dominates rather than the model clothing; context drives both prompt
  assert.equal(productFocus(hijab),'hijab');assert.equal(productFocus({name:'Jilbab Instan Bergo',category:'Hijab'}),'hijab');
  assert.equal(productFocus(top),'top');assert.equal(productFocus({name:'Mahreen Abaya',category:'Busana Muslim'}),'dress');
  assert.equal(productFocus({name:'Tas selempang',category:'Tas'}),'bag');assert.equal(productFocus({name:'Sepatu',category:'Sepatu'}),'shoes');
- assert.match(promptFor(hijab),/tight head, neck and shoulder/);assert.match(promptFor(hijab),/Any shirt is secondary/);assert.match(promptFor(hijab),/Do not merely replace the background/);assert.match(promptFor(hijab),/Pashmina Kaos Rayon Premium/);assert.match(promptFor(top),/torso-focused/);
+ assert.match(promptFor(hijab),/tight head, neck and shoulder/);assert.match(promptFor(hijab),/Any shirt is secondary/);assert.match(promptFor(hijab),/OOTD modest-fashion magazine cover/);assert.match(promptFor(hijab),/Pashmina Kaos Rayon Premium/);assert.match(promptFor(top),/torso-focused/);
  const payload=fidelityPayload(fake,fake,hijab);assert.equal(payload.store,false);assert.equal(payload.input[1].content.length,3);assert.match(String(payload.input[0].content),/reject any shirt-/);
 });
 test('fidelity AND focus must explicitly pass; malformed, negative or incomplete results fail closed',()=>{
@@ -49,7 +50,7 @@ test('vertical review receives both final frame and usable-area evidence without
  assert.match(String(payload.input[0].content),/third image/);
 });
 
-test('catalog covers are native square with no padding or crop; social variants stay independent',async()=>{const {containSize,versionFor}=await import('../supabase/functions/ootd-cover/model');assert.deepEqual(containSize(1024,1024,'catalog_cover'),{width:1080,height:1080,innerWidth:1080,innerHeight:1080,x:0,y:0});assert.throws(()=>containSize(1024,1536,'catalog_cover'),/catalog_not_square/);assert.equal(versionFor('catalog_cover'),'catalog-square-v6');assert.equal(versionFor('social_thumbnail_feed'),'purpose-v4');assert.match(promptFor(top),/full-bleed/);assert.match(promptFor(top),/1024x1024 native square/);});
+test('catalog covers are native square with no padding or crop; social variants stay independent',async()=>{const {containSize,versionFor}=await import('../supabase/functions/ootd-cover/model');assert.deepEqual(containSize(1024,1024,'catalog_cover'),{width:1080,height:1080,innerWidth:1080,innerHeight:1080,x:0,y:0});assert.throws(()=>containSize(1024,1536,'catalog_cover'),/catalog_not_square/);assert.equal(versionFor('catalog_cover'),'catalog-lookbook-v1');assert.equal(versionFor('social_thumbnail_feed'),'purpose-v4');assert.match(promptFor(top),/full-bleed/);assert.match(promptFor(top),/1024x1024 native square/);});
 
 test('square hijab composition prohibits outfit-dominant images',()=>{assert.match(promptFor(hijab),/MANDATORY HIJAB FRAMING/);assert.match(promptFor(hijab),/no full-body person, dress, legs, arms/);assert.doesNotMatch(promptFor(top),/MANDATORY HIJAB FRAMING/);assert.doesNotMatch(promptFor(hijab,'social_thumbnail_feed'),/MANDATORY HIJAB FRAMING/);});
 
