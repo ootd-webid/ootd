@@ -241,7 +241,14 @@ async function generateJournal(ticket:string,refresh=false){
   const products=refresh&&!legacyExact?journalCohort(q.products):q.products;
   const exact=refresh;
   const prompt=journalPrompt(products,q.recent??[],seasonalHint(seasonal),exact)+funnelPrompt(plan,false)+(refresh?' Pilih tema yang benar-benar koheren dan sudut berbeda dari versi lama. Gunakan hanya ID yang tersedia.':'');
-  const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.5,maxOutputTokens:1800,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
+  const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.5,maxOutputTokens:1800,responseMimeType:'application/json',responseSchema:{
+   type:'OBJECT',
+   properties:{
+    title:{type:'STRING'},excerpt:{type:'STRING'},topic:{type:'STRING'},body:{type:'STRING'},
+    product_ids:{type:'ARRAY',minItems:exact?products.length:1,maxItems:exact?products.length:3,items:{type:'STRING',enum:products.map((product:{id:string})=>product.id)}}
+   },
+   required:['title','excerpt','topic','body','product_ids']
+  },...(thinkingConfig?{thinkingConfig}:{})}})});
   if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
   const data=await response.json(),candidate=data.candidates?.[0];
   if(data.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','RECITATION','MAX_TOKENS'].includes(candidate?.finishReason)){reason='journal_provider_rejected';throw Error(reason);}
