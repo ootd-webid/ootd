@@ -233,12 +233,12 @@ async function publishPinterest(ticket:string){
  try{
   const [session,connection,product,photo]=await Promise.all([
    db.rpc('ootd_pinterest_board_session'),
-   db.from('ootd_pinterest_connection').select('board_id,publishing_enabled').eq('id',true).single(),
+   db.from('ootd_pinterest_connection').select('board_id,affiliate_board_id,publishing_enabled').eq('id',true).single(),
    db.from('products').select('status,deleted_at,affiliate_url').eq('id',job.product_id).single(),
    db.from('product_images').select('id').eq('product_id',job.product_id).eq('url',job.image_path).like('alt','Visual AI:%').limit(1).maybeSingle(),
   ]);
   if(session.error||!session.data?.token||session.data.revision!==job.connection_revision||
-    !connection.data?.publishing_enabled||connection.data.board_id!==job.board_id)throw Error('connection_changed');
+    !connection.data?.publishing_enabled||(job.stage==='BOFU'?connection.data.affiliate_board_id:connection.data.board_id)!==job.board_id)throw Error('connection_changed');
   if(product.error||product.data?.status!=='active'||product.data.deleted_at||!photo.data||
     (job.stage==='BOFU'&&product.data.affiliate_url!==job.destination))throw Error('product_changed');
   const signed=await db.storage.from('fashion-images').createSignedUrl(job.image_path,1800);
@@ -423,19 +423,29 @@ Deno.serve(async req=>{
    const session=await db.rpc('ootd_pinterest_board_session');
    if(session.error||!session.data?.token)return respond(409,{error:'Hubungkan ulang Pinterest sebelum memilih board.'});
    const saving=b.action==='pinterest_board_save';
-   if(saving&&(typeof b.board_id!=='string'||!/^[0-9]{1,32}$/.test(b.board_id)))return respond(400,{error:'Board Pinterest tidak valid.'});
-   const u=new URL(saving?'https://api.pinterest.com/v5/boards/'+b.board_id:'https://api.pinterest.com/v5/boards');
+   const validBoardId=(v:unknown):v is string=>typeof v==='string'&&/^[0-9]{1,32}$/.test(v);
+   const publicBoard=(v:any)=>v?.privacy==='PUBLIC'&&validBoardId(v.id)&&typeof v.name==='string'&&v.name.length>0&&v.name.length<=250;
+   const getBoardData=async(path:string,params?:URLSearchParams)=>{
+    const u=new URL('https://api.pinterest.com/v5/boards'+path);
+    if(params)u.search=params.toString();
+    const upstream=await fetch(u,{headers:{Authorization:'Bearer '+session.data.token},redirect:'error',signal:AbortSignal.timeout(12000)});
+    return upstream.ok?await upstream.json():null;
+   };
    if(!saving){
-    u.searchParams.set('page_size','100');
-    if(typeof b.bookmark==='string'&&b.bookmark.length<=4096&&b.bookmark)u.searchParams.set('bookmark',b.bookmark);
+    const params=new URLSearchParams({page_size:'100'});
+    if(typeof b.bookmark==='string'&&b.bookmark.length<=4096&&b.bookmark)params.set('bookmark',b.bookmark);
+    const result=await getBoardData('',params);
+    if(!result)return respond(502,{error:'Pinterest tidak dapat memuat board. Periksa kembali koneksi akun.'});
+    return respond(200,{boards:Array.isArray(result.items)?result.items.filter(publicBoard).map((v:any)=>({id:v.id,name:v.name})):[],bookmark:typeof result.bookmark==='string'?result.bookmark:null});
    }
-   const upstream=await fetch(u,{headers:{Authorization:'Bearer '+session.data.token},redirect:'error',signal:AbortSignal.timeout(12000)});
-   if(!upstream.ok)return respond(502,{error:'Pinterest tidak dapat memuat board. Periksa kembali koneksi akun.'});
-   const result=await upstream.json();
-   const publicBoard=(v:any)=>v?.privacy==='PUBLIC'&&typeof v.id==='string'&&/^[0-9]{1,32}$/.test(v.id)&&typeof v.name==='string'&&v.name.length>0&&v.name.length<=250;
-   if(!saving)return respond(200,{boards:Array.isArray(result.items)?result.items.filter(publicBoard).map((v:any)=>({id:v.id,name:v.name})):[],bookmark:typeof result.bookmark==='string'?result.bookmark:null});
-   if(!publicBoard(result)||result.id!==b.board_id)return respond(400,{error:'Pilih board publik yang tersedia di Pinterest.'});
-   const saved=await db.from('ootd_pinterest_connection').update({board_id:result.id,board_name:result.name}).eq('id',true).eq('revision',session.data.revision).select('board_id,board_name').maybeSingle();
+   if(!validBoardId(b.board_id)||!validBoardId(b.affiliate_board_id)||b.board_id===b.affiliate_board_id)
+    return respond(400,{error:'Pilih dua board publik yang berbeda.'});
+   const [social,affiliate]=await Promise.all([getBoardData('/'+b.board_id),getBoardData('/'+b.affiliate_board_id)]);
+   if(!publicBoard(social)||social.id!==b.board_id||!publicBoard(affiliate)||affiliate.id!==b.affiliate_board_id)
+    return respond(400,{error:'Kedua board harus publik dan bisa diakses dari akun Pinterest ini.'});
+   const saved=await db.from('ootd_pinterest_connection').update({
+    board_id:social.id,board_name:social.name,affiliate_board_id:affiliate.id,affiliate_board_name:affiliate.name,revision:session.data.revision+1
+   }).eq('id',true).eq('revision',session.data.revision).select('board_id,board_name,affiliate_board_id,affiliate_board_name').maybeSingle();
    if(saved.error||!saved.data)return respond(409,{error:'Koneksi Pinterest berubah. Muat ulang daftar board.'});
    return respond(200,saved.data);
   }
@@ -444,12 +454,12 @@ Deno.serve(async req=>{
    // Public publishing is enabled only after Pinterest grants Standard access.
    if(b.enabled&&env('OOTD_PINTEREST_STANDARD_ACCESS')!=='true')return respond(409,{error:'Aktifkan akses Standard Pinterest untuk menerbitkan Pin publik.'});
    let update=db.from('ootd_pinterest_connection').update({publishing_enabled:b.enabled}).eq('id',true);
-   if(b.enabled)update=update.eq('state','valid').not('board_id','is',null).gt('expires_at',new Date().toISOString());
+   if(b.enabled)update=update.eq('state','valid').not('board_id','is',null).not('affiliate_board_id','is',null).gt('expires_at',new Date().toISOString());
    const saved=await update.select('id').maybeSingle();
-   if(saved.error||!saved.data)return respond(409,{error:'Pilih board publik dan pastikan akun Pinterest terhubung.'});
+   if(saved.error||!saved.data)return respond(409,{error:'Pilih dua board publik dan pastikan akun Pinterest terhubung.'});
    return respond(200,{saved:true});
   }
-  if(b.action==='pinterest_status'){const c=await db.from('ootd_pinterest_connection').select('state,username,account_type,expires_at,checked_at,board_id,board_name,publishing_enabled').eq('id',true).single();if(c.error)throw Error('pinterest_status_failed');const slots=await db.from('ootd_pinterest_slots').select('at_time,stage,label').order('at_time');if(slots.error)throw Error('pinterest_schedule_failed');return respond(200,{connection:c.data,slots:slots.data,oauth_config:await oauthPublicConfig(db,'pinterest')});}
+  if(b.action==='pinterest_status'){const c=await db.from('ootd_pinterest_connection').select('state,username,account_type,expires_at,checked_at,board_id,board_name,affiliate_board_id,affiliate_board_name,publishing_enabled').eq('id',true).single();if(c.error)throw Error('pinterest_status_failed');const slots=await db.from('ootd_pinterest_slots').select('at_time,stage,label').order('at_time');if(slots.error)throw Error('pinterest_schedule_failed');return respond(200,{connection:c.data,slots:slots.data,oauth_config:await oauthPublicConfig(db,'pinterest')});}
   if(b.action==='pinterest_disconnect'){const c=await db.from('ootd_pinterest_connection').select('revision,secret_id').eq('id',true).single();if(c.error)throw Error('pinterest_status_failed');const saved=await db.rpc('ootd_pinterest_disconnect',{p_expected:c.data.revision});if(saved.error||saved.data!==true)throw Error('pinterest_connection_changed');return respond(200,{connection:{state:'disconnected'},oauth_config:await oauthPublicConfig(db,'pinterest')});}
   if(b.action==='threads_status'){const snapshot=await threadsAction(db,b);return respond(200,{...snapshot,oauth_config:await oauthPublicConfig(db,'threads'),health:await healthStatus('threads')});}
   if(typeof b.action==='string'&&b.action.startsWith('threads_')){try{return respond(200,await threadsAction(db,b));}catch(e){return respond(400,{error:e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed'});}}
