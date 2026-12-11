@@ -46,8 +46,8 @@ async function geminiFetch(input:string,init:RequestInit){
  try{const tracked=await admin.rpc('ootd_ai_take_global');if(tracked.error)console.warn('ootd-caption: usage_telemetry_unavailable');}catch{console.warn('ootd-caption: usage_telemetry_unavailable');}
  return fetch(input,init);
 }
-async function aiFetch(input:string,init:RequestInit){
- const task=JSON.parse(String(init.body));
+async function aiFetch(input:string,init:RequestInit,responseSchema?:Record<string,unknown>){
+ const task={...JSON.parse(String(init.body)),responseSchema};
  return routeAI(task,{openaiKey:openai,geminiConfigured:Boolean(gemini),fetcher:fetch,gemini:()=>geminiFetch(input,{...init,signal:AbortSignal.timeout(18000)}),log:event=>console.info('ootd-caption: '+event)});
 }
 class AIQuotaError extends Error{constructor(){super('Batas resmi penyedia AI tercapai (429). Coba kembali setelah kuota tersedia.');}}
@@ -241,14 +241,25 @@ async function generateJournal(ticket:string,refresh=false){
   const products=refresh&&!legacyExact?journalCohort(q.products):q.products;
   const exact=refresh;
   const prompt=journalPrompt(products,q.recent??[],seasonalHint(seasonal),exact)+funnelPrompt(plan,false)+(refresh?' Pilih tema yang benar-benar koheren dan sudut berbeda dari versi lama. Gunakan hanya ID yang tersedia.':'');
-  const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.5,maxOutputTokens:1800,responseMimeType:'application/json',responseSchema:{
+  const allowedIds=products.map((product:{id:string})=>product.id);
+  const fields=['title','excerpt','topic','body','product_ids'];
+  const geminiSchema={
    type:'OBJECT',
    properties:{
     title:{type:'STRING'},excerpt:{type:'STRING'},topic:{type:'STRING'},body:{type:'STRING'},
-    product_ids:{type:'ARRAY',minItems:exact?products.length:1,maxItems:exact?products.length:3,items:{type:'STRING',enum:products.map((product:{id:string})=>product.id)}}
+    product_ids:{type:'ARRAY',minItems:exact?products.length:1,maxItems:exact?products.length:3,items:{type:'STRING',enum:allowedIds}}
    },
-   required:['title','excerpt','topic','body','product_ids']
-  },...(thinkingConfig?{thinkingConfig}:{})}})});
+   required:fields
+  };
+  const openaiSchema={
+   type:'object',additionalProperties:false,
+   properties:{
+    title:{type:'string'},excerpt:{type:'string'},topic:{type:'string'},body:{type:'string'},
+    product_ids:{type:'array',items:{type:'string',enum:allowedIds}}
+   },
+   required:fields
+  };
+  const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.5,maxOutputTokens:1800,responseMimeType:'application/json',responseSchema:geminiSchema,...(thinkingConfig?{thinkingConfig}:{})}})},openaiSchema);
   if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
   const data=await response.json(),candidate=data.candidates?.[0];
   if(data.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','RECITATION','MAX_TOKENS'].includes(candidate?.finishReason)){reason='journal_provider_rejected';throw Error(reason);}
@@ -261,7 +272,7 @@ async function generateJournal(ticket:string,refresh=false){
   // Keep the original draft only if the review introduced invalid catalog references.
   if(!output&&reason==='journal_product_ids_invalid'){
    const initial=parseJournal(parseOutput(raw),products,q.recent??[],exact);
-   if(initial){output=initial;provider='gemini';}
+   if(initial){output=initial;provider=response.headers.get('x-ootd-ai-provider');}
   }
   if(!output||!acceptableContent(output.title+' '+output.excerpt,[])||!respectsFunnel(output.title+' '+output.excerpt+' '+output.body,plan,false)||!['openai','gemini'].includes(provider??''))throw Error(reason);
   reason='journal_store_failed';
