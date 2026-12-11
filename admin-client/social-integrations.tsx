@@ -50,7 +50,7 @@ function useConnection<T extends {oauth_config?:OAuthConfig;health?:Health|null}
   try{const result=await requestSocial<{authorize_url:string}>('social_oauth_start',{provider});const url=new URL(result.authorize_url);if(provider==='threads'?(url.origin!=='https://threads.net'||url.pathname!=='/oauth/authorize'):provider==='pinterest'?(url.origin!=='https://www.pinterest.com'||url.pathname!=='/oauth/'):(url.origin!=='https://www.facebook.com'||url.pathname!=='/v27.0/dialog/oauth'))throw Error('oauth_input_invalid');location.assign(url.href);}
   catch(e){setError(e instanceof Error?(connectionErrors[e.message]||'Otorisasi '+provider+' belum tersedia.'):'Otorisasi '+provider+' belum tersedia.');lock.current=false;setBusy(false);}
  }
- return {data,busy,notice,error,manualError,clearManualError:()=>setManualError(''),run,beginOAuth,setNotice};
+ return {data,setData,busy,notice,error,manualError,clearManualError:()=>setManualError(''),run,beginOAuth,setNotice};
 }
 function HealthNotice({health,expires,dataExpires}:{health:Health|null|undefined;expires?:string|null;dataExpires?:string|null}){
  const soon=[expires,dataExpires].filter((x):x is string=>!!x).map(x=>Date.parse(x)).some(x=>x<=Date.now()+7*86400000);
@@ -72,7 +72,8 @@ function AppConfiguration({provider,config,onSaved}:{provider:Provider;config:OA
  async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();if(busy||!config)return;const form=e.currentTarget,v=new FormData(form);setBusy(true);setMessage('');setFailed(false);try{await requestSocial('social_oauth_config_save',{provider,revision:config.revision,appSecret:String(v.get('appSecret')||''),loginConfigId:String(v.get('loginConfigId')||'')});form.reset();await onSaved();setMessage('App Secret diverifikasi dan disimpan. Token publikasi tidak diubah.');}catch(e){setFailed(true);setMessage(e instanceof Error?(connectionErrors[e.message]||'Konfigurasi aplikasi belum dapat diverifikasi. Periksa pengaturan aplikasi provider.'):'Konfigurasi gagal.');}finally{setBusy(false);}}
  return <details className="social-connect-app"><summary>Konfigurasi aplikasi</summary><form className="product-form social-connect-form" autoComplete="off" onSubmit={submit}><label>App ID<input readOnly value={config.app_id}/></label><label>Redirect URI<input readOnly value={config.redirect_uri} onFocus={e=>e.currentTarget.select()}/></label>{provider==='meta'&&<label>Login Configuration ID (opsional)<input name="loginConfigId" defaultValue={config.login_config_id??''} pattern="[0-9]{1,100}" maxLength={100} inputMode="numeric" disabled={busy}/></label>}<label>{provider==='pinterest'?'Kunci rahasia aplikasi':'App Secret'}<input name="appSecret" type="password" maxLength={provider==='pinterest'?256:32} autoComplete="new-password" spellCheck={false} disabled={busy} placeholder={config.configured?'Kosongkan untuk memakai secret tersimpan':'Masukkan secret aplikasi'}/></label><small>{config.configured?'App Secret tersimpan · '+when(config.verified_at):'Belum dikonfigurasi. Gunakan secret aplikasi yang sama.'}</small><StudioHelp title="Konfigurasi aplikasi">OAuth tersedia setelah konfigurasi aplikasi siap.</StudioHelp><button className="btn" disabled={busy}>{busy?'Memvalidasi…':'Validasi & simpan aplikasi'}</button>{message&&<p role={failed?'alert':'status'}>{message}</p>}</form></details>;
 }
-function PinterestBoard({connection,slots,standard,onSaved}:{connection:PinterestConnection;slots:PinterestSlot[];standard:boolean;onSaved:()=>Promise<boolean>}){
+type PinterestBoardSelection=Pick<PinterestConnection,'board_id'|'board_name'|'affiliate_board_id'|'affiliate_board_name'>;
+function PinterestBoard({connection,slots,standard,onSaved,onBoardsSaved}:{connection:PinterestConnection;slots:PinterestSlot[];standard:boolean;onSaved:()=>Promise<boolean>;onBoardsSaved:(selection:PinterestBoardSelection)=>void}){
  type Board={id:string;name:string};
  type Preview={image_id:string;image_url:string;title:string;board:string;revision:number};
  const [preview,setPreview]=useState<Preview|null>(null),[pinUrl,setPinUrl]=useState(''),[testBusy,setTestBusy]=useState(false),[testError,setTestError]=useState('');
@@ -92,14 +93,16 @@ function PinterestBoard({connection,slots,standard,onSaved}:{connection:Pinteres
  }
  const [boards,setBoards]=useState<Board[]>([]),[selected,setSelected]=useState(connection.board_id??''),[affiliate,setAffiliate]=useState(connection.affiliate_board_id??''),[bookmark,setBookmark]=useState<string|null>(null);
  const [busy,setBusy]=useState(false),[loaded,setLoaded]=useState(false),[message,setMessage]=useState('');
+ const [editing,setEditing]=useState(false),[loadingBoards,setLoadingBoards]=useState(false);
  async function loadBoards(next?:string){
-  setBusy(true);setMessage('');
+  if(loadingBoards)return;
+  setLoadingBoards(true);setMessage('');
   try{
    const result=await requestSocial<{boards:Board[];bookmark:string|null}>('pinterest_boards',next?{bookmark:next}:{});
    setBoards(previous=>next?[...new Map([...previous,...result.boards].map(board=>[board.id,board])).values()]:result.boards);
    setBookmark(result.bookmark);setLoaded(true);
   }catch(e){setMessage(e instanceof Error?e.message:'Daftar board gagal dimuat.');}
-  finally{setBusy(false);}
+  finally{setLoadingBoards(false);}
  }
  async function setPublishing(enabled:boolean){
   setBusy(true);setMessage('');
@@ -113,8 +116,8 @@ function PinterestBoard({connection,slots,standard,onSaved}:{connection:Pinteres
  async function save(){
   setBusy(true);setMessage('');
   try{
-   await requestSocial('pinterest_board_save',{board_id:selected,affiliate_board_id:affiliate});
-   await onSaved();setMessage('Board tujuan tersimpan.');
+   const saved=await requestSocial<PinterestBoardSelection>('pinterest_board_save',{board_id:selected,affiliate_board_id:affiliate});
+   onBoardsSaved(saved);setMessage('Board tujuan tersimpan.');
   }catch(e){setMessage(e instanceof Error?e.message:'Board tujuan gagal disimpan.');}
   finally{setBusy(false);}
  }
@@ -131,12 +134,13 @@ function PinterestBoard({connection,slots,standard,onSaved}:{connection:Pinteres
   <section className="pinterest-daily"><div className="social-connect-group-heading"><h3>Jadwal harian</h3><small>WIB</small></div>
   {[{affiliate:false,name:connection.board_name||'Board inspirasi'},{affiliate:true,name:connection.affiliate_board_name||'Board afiliasi'}].map(group=><div className="pinterest-day-row" key={group.name}><strong>{group.name}</strong><div>{slots.filter(slot=>(slot.stage==='BOFU')===group.affiliate).map(slot=><time key={slot.at_time} title={slot.label}>{slot.at_time.slice(0,5).replace(":",".")}</time>)}</div></div>)}
   </section>
-  <div className="social-connect-actions"><button type="button" className="btn alt" disabled={busy} onClick={()=>void loadBoards()}>Ubah board</button>
-  {bookmark&&<button type="button" className="btn alt" disabled={busy} onClick={()=>void loadBoards(bookmark)}>Muat board lainnya</button>}</div>
-  {loaded&&boards.length>0&&<><label>Board inspirasi<select value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">Pilih board</option>{boards.map(board=><option key={board.id} value={board.id}>{board.name}</option>)}</select></label>
+  <div className="social-connect-actions"><button type="button" className="btn alt" disabled={busy} aria-expanded={editing} onClick={()=>{setEditing(!editing);if(!editing&&!loaded)void loadBoards();}}>{editing?'Tutup pilihan board':'Ubah board'}</button>
+  {editing&&bookmark&&<button type="button" className="btn alt" disabled={busy||loadingBoards} onClick={()=>void loadBoards(bookmark)}>Muat board lainnya</button>}</div>
+  {editing&&loadingBoards&&<small role="status">Memuat board dari Pinterest…</small>}
+  {editing&&loaded&&boards.length>0&&<><label>Board inspirasi<select value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">Pilih board</option>{boards.map(board=><option key={board.id} value={board.id}>{board.name}</option>)}</select></label>
   <label>Board afiliasi<select value={affiliate} disabled={busy} onChange={e=>setAffiliate(e.target.value)}><option value="">Pilih board</option>{boards.map(board=><option key={board.id} value={board.id}>{board.name}</option>)}</select></label>
-  <button type="button" className="btn" disabled={busy||selected===affiliate||!boards.some(board=>board.id===selected)||!boards.some(board=>board.id===affiliate)||(selected===connection.board_id&&affiliate===connection.affiliate_board_id)} onClick={()=>void save()}>Simpan board tujuan</button></>}
-  {loaded&&!boards.length&&<p>Belum ada board publik pada halaman ini.</p>}
+  <button type="button" className="btn" disabled={busy||selected===affiliate||!boards.some(board=>board.id===selected)||!boards.some(board=>board.id===affiliate)||(selected===connection.board_id&&affiliate===connection.affiliate_board_id)} onClick={()=>void save()}>{busy?'Menyimpan…':'Simpan board tujuan'}</button></>}
+  {editing&&loaded&&!boards.length&&<p>Belum ada board publik pada halaman ini.</p>}
   <div className="pinterest-day-row"><div><span className="studio-help-label"><strong>Publikasi otomatis</strong>{!standard&&<StudioHelp title="Publikasi otomatis Pinterest">Akses Standard diperlukan untuk menjalankan jadwal publik kedua board.</StudioHelp>}</span></div><input type="checkbox" role="switch" aria-label="Publikasi otomatis kedua board" checked={!!connection.publishing_enabled} disabled={busy||(!connection.publishing_enabled&&(!standard||!connection.board_id||!connection.affiliate_board_id))} onChange={e=>void setPublishing(e.target.checked)}/></div>
   {message&&<p role="status">{message}</p>}
  </div>;
@@ -194,7 +198,7 @@ export function SocialIntegrations(){
  {activePinterest&&<button type="button" className="social-connect-disconnect" onClick={()=>setDisconnect('pinterest')}>Putuskan koneksi</button>}
  </div></details></div>
  {pinterest.error&&<p role="alert">{pinterest.error}</p>}
- {pc?.state==='valid'&&<PinterestBoard key={pc.username} connection={pc} slots={pinterest.data?.slots??[]} standard={pinterest.data?.standard_ready===true} onSaved={()=>pinterest.run('pinterest_status')}/>}
+ {pc?.state==='valid'&&<PinterestBoard key={pc.username} connection={pc} slots={pinterest.data?.slots??[]} standard={pinterest.data?.standard_ready===true} onSaved={()=>pinterest.run('pinterest_status')} onBoardsSaved={selection=>pinterest.setData(current=>current?{...current,connection:{...current.connection,...selection}}:current)}/>}
  <button type="button" className="btn alt pinterest-advanced-link" onClick={()=>setPinterestAdvanced(true)}>Pengaturan lanjutan <span aria-hidden="true">›</span></button>
  </>}
  {disconnectDialog}
