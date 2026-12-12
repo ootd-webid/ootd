@@ -3,6 +3,7 @@ import {useState,useEffect,useRef} from 'react';
 import {publicVideo} from '../static/catalog';
 export default function ProductVideo({path,popup=false,onAspectRatio}:{path:string;popup?:boolean;onAspectRatio?:(ratio:number)=>void}){
  const [url,setUrl]=useState(''),[failed,setFailed]=useState(false),[playing,setPlaying]=useState(false),[muted,setMuted]=useState(false),[repeat,setRepeat]=useState(popup),[time,setTime]=useState(0),[duration,setDuration]=useState(0);
+ const [loadAttempt,setLoadAttempt]=useState(0);
  const player=useRef<HTMLVideoElement>(null),frame=useRef<HTMLDivElement>(null);
  const [controlsVisible,setControlsVisible]=useState(true);
  const hideTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -27,19 +28,22 @@ export default function ProductVideo({path,popup=false,onAspectRatio}:{path:stri
  },[playing]);
  useEffect(()=>{
   let active=true;let objectUrl='';
-  void import('../lib/video-cache').then(({openProductVideo})=>openProductVideo(path,()=>publicVideo(path))).then(value=>{
+  const source=loadAttempt===0
+   ?import('../lib/video-cache').then(({openProductVideo})=>openProductVideo(path,()=>publicVideo(path)))
+   :publicVideo(path);
+  void source.then(value=>{
    if(value.startsWith('blob:'))objectUrl=value;
    if(active){setUrl(value);setFailed(!value);}else if(objectUrl)URL.revokeObjectURL(objectUrl);
   }).catch(()=>{if(active)setFailed(true);});
   return()=>{active=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};
- },[path]);
+ },[path,loadAttempt]);
  useEffect(()=>{
   const v=player.current;if(!v||!url)return;
   // Do not silently mute: a rejected unmuted start leaves the visible play control available.
   const play=()=>{if(document.visibilityState==='visible')void v.play().catch(()=>{});};
   const automatic=popup||(!window.matchMedia('(prefers-reduced-motion: reduce)').matches&&!(navigator as Navigator&{connection?:{saveData?:boolean}}).connection?.saveData);
   if(automatic)play();
-  const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(entries=>{if(entries[0]&&entries[0].intersectionRatio<0.1)v.pause();},{threshold:0.1}):null;
+  const observer=!popup&&typeof IntersectionObserver!=='undefined'?new IntersectionObserver(entries=>{if(entries[0]&&entries[0].intersectionRatio<0.1)v.pause();},{threshold:0.1}):null;
   observer?.observe(v);
   const visibility=()=>{if(document.visibilityState!=='visible')v.pause();};
   document.addEventListener('visibilitychange',visibility);
@@ -61,7 +65,7 @@ export default function ProductVideo({path,popup=false,onAspectRatio}:{path:stri
   onFocus={e=>{if(e.target.matches(':focus-visible'))revealControls();}}
   onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))scheduleHide();}}
   onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key===' '||e.key==='Enter')){e.preventDefault();revealControls();}}}>
-  {url&&!failed?<><video ref={player} aria-label="Video produk" playsInline autoPlay={popup} loop={repeat} preload="metadata" src={url} className="product-video" onClick={toggleControls} onLoadedMetadata={e=>syncAspectRatio(e.currentTarget)} onResize={e=>syncAspectRatio(e.currentTarget)} onError={()=>setFailed(true)} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} onVolumeChange={e=>setMuted(e.currentTarget.muted||e.currentTarget.volume===0)} onTimeUpdate={e=>setTime(e.currentTarget.currentTime)} onDurationChange={e=>setDuration(Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:0)}/>
+  {url&&!failed?<><video ref={player} aria-label="Video produk" playsInline autoPlay={popup} loop={repeat} preload="metadata" src={url} className="product-video" onClick={toggleControls} onLoadedMetadata={e=>syncAspectRatio(e.currentTarget)} onResize={e=>syncAspectRatio(e.currentTarget)} onError={()=>{if(loadAttempt===0){setUrl('');setLoadAttempt(1);}else setFailed(true);}} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} onVolumeChange={e=>setMuted(e.currentTarget.muted||e.currentTarget.volume===0)} onTimeUpdate={e=>setTime(e.currentTarget.currentTime)} onDurationChange={e=>setDuration(Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:0)}/>
    <div className="video-controls" role="group" aria-label="Kontrol video">
     {!popup&&<input type="range" className="video-progress" aria-label="Posisi video" min={0} max={duration||1} step={0.1} value={Math.min(time,duration||1)} disabled={!duration} onChange={e=>{const v=player.current;if(v){v.currentTime=Number(e.target.value);setTime(v.currentTime);revealControls();}}}/>}
     <div className="video-control-row">
@@ -71,7 +75,7 @@ export default function ProductVideo({path,popup=false,onAspectRatio}:{path:stri
      <button type="button" className="video-repeat" aria-label="Ulangi video" title={repeat?'Repeat aktif':'Repeat nonaktif'} aria-pressed={repeat} onClick={()=>{toggleRepeat();revealControls();}}>{controlIcon('m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3')}</button>
      {!popup&&<button type="button" aria-label="Video layar penuh" title="Layar penuh" onClick={()=>{fullscreen();revealControls();}}>{controlIcon('M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5')}</button>}
     </div>
-   </div></>:<p role="status">{failed?'Video belum dapat diputar.':'Memuat video…'}</p>}
+   </div></>:<div className="video-load-status"><p role="status">{failed?'Video belum dapat diputar.':'Memuat video…'}</p>{failed&&<button type="button" className="chip" onClick={()=>{setUrl('');setFailed(false);setLoadAttempt(previous=>previous+1);}}>Coba lagi</button>}</div>}
 
  </div>;
 }

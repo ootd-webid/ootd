@@ -48,8 +48,8 @@ async function verifyFirstPaint(browser){
   assert.equal(await pages.getByRole('heading',{name:'Etalase fashion',exact:true}).count(),0);
   release();
   await pages.locator('.product-grid .save[type=button]').first().waitFor();
-  assert.deepEqual(await layout(),first,'mobile grid and search geometry match before and after JavaScript');
-  assert.equal(first.searches,1);
+  assert.deepEqual(await layout(),first,'mobile grid geometry matches and catalog search stays absent before and after JavaScript');
+  assert.equal(first.searches,0);
   assert.equal(first.overflow,false);
  }finally{release();await pages.close();}
 }
@@ -207,18 +207,17 @@ async function verifyFirstPaint(browser){
  for(const width of [320,360,375,390,414,540,620,768,1440]){
   await page.setViewportSize({width,height:900});
   const layout=await page.evaluate(()=>{
-   const search=document.querySelector('.catalog-search-row .header-search').getBoundingClientRect();
    const filter=document.querySelector('.catalog-search-row .catalog-filter summary').getBoundingClientRect();
    const footer=document.querySelector('.site-footer .footer-inner>nav');
    const mark=document.querySelector('.site-header .brand svg'),tagline=document.querySelector('.site-header .brand-subtitle'),nav=document.querySelector('.site-header .nav>nav');
    const logo=mark?.closest('.brand')?.getBoundingClientRect(),caption=tagline?.getBoundingClientRect(),navRect=nav?.getBoundingClientRect(),symbol=mark?.getBoundingClientRect();
    if(!logo||!caption||!navRect||!symbol)throw Error('Missing branded header');
-   return {aligned:Math.abs(search.top+search.height/2-filter.top-filter.height/2)<3,
+   return {filterFits:filter.width>0&&filter.left>=0&&filter.right<=innerWidth+1,
     noOverflow:document.documentElement.scrollWidth<=innerWidth+1,
     brandFits:caption.right<=logo.right+1&&logo.right<=navRect.left+1&&caption.width>0&&caption.left>=symbol.right-1&&Math.abs(symbol.width-symbol.height)<1&&symbol.width>30&&mark.getAttribute('viewBox')==='-4 -4 72 72'&&!!mark.querySelector('circle[cx="50"][cy="14"][fill="#C4A26B"]'),footerAligned:getComputedStyle(footer).alignItems==='center',footerOverflow:footer.scrollWidth>footer.clientWidth+1};
   });
   assert.ok(layout.brandFits,'brand caption fits and does not overlap navigation at '+width+'px');
-  assert.ok(layout.aligned&&layout.noOverflow,'search and filter alignment at '+width+'px');
+  assert.ok(layout.filterFits&&layout.noOverflow,'filter fits without overflow at '+width+'px');
   assert.equal(await footerNav.getByRole('link').count(),5,'five footer links at every viewport');
   assert.equal(await page.locator('.site-footer a[href^="mailto:"]').count(),0);
   assert.ok(layout.footerAligned&&!layout.footerOverflow,'aligned footer without overflow at '+width+'px');
@@ -235,20 +234,7 @@ async function verifyFirstPaint(browser){
   }
  }
  await page.setViewportSize({width:1440,height:900});
- const search=page.getByRole('searchbox',{name:'Cari produk',exact:true});
- await search.click();
- const focusStyle=await search.evaluate(input=>{
-  const wrapper=input.closest('.header-search');
-  const style=getComputedStyle(wrapper);
-  return {inner:getComputedStyle(input).outlineStyle,outer:style.borderColor,radius:style.borderTopLeftRadius};
- });
- assert.equal(focusStyle.inner,'none');
- assert.notEqual(focusStyle.outer,'rgba(0, 0, 0, 0)');
- assert.ok(parseFloat(focusStyle.radius)>0);
- await search.fill('Baju Uji');
- await page.waitForFunction(()=>new URL(location.href).searchParams.get('q')==='Baju Uji');
- assert.equal(await page.locator('.product-grid article').count(),1);
- await search.fill('');await page.waitForFunction(()=>!new URL(location.href).searchParams.get('q'));
+ assert.equal(await page.getByRole('searchbox',{name:'Cari produk',exact:true}).count(),0);
  assert.ok(await page.locator('.catalog.wrap').evaluate(el=>el.getBoundingClientRect().width>=innerWidth-2));
  await page.setViewportSize({width:768,height:1180});
  const gridSwitch=page.locator('.catalog-grid-toggle'),gridColumns=()=>page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
