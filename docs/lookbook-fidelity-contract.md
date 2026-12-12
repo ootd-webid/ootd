@@ -1,13 +1,9 @@
-# Lookbook fidelity and publishing contract (P2)
+# Single primary Lookbook contract
 
-- Original product images are immutable. New previews never overwrite them.
-- Default method: original-preserving composition. Aspect ratio is maintained; no garment reconstruction, no crop, no inferred mask, no external AI API. Neutral matte exists outside the fitted source; the source background is retained. Resampling and WebP encoding are allowed.
-- Cloudflare is optional and manually selected. It may change fabric details. No paid fallback or unattended bulk generation.
-- Both methods require Owner comparison of the actual variant, color, motif, texture, seams, shape and construction before publication. A rejected result must stay private. No approval through a scheduler.
-- Preserve mode has its own 2/day limit, zero API neurons. Cloudflare remains limited to 2 reservations/day; billing status is not inferred from usage estimates. The storage guard remains 750 MB.
-- The two installed Lookbooks are ordered before original photos; never delete existing originals to make room.
-- The canonical Lookbook marker is `Visual AI: Lookbook · ` for legacy compatibility. A previously installed `Lookbook:` label may be normalized only with verified detail and thumbnail paths; this is metadata compatibility, not a new visual certification.
-- Social renditions must exist before eligible future drafts are reconciled. Never change submitted, published, uncertain or remotely acknowledged publications; do not replay posts.
-- Verify complete deployed Edge source files against main, all CI checks, 320/390/768/1440 px review, zero generation on navigation, explicit approval, and actual private storage readback.
-- Keep public storefront styling, two-column mobile layout and current Studio design system; no unrelated redesign.
-- Known limitation: original-preserving mode does not segment opaque clothing or replace its original background. Do not present it as a fully generated premium studio photograph.
+- Generate one new AI cover per active product without a cover, from the original photo in position zero. The existing five-minute scheduler is the sole automatic dispatcher; no hard-coded publication date.
+- Cloudflare FLUX Klein receives a square reference of 512 x 512 (original reference retained privately), and requests a 1024 x 1024 minimal background/lighting edit. Produce WebP 1080 and 360 derivatives, with deterministic editorial-v2 typography, OOTD, Wear Your Values, and ootd.web.id.
+- Auto generation and auto publication are distinct: only Cloudflare jobs claimed by the scheduler, with a conservative pixel/edge fidelity gate passing before branding, may publish without an Owner click. This is a heuristic, not a semantic guarantee. Hold uncertain edits privately for Owner review. Never substitute a non-AI composition and call it AI.
+- The automatic publisher uses a short-lived job ticket and the same verified source revision, hashes, derivative dimensions, capacity, and publication transaction as manual approval; record automatic approval separately, never fabricate an Owner reviewer.
+- Shared daily cap: 5 Cloudflare reservations (manual and automatic combined); preserve mode has a separate 2/day limit. No paid fallback. Retain 750 MB storage admission guard. Cloudflare quota is UTC-based. Do not reset failed reservations to evade the cap. No duplicate automatic attempts on the same product revision.
+- Existing secondary Lookbooks remain in the gallery and archive; do not delete old photos or modify receipts. For future product photo posts, select only the primary Lookbook (position zero), after its rendition is ready. Reconcile only future unsubmitted drafts. Reels, Stories and editorial schedules are unchanged.
+- Verify preview and production deployment, full CI, source/derivative checks and negative authorization tests. Keep existing catalog and Studio design.
