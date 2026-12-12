@@ -33,7 +33,7 @@ class Drive{
  if(!f){const r=await this.call(API+'/files?fields='+fields,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:row.drive_id,name,mimeType:FOLDER,parents:[parent],appProperties:{ootdKey:key}})});f=await r!.json();}
  if(f.trashed||f.mimeType!==FOLDER||f.appProperties?.ootdKey!==key)throw Error('folder_identity_mismatch');
  await this.move(f,row.drive_id,name,parent);if(!row.verified_at)await this.save(key,{verified_at:new Date().toISOString(),mime:FOLDER});return row.drive_id as string;}
- async file(key:string,name:string,parent:string,blob:Blob,product:string,info:Record<string,unknown>={}){
+ async file(key:string,name:string,parent:string,blob:Blob,product:string|null,info:Record<string,unknown>={}){
  const hash=await sha(blob),row=await this.reserve(key,product);let f=await this.get(row.drive_id);
  if(f&&(f.trashed||f.appProperties?.ootdKey!==key||f.mimeType===FOLDER))throw Error('file_identity_mismatch');
  if(['original','converted_original'].includes(row.quality)&&info.quality==='best_available'&&row.verified_at){if(!f||f.sha256Checksum!==row.sha256||String(f.size)!==String(row.bytes))throw Error('original_archive_unavailable');return row;}
@@ -354,6 +354,40 @@ Deno.serve(async req=>{
  if(req.method!=='POST')return response({error:'method'},405);
  const normalize=req.headers.get('x-ootd-archive-action');
  if(normalize){try{return await normalizeArchive(req,normalize);}catch(e){return response({error:safeError(e)},503);}}
+ const backupTicket=req.headers.get('x-ootd-backup-ticket');
+ if(backupTicket!==null){
+  if(req.headers.get('origin')||!uuid(backupTicket))return response({error:'forbidden'},403);
+  const claim=await db.rpc('ootd_db_backup_claim',{run_ticket:backupTicket});
+  if(claim.error)return response({error:'backup_claim_failed'},503);
+  if(!claim.data)return response({state:'idle'});
+  try{
+   const snapshot=claim.data,day=String(snapshot.backup_day);
+   if(snapshot.schema_version!==1||!/^\\d{4}-\\d{2}-\\d{2}$/.test(day))throw Error('backup_schema');
+   const names=['products','categories','product_images','journal_articles','meta_drafts','threads_drafts','media_archive'];
+   const counts:Record<string,number>={};
+   for(const n of names){if(!Array.isArray(snapshot[n]))throw Error('backup_schema');counts[n]=snapshot[n].length;}
+   const blob=new Blob([JSON.stringify(snapshot)],{type:'application/json'});
+   if(!blob.size||blob.size>8*1024*1024)throw Error('backup_size');
+   const hash=await sha(blob),slot=new Date(day+'T00:00:00Z').getUTCDay();
+   const drive=new Drive(await token()),root=await drive.folder('root','OOTD MASTER DATABASE','root');
+   const folder=await drive.folder('backup:db','Database Recovery - 7 Daily Slots',root);
+   const row=await drive.file('backup:db:'+slot,'Recovery '+slot+' - '+day+'.json',folder,blob,null);
+   // Verify bytes by downloading the exact saved file, rather than trusting metadata alone.
+   const saved=await drive.call(API+'/files/'+encodeURIComponent(row.drive_id)+'?alt=media');
+   if(!saved)throw Error('backup_readback');
+   const downloaded=await saved.blob();
+   if(downloaded.size!==blob.size||await sha(downloaded)!==hash)throw Error('backup_checksum');
+   const parsed=JSON.parse(await downloaded.text());
+   if(parsed.backup_day!==day||parsed.restore_mode!=='manual_review_no_automatic_replay')throw Error('backup_readback_schema');
+   const finish=await db.from('ootd_db_backup_runs').update({state:'ready',finished_at:new Date().toISOString(),bytes:blob.size,sha256:hash,counts,error_code:null}).eq('ticket',backupTicket).eq('state','working').select('day').maybeSingle();
+   if(finish.error||!finish.data)throw Error('backup_finish');
+   return response({state:'ready',bytes:blob.size,counts});
+  }catch(e){
+   const code=safeError(e);
+   await db.from('ootd_db_backup_runs').update({state:'failed',finished_at:new Date().toISOString(),error_code:code}).eq('ticket',backupTicket).eq('state','working');
+   return response({error:code},503);
+  }
+ }
  const ticket=req.headers.get('x-ootd-drive-ticket');
  if(ticket){
  if(req.headers.get('origin')||!uuid(ticket))return response({error:'unauthorized'},403);
