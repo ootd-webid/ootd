@@ -4,6 +4,13 @@ import {publicVideo} from '../static/catalog';
 export default function ProductVideo({path,popup=false,onAspectRatio}:{path:string;popup?:boolean;onAspectRatio?:(ratio:number)=>void}){
  const [url,setUrl]=useState(''),[failed,setFailed]=useState(false),[playing,setPlaying]=useState(false),[muted,setMuted]=useState(false),[repeat,setRepeat]=useState(popup),[time,setTime]=useState(0),[duration,setDuration]=useState(0);
  const [loadAttempt,setLoadAttempt]=useState(0);
+ const cacheStarted=useRef('');
+ function cacheLoadedVideo(v:HTMLVideoElement,ended=false){
+  if(!url||url.startsWith('blob:')||cacheStarted.current===url||!Number.isFinite(v.duration)||v.duration<=0||(!ended&&v.currentTime<.5))return;
+  const complete=ended||(v.buffered.length===1&&v.buffered.start(0)<.15&&v.buffered.end(0)>=v.duration-.15);
+  if(!complete)return;cacheStarted.current=url;
+  void import('../lib/video-cache').then(({cacheProductVideo})=>cacheProductVideo(path,url)).catch(()=>{});
+ }
  const player=useRef<HTMLVideoElement>(null),frame=useRef<HTMLDivElement>(null);
  const [controlsVisible,setControlsVisible]=useState(true);
  const hideTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -65,7 +72,7 @@ export default function ProductVideo({path,popup=false,onAspectRatio}:{path:stri
   onFocus={e=>{if(e.target.matches(':focus-visible'))revealControls();}}
   onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))scheduleHide();}}
   onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key===' '||e.key==='Enter')){e.preventDefault();revealControls();}}}>
-  {url&&!failed?<><video ref={player} aria-label="Video produk" playsInline autoPlay={popup} loop={repeat} preload="metadata" src={url} className="product-video" onClick={toggleControls} onLoadedMetadata={e=>syncAspectRatio(e.currentTarget)} onResize={e=>syncAspectRatio(e.currentTarget)} onError={()=>{if(loadAttempt===0){setUrl('');setLoadAttempt(1);}else setFailed(true);}} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)} onVolumeChange={e=>setMuted(e.currentTarget.muted||e.currentTarget.volume===0)} onTimeUpdate={e=>setTime(e.currentTarget.currentTime)} onDurationChange={e=>setDuration(Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:0)}/>
+  {url&&!failed?<><video ref={player} aria-label="Video produk" playsInline autoPlay={popup} loop={repeat} preload="metadata" src={url} className="product-video" onClick={toggleControls} onLoadedMetadata={e=>syncAspectRatio(e.currentTarget)} onResize={e=>syncAspectRatio(e.currentTarget)} onError={()=>{if(loadAttempt===0){setUrl('');setLoadAttempt(1);}else setFailed(true);}} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={e=>{setPlaying(false);cacheLoadedVideo(e.currentTarget,true);}} onVolumeChange={e=>setMuted(e.currentTarget.muted||e.currentTarget.volume===0)} onTimeUpdate={e=>{setTime(e.currentTarget.currentTime);cacheLoadedVideo(e.currentTarget);}} onProgress={e=>cacheLoadedVideo(e.currentTarget)} onDurationChange={e=>setDuration(Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:0)}/>
    <div className="video-controls" role="group" aria-label="Kontrol video">
     {!popup&&<input type="range" className="video-progress" aria-label="Posisi video" min={0} max={duration||1} step={0.1} value={Math.min(time,duration||1)} disabled={!duration} onChange={e=>{const v=player.current;if(v){v.currentTime=Number(e.target.value);setTime(v.currentTime);revealControls();}}}/>}
     <div className="video-control-row">
