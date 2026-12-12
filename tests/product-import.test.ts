@@ -22,7 +22,7 @@ test('import evidence is a bounded source quotation, not invented specifications
  const raw='Rok panjang wanita bengalin semi A-line';
  assert.deepEqual(verifiedImportFacts(raw,['Rok panjang','bengalin','katun','semi A-line','Rp90000']),['Rok panjang','bengalin','semi A-line']);
  assert.deepEqual(verifiedImportFacts('Rok tanpa saku',['saku']),[]);
- assert.equal(importedProduct(raw,{title:'Rok panjang wanita',description:'Rok panjang berbahan katun.',facts:['katun']}).description,'');
+ const fallback=importedProduct(raw,{title:'Rok panjang wanita',description:'Rok panjang berbahan katun.',facts:['katun']});assert.equal(fallback.description_source,'local');assert.equal(fallback.description,'Rok panjang wanita bengalin semi A-line.');assert.doesNotMatch(fallback.description,/katun/);
  assert.ok(importPrompt(raw).includes('slug adalah kode kategori resmi'));
 });
 
@@ -38,4 +38,10 @@ test('price parser allows terminal punctuation but not malformed decimals',()=>{
  assert.equal(importFacts('Sarung Rp137.496, ukuran dewasa').price,137496);
  assert.equal(importFacts('Sarung Rp137.496,50').price,null);
  assert.equal(importFacts('Sarung Rp137.496. - Rp150.000').price,null);
+});
+
+test('local import preserves description, negation, price and link without inventing facts',()=>{
+ const raw='Gamis rayon tanpa saku\nWarna hitam\nHarga: Rp129.000\nhttps://s.shopee.co.id/abc';
+ const result=importedProduct(raw,null);
+ assert.equal(result.description_source,'local');assert.match(result.description,/tanpa saku/);assert.match(result.description,/Warna hitam/);assert.doesNotMatch(result.description,/https|Rp129|Harga:/);assert.equal(result.price,129000);
 });
