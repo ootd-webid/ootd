@@ -203,6 +203,48 @@ async function process(id:string){
 }
 async function apply(id:string){const r=await db.rpc('ootd_cover_apply',{job:id});if(r.error)throw Error('apply_failed');return r.data;}
 async function view(j:any){if(!j)return null;const r=['generated','processing','ready','published','failed'].includes(j.state)?await bucket.createSignedUrl(path(j,1080),300):null;return {id:j.id,state:j.state,model:j.model,fidelity:j.fidelity,error_code:j.error_code,verification_result:j.verification_result,preview:r?.data?.signedUrl??null};}
+
+const previewBucket=db.storage.from('ootd-media-masters');
+const sha256=async(bytes:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(bytes)))).map(b=>b.toString(16).padStart(2,'0')).join('');
+async function freeJob(id:string){const r=await db.from('ootd_free_lookbook_jobs').select('id,product_id,source_id,product_version,state,metrics,error_code,reviewed_by,created_at').eq('id',id).maybeSingle();if(r.error)throw Error('free_job_read');return r.data;}
+async function freeSnapshot(){
+ const r=await db.from('ootd_free_lookbook_jobs').select('id,product_id,source_id,state,error_code,created_at,metrics').order('created_at',{ascending:false}).limit(50);
+ if(r.error)throw Error('free_status');
+ return {jobs:(r.data??[]).map(j=>({id:j.id,product_id:j.product_id,source_id:j.source_id,state:j.state,error_code:j.error_code,created_at:j.created_at,reviewable:j.metrics?.pipeline==='review-v2',hash:j.metrics?.detail_sha256??null}))};
+}
+async function freeSources(product:string){
+ const r=await db.from('product_images').select('id,url,alt,position').eq('product_id',product).order('position');
+ if(r.error)throw Error('free_sources');
+ const eligible=(r.data??[]).filter(i=>i.url===product+'/'+i.id+'-1080.webp'&&!i.alt.startsWith('Visual AI:')&&!i.alt.startsWith('Lookbook:'));
+ const signed=await bucket.createSignedUrls(eligible.map(i=>i.url),300);
+ if(signed.error)throw Error('source_preview');
+ return {sources:eligible.map(i=>({id:i.id,position:i.position,url:signed.data?.find(s=>s.path===i.url)?.signedUrl??null}))};
+}
+async function verifiedPreview(path:string,hash:string){
+ const r=await previewBucket.download(path);if(r.error||!r.data)throw Error('preview_missing');
+ const bytes=new Uint8Array(await r.data.arrayBuffer());if(await sha256(bytes)!==hash)throw Error('preview_changed');return bytes;
+}
+async function storeApproved(target:ReturnType<typeof db.storage.from>,path:string,bytes:Uint8Array,type:string){
+ const result=await target.upload(path,bytes,{contentType:type,cacheControl:'31536000',upsert:false});
+ // Idempotent retry is allowed only when the object is byte-identical.
+ const check=await target.download(path);if(check.error||!check.data||await sha256(new Uint8Array(await check.data.arrayBuffer()))!==await sha256(bytes))throw Error(result.error?'publish_upload':'publish_readback');
+}
+async function publishFree(j:NonNullable<Awaited<ReturnType<typeof freeJob>>>,reviewer:string,expectedHash:string){
+ const m=j.metrics,prefix=j.product_id+'/'+j.id;
+ if(m?.pipeline!=='review-v2'||m.detail_sha256!==expectedHash||!['review','approved'].includes(j.state))return 'not_approved';
+ const original=await download(j.product_id+'/'+j.source_id+'-1080.webp');
+ if(await sha256(original)!==m.source_sha256)return 'stale';
+ const [full,thumb,master]=await Promise.all([verifiedPreview(m.detail_path,m.detail_sha256),verifiedPreview(m.thumbnail_path,m.thumbnail_sha256),verifiedPreview(m.master_path,m.master_sha256)]);
+ const [f,t]=await Promise.all([Image.decode(full),Image.decode(thumb)]);
+ if(f.width!==1080||f.height!==1080||t.width!==360||t.height!==360||!webp(full)||!webp(thumb))return 'invalid_dimensions';
+ const approved=await db.from('ootd_free_lookbook_jobs').update({state:'approved',reviewed_by:reviewer,reviewed_at:new Date().toISOString()}).eq('id',j.id).eq('state',j.state).select('id').maybeSingle();
+ if(approved.error||!approved.data)return 'not_approved';
+ await storeApproved(previewBucket,prefix+'-photo-master',master,m.master_type);
+ await storeApproved(bucket,prefix+'-1080.webp',full,'image/webp');await storeApproved(bucket,prefix+'-360.webp',thumb,'image/webp');
+ const applied=await db.rpc('ootd_free_lookbook_publish',{target_job:j.id,reviewer,expected_hash:expectedHash});
+ if(applied.error)throw Error('publish_failed');return applied.data;
+}
+
 Deno.serve(async(req)=>{
  const origin=req.headers.get('origin')??'',allowed=['https://studio.ootd.web.id','http://127.0.0.1:4173'].includes(origin),headers:Record<string,string>={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
  if(allowed){headers['Access-Control-Allow-Origin']=origin;headers['Access-Control-Allow-Headers']='authorization,apikey,content-type,x-client-info';headers['Access-Control-Allow-Methods']='POST,OPTIONS';}
@@ -224,6 +266,38 @@ Deno.serve(async(req)=>{
  const access=await client.rpc('ootd_studio_access');if(access.error||access.data!==true)return respond(403,{error:'Akses Studio tidak aktif.'});
  const claims=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(claims.aal!=='aal2'){const pref=await client.rpc('ootd_totp_required');if(pref.error||pref.data!==false)return respond(403,{error:'Verifikasi diperlukan.'});}
  const ownerAccess=await client.rpc('ootd_team_owner');if(ownerAccess.error||ownerAccess.data!==true)return respond(403,{error:'Akses Owner diperlukan.'});
+ if(['free_status','free_sources','free_generate','free_preview','free_approve','free_reject'].includes(b.action)){
+  if(b.action==='free_status')return respond(200,await freeSnapshot());
+  if(!uuid(b.product_id))return respond(400,{error:'Produk tidak valid.'});
+  const perm=await client.rpc('ootd_can_edit_product',{target:b.product_id});if(perm.error||perm.data!==true)return respond(403,{error:'Akses edit produk diperlukan.'});
+  if(b.action==='free_sources')return respond(200,await freeSources(b.product_id));
+  if(b.action==='free_generate'){
+   if(!uuid(b.source_id))return respond(400,{error:'Pilih foto referensi asli.'});
+   const reservation=await db.rpc('ootd_free_lookbook_reserve',{target:b.product_id,original:b.source_id});
+   if(reservation.error||!reservation.data)return respond(409,{error:'Kuota harian habis, foto sudah diproses, galeri lengkap, atau job sedang berjalan.'});
+   // One request per reservation; no retry and no paid fallback.
+   const result=await fetch(url+'/functions/v1/ootd-cloudflare-lookbook',{method:'POST',headers:{'Content-Type':'application/json','x-ootd-free-lookbook-ticket':reservation.data},body:'{}',signal:AbortSignal.timeout(110000)});
+   if(!result.ok)return respond(503,{error:'Status generator belum pasti. Segarkan daftar; jangan ulangi otomatis.'});
+   return respond(200,await freeSnapshot());
+  }
+  if(!uuid(b.job_id))return respond(400,{error:'Job tidak valid.'});
+  const j=await freeJob(b.job_id);if(!j||j.product_id!==b.product_id)return respond(404,{error:'Job tidak ditemukan.'});
+  if(b.action==='free_preview'){
+   if(!['review','approved','rejected','published'].includes(j.state)||!j.metrics?.detail_path)return respond(409,{error:'Pratinjau belum tersedia.'});
+   const [source,detail]=await Promise.all([bucket.createSignedUrl(j.product_id+'/'+j.source_id+'-1080.webp',300),previewBucket.createSignedUrl(j.metrics.detail_path,300)]);
+   if(source.error||detail.error)return respond(503,{error:'Pratinjau belum tersedia.'});
+   return respond(200,{source:source.data.signedUrl,result:detail.data.signedUrl,hash:j.metrics.detail_sha256??null});
+  }
+  if(b.action==='free_reject'){
+   const r=await db.from('ootd_free_lookbook_jobs').update({state:'rejected',reviewed_by:data.user.id,reviewed_at:new Date().toISOString(),error_code:'owner_rejected'}).eq('id',j.id).eq('state','review').select('id').maybeSingle();
+   if(r.error||!r.data)return respond(409,{error:'Status hasil berubah. Segarkan.'});
+   return respond(200,await freeSnapshot());
+  }
+  if(b.checked!==true||typeof b.hash!=='string'||!/^([a-f0-9]{64})$/.test(b.hash))return respond(400,{error:'Periksa dan konfirmasi kesesuaian visual terlebih dahulu.'});
+  const result=await publishFree(j,data.user.id,b.hash);
+  if(result!=='published')return respond(409,{error:'Foto belum dapat diterbitkan: '+result+'. Foto asli tetap tersedia.'});
+  return respond(200,await freeSnapshot());
+ }
  if(['cover_status','cover_configure','cover_enqueue','cover_restore','cover_preview'].includes(b.action)){
   const owner=await client.rpc('ootd_team_owner');if(owner.error||owner.data!==true)return respond(403,{error:'Akses Owner diperlukan.'});
   if(b.action==='cover_status')return respond(200,await coverSnapshot());

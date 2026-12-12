@@ -537,3 +537,19 @@
  .studio-redesign :is(.studio-operations,.funnel-studio) .analytics-presets>button{flex:0 1 auto;min-width:0}
  .studio-redesign .funnel-fields{gap:6px}
 }
+
+
+/* Lookbook review: constrain intrinsic widths, including long consent labels. */
+.admin-workspace .cover-workspace{grid-template-columns:minmax(0,1fr);min-width:0}
+.admin-workspace .cover-workspace .panel{min-width:0;max-width:100%;box-sizing:border-box}
+.admin-workspace .cover-workspace .automation-field{grid-template-columns:minmax(0,1fr);min-width:0}
+.admin-workspace .cover-workspace .automation-field select{width:100%;min-width:0;max-width:100%}
+.admin-workspace .cover-purpose-option img{max-width:100%;height:auto!important;aspect-ratio:1;object-fit:contain}
+.admin-workspace .cover-result-preview{grid-template-columns:minmax(0,1fr);justify-items:stretch;min-width:0;max-width:100%}
+.admin-workspace .cover-result-preview>div{min-width:0;max-width:100%}
+.admin-workspace .cover-result-preview figure{margin:0;min-width:0;max-width:100%}
+.admin-workspace .cover-result-preview img{width:100%;max-width:280px;height:auto}
+.admin-workspace .cover-result-preview .check{white-space:normal;align-items:flex-start;overflow-wrap:anywhere;min-width:0}
+.admin-workspace .cover-result-preview .check input{flex:0 0 18px;margin-top:2px}
+.admin-workspace .cover-result-preview .automation-actions .btn{white-space:normal;max-width:100%}
+@media(max-width:420px){.admin-workspace .cover-workspace .panel{padding:12px}.admin-workspace .cover-workspace .cover-automatic{flex-wrap:wrap}.admin-workspace .cover-result-preview .automation-actions{align-items:stretch}.admin-workspace .cover-result-preview .automation-actions .btn{width:100%}}
