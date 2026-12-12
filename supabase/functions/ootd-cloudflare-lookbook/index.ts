@@ -27,7 +27,8 @@ Deno.serve(async(req)=>{
  const j=claim.data;
  let calls=0;
  try{
-  if(!token)throw Error('cloudflare_key_missing');
+  if(!['preserve','cloudflare'].includes(j.mode))throw Error('invalid_mode');
+  if(j.mode==='cloudflare'&&!token)throw Error('cloudflare_key_missing');
   const key=j.product_id+'/'+j.source_id+'-1080.webp';
   const source=await db.storage.from('fashion-images').download(key);
   if(source.error||!source.data||source.data.size>5*1024*1024)throw Error('source_unavailable');
@@ -40,6 +41,22 @@ Deno.serve(async(req)=>{
   await persist(prefix+'reference.png',input,'image/png');
   const context=await db.from('products').select('updated_at,status,deleted_at').eq('id',j.product_id).maybeSingle();
   if(context.error||context.data?.updated_at!==j.product_version||context.data?.status!=='active'||context.data?.deleted_at)throw Error('product_changed');
+  let bytes:Uint8Array;
+  if(j.mode==='preserve'){
+   // Never infer a garment mask from an opaque photo. Preserve the entire source.
+   // Use a neutral matte outside its bounds only, without cropping or repainting.
+   const fitted=Math.min(1,976/Math.max(img.width,img.height));
+   img.resize(Math.max(1,Math.round(img.width*fitted)),Math.max(1,Math.round(img.height*fitted)));
+   const canvas=new Image(1024,1024);
+   const x=Math.floor((1024-img.width)/2),y=Math.floor((1024-img.height)/2);
+   const rgba=canvas.bitmap,src=img.bitmap;
+   for(let i=0;i<rgba.length;i+=4){rgba[i]=245;rgba[i+1]=242;rgba[i+2]=236;rgba[i+3]=255;}
+   for(let row=0;row<img.height;row++)for(let col=0;col<img.width;col++){
+    const p=(row*img.width+col)*4,q=((row+y)*1024+col+x)*4,alpha=src[p+3]/255;
+    for(let c=0;c<3;c++)rgba[q+c]=Math.round(src[p+c]*alpha+rgba[q+c]*(1-alpha));
+   }
+   bytes=await canvas.encode();
+  }else{
   const form=new FormData();
   form.set('prompt','Edit this reference into one premium modest fashion lookbook image. Treat the garment in the reference as the sole product truth. Preserve the actual color, print scale and placement, fabric texture, stitches, buttons, seams, construction, cut, sleeve shape and length exactly. Keep the garment and pose where possible. Do not redraw the garment, move seams, simplify intricate prints or change the original pose. Make the smallest edit possible, restricted to the background and gentle ambient lighting. Neutral warm ivory studio, subtle shadows, full garment visible, realistic fabric. No extra accessories, redesign, recoloring, added text, logos, collage or borders. Do not invent missing garment details. Square photograph.');
   form.set('width','1024');form.set('height','1024');
@@ -47,9 +64,10 @@ Deno.serve(async(req)=>{
   calls=1;
   const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+account+'/ai/run/'+model,{method:'POST',headers:{Authorization:'Bearer '+token},body:form,signal:AbortSignal.timeout(65000)});
   if(!r.ok){await r.body?.cancel().catch(()=>{});throw Error('cloudflare_http_'+r.status);}
-  let bytes:Uint8Array;const ct=r.headers.get('content-type')||'';
+  const ct=r.headers.get('content-type')||'';
   if(ct.startsWith('image/'))bytes=new Uint8Array(await r.arrayBuffer());
   else{const result=await r.json(),b=result.result?.image??result.image;if(typeof b!=='string'||b.length>14000000)throw Error('invalid_output');bytes=Uint8Array.from(atob(b.replace(/^data:image\/[^;]+;base64,/,'')),c=>c.charCodeAt(0));}
+  }
   if(bytes.length<16||bytes.length>10000000)throw Error('invalid_output');
   const output=await Image.decode(bytes);
   if(output.width!==1024||output.height!==1024)throw Error('unexpected_dimensions');
@@ -63,7 +81,7 @@ Deno.serve(async(req)=>{
    const decoded=await Image.decode(b);if(decoded.width!==size||decoded.height!==size)throw Error('invalid_derivative');
    await persist(prefix+name,b,'image/webp');
   }
-  const metrics={pipeline:'review-v2',model,calls,estimated_neurons:140,source_sha256:sourceHash,detail_sha256:await hash(full),thumbnail_sha256:await hash(thumb),master_sha256:await hash(bytes),master_path:masterPath,master_type:rawType,master_bytes:bytes.length,detail_bytes:full.length,thumbnail_bytes:thumb.length,detail_path:prefix+'1080.webp',thumbnail_path:prefix+'360.webp',reference_path:prefix+'reference.png',visual_review_required:true};
+  const metrics={pipeline:'review-v2',mode:j.mode,model:j.mode==='preserve'?'original-pixel-frame-v1':model,calls,estimated_neurons:j.mode==='preserve'?0:140,source_sha256:sourceHash,detail_sha256:await hash(full),thumbnail_sha256:await hash(thumb),master_sha256:await hash(bytes),master_path:masterPath,master_type:rawType,master_bytes:bytes.length,detail_bytes:full.length,thumbnail_bytes:thumb.length,detail_path:prefix+'1080.webp',thumbnail_path:prefix+'360.webp',reference_path:prefix+'reference.png',visual_review_required:true};
   const saved=await db.from('ootd_free_lookbook_jobs').update({state:'review',finished_at:new Date().toISOString(),metrics,error_code:null}).eq('id',j.id).eq('state','generating').select('id').maybeSingle();
   if(saved.error||!saved.data)throw Error('job_write_failed');
   return response(200,{state:'review',id:j.id,calls});
