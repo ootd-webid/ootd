@@ -241,9 +241,9 @@ async function generateJournal(ticket:string,refresh=false){
   const legacyExact=refresh&&q.engine_version!=='2.1';
   const cohort=refresh&&legacyExact?q.products:journalCohort(q.products);
   const products=cohort.map((p:{id:string;name:string;note?:string;category?:string})=>({id:p.id,name:p.name,note:String(p.note??'').slice(0,500),category:p.category}));
-  const recent=(q.recent??[]).slice(0,8).map((r:{title:string;excerpt?:string})=>({title:r.title,excerpt:String(r.excerpt??'').slice(0,100)}));
+  const recent:{title:string;excerpt:string}[]=(q.recent??[]).slice(0,8).map((r:{title:string;excerpt?:string})=>({title:r.title,excerpt:String(r.excerpt??'').slice(0,100)}));
   const exact=refresh;
-  const journalVoice=' Judul dan excerpt harus konkret, natural, tanpa frasa: sesuai kebutuhan, pilihan tepat, rapi dan nyaman, simp el dan elegan, sentuhan elegan, memberi aksen, memberikan kesan elegan, cocok untuk berbagai acara, tampil percaya diri, sebelum menentukan pilihan, tak hanya ... tetapi juga, bukan hanya ... melainkan juga. Seluruh artikel tanpa ajakan beli, cek produk, klik link, checkout atau klaim promosi. Jangan pakai hashtag. '.replace('simp el','simpel');
+  const journalVoice=' Judul dan excerpt harus konkret, natural, tanpa frasa: sesuai kebutuhan, pilihan tepat, rapi dan nyaman, simpel dan elegan, sentuhan elegan, memberi aksen, memberikan kesan elegan, cocok untuk berbagai acara, tampil percaya diri, sebelum menentukan pilihan, tak hanya ... tetapi juga, bukan hanya ... melainkan juga. Seluruh artikel tanpa ajakan beli, cek produk, klik link, checkout atau klaim promosi. Jangan pakai hashtag. ';
   const prompt=journalPrompt(products,recent,seasonalHint(seasonal),exact)+funnelPrompt(plan,false)+journalVoice+(refresh?' Pilih tema yang benar-benar koheren dan sudut berbeda dari versi lama. Gunakan hanya ID yang tersedia.':'');
   const allowedIds=products.map((product:{id:string})=>product.id);
   const fields=['title','excerpt','topic','body','product_ids'];
