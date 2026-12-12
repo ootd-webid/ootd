@@ -693,15 +693,15 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  for(const width of [320,360,390,768,1440]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'sync overflow '+width);await page.screenshot({path:'browser-evidence/automation-sync-'+width+'.png',fullPage:true});}
  await page.setViewportSize({width:360,height:800});
  await page.getByRole('button',{name:'Gambar AI',exact:true}).click();
- await page.getByRole('heading',{name:'Buat gambar produk',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Riwayat cover lama',exact:true}).waitFor();
  const legacyResults=page.locator('.cover-results').filter({has:page.getByRole('heading',{name:'Hasil gambar',exact:true})});
  await legacyResults.locator('.cover-result').first().waitFor();
  assert.equal(await legacyResults.locator('.cover-result').count(),5,'recent legacy results are bounded');
  assert.equal(await page.getByText('fixture-model',{exact:true}).first().isVisible(),false,'technical details stay collapsed');
  const review=page.getByRole('region',{name:'Lookbook Cloudflare'});
  await review.getByRole('button',{name:'Bandingkan foto',exact:true}).waitFor();
- assert.ok(await page.getByRole('button',{name:'Siapkan gambar',exact:true}).isDisabled(),'retired paid generation stays disabled');
- assert.ok(await page.getByRole('switch',{name:'Otomatis membuat cover AI'}).isDisabled(),'retired paid automation stays disabled');
+ assert.equal(await page.getByRole('button',{name:'Siapkan gambar',exact:true}).count(),0,'retired paid generator is removed');
+ assert.equal(await page.getByRole('switch',{name:'Otomatis membuat cover AI'}).count(),0,'retired paid automation is removed');
  assert.ok(await review.getByRole('button',{name:'Buat preview',exact:true}).isDisabled(),'source selection is required');
  assert.equal(await review.getByLabel('Metode',{exact:true}).inputValue(),'preserve','non-generative preservation is default');
  await review.getByLabel('Metode',{exact:true}).selectOption('cloudflare');

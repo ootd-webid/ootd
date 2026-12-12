@@ -175,12 +175,19 @@ async function generateThreads(ticket:string,refresh=false){
   const seasonal=await contentContext(q.slot);
   const commercial=q.style==='soft'||q.style==='direct',plan=readContentPlan(q.content_plan,commercial,q.style==='direct'?'bofu':commercial?'mofu':'tofu');
   const prompt=threadsPrompt(q.style as Style,q.product,q.recent,q.slot,evidence,seasonalHint(seasonal))+funnelPrompt(plan,commercial,commercial?fallbackCategory(String(q.product?.name??''),''):undefined);
+  const schemas={gemini:{type:'OBJECT',properties:{caption:{type:'STRING'},topic:{type:'STRING'}},required:['caption','topic']},openai:{type:'object',additionalProperties:false,properties:{caption:{type:'string'},topic:{type:'string'}},required:['caption','topic']}};
+  const qualityOK=(output:ReturnType<typeof formatThreadsDraft>)=>!hasBureaucraticThreadsVoice(output.caption)&&respectsFunnel(output.caption,plan,commercial)&&(!commercial||supportedCatalogClaims(output.caption.split(/\n\s*#afiliasi\b/i)[0],JSON.stringify(q.product)))&&acceptableContent(output.caption,q.recent);
   async function requestDraft(instruction:string){
-   const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:instruction}]}],generationConfig:{temperature:0.8,maxOutputTokens:500,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})});
+   const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:instruction}]}],generationConfig:{temperature:0.8,maxOutputTokens:500,responseMimeType:'application/json',responseSchema:schemas.gemini,...(thinkingConfig?{thinkingConfig}:{})}})},schemas.openai);
    if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
    const result=await response.json(),raw=result.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
    reason='threads_caption_invalid';
-   const reviewed=await editorialReview(instruction,raw,500);
+   // Keep a complete valid first draft. Repair only when the existing gates reject it.
+   const firstProvider=response.headers.get('x-ootd-ai-provider');
+   if(firstProvider==='groq'||firstProvider==='openai'||firstProvider==='gemini'){
+    try{const first=formatThreadsDraft(parseOutput(raw),q.style,q.affiliate_url);if(qualityOK(first))return {output:first,provider:firstProvider};}catch{/* use structured repair */}
+   }
+   const reviewed=await editorialReview(instruction,raw,500,schemas);
    const output=formatThreadsDraft(parseOutput(reviewed.raw),q.style,q.affiliate_url);
    const provider=reviewed.provider;
    if(provider!=='openai'&&provider!=='gemini'&&provider!=='groq'){reason='provider_missing';throw Error(reason);}
@@ -188,11 +195,11 @@ async function generateThreads(ticket:string,refresh=false){
   }
   let draft:Awaited<ReturnType<typeof requestDraft>>|null=null;
   try{draft=await requestDraft(prompt);}catch(e){if(reason!=='threads_caption_invalid'||!(e instanceof SyntaxError||e instanceof Error&&e.message.startsWith('threads_caption_invalid')))throw e;}
-  if(!draft||hasBureaucraticThreadsVoice(draft.output.caption)||!respectsFunnel(draft.output.caption,plan,commercial)||!acceptableContent(draft.output.caption,q.recent)){
-   draft=await requestDraft(prompt+' Hasil pertama ditolak. JSON harus berisi caption 60–220 karakter dan topic 1–50 karakter, hanya huruf, angka, spasi atau tanda hubung. Tulis ulang dari nol; pertahankan fakta dan tahap funnel.');
+  if(!draft||!qualityOK(draft.output)){
+   draft=await requestDraft(prompt+' Hasil pertama ditolak. JSON harus berisi caption 60–220 karakter tanpa URL, hashtag atau harga, dan topic 1–50 karakter, diawali huruf atau angka, hanya huruf, angka, spasi, ampersand atau tanda hubung. Tulis ulang dari nol; pertahankan fakta dan tahap funnel.');
   }
   const {output,provider}=draft;
-  if(hasBureaucraticThreadsVoice(output.caption)||!respectsFunnel(output.caption,plan,commercial)||(commercial&&!supportedCatalogClaims(output.caption.split(/\n\s*#afiliasi\b/i)[0],JSON.stringify(q.product)))||!acceptableContent(output.caption,q.recent)){reason='threads_quality_rejected';throw Error(reason);}
+  if(!qualityOK(output)){reason='threads_quality_rejected';throw Error(reason);}
   if(refresh)return await refreshFinish(ticket,q.refresh_job,output,provider,null);
   const finished=await admin.rpc('ootd_threads_generation_finish',{run_ticket:ticket,body:output.caption,topic_value:output.topic,ai_provider:provider,reason:null});
   if(finished.error)throw Error('generation_finish_failed');

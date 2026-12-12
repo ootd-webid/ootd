@@ -32,6 +32,7 @@ on:
       - 'supabase/migrations/*_ootd_social_three_day_media_buffer.sql'
       - 'supabase/migrations/*_ootd_threads_video_profile.sql'
       - 'supabase/functions/ootd-social-media/**'
+      - 'supabase/migrations/*_ootd_p2_lookbook_fidelity_modes.sql'
       - 'supabase/migrations/*_ootd_editorial_recovery.sql'
 permissions:
   contents: read
