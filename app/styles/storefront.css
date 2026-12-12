@@ -506,3 +506,5 @@ dialog.catalog-video-dialog{position:fixed;inset:0;margin:auto;--video-ratio:0.5
 /* Fit narrow portrait videos without squeezing the seek track. */
 .catalog-video-panel{container-type:inline-size}
 @container (max-width:245px){.catalog-video-panel .video-control-row{grid-template-columns:32px minmax(0,1fr) 32px 32px;gap:2px}.catalog-video-panel .video-time{display:none}.catalog-video-panel .video-control-row button{width:32px}.catalog-video-panel .video-controls{padding-inline:5px}}
+
+.video-load-status{display:grid;place-items:center;padding:12px;text-align:center}

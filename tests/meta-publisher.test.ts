@@ -27,7 +27,7 @@ test('Instagram does not send a public request until send()',async()=>{
  const {t,calls}=fixture();const p=await prepareMeta(t,'1','2',q,video);
  assert.deepEqual(calls.map(c=>c.path),['2/media','100']);
  assert.equal(calls[0].params.video_url,video[0].url);
- assert.equal(calls[0].params.caption,'Iklan\n\nCek melalui link di bio.');
+ assert.equal(calls[0].params.caption,'Cek melalui link di bio.');
  assert.deepEqual(await p.send(),{state:'published',id:'101'});
  assert.equal(calls[2].path,'2/media_publish');
 });
@@ -53,7 +53,9 @@ test('Instagram rejects unknown container status, bad count and invalid caption 
  t.get=async()=>({status_code:'ERROR'});
  await assert.rejects(()=>prepareMeta(t,'1','2',q,video),/instagram_media_rejected/);
  assert.ok(calls.every(c=>!c.path.endsWith('/media_publish')));
- assert.throws(()=>makeCaption({...q,caption:'No disclosure'}),/missing_disclosure/);
+ assert.equal(makeCaption({...q,caption:'Padukan dengan kulot.'}),'Padukan dengan kulot.');
+ assert.throws(()=>makeCaption({...q,platform:'instagram_feed',content_kind:'photo',caption:'Tanpa penanda'}),/missing_disclosure/);
+ assert.throws(()=>makeCaption({...q,caption:'#afiliasi'}),/invalid_caption/);
  assert.throws(()=>makeCaption({...q,caption:'https://example.com #afiliasi'}),/invalid_caption/);
 });
 test('Facebook feed photo records the actual post ID, not the photo object',async()=>{
@@ -114,7 +116,7 @@ test('shared final caption and topical comment tags obey channel boundaries',asy
  const {t,calls}=fixture();await prepareMeta(t,'1','2',draft,video);
  assert.equal(calls[0].params.caption,makeCaption(draft));
  assert.doesNotMatch(calls[0].params.caption,/#afiliasi/i);
- assert.match(calls[0].params.caption,/^Iklan\n\n/);
+ assert.doesNotMatch(calls[0].params.caption,/^Iklan\b/i);
 });
 
 test('Facebook and Instagram editorial append hashtags matching the fashion topic',()=>{
@@ -137,7 +139,7 @@ test('signed media probe retries network and missing media without sending a pos
 
 test('independent comments preserve exact affiliate URL, disclosure and distinct hashtags',()=>{
  const reel:PublishDraft={platform:'facebook_reels',content_kind:'reels',caption:'Gamis nyaman #afiliasi',affiliate_url:'https://example.invalid/product?a=1',comment_hashtags:['#Gamis','#OOTD']};
- assert.deepEqual(publicationComments(reel),{link:'Iklan\n\nKlik link di bawah 👇\nhttps://example.invalid/product?a=1',hashtags:'#Gamis #OOTD'});
+ assert.deepEqual(publicationComments(reel),{link:'Klik link di bawah 👇\nhttps://example.invalid/product?a=1',hashtags:'#Gamis #OOTD'});
  assert.equal(publicationComments({...reel,affiliate_url:'http://example.invalid'}).link,'');
  assert.equal(publicationComments({...reel,caption:'No disclosure'}).link,'');
  assert.deepEqual(publicationComments({...reel,platform:'instagram_reels'}),{link:'',hashtags:'#Gamis #OOTD'});
@@ -172,6 +174,6 @@ test('commercial wording and compound affiliate tags never reach Meta captions o
  const draft={...q,caption:'Gamis afiliasi #afiliasi #ShopeeAffiliate #KontenAfiliasi #Gamis',comment_hashtags:['#Gamis','#KoleksiGamis','#AfiliasiIndonesia','#AffiliateMarketing']};
  const caption=makeCaption(draft);
  assert.doesNotMatch(caption,/afiliasi|affiliate/i);
- assert.match(caption,/^Iklan\n\n/);
+ assert.doesNotMatch(caption,/^Iklan\b/i);
  assert.equal(metaCommentTags(draft.caption,draft.comment_hashtags),'#KoleksiGamis');
 });

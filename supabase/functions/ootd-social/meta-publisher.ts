@@ -70,7 +70,7 @@ export function publicationComments(q:PublishDraft):{link:string;hashtags:string
  const tags=q.editorial===true?facebookNarrativeHashtags(q.caption):[...metaCommentTags(q.caption,q.comment_hashtags??[]).split(' ').filter(Boolean)];
  const fallback=(q.caption.match(/#[\p{L}\p{N}_]{1,50}/gu)??[]).filter(tag=>!commercialTag(tag));
  const hashtags=(tags.length?tags:fallback.length?fallback:facebookNarrativeHashtags(q.caption)).filter(tag=>!commercialTag(tag));
- const link=q.platform==='facebook_reels'&&/^https:\/\/\S+$/i.test(q.affiliate_url)&&affiliateTag.test(q.caption)?affiliateLabel+'\n\nKlik link di bawah 👇\n'+q.affiliate_url:'';
+ const link=q.platform==='facebook_reels'&&/^https:\/\/\S+$/i.test(q.affiliate_url)?'Klik link di bawah 👇\n'+q.affiliate_url:'';
  return {link,hashtags:[...new Map(hashtags.map(tag=>[tag.toLowerCase(),tag])).values()].slice(0,5).join(' ')};
 }
 export function facebookNarrativeCaption(body:string){return body.trim()+'\n\n'+facebookNarrativeHashtags(body).join(' ');}
@@ -81,8 +81,11 @@ export function makeCaption(q:PublishDraft){
   return facebookNarrativeCaption(cleanPromotionText(body));
  }
  if(!body||body.length>2000||/https?:\/\//i.test(body)||!/^https:\/\//i.test(q.affiliate_url))throw new PublishProblem('invalid_caption');
- if(!affiliateTag.test(body))throw new PublishProblem('missing_disclosure');
- const content=affiliateLabel+'\n\n'+cleanPromotionText(body);
+ const reels=q.platform==='instagram_reels'||q.platform==='facebook_reels';
+ if(!reels&&!affiliateTag.test(body))throw new PublishProblem('missing_disclosure');
+ const clean=cleanPromotionText(body);
+ if(!clean)throw new PublishProblem('invalid_caption');
+ const content=reels?clean:affiliateLabel+'\n\n'+clean;
  const result=q.platform.startsWith('instagram_')?content:content+'\n'+q.affiliate_url;
  if(result.length>(q.platform.startsWith('instagram_')?2200:5000))throw new PublishProblem('caption_too_long');
  return result;
