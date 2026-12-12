@@ -5,6 +5,7 @@ import {productHref} from '../lib/site-paths';
 import {CatalogImage,useCatalogImage} from './catalog-image';
 import {productDetailParagraphs} from '../lib/seo-content';
 import {AffiliateLink} from './attribution';
+import {marketplaceLabels,marketplaces} from '../lib/affiliate-marketplace';
 import {shareProduct} from '../lib/attribution';
 import {recordTraffic} from '../lib/public-edge';
 import type {Product} from '../lib/catalog-types';
@@ -12,9 +13,9 @@ import {stepPhotoIndex} from '../lib/catalog-ui';
 import {Photo,Bookmark,currency} from './product-photo';
 import {DeferredContent} from './deferred-content';
 const ProductVideo=lazy(()=>import('./product-video'));
-const shops:Record<string,string>={shopee:'Shopee',tiktok_shop:'TikTok Shop',tokopedia:'Tokopedia'};
 function Buy({p,detail=false}:{p:Product;detail?:boolean}){
-  return p.status==='soldout'?<button className="btn alt stock-disabled" disabled>Stok habis</button>:<AffiliateLink className="btn" slug={p.slug}>{detail?'Beli di':'Lihat di'} {shops[p.marketplace]}</AffiliateLink>;
+  const available=marketplaces.filter(m=>m===p.marketplace||p.additional_marketplaces?.includes(m));
+  return p.status==='soldout'?<button className="btn alt stock-disabled" disabled>Stok habis</button>:<div className="marketplace-purchase" data-count={available.length}>{available.map(m=><div key={m} className="marketplace-purchase-item"><AffiliateLink className="btn" slug={p.slug} marketplace={m}>{detail?'Beli di':'Lihat di'} {marketplaceLabels[m]}</AffiliateLink></div>)}</div>;
 }
 // A thumbnail shows a real, paused frame. Sign and load only when the tile is near the viewport.
 function VideoThumbnail({product}:{product:Product}){
