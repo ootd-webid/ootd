@@ -66,7 +66,7 @@ jobs:
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-social/scheduled-publisher.ts supabase/functions/ootd-social/threads.ts supabase/functions/ootd-social/threads-oauth.ts supabase/functions/ootd-social/social-oauth.ts supabase/functions/ootd-social/comment-worker.ts supabase/functions/ootd-social/message-worker.ts supabase/functions/ootd-social/message-webhook.ts supabase/functions/ootd-social/index.ts supabase/functions/ootd-drive-archive/index.ts
       - name: Cover, team and media worker Edge typecheck
         if: steps.scope.outputs.docs_only != 'true'
-        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-cover/index.ts supabase/functions/ootd-team/index.ts supabase/functions/ootd-social-media/index.ts
+        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-cover/index.ts supabase/functions/ootd-team/index.ts supabase/functions/ootd-social-media/index.ts supabase/functions/ootd-cloudflare-lookbook/index.ts
       - name: Catalog search Edge typecheck
         if: steps.scope.outputs.docs_only != 'true'
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-search/index.ts
