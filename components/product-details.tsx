@@ -2,7 +2,7 @@
 import {lazy,Suspense,useState,useEffect,useRef} from 'react';
 import {productVideos} from '../lib/media-library';
 import {productHref} from '../lib/site-paths';
-import {CatalogImage,useCatalogImage} from './catalog-image';
+import {CatalogImage,useCatalogImage,warmCatalogPhoto} from './catalog-image';
 import {productDetailParagraphs} from '../lib/seo-content';
 import {AffiliateLink} from './attribution';
 import {marketplaceLabels,marketplaces} from '../lib/affiliate-marketplace';
@@ -35,6 +35,7 @@ export default function Details({p,saved,toggle,related=[],full=false}:{p:Produc
   const [viewerOpen,setViewerOpen]=useState(false);
   const start=useRef(0),viewerStart=useRef<number|null>(null),photoViewer=useRef<HTMLDialogElement>(null),expandButton=useRef<HTMLButtonElement>(null);
   const showingVideo=videos[index-videoIndex];
+  useEffect(()=>{if(showingVideo)return;const connection=(navigator as Navigator&{connection?:{saveData?:boolean;effectiveType?:string}}).connection;if(connection?.saveData||/2g/.test(connection?.effectiveType??''))return;const adjacent=[index+1,index-1,index+2].map(i=>p.product_images[i]).filter(Boolean).slice(0,2);const timer=setTimeout(()=>{void Promise.allSettled(adjacent.map(image=>warmCatalogPhoto('/foto/'+image.id)));},150);return()=>clearTimeout(timer);},[p.product_images,index,showingVideo]);
   function movePhoto(direction:-1|1){setIndex(i=>stepPhotoIndex(i,videoIndex,direction));}
   function openPhotoViewer(){
     if(!p.product_images[index]||!photoViewer.current||photoViewer.current.open)return;
@@ -45,13 +46,14 @@ export default function Details({p,saved,toggle,related=[],full=false}:{p:Produc
       {showingVideo?<DeferredContent><Suspense fallback={<p role="status">Memuat video…</p>}><ProductVideo key={showingVideo} path={showingVideo}/></Suspense></DeferredContent>:<div onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{
         const delta=e.changedTouches[0].clientX-start.current;
         if(Math.abs(delta)>40){setIndex(i=>Math.max(0,Math.min(total-1,i+(delta<0?1:-1))));}
-      }}><Photo p={p} index={index} priority={full&&index===0}/></div>}
+      }}><Photo p={p} index={index} priority smooth/></div>}
+      {!showingVideo&&videoIndex>1&&<><button type="button" className="gallery-step gallery-prev" aria-label="Geser foto sebelumnya" disabled={index===0} onClick={()=>setIndex(i=>Math.max(0,i-1))}>‹</button><button type="button" className="gallery-step gallery-next" aria-label="Geser foto berikutnya" disabled={index>=videoIndex-1} onClick={()=>setIndex(i=>Math.min(videoIndex-1,i+1))}>›</button></>}
       {!showingVideo&&p.product_images[index]&&<button type="button" ref={expandButton} className="detail-photo-expand" aria-label="Lihat foto layar penuh" title="Lihat foto layar penuh" onClick={openPhotoViewer}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button>}
     </div>
     <dialog ref={photoViewer} className="photo-viewer" aria-label={'Galeri foto '+p.name} onCancel={e=>e.stopPropagation()} onClose={e=>{e.stopPropagation();setViewerOpen(false);expandButton.current?.focus({preventScroll:true});}} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();movePhoto(e.key==='ArrowLeft'?-1:1);}}}>
       <header className="photo-viewer-header"><span className="photo-viewer-title">{p.name}</span><button type="button" className="photo-viewer-button" aria-label="Tutup layar penuh" title="Tutup layar penuh" onClick={()=>photoViewer.current?.close()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
       <div className="photo-viewer-image" onTouchStart={e=>{viewerStart.current=e.touches.length===1?e.touches[0].clientX:null;}} onTouchCancel={()=>{viewerStart.current=null;}} onTouchEnd={e=>{if(viewerStart.current===null)return;const delta=e.changedTouches[0].clientX-viewerStart.current;viewerStart.current=null;if(Math.abs(delta)>45)movePhoto(delta<0?1:-1);}}>
-        {viewerOpen&&p.product_images[index]&&<Photo p={p} index={index} priority/>}
+        {viewerOpen&&p.product_images[index]&&<Photo p={p} index={index} priority smooth/>}
       </div>
       <footer className="photo-viewer-controls">
         {videoIndex>1&&<button type="button" className="photo-viewer-button" aria-label="Foto sebelumnya" onClick={()=>movePhoto(-1)}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>}
