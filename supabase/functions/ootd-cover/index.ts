@@ -32,7 +32,8 @@ async function freeSnapshot(){
 async function freeSources(product:string){
  const r=await db.from('product_images').select('id,url,alt,position').eq('product_id',product).order('position');
  if(r.error)throw Error('free_sources');
- const eligible=(r.data??[]).filter(i=>i.url===product+'/'+i.id+'-1080.webp'&&!i.alt.startsWith('Visual AI:')&&!i.alt.startsWith('Lookbook:'));
+ const eligible=(r.data??[]).filter(i=>i.url===product+'/'+i.id+'-1080.webp'&&!String(i.alt??'').startsWith('Visual AI:')&&!String(i.alt??'').startsWith('Lookbook:'));
+ if(!eligible.length)return {sources:[]};
  const signed=await bucket.createSignedUrls(eligible.map(i=>i.url),300);
  if(signed.error)throw Error('source_preview');
  return {sources:eligible.map(i=>({id:i.id,position:i.position,url:signed.data?.find(s=>s.path===i.url)?.signedUrl??null}))};
@@ -50,13 +51,16 @@ async function publishFree(j:NonNullable<Awaited<ReturnType<typeof freeJob>>>,re
  const m=j.metrics,prefix=j.product_id+'/'+j.id;
  if(m?.mode==='preserve'&&(m.calls!==0||m.estimated_neurons!==0))return 'invalid_pipeline';
  if(m?.pipeline!=='review-v2'||m.detail_sha256!==expectedHash||!['review','approved'].includes(j.state))return 'not_approved';
+ const version=await db.rpc('ootd_free_lookbook_source_version',{target_job:j.id});
+ if(version.error||!version.data?.id||!version.data?.updated_at)return 'stale';
  const original=await download(j.product_id+'/'+j.source_id+'-1080.webp');
  if(await sha256(original)!==m.source_sha256)return 'stale';
  const [full,thumb,master]=await Promise.all([verifiedPreview(m.detail_path,m.detail_sha256),verifiedPreview(m.thumbnail_path,m.thumbnail_sha256),verifiedPreview(m.master_path,m.master_sha256)]);
  const [f,t]=await Promise.all([Image.decode(full),Image.decode(thumb)]);
  if(f.width!==1080||f.height!==1080||t.width!==360||t.height!==360||!webp(full)||!webp(thumb))return 'invalid_dimensions';
- const approved=await db.from('ootd_free_lookbook_jobs').update({state:'approved',reviewed_by:reviewer,reviewed_at:new Date().toISOString()}).eq('id',j.id).eq('state',j.state).select('id').maybeSingle();
- if(approved.error||!approved.data)return 'not_approved';
+ const approved=await db.rpc('ootd_free_lookbook_preflight',{target_job:j.id,reviewer,expected_hash:expectedHash,source_object:version.data.id,source_version:version.data.updated_at});
+ if(approved.error)throw Error('approval_preflight_failed');
+ if(approved.data!=='approved')return String(approved.data??'not_approved');
  await storeApproved(previewBucket,prefix+'-photo-master',master,m.master_type);
  await storeApproved(bucket,prefix+'-1080.webp',full,'image/webp');await storeApproved(bucket,prefix+'-360.webp',thumb,'image/webp');
  const applied=await db.rpc('ootd_free_lookbook_publish',{target_job:j.id,reviewer,expected_hash:expectedHash});
