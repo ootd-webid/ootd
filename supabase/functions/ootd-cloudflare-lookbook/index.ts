@@ -43,7 +43,7 @@ Deno.serve(async(req)=>{
   const form=new FormData();
   form.set('prompt','Edit this reference into one premium modest fashion lookbook image. Treat the garment in the reference as the sole product truth. Preserve the actual color, print scale and placement, fabric texture, stitches, buttons, seams, construction, cut, sleeve shape and length exactly. Keep the garment and pose where possible. Do not redraw the garment, move seams, simplify intricate prints or change the original pose. Make the smallest edit possible, restricted to the background and gentle ambient lighting. Neutral warm ivory studio, subtle shadows, full garment visible, realistic fabric. No extra accessories, redesign, recoloring, added text, logos, collage or borders. Do not invent missing garment details. Square photograph.');
   form.set('width','1024');form.set('height','1024');
-  form.set('input_image_0',new Blob([input],{type:'image/png'}),'reference.png');
+  form.set('input_image_0',new Blob([new Uint8Array(input)],{type:'image/png'}),'reference.png');
   calls=1;
   const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+account+'/ai/run/'+model,{method:'POST',headers:{Authorization:'Bearer '+token},body:form,signal:AbortSignal.timeout(65000)});
   if(!r.ok){await r.body?.cancel().catch(()=>{});throw Error('cloudflare_http_'+r.status);}
