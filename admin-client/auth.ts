@@ -11,20 +11,20 @@ export const adminStorageKey='ootd-studio-auth-v1';
 const volatileStorage=new Map<string,string>();
 const read=(kind:'sessionStorage'|'localStorage',k:string)=>{try{return window[kind].getItem(k);}catch{return null;}};
 const remove=(kind:'sessionStorage'|'localStorage',k:string)=>{try{window[kind].removeItem(k);}catch{}};
-let remember=typeof window!=='undefined'&&onlineMode&&allowedAdminOrigin(location.origin)&&!!read('localStorage',adminStorageKey);
+let remember=typeof window!=='undefined'&&onlineMode&&allowedAdminOrigin(location.origin)&&!read('sessionStorage',adminStorageKey)&&!!read('localStorage',adminStorageKey);
 const adminStorage={
- getItem(k:string){return (remember?read('localStorage',k):read('sessionStorage',k))??volatileStorage.get(k)??null;},
+ getItem(k:string){return volatileStorage.get(k)??(remember?read('localStorage',k):read('sessionStorage',k))??null;},
  setItem(k:string,v:string){
   const primary=remember?'localStorage':'sessionStorage';
-  try{window[primary].setItem(k,v);volatileStorage.delete(k);remove(remember?'sessionStorage':'localStorage',k);}
+  try{window[primary].setItem(k,v);volatileStorage.delete(k);if(remember)remove('sessionStorage',k);}
   catch{
    if(remember){remember=false;remove('localStorage',k);try{window.sessionStorage.setItem(k,v);volatileStorage.delete(k);return;}catch{}}
    volatileStorage.set(k,v);
   }
  },
- removeItem(k:string){volatileStorage.delete(k);remove('sessionStorage',k);remove('localStorage',k);}
+ removeItem(k:string){volatileStorage.delete(k);remove(remember?'localStorage':'sessionStorage',k);}
 };
-export function clearAdminStorage(){for(const suffix of ['', '-code-verifier','-user'])adminStorage.removeItem(adminStorageKey+suffix);remember=false;}
+export function clearAdminStorage(){for(const suffix of ['', '-code-verifier','-user']){const k=adminStorageKey+suffix;volatileStorage.delete(k);remove('sessionStorage',k);remove('localStorage',k);}remember=false;}
 export const sb=typeof window!=='undefined'&&allowedAdminOrigin(location.origin)&&url&&key?createClient(url,key,{auth:{storage:adminStorage,storageKey:adminStorageKey,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}}):null;
 // Separate anonymous client: never inherits a Studio session or privileged token.
 export const publicStudio=typeof window!=='undefined'&&onlineMode&&allowedAdminOrigin(location.origin)&&url&&key?createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'ootd-studio-public-review'}}):null;
@@ -91,7 +91,7 @@ export async function signIn(email:string,password:string,rememberDevice=false){
   if(r.data.session)await sb.auth.signOut({scope:'local'});
   throw Error(r.error?.status===429?'Terlalu banyak percobaan. Coba lagi nanti.':'Email atau kata sandi salah.');
  }
- return checkAdmin();
+ // The UI restores via the full server-side verification flow before mounting the dashboard.
 }
 export async function requireAdmin(){
  if(!sb||await checkAdmin()!=='ready')throw Error('Sesi administrator yang sah diperlukan.');
