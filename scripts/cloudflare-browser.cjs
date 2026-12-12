@@ -721,9 +721,9 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.equal(await page.getByRole('button',{name:'Siapkan gambar',exact:true}).count(),0,'retired paid generator is removed');
  assert.equal(await page.getByRole('switch',{name:'Otomatis membuat cover AI'}).count(),0,'retired paid automation is removed');
  assert.ok(await review.getByRole('button',{name:'Buat preview',exact:true}).isDisabled(),'source selection is required');
- assert.equal(await review.getByLabel('Metode',{exact:true}).inputValue(),'preserve','non-generative preservation is default');
+ assert.equal(await review.getByLabel('Metode',{exact:true}).inputValue(),'cloudflare','AI is the default manual method');
  await review.getByLabel('Metode',{exact:true}).selectOption('cloudflare');
- await review.getByText('Eksperimen edit latar dan pencahayaan.',{exact:false}).waitFor();
+ await review.getByText('Edit latar dan pencahayaan dengan AI.',{exact:false}).waitFor();
  await review.getByLabel('Metode',{exact:true}).selectOption('preserve');
  await review.getByText('Komposisi persegi dengan ruang netral',{exact:false}).waitFor();
  await review.getByRole('radio').first().check();
