@@ -208,9 +208,9 @@ const previewBucket=db.storage.from('ootd-media-masters');
 const sha256=async(bytes:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(bytes)))).map(b=>b.toString(16).padStart(2,'0')).join('');
 async function freeJob(id:string){const r=await db.from('ootd_free_lookbook_jobs').select('id,product_id,source_id,product_version,state,metrics,error_code,reviewed_by,created_at').eq('id',id).maybeSingle();if(r.error)throw Error('free_job_read');return r.data;}
 async function freeSnapshot(){
- const r=await db.from('ootd_free_lookbook_jobs').select('id,product_id,source_id,state,error_code,created_at,metrics').order('created_at',{ascending:false}).limit(50);
+ const r=await db.from('ootd_free_lookbook_jobs').select('id,product_id,source_id,state,error_code,created_at,metrics,mode').order('created_at',{ascending:false}).limit(50);
  if(r.error)throw Error('free_status');
- return {jobs:(r.data??[]).map(j=>({id:j.id,product_id:j.product_id,source_id:j.source_id,state:j.state,error_code:j.error_code,created_at:j.created_at,reviewable:j.metrics?.pipeline==='review-v2',hash:j.metrics?.detail_sha256??null}))};
+ return {jobs:(r.data??[]).map(j=>({id:j.id,product_id:j.product_id,source_id:j.source_id,state:j.state,error_code:j.error_code,created_at:j.created_at,mode:j.mode,reviewable:j.metrics?.pipeline==='review-v2',hash:j.metrics?.detail_sha256??null}))};
 }
 async function freeSources(product:string){
  const r=await db.from('product_images').select('id,url,alt,position').eq('product_id',product).order('position');
@@ -231,6 +231,7 @@ async function storeApproved(target:ReturnType<typeof db.storage.from>,path:stri
 }
 async function publishFree(j:NonNullable<Awaited<ReturnType<typeof freeJob>>>,reviewer:string,expectedHash:string){
  const m=j.metrics,prefix=j.product_id+'/'+j.id;
+ if(m?.mode==='preserve'&&(m.calls!==0||m.estimated_neurons!==0))return 'invalid_pipeline';
  if(m?.pipeline!=='review-v2'||m.detail_sha256!==expectedHash||!['review','approved'].includes(j.state))return 'not_approved';
  const original=await download(j.product_id+'/'+j.source_id+'-1080.webp');
  if(await sha256(original)!==m.source_sha256)return 'stale';
@@ -273,7 +274,8 @@ Deno.serve(async(req)=>{
   if(b.action==='free_sources')return respond(200,await freeSources(b.product_id));
   if(b.action==='free_generate'){
    if(!uuid(b.source_id))return respond(400,{error:'Pilih foto referensi asli.'});
-   const reservation=await db.rpc('ootd_free_lookbook_reserve',{target:b.product_id,original:b.source_id});
+   const mode=b.mode??'preserve';if(!['preserve','cloudflare'].includes(mode))return respond(400,{error:'Mode gambar tidak valid.'});
+   const reservation=await db.rpc('ootd_free_lookbook_reserve',{target:b.product_id,original:b.source_id,render_mode:mode});
    if(reservation.error||!reservation.data)return respond(409,{error:'Kuota harian habis, foto sudah diproses, galeri lengkap, atau job sedang berjalan.'});
    // One request per reservation; no retry and no paid fallback.
    const result=await fetch(url+'/functions/v1/ootd-cloudflare-lookbook',{method:'POST',headers:{'Content-Type':'application/json','x-ootd-free-lookbook-ticket':reservation.data},body:'{}',signal:AbortSignal.timeout(110000)});
