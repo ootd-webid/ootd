@@ -325,10 +325,13 @@ async function runStages(stages){
  return failed;
 }
 async function renditionRun(){
- let ready=0,failed=0;
- for(let i=0;i<8;i++){
+ // Photos are small and fast; drain a bounded larger batch without increasing polling.
+ // Check the deadline BEFORE taking a lease; preserve the original video count ceiling.
+ let ready=0,failed=0,videos=0;const started=Date.now();
+ for(let i=0;i<24&&videos<8&&Date.now()-started<6*60*1000;i++){
   const {job}=await call('claim');
   if(!job)break;
+  if(job.purpose!=='feed')videos++;
   const headers={'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease};
   const dir=await mkdtemp(join(tmpdir(),'ootd-social-'));
   try{
