@@ -1,5 +1,5 @@
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const hosts:Record<string,string[]>={shopee:['shopee.co.id','s.shopee.co.id','shope.ee'],tokopedia:['tokopedia.com','www.tokopedia.com','tk.tokopedia.com','tokopedia.link'],tiktok_shop:['shop.tiktok.com','vt.tiktok.com','vm.tiktok.com','www.tiktok.com']};
+const hosts:Record<string,string[]>={lazada:['lazada.co.id','www.lazada.co.id','s.lazada.co.id','lzd.co'],shopee:['shopee.co.id','s.shopee.co.id','shope.ee'],tokopedia:['tokopedia.com','www.tokopedia.com','tk.tokopedia.com','tokopedia.link'],tiktok_shop:['shop.tiktok.com','vt.tiktok.com','vm.tiktok.com','www.tiktok.com']};
 export function validDestination(value:string,market:string){
  try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&u.pathname.length>1&&Object.hasOwn(hosts,market)&&hosts[market].includes(u.hostname);}catch{return false;}
 }
@@ -35,7 +35,7 @@ export type Backend={
  traffic?(kind:'view'|'click',slug:string|null,source:string):Promise<boolean>;
  photo(id:string):Promise<{product_id:string;url:string}|null>;
  cover(id:string):Promise<boolean>;
- product(slug:string):Promise<{affiliate_url:string;marketplace:string}|null>;
+ product(slug:string):Promise<{affiliate_url:string;marketplace:string;marketplace_links?:Record<string,string>}|null>;
  sign(path:string,seconds:number):Promise<string|null>;
  seo?(offset:number,slug?:string):Promise<{slug:string;name?:string;note?:string;product_images?:{id:string;position:number}[]}[]>;
  journal?(mode:'list'|'article'|'sitemap',offset:number,slug?:string):Promise<{id?:string;slug:string;title?:string;excerpt?:string;topic?:string;product_ids?:string[];published_at?:string;updated_at?:string;body?:string;ootd_journal_audio_jobs?:{state:string;duration_seconds:number;article_revision:number}[]}[]>;
@@ -121,7 +121,11 @@ export function handler(key:string,backend:Backend){
    if(action==='go'){
     if(!/^[a-z0-9][a-z0-9-]{0,250}$/i.test(id))return json(404,{error:'Tidak ditemukan'});
     const p=await backend.product(id);
-    return p&&validDestination(p.affiliate_url,p.marketplace)?json(200,{url:p.affiliate_url}):json(404,{error:'Produk tidak tersedia'});
+    const market=u.searchParams.get('marketplace');
+    if([...u.searchParams.keys()].some(k=>k!=='marketplace')||u.searchParams.getAll('marketplace').length>1||(market!==null&&!Object.hasOwn(hosts,market)))return json(400,{error:'Marketplace tidak valid'});
+    const selected=market??p?.marketplace??'';
+    const destination=p&&(selected===p.marketplace?p.affiliate_url:p.marketplace_links?.[selected]);
+    return typeof destination==='string'&&validDestination(destination,selected)?json(200,{url:destination}):json(404,{error:'Produk tidak tersedia'});
    }
    return json(404,{error:'Tidak ditemukan'});
   }catch{return json(503,{error:'Layanan sementara tidak tersedia'});}
