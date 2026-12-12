@@ -362,7 +362,7 @@ Deno.serve(async req=>{
   if(!claim.data)return response({state:'idle'});
   try{
    const snapshot=claim.data,day=String(snapshot.backup_day);
-   if(snapshot.schema_version!==1||!/^\\d{4}-\\d{2}-\\d{2}$/.test(day))throw Error('backup_schema');
+   if(snapshot.schema_version!==1||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day))throw Error('backup_schema');
    const names=['products','categories','product_images','journal_articles','meta_drafts','threads_drafts','media_archive'];
    const counts:Record<string,number>={};
    for(const n of names){if(!Array.isArray(snapshot[n]))throw Error('backup_schema');counts[n]=snapshot[n].length;}
