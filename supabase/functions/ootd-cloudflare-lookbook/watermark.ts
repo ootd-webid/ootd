@@ -1,4 +1,9 @@
-import {Image} from 'npm:imagescript@3.20.3';
+type BitmapImage={
+ width:number;
+ height:number;
+ bitmap:Uint8Array|Uint8ClampedArray;
+ resize(width:number,height:number):unknown;
+};
 
 const glyphs:Record<string,string>={
  O:'0e11111111110e',T:'1f040404040404',D:'1e11111111111e',W:'1111111515150a',Y:'11110a04040404',V:'11111111110a04',
@@ -7,7 +12,7 @@ const glyphs:Record<string,string>={
  w:'0000111115150a',d:'01010d1311110f',b:'10101e1111111e','-':'0000001f000000','.':'00000000000c0c',' ':'00000000000000'
 };
 
-function line(image:Image,text:string,top:number,scale:number,color:readonly number[]){
+function line(image:BitmapImage,text:string,top:number,scale:number,color:readonly number[]){
  const left=Math.floor((image.width-(text.length*6-1)*scale)/2);
  for(const [index,char] of Array.from(text).entries()){
   const rows=glyphs[char];
@@ -25,8 +30,8 @@ function line(image:Image,text:string,top:number,scale:number,color:readonly num
  }
 }
 
-export function brandLookbook(photo:Image){
- const image=new Image(1024,1024);
+export function brandLookbook<T extends BitmapImage>(photo:T,create:(width:number,height:number)=>T){
+ const image=create(1024,1024);
  const size=908,left=(1024-size)/2;
  photo.resize(size,size);
  for(let y=0;y<1024;y++)for(let x=0;x<1024;x++){
@@ -41,9 +46,9 @@ export function brandLookbook(photo:Image){
  return image;
 }
 
-export function squareReference(photo:Image){
+export function squareReference<T extends BitmapImage>(photo:T,create:(width:number,height:number)=>T){
  if(photo.width===1024&&photo.height===1024)return photo;
- const image=new Image(1024,1024);
+ const image=create(1024,1024);
  const left=Math.floor((image.width-photo.width)/2),top=Math.floor((image.height-photo.height)/2);
  for(let y=0;y<1024;y++)for(let x=0;x<1024;x++){
   const target=(y*1024+x)*4;

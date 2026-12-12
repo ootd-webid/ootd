@@ -7,6 +7,7 @@ const db=createClient(env('SUPABASE_URL'),named('SUPABASE_SECRET_KEYS')||env('SU
 const token=env('Cloudflare_API Key').trim()||env('Cloudflare_API_Key').trim()||env('CLOUDFLARE_AI_API_TOKEN').trim();
 const account='85c6056f581dda2e0bc9369bbf465dbe';
 const model='@cf/black-forest-labs/flux-2-klein-4b';
+const createImage=(width:number,height:number)=>new Image(width,height);
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 const response=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 const masters=db.storage.from('ootd-media-masters');
@@ -61,7 +62,7 @@ Deno.serve(async(req)=>{
   const form=new FormData();
   form.set('prompt','Edit this reference into one premium modest fashion lookbook image. Treat the product in the reference as the sole product truth, including bags and accessories. Preserve its shape, hardware, straps, closures, logos, finish and materials. Preserve the actual color, print scale and placement, fabric texture, stitches, buttons, seams, construction, cut, sleeve shape and length exactly. Keep the garment and pose where possible. Do not redraw the garment, move seams, simplify intricate prints or change the original pose. Make the smallest edit possible, restricted to the background and gentle ambient lighting. Neutral warm ivory studio, subtle shadows, full garment visible, realistic fabric. No extra accessories, redesign, recoloring, added text, logos, collage or borders. Do not invent missing garment details. Square photograph.');
   form.set('width','1024');form.set('height','1024');
-  const squareInput=img.width===1024&&img.height===1024?input:await squareReference(img).encode();
+  const squareInput=img.width===1024&&img.height===1024?input:await squareReference(img,createImage).encode();
   form.set('input_image_0',new Blob([new Uint8Array(squareInput)],{type:'image/png'}),'reference.png');
   calls=1;
   const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+account+'/ai/run/'+model,{method:'POST',headers:{Authorization:'Bearer '+token},body:form,signal:AbortSignal.timeout(65000)});
@@ -77,7 +78,7 @@ Deno.serve(async(req)=>{
   if(bytes.length<16||bytes.length>10000000)throw Error('invalid_output');
   const decodedOutput=await Image.decode(bytes);
   if(decodedOutput.width!==1024||decodedOutput.height!==1024)throw Error('unexpected_dimensions');
-  const output=brandLookbook(decodedOutput);
+  const output=brandLookbook(decodedOutput,createImage);
   bytes=new Uint8Array(await output.encode());
   const rawType='image/png';
   const masterPath=prefix+'master.png';
