@@ -16,7 +16,7 @@ import {marketData,emptyMarketData} from './market-data.ts';
 import {facebookEditorialPrompt,parseFacebookEditorial,editorialFallback} from './facebook-editorial.ts';
 import {threadsPrompt,hasBureaucraticThreadsVoice,formatThreadsDraft,type Style} from './threads-strategy.ts';
 import {eligibleInsightEvidence} from './threads-insights-evidence.ts';
-import {routeAI,openaiModel} from './provider.ts';
+import {routeGroq} from './free-provider.ts';
 import {resolveShopeeProduct} from './market-web.ts';
 import {geminiMarketPayload,parseGeminiMarket} from './market-gemini.ts';
 import {researchTrend} from './trend-web.ts';
@@ -25,11 +25,12 @@ const env=(name:string)=>Deno.env.get(name)||'';
 function named(name:string){try{return JSON.parse(env(name)).default||'';}catch{return '';}}
 const url=env('SUPABASE_URL'),key=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
 const geminiNames=['GEMINI_API_KEY','GeminiAPI OOTD','GeminiAPI_OOTD','GEMINIAPI_OOTD','GEMINI_API_OOTD','GOOGLE_AI_API_KEY','GOOGLE_API_KEY'];
-const gemini=geminiNames.map(name=>{try{return env(name).trim();}catch{return '';}}).find(Boolean)||'';
+const gemini:string=''; // Direct Gemini usage is disabled until its free billing status is confirmed.
 // Log only configuration presence, never names selected, values, tokens or product data.
-const openai=['OOTD APIGPT','OOTD_APIGPT','OPENAI_API_KEY'].map(name=>{try{return env(name).trim();}catch{return '';}}).find(Boolean)||'';
-const aiConfigured=Boolean(openai||gemini);
-console.info('ootd-caption config: openai_configured='+Boolean(openai)+' gemini_configured='+Boolean(gemini));
+const openai:string=''; // Legacy trend retrieval must not use a paid key.
+const groq=['Groq_ApiKey','GROQ_API_KEY','GROQ_APIKEY','Groq API Key'].map(name=>{try{return env(name).trim();}catch{return '';}}).find(Boolean)||'';
+const aiConfigured=Boolean(groq);
+console.info('ootd-caption config: groq_configured='+Boolean(groq)+' free_only=true');
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const admin=createClient(url,secret,opts);
 const allowed=new Set(['https://studio.ootd.web.id','http://127.0.0.1:4173']);
@@ -48,7 +49,7 @@ async function geminiFetch(input:string,init:RequestInit){
 }
 async function aiFetch(input:string,init:RequestInit,responseSchema?:Record<string,unknown>){
  const task={...JSON.parse(String(init.body)),responseSchema};
- return routeAI(task,{openaiKey:openai,geminiConfigured:Boolean(gemini),fetcher:fetch,gemini:()=>geminiFetch(input,{...init,signal:AbortSignal.timeout(18000)}),log:event=>console.info('ootd-caption: '+event)});
+ return routeGroq(task,{key:groq,fetcher:fetch,take:async()=>{const r=await admin.rpc('ootd_groq_take');return !r.error&&r.data===true;},log:event=>console.info('ootd-caption: '+event)});
 }
 class AIQuotaError extends Error{constructor(){super('Batas resmi penyedia AI tercapai (429). Coba kembali setelah kuota tersedia.');}}
 async function model(){return await (modelPromise??=findModel().catch(e=>{modelPromise=undefined;throw e;}));}
@@ -69,7 +70,7 @@ async function editorialReview(prompt:string,raw:string,maxTokens:number,schemas
  if(data.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','RECITATION','MAX_TOKENS'].includes(candidate?.finishReason))throw Error('editorial_review_rejected');
  const result=candidate?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
  const provider=response.headers.get('x-ootd-ai-provider');
- if(provider!=='openai'&&provider!=='gemini')throw Error('provider_missing');
+ if(provider!=='openai'&&provider!=='gemini'&&provider!=='groq')throw Error('provider_missing');
  return {raw:result,provider};
 }
 async function contentContext(slot:unknown=Date.now()):Promise<Context|null>{try{const r=await admin.rpc('ootd_content_context',{for_day:wibDay(slot)});return r.error?null:r.data as Context;}catch{return null;}}
@@ -117,7 +118,7 @@ async function generateScheduledCaption(ticket:string,refresh=false){
   const generated=await generate(platform,q.product,recent,seasonalHint(seasonal,category||'unclassified'),0,keywords.phraseTags,q.content_plan,category);
   reason='caption_validation_failed';
   const output=formatCaption(platform,generated.value,tag||platform==='instagram'?tags:selectContextTag(tags,keywords.phraseTags,generated.value?.hashtag_candidates));
-  if(output.text.length>1800||!supportedCatalogClaims(output.text.replace(/#[\p{L}\p{N}_]+/gu,''),JSON.stringify(q.product))||!respectsFunnel(output.text,generated.plan,true)||!acceptableContent(output.text,recent)||repeatedOpening(output.text,recent)||!['openai','gemini'].includes(generated.provider??''))throw Error(reason);
+  if(output.text.length>1800||!supportedCatalogClaims(output.text.replace(/#[\p{L}\p{N}_]+/gu,''),JSON.stringify(q.product))||!respectsFunnel(output.text,generated.plan,true)||!acceptableContent(output.text,recent)||repeatedOpening(output.text,recent)||!['openai','gemini','groq'].includes(generated.provider??''))throw Error(reason);
   reason='caption_store_failed';
   if(refresh)return await refreshFinish(ticket,q.refresh_job,{caption:output.text},generated.provider,null);
   const done=await admin.rpc('ootd_scheduled_caption_finish',{run_ticket:ticket,body:output.text,ai_provider:generated.provider,reason_code:null});
@@ -181,7 +182,7 @@ async function generateThreads(ticket:string,refresh=false){
    const reviewed=await editorialReview(instruction,raw,500);
    const output=formatThreadsDraft(parseOutput(reviewed.raw),q.style,q.affiliate_url);
    const provider=reviewed.provider;
-   if(provider!=='openai'&&provider!=='gemini'){reason='provider_missing';throw Error(reason);}
+   if(provider!=='openai'&&provider!=='gemini'&&provider!=='groq'){reason='provider_missing';throw Error(reason);}
    return {output,provider};
   }
   let draft:Awaited<ReturnType<typeof requestDraft>>|null=null;
@@ -217,7 +218,7 @@ async function generateFacebookEditorial(ticket:string,instagram=false,refresh=f
   const parsed=parseFacebookEditorial(reviewed.raw);
   if(!respectsFunnel(parsed,plan,false)||!acceptableContent(parsed,q.recent)){reason='editorial_quality_rejected';throw Error(reason);}
   body=parsed;provider=reviewed.provider;
-  if(provider!=='openai'&&provider!=='gemini'){body=null;reason='provider_missing';throw Error(reason);}
+  if(provider!=='openai'&&provider!=='gemini'&&provider!=='groq'){body=null;reason='provider_missing';throw Error(reason);}
  }catch{console.warn('ootd-caption: facebook_editorial '+reason);}
  if(!body&&allowFallback){body=editorialFallback(q.style,q.slot,q.recent,seasonal?.occasion?.id);if(body&&!respectsFunnel(body,plan,false))body=null;if(body){provider='template';console.info('ootd-caption: facebook_editorial template_fallback');}}
  if(refresh)return await refreshFinish(ticket,q.refresh_job,body&&provider?{caption:body}:null,provider,body?null:reason);
@@ -275,9 +276,9 @@ async function generateJournal(ticket:string,refresh=false){
    const initial=parseJournal(initialValue,products,q.recent??[],exact);
    if(!initial)reason=journalValidationIssue(initialValue,products,q.recent??[],exact)??reason;
    const initialProvider=response.headers.get('x-ootd-ai-provider');
-   if(initial&&(initialProvider==='openai'||initialProvider==='gemini')){output=initial;provider=initialProvider;}
+   if(initial&&(initialProvider==='openai'||initialProvider==='gemini'||initialProvider==='groq')){output=initial;provider=initialProvider;}
   }
-  if(!output||!acceptableContent(output.title+' '+output.excerpt,[])||!respectsFunnel(output.title+' '+output.excerpt+' '+output.body,plan,false)||!['openai','gemini'].includes(provider??''))throw Error(reason);
+  if(!output||!acceptableContent(output.title+' '+output.excerpt,[])||!respectsFunnel(output.title+' '+output.excerpt+' '+output.body,plan,false)||!['openai','gemini','groq'].includes(provider??''))throw Error(reason);
   reason='journal_store_failed';
   if(refresh){
    return await refreshFinish(ticket,q.refresh_job,output,provider,null);
@@ -304,7 +305,7 @@ async function generateCatalogRefresh(ticket:string){
   const body=contextualDraft(typeof parsed.description==='string'?cleanDescription(parsed.description):null,source);
   const provider=reviewed.provider;
   reason='description_quality_rejected';
-  if(!body||!['openai','gemini'].includes(provider??''))throw Error(reason);
+  if(!body||!['openai','gemini','groq'].includes(provider??''))throw Error(reason);
   // Preserve every recorded measurement; explicit negative specifications need manual review if removed.
   const numbers=String(q.note).match(/\d+(?:[.,]\d+)?/g)??[];
   const outputNumbers=new Set(body.match(/\d+(?:[.,]\d+)?/g)??[]);
@@ -384,7 +385,7 @@ Deno.serve(async(req:Request)=>{
   const raw=await req.text();if(raw.length>12000)return json(413,{error:'Permintaan terlalu besar.'});
   let input;try{input=JSON.parse(raw);}catch{return json(400,{error:'Permintaan tidak valid.'});}
   if(input?.action==='visual'){
-   if(typeof input.product_id!=='string'||!/^[-a-f0-9]{36}$/i.test(input.product_id)||!Array.isArray(input.assets)||input.assets.length<1||input.assets.length>4||input.assets.some((a:unknown)=>typeof a!=='string')||new Set(input.assets).size!==input.assets.length)return json(400,{error:'Pilih 1–4 foto atau satu video.'});
+   if(typeof input.product_id!=='string'||!/^[-a-f0-9]{36}$/i.test(input.product_id)||!Array.isArray(input.assets)||input.assets.length<1||input.assets.length>3||input.assets.some((a:unknown)=>typeof a!=='string')||new Set(input.assets).size!==input.assets.length)return json(400,{error:'Pilih 1–3 foto untuk analisis dalam kuota gratis.'});
    const permission=await client.rpc('ootd_can_edit_product',{target:input.product_id});
    if(permission.error||permission.data!==true)return json(403,{error:'Akses edit produk diperlukan.'});
    const [product,images]=await Promise.all([client.from('products').select('id,name,note,sizes,colors,video_path,video_paths').eq('id',input.product_id).is('deleted_at',null).maybeSingle(),client.from('product_images').select('id,url').eq('product_id',input.product_id)]);
@@ -424,7 +425,7 @@ Deno.serve(async(req:Request)=>{
     const j=await res.json(),v=parseOutput(j.candidates?.[0]?.content?.parts?.filter((x:{thought?:boolean})=>!x.thought).map((x:{text?:string})=>x.text||'').join('')||'');
     if(!v||!Array.isArray(v.indices)||!v.indices.length||v.indices.some((n:unknown)=>!Number.isInteger(n)||Number(n)<1||Number(n)>assets.length)||new Set(v.indices).size!==v.indices.length||typeof v.description!=='string'||typeof v.caption!=='string'||!v.caption.trim())throw Error('Output tidak valid.');
     const kind=video?'reels':v.indices.length>1?'carousel':'photo';
-    const result={kind,indices:v.indices,description:v.description.slice(0,500),caption:v.caption.replace(/https?:\/\/\S+/gi,'').trim().slice(0,500),model:res.headers.get('x-ootd-ai-provider')==='openai'?openaiModel:selected,provider:res.headers.get('x-ootd-ai-provider')};
+    const result={kind,indices:v.indices,description:v.description.slice(0,500),caption:v.caption.replace(/https?:\/\/\S+/gi,'').trim().slice(0,500),model:res.headers.get('x-ootd-ai-model')??selected,provider:res.headers.get('x-ootd-ai-provider')};
     await finish('ready',result,0);return json(200,{...withTags(result),cached:false});
    }catch{await finish('failed',null,0).catch(()=>{});return json(503,{error:'Analisis gagal; media tetap tersimpan. Coba lagi nanti.'});}
   }
@@ -508,7 +509,7 @@ Deno.serve(async(req:Request)=>{
     let choice=null;
     if(optimize&&link&&aiConfigured){try{choice=await attempt(true);if(choice){linkStatus='retrieved';market=marketData(choice.market_data,true);}}catch{console.warn('ootd-caption: url_context_fallback');}}
     if(!choice)choice=await attempt(false);
-    if(choice){slug=choice.slug;audience=choice.audience;source=choice.provider==='openai'?'openai':'gemini';if(optimize)optimizedName=safeTitle(choice.title,input.name,input.name+' '+input.note);}
+    if(choice){slug=choice.slug;audience=choice.audience;source=choice.provider==='groq'?'groq':choice.provider==='openai'?'openai':'gemini';if(optimize)optimizedName=safeTitle(choice.title,input.name,input.name+' '+input.note);}
    }catch{console.warn('ootd-caption: category_fallback');}}
    const label=categoryTaxonomy.find(([id])=>id===slug)![1];
    const existing=await client.from('categories').select('id,name,slug,is_visible').eq('slug',slug).maybeSingle();
@@ -525,7 +526,7 @@ Deno.serve(async(req:Request)=>{
    if(saved.error||!saved.data?.is_visible)return json(503,{error:'Kategori otomatis belum tersedia.'});
    return json(200,{category_id:saved.data.id,name:saved.data.name,source,audience,optimized_name:optimizedName,link_status:linkStatus,market_data:market});
   }
-  if(input?.platform!=='comment'&&!aiConfigured){console.warn('ootd-caption: ai_secret_missing');return json(503,{error:'API key OpenAI atau Gemini belum tersedia di Supabase Edge Function Secrets.'});}
+  if(input?.platform!=='comment'&&!aiConfigured){console.warn('ootd-caption: ai_secret_missing');return json(503,{error:'API key Groq belum tersedia di Supabase Edge Function Secrets.'});}
   if(!input||typeof input.product_id!=='string'||!/^[-a-f0-9]{36}$/i.test(input.product_id)||!isPlatform(input.platform))return json(400,{error:'Produk atau platform tidak valid.'});
   const platform:Platform=input.platform;
   const {data:product,error:productError}=await client.from('products').select('id,name,note,sizes,colors,status,marketplace,category_id,audience').eq('id',input.product_id).is('deleted_at',null).maybeSingle();
