@@ -41,5 +41,5 @@ export function importedProduct(raw:string,value:unknown){
  const local=cleanDescription(productPasteText(raw)).split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!/^(?:harga|link|rating|terjual|voucher|diskon|stok)\s*[:：]/i.test(x)).join('\n').replace(/^(?:nama produk|judul|nama)\s*:\s*/i,'').replace(/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').trim();
  const fallbackDescription=boundedIdentity(local,2399).trim();
  const description=desc||fallbackDescription;
- return {title,description:description?(/[.!?]$/.test(description)?description:description+'.'):'',price:facts.price,link:facts.links.length===1?facts.links[0]:'',category:categoryTaxonomy.find(([s])=>s===slug)![1],audience};
+ return {title,description:description?(/[.!?]$/.test(description)?description:description+'.'):'',description_source:desc?'ai' as const:'local' as const,price:facts.price,link:facts.links.length===1?facts.links[0]:'',category:categoryTaxonomy.find(([s])=>s===slug)![1],audience};
 }
