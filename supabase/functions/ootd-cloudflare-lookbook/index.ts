@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {Image} from 'npm:imagescript@3.20.3';
-import {brandLookbook} from './watermark.ts';
+import {brandLookbook,squareReference} from './watermark.ts';
 const env=(name:string)=>{try{return Deno.env.get(name)||'';}catch{return '';}};
 const named=(name:string)=>{try{return JSON.parse(env(name)).default||'';}catch{return '';}};
 const db=createClient(env('SUPABASE_URL'),named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY'),{auth:{persistSession:false,autoRefreshToken:false}});
@@ -61,10 +61,15 @@ Deno.serve(async(req)=>{
   const form=new FormData();
   form.set('prompt','Edit this reference into one premium modest fashion lookbook image. Treat the product in the reference as the sole product truth, including bags and accessories. Preserve its shape, hardware, straps, closures, logos, finish and materials. Preserve the actual color, print scale and placement, fabric texture, stitches, buttons, seams, construction, cut, sleeve shape and length exactly. Keep the garment and pose where possible. Do not redraw the garment, move seams, simplify intricate prints or change the original pose. Make the smallest edit possible, restricted to the background and gentle ambient lighting. Neutral warm ivory studio, subtle shadows, full garment visible, realistic fabric. No extra accessories, redesign, recoloring, added text, logos, collage or borders. Do not invent missing garment details. Square photograph.');
   form.set('width','1024');form.set('height','1024');
-  form.set('input_image_0',new Blob([new Uint8Array(input)],{type:'image/png'}),'reference.png');
+  const squareInput=img.width===1024&&img.height===1024?input:await squareReference(img).encode();
+  form.set('input_image_0',new Blob([new Uint8Array(squareInput)],{type:'image/png'}),'reference.png');
   calls=1;
   const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+account+'/ai/run/'+model,{method:'POST',headers:{Authorization:'Bearer '+token},body:form,signal:AbortSignal.timeout(65000)});
-  if(!r.ok){await r.body?.cancel().catch(()=>{});throw Error('cloudflare_http_'+r.status);}
+  if(!r.ok){
+   const problem=await r.json().catch(()=>null);
+   const code=problem?.errors?.[0]?.code;
+   throw Error('cloudflare_http_'+r.status+(Number.isSafeInteger(code)?'_'+code:''));
+  }
   const ct=r.headers.get('content-type')||'';
   if(ct.startsWith('image/'))bytes=new Uint8Array(await r.arrayBuffer());
   else{const result=await r.json(),b=result.result?.image??result.image;if(typeof b!=='string'||b.length>14000000)throw Error('invalid_output');bytes=Uint8Array.from(atob(b.replace(/^data:image\/[^;]+;base64,/,'')),c=>c.charCodeAt(0));}

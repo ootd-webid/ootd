@@ -40,3 +40,17 @@ export function brandLookbook(photo:Image){
  line(image,'ootd.web.id',996,2,[249,244,231,255]);
  return image;
 }
+
+export function squareReference(photo:Image){
+ if(photo.width===1024&&photo.height===1024)return photo;
+ const image=new Image(1024,1024);
+ const left=Math.floor((image.width-photo.width)/2),top=Math.floor((image.height-photo.height)/2);
+ for(let y=0;y<1024;y++)for(let x=0;x<1024;x++){
+  const target=(y*1024+x)*4;
+  if(x>=left&&x<left+photo.width&&y>=top&&y<top+photo.height){
+   const source=((y-top)*photo.width+x-left)*4;
+   image.bitmap.set(photo.bitmap.subarray(source,source+4),target);
+  }else image.bitmap.set([245,242,236,255],target);
+ }
+ return image;
+}
