@@ -1,0 +1,72 @@
+import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
+import {Image} from 'npm:imagescript@3.20.3';
+const env=(name:string)=>{try{return Deno.env.get(name)||'';}catch{return '';}};
+const named=(name:string)=>{try{return JSON.parse(env(name)).default||'';}catch{return '';}};
+const db=createClient(env('SUPABASE_URL'),named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY'),{auth:{persistSession:false,autoRefreshToken:false}});
+const token=env('Cloudflare_API Key').trim()||env('Cloudflare_API_Key').trim()||env('CLOUDFLARE_AI_API_TOKEN').trim();
+const account='85c6056f581dda2e0bc9369bbf465dbe';
+const model='@cf/black-forest-labs/flux-2-klein-4b';
+const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
+const response=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
+const masters=db.storage.from('ootd-media-masters');
+async function persist(path:string,bytes:Uint8Array,type:string){
+ const upload=await masters.upload(path,bytes,{contentType:type,cacheControl:'3600',upsert:false});
+ if(upload.error)throw Error('preview_storage_failed');
+ const check=await masters.download(path);
+ if(check.error||!check.data)throw Error('preview_readback_failed');
+ const back=new Uint8Array(await check.data.arrayBuffer());
+ if(back.length!==bytes.length||back.some((v,i)=>v!==bytes[i]))throw Error('preview_content_mismatch');
+}
+Deno.serve(async(req)=>{
+ if(req.method!=='POST')return response(405,{error:'method_not_allowed'});
+ const ticket=req.headers.get('x-ootd-free-lookbook-ticket');
+ if(!uuid(ticket)||req.headers.has('origin'))return response(403,{error:'invalid_ticket'});
+ const claim=await db.rpc('ootd_free_lookbook_claim',{run_ticket:ticket});
+ if(claim.error||!claim.data)return response(409,{error:'not_claimed'});
+ const j=claim.data;
+ let calls=0;
+ try{
+  if(!token)throw Error('cloudflare_key_missing');
+  const key=j.product_id+'/'+j.source_id+'-1080.webp';
+  const source=await db.storage.from('fashion-images').download(key);
+  if(source.error||!source.data||source.data.size>5*1024*1024)throw Error('source_unavailable');
+  const img=await Image.decode(new Uint8Array(await source.data.arrayBuffer()));
+  const scale=Math.min(1,480/Math.max(img.width,img.height));
+  img.resize(Math.max(1,Math.round(img.width*scale)),Math.max(1,Math.round(img.height*scale)));
+  const input=await img.encode();
+  const prefix='_preview/cloudflare-lookbook/'+j.product_id+'/'+j.id+'/';
+  await persist(prefix+'reference.png',input,'image/png');
+  const context=await db.from('products').select('updated_at,status,deleted_at').eq('id',j.product_id).maybeSingle();
+  if(context.error||context.data?.updated_at!==j.product_version||context.data?.status!=='active'||context.data?.deleted_at)throw Error('product_changed');
+  const form=new FormData();
+  form.set('prompt','Edit this reference into one premium modest fashion lookbook image. Treat the garment in the reference as the sole product truth. Preserve the actual color, print scale and placement, fabric texture, stitches, buttons, seams, construction, cut, sleeve shape and length exactly. Keep the garment and pose where possible. Only replace the background and improve lighting: neutral warm ivory studio with soft directional daylight, restrained luxury, subtle shadows, full garment visible, realistic fabric. No extra accessories, redesign, recoloring, added text, logos, collage or borders. Do not invent missing garment details. Square photograph.');
+  form.set('width','1024');form.set('height','1024');
+  form.set('input_image_0',new Blob([input],{type:'image/png'}),'reference.png');
+  calls=1;
+  const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+account+'/ai/run/'+model,{method:'POST',headers:{Authorization:'Bearer '+token},body:form,signal:AbortSignal.timeout(65000)});
+  if(!r.ok){await r.body?.cancel().catch(()=>{});throw Error('cloudflare_http_'+r.status);}
+  let bytes:Uint8Array;const ct=r.headers.get('content-type')||'';
+  if(ct.startsWith('image/'))bytes=new Uint8Array(await r.arrayBuffer());
+  else{const result=await r.json(),b=result.result?.image??result.image;if(typeof b!=='string'||b.length>14000000)throw Error('invalid_output');bytes=Uint8Array.from(atob(b.replace(/^data:image\/[^;]+;base64,/,'')),c=>c.charCodeAt(0));}
+  if(bytes.length<16||bytes.length>10000000)throw Error('invalid_output');
+  const output=await Image.decode(bytes);
+  if(output.width!==1024||output.height!==1024)throw Error('unexpected_dimensions');
+  const rawType=bytes[0]===137?'image/png':bytes[0]===255?'image/jpeg':String.fromCharCode(...bytes.subarray(8,12))==='WEBP'?'image/webp':'';
+  if(!rawType)throw Error('invalid_output_type');
+  await persist(prefix+'master.'+rawType.split('/')[1],bytes,rawType);
+  output.resize(1080,1080);const full=await output.encodeWebP({quality:90,effort:1,threads:1});
+  output.resize(360,360);const thumb=await output.encodeWebP({quality:88,effort:1,threads:1});
+  for(const [name,b,size] of [['1080.webp',full,1080],['360.webp',thumb,360]] as const){
+   const decoded=await Image.decode(b);if(decoded.width!==size||decoded.height!==size)throw Error('invalid_derivative');
+   await persist(prefix+name,b,'image/webp');
+  }
+  const metrics={model,calls,estimated_neurons:110,master_bytes:bytes.length,detail_bytes:full.length,thumbnail_bytes:thumb.length,detail_path:prefix+'1080.webp',thumbnail_path:prefix+'360.webp',reference_path:prefix+'reference.png',visual_review_required:true};
+  const saved=await db.from('ootd_free_lookbook_jobs').update({state:'review',finished_at:new Date().toISOString(),metrics,error_code:null}).eq('id',j.id).eq('state','generating').select('id').maybeSingle();
+  if(saved.error||!saved.data)throw Error('job_write_failed');
+  return response(200,{state:'review',id:j.id,calls});
+ }catch(e){
+  const code=e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'preview_failed';
+  await db.from('ootd_free_lookbook_jobs').update({state:'failed',error_code:code,finished_at:new Date().toISOString(),metrics:{calls}}).eq('id',j.id).eq('state','generating');
+  return response(200,{state:'failed',error_code:code,calls});
+ }
+});
