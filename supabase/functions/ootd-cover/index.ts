@@ -32,7 +32,7 @@ async function freeSnapshot(){
 async function freeSources(product:string){
  const r=await db.from('product_images').select('id,url,alt,position').eq('product_id',product).order('position');
  if(r.error)throw Error('free_sources');
- const eligible=(r.data??[]).filter(i=>i.url===product+'/'+i.id+'-1080.webp'&&!String(i.alt??'').startsWith('Visual AI:')&&!String(i.alt??'').startsWith('Lookbook:'));
+ const eligible=(r.data??[]).filter(i=>i.position===0&&i.url===product+'/'+i.id+'-1080.webp'&&!String(i.alt??'').startsWith('Visual AI:')&&!String(i.alt??'').startsWith('Lookbook:'));
  if(!eligible.length)return {sources:[]};
  const signed=await bucket.createSignedUrls(eligible.map(i=>i.url),300);
  if(signed.error)throw Error('source_preview');
@@ -47,7 +47,7 @@ async function storeApproved(target:ReturnType<typeof db.storage.from>,path:stri
  // Idempotent retry is allowed only when the object is byte-identical.
  const check=await target.download(path);if(check.error||!check.data||await sha256(new Uint8Array(await check.data.arrayBuffer()))!==await sha256(bytes))throw Error(result.error?'publish_upload':'publish_readback');
 }
-async function publishFree(j:NonNullable<Awaited<ReturnType<typeof freeJob>>>,reviewer:string,expectedHash:string){
+async function publishFree(j:NonNullable<Awaited<ReturnType<typeof freeJob>>>,reviewer:string|null,expectedHash:string){
  const m=j.metrics,prefix=j.product_id+'/'+j.id;
  if(m?.mode==='preserve'&&(m.calls!==0||m.estimated_neurons!==0))return 'invalid_pipeline';
  if(m?.pipeline!=='review-v2'||m.detail_sha256!==expectedHash||!['review','approved'].includes(j.state))return 'not_approved';
@@ -74,6 +74,18 @@ Deno.serve(async(req)=>{
  if(origin&&!allowed)return respond(403,{error:'Origin tidak diizinkan.'});if(req.method==='OPTIONS')return new Response(null,{status:204,headers});if(req.method!=='POST')return respond(405,{error:'Metode tidak diizinkan.'});
  try{
  const raw=await req.text();if(raw.length>2000)return respond(413,{error:'Request terlalu besar.'});let b:any;try{b=JSON.parse(raw);}catch{return respond(400,{error:'Request tidak valid.'});}
+ const autoTicket=req.headers.get('x-ootd-auto-cover-ticket');
+ if(autoTicket!==null){
+  if(origin||!uuid(autoTicket)||b.action!=='free_auto_publish'||!uuid(b.job_id))return respond(403,{error:'invalid_ticket'});
+  const result=await db.from('ootd_free_lookbook_jobs').select('id,automated_brand,mode,state,created_at,metrics').eq('id',b.job_id).eq('ticket',autoTicket).maybeSingle();
+  const row=result.data;
+  if(result.error||!row||!row.automated_brand||row.mode!=='cloudflare'||Date.now()-Date.parse(row.created_at)>15*60*1000||row.metrics?.auto_quality?.pass!==true||row.metrics?.branding_version!=='editorial-v2')return respond(403,{error:'invalid_ticket'});
+  if(row.state==='published')return respond(200,{state:'published'});
+  const j=await freeJob(row.id);
+  if(!j)return respond(409,{error:'not_found'});
+  const state=await publishFree(j,null,row.metrics.detail_sha256);
+  return respond(state==='published'?200:409,{state});
+ }
  const internal=req.headers.get('x-ootd-cover-job');
  if(internal!==null){
   if(origin||req.headers.get('apikey')!==pub||!uuid(internal)||!['generate','process','apply','preview'].includes(b.action))return respond(403,{error:'Job tidak sah.'});
@@ -94,7 +106,7 @@ Deno.serve(async(req)=>{
   if(b.action==='free_sources')return respond(200,await freeSources(b.product_id));
   if(b.action==='free_generate'){
    if(!uuid(b.source_id))return respond(400,{error:'Pilih foto referensi asli.'});
-   const mode=b.mode??'preserve';if(!['preserve','cloudflare'].includes(mode))return respond(400,{error:'Mode gambar tidak valid.'});
+   const mode=b.mode??'cloudflare';if(!['preserve','cloudflare'].includes(mode))return respond(400,{error:'Mode gambar tidak valid.'});
    const reservation=await db.rpc('ootd_free_lookbook_reserve',{target:b.product_id,original:b.source_id,render_mode:mode});
    if(reservation.error||!reservation.data)return respond(409,{error:'Kuota harian habis, foto sudah diproses, galeri lengkap, atau job sedang berjalan.'});
    // One request per reservation; no retry and no paid fallback.
@@ -121,7 +133,6 @@ Deno.serve(async(req)=>{
   return respond(200,await freeSnapshot());
  }
  if(['cover_status','cover_configure','cover_enqueue','cover_restore','cover_preview'].includes(b.action)){
-  const owner=await client.rpc('ootd_team_owner');if(owner.error||owner.data!==true)return respond(403,{error:'Akses Owner diperlukan.'});
   if(b.action==='cover_status')return respond(200,await coverSnapshot());
   if(b.action==='cover_preview'){if(!uuid(b.job_id))return respond(400,{error:'Job tidak valid.'});const j=await job(b.job_id);if(!j)return respond(404,{error:'Job tidak ditemukan.'});const permission=await client.rpc('ootd_can_edit_product',{target:j.product_id});if(permission.error||permission.data!==true)return respond(403,{error:'Akses edit produk diperlukan.'});return respond(200,{job:await view(j)});}
   if(b.action==='cover_configure'){
