@@ -1,8 +1,8 @@
 -- Retain prior manual and rejected previews alongside the branded pilot.
 alter table public.ootd_free_lookbook_jobs add column automated_brand boolean not null default false;
-drop index public.ootd_free_lookbook_source_mode_key;
-create unique index ootd_free_lookbook_source_mode_key
-on public.ootd_free_lookbook_jobs(product_id,source_id,product_version,mode,automated_brand);
+alter table public.ootd_free_lookbook_jobs drop constraint ootd_free_lookbook_source_mode_key;
+alter table public.ootd_free_lookbook_jobs add constraint ootd_free_lookbook_source_mode_key
+unique(product_id,source_id,product_version,mode,automated_brand);
 
 create function ootd_private.dispatch_branded_primary_lookbook()
 returns void language plpgsql security definer set search_path='' as $$
