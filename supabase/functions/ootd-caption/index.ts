@@ -1,7 +1,7 @@
 import {copyFunnelStage,readContentPlan,funnelPrompt,respectsFunnel} from './content-intelligence.ts';
 import {supportedCatalogClaims} from './catalog-facts.ts';
 import {naturalVoice,editorialPolicy,platformGuidance,titleInstruction,contentAngles,factBoundary,descriptionInstruction} from './content-policy.ts';
-import {acceptableContent,variationGuidance,nextContentAngle,repeatedOpening} from './content-quality.ts';
+import {acceptableContent,brandVoiceIssues,variationGuidance,nextContentAngle,repeatedOpening} from './content-quality.ts';
 import {cleanDescription} from './clean-description.ts';
 import {importedProduct,importPrompt} from './product-import.ts';
 import {journalPrompt,parseJournal,journalCohort,journalValidationIssue} from './journal-editorial.ts';
@@ -243,7 +243,8 @@ async function generateJournal(ticket:string,refresh=false){
   const products=cohort.map((p:{id:string;name:string;note?:string;category?:string})=>({id:p.id,name:p.name,note:String(p.note??'').slice(0,500),category:p.category}));
   const recent=(q.recent??[]).slice(0,8).map((r:{title:string;excerpt?:string})=>({title:r.title,excerpt:String(r.excerpt??'').slice(0,100)}));
   const exact=refresh;
-  const prompt=journalPrompt(products,recent,seasonalHint(seasonal),exact)+funnelPrompt(plan,false)+(refresh?' Pilih tema yang benar-benar koheren dan sudut berbeda dari versi lama. Gunakan hanya ID yang tersedia.':'');
+  const journalVoice=' Judul dan excerpt harus konkret, natural, tanpa frasa: sesuai kebutuhan, pilihan tepat, rapi dan nyaman, simp el dan elegan, sentuhan elegan, memberi aksen, memberikan kesan elegan, cocok untuk berbagai acara, tampil percaya diri, sebelum menentukan pilihan, tak hanya ... tetapi juga, bukan hanya ... melainkan juga. Seluruh artikel tanpa ajakan beli, cek produk, klik link, checkout atau klaim promosi. Jangan pakai hashtag. '.replace('simp el','simpel');
+  const prompt=journalPrompt(products,recent,seasonalHint(seasonal),exact)+funnelPrompt(plan,false)+journalVoice+(refresh?' Pilih tema yang benar-benar koheren dan sudut berbeda dari versi lama. Gunakan hanya ID yang tersedia.':'');
   const allowedIds=products.map((product:{id:string})=>product.id);
   const fields=['title','excerpt','topic','body','product_ids'];
   const geminiSchema={
@@ -274,7 +275,24 @@ async function generateJournal(ticket:string,refresh=false){
   let output=parseJournal(initialValue,products,q.recent??[],exact);
   const editorialOK=(v:typeof output)=>!!v&&acceptableContent(v.title+' '+v.excerpt,[])&&respectsFunnel(v.title+' '+v.excerpt+' '+v.body,plan,false);
   reason=journalValidationIssue(initialValue,products,q.recent??[],exact)??'journal_editorial_quality_rejected';
-  if(!editorialOK(output)){
+  if(output&&!acceptableContent(output.title+' '+output.excerpt,[])&&respectsFunnel(output.body,plan,false)){
+   // A metadata-only repair avoids repeating a valid full article.
+   const issues=brandVoiceIssues(output.title+' '+output.excerpt);
+   console.info('ootd-caption: journal_metadata_repair '+issues.join(','));
+   const metaPrompt='Tulis ulang judul 12–120 karakter dan excerpt 85–140 karakter sebagai JSON {"title":"...","excerpt":"..."}. Jangan ubah fakta atau tema. '+journalVoice+'\nHindari judul lama: '+JSON.stringify(recent.map(x=>x.title))+'\nArtikel: '+output.body.slice(0,3200);
+   const metaResponse=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:metaPrompt}]}],generationConfig:{maxOutputTokens:300,responseMimeType:'application/json',temperature:0.3}})});
+   if(metaResponse.ok){
+    const meta=await metaResponse.json();
+    const rawMeta=meta.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
+    const value=parseOutput(rawMeta);
+    output=parseJournal({...initialValue,title:value.title,excerpt:value.excerpt},products,q.recent??[],exact);
+    provider=metaResponse.headers.get('x-ootd-ai-provider');
+   }
+   reason=editorialOK(output)?'journal_store_failed':'journal_metadata_rejected';
+   // At most two provider requests in one attempt.
+   if(!editorialOK(output))throw Error(reason);
+  }else if(!editorialOK(output)){
+   console.info('ootd-caption: journal_repair '+reason);
    const repair='Perbaiki JSON artikel berdasarkan kontrak berikut. Masalah: '+reason+'. Pertahankan fakta dan minimal 280 kata, salin ID produk persis. '+prompt+'\nDraf: '+raw.slice(0,3800);
    reason='journal_review_unavailable';
    const reviewed=await editorialReview(repair,'',1800,{gemini:geminiSchema,openai:openaiSchema});
@@ -282,7 +300,7 @@ async function generateJournal(ticket:string,refresh=false){
    reason=journalValidationIssue(value,products,q.recent??[],exact)??'journal_editorial_quality_rejected';
    output=parseJournal(value,products,q.recent??[],exact);provider=reviewed.provider;
   }
-  if(!output||!editorialOK(output)||!['openai','gemini','groq'].includes(provider??''))throw Error(reason);
+  if(!output||!editorialOK(output)||!['openai','gemini','groq'].includes(provider??'')){console.info('ootd-caption: journal_rejected '+reason+' '+(output?brandVoiceIssues(output.title+' '+output.excerpt).join(',')+' funnel='+respectsFunnel(output.title+' '+output.excerpt+' '+output.body,plan,false):''));throw Error(reason);}
   reason='journal_store_failed';
   if(refresh){
    return await refreshFinish(ticket,q.refresh_job,output,provider,null);
