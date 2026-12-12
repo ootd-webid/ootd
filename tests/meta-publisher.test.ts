@@ -177,3 +177,15 @@ test('commercial wording and compound affiliate tags never reach Meta captions o
  assert.doesNotMatch(caption,/^Iklan\b/i);
  assert.equal(metaCommentTags(draft.caption,draft.comment_hashtags),'#KoleksiGamis');
 });
+
+test('Instagram product photos carry hashtags in the caption and one bio comment',()=>{
+ const draft:PublishDraft={...q,platform:'instagram_feed',content_kind:'photo',caption:'Gamis warna sage. #Gamis #gamis #afiliasi',comment_hashtags:['#PaduPadan','#komisi']};
+ const caption=makeCaption(draft);
+ assert.match(caption,/Gamis warna sage/);
+ assert.match(caption,/#Gamis.*#PaduPadan/);
+ assert.equal((caption.match(/#gamis\b/gi)??[]).length,1);
+ assert.doesNotMatch(caption,/#(?:afiliasi|komisi)\b/i);
+ assert.deepEqual(publicationComments(draft),{link:'Cek link di bio.',hashtags:''});
+ assert.equal(publicationComments({...draft,editorial:true}).link,'');
+ assert.equal(publicationComments({...draft,platform:'instagram_reels'}).link,'');
+});

@@ -58,7 +58,7 @@ const affiliateTag=/#afiliasi(?![\p{L}\p{N}_])/iu;
 // Automated outbound fallback: commercial label, never an editorial sentence.
 // A text label does not replace native paid-partnership settings where required.
 const affiliateLabel='Iklan';
-const commercialTag=(tag:string)=>/afiliasi|affiliate/i.test(tag);
+const commercialTag=(tag:string)=>/afiliasi|affiliate|komisi/i.test(tag);
 function cleanPromotionText(body:string){return body.replace(/(?:^|\n)\s*(?:Saya dapat menerima komisi\.|Iklan)\s*(?=\n|$)/gi,'').replace(/#[\p{L}\p{N}_]+/gu,tag=>commercialTag(tag)?'':tag).replace(/\b(?:afiliasi|affiliate)\b/giu,'').replace(/[ \t]+$/gm,'').trim();}
 export function metaCommentTags(caption:string,commentHashtags:readonly string[]=[]){
  const used=new Set((caption.match(/#[\p{L}\p{N}_]+/gu)??[]).filter(tag=>!commercialTag(tag)).map(tag=>tag.toLowerCase()));
@@ -66,7 +66,21 @@ export function metaCommentTags(caption:string,commentHashtags:readonly string[]
  return [...unique.values()].slice(0,Math.max(0,5-used.size)).join(' ');
 }
 // Each public side effect has its own durable receipt. Never replay an ambiguous send.
+function instagramProductPhoto(q:PublishDraft){
+ return q.platform==='instagram_feed'&&q.content_kind==='photo'&&q.editorial!==true;
+}
+function instagramPhotoCaption(clean:string, extra:readonly string[]){
+ const tags=[...(clean.match(/#[\p{L}\p{N}_]{1,50}/gu)??[]),...extra,...facebookNarrativeHashtags(clean)];
+ const unique=new Map<string,string>();
+ for(const tag of tags){
+  if(/^#[\p{L}\p{N}_]{1,50}$/u.test(tag)&&!commercialTag(tag)&&!unique.has(tag.toLowerCase()))unique.set(tag.toLowerCase(),tag);
+ }
+ const body=clean.replace(/#[\p{L}\p{N}_]+/gu,'').replace(/[ \t]+$/gm,'').trim();
+ if(!body)throw new PublishProblem('invalid_caption');
+ return body+'\n\n'+[...unique.values()].slice(0,5).join(' ');
+}
 export function publicationComments(q:PublishDraft):{link:string;hashtags:string}{
+ if(instagramProductPhoto(q))return {link:'Cek link di bio.',hashtags:''};
  const tags=q.editorial===true?facebookNarrativeHashtags(q.caption):[...metaCommentTags(q.caption,q.comment_hashtags??[]).split(' ').filter(Boolean)];
  const fallback=(q.caption.match(/#[\p{L}\p{N}_]{1,50}/gu)??[]).filter(tag=>!commercialTag(tag));
  const hashtags=(tags.length?tags:fallback.length?fallback:facebookNarrativeHashtags(q.caption)).filter(tag=>!commercialTag(tag));
@@ -85,7 +99,8 @@ export function makeCaption(q:PublishDraft){
  if(!reels&&!affiliateTag.test(body))throw new PublishProblem('missing_disclosure');
  const clean=cleanPromotionText(body);
  if(!clean)throw new PublishProblem('invalid_caption');
- const content=reels?clean:affiliateLabel+'\n\n'+clean;
+ const bodyText=instagramProductPhoto(q)?instagramPhotoCaption(clean,q.comment_hashtags??[]):clean;
+ const content=reels?bodyText:affiliateLabel+'\n\n'+bodyText;
  const result=q.platform.startsWith('instagram_')?content:content+'\n'+q.affiliate_url;
  if(result.length>(q.platform.startsWith('instagram_')?2200:5000))throw new PublishProblem('caption_too_long');
  return result;
