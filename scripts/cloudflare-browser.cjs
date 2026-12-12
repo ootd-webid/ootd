@@ -480,11 +480,11 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('button',{name:'Opsi Produk fixture',exact:true}).click();
  assert.equal(await page.getByRole('button',{name:'Edit produk',exact:true}).count(),0);
  await page.getByRole('button',{name:'Opsi Produk fixture',exact:true}).click();
- await page.getByRole('button',{name:'Periksa harga & data dengan AI',exact:true}).click();
+ await page.getByRole('button',{name:'Periksa harga & data',exact:true}).click();
  await page.getByRole('heading',{name:'Rekomendasi data marketplace'}).waitFor();
  await page.getByText('URL atau data produk tidak terverifikasi. Data lama dipertahankan.',{exact:true}).waitFor();
  assert.equal(marketWrites,0);
- await page.getByRole('button',{name:'Periksa ulang dengan AI'}).click();
+ await page.getByRole('button',{name:'Periksa ulang data'}).click();
  await page.getByRole('button',{name:'Terapkan pilihan'}).waitFor();
  assert.equal(marketWrites,0,'AI must not overwrite price before approval');
  await page.getByRole('button',{name:'Terapkan pilihan'}).click();
@@ -584,7 +584,10 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('button',{name:'Terapkan deskripsi',exact:true}).click();
  assert.equal(await page.getByLabel('Deskripsi produk',{exact:true}).inputValue(),'Deskripsi rapi dari fakta admin');
  await page.getByLabel('Nama produk',{exact:true}).fill('Gamis wanita fixture');await page.getByRole('button',{name:'Simpan perubahan',exact:true}).click();
- await page.getByText('Produk disimpan dengan kategori kata kunci lokal · AI belum tersedia.',{exact:true}).waitFor();assert.equal(productWrites,1);assert.equal(item.name,'Gamis wanita fixture');
+ await page.getByRole('status').filter({hasText:'Produk disimpan. Kategori ditentukan dari kata kunci produk.'}).waitFor();
+ await page.getByRole('button',{name:'Tutup notifikasi',exact:true}).click();
+ assert.equal(await page.getByText('Produk disimpan. Kategori ditentukan dari kata kunci produk.',{exact:true}).count(),0);
+ assert.equal(productWrites,1);assert.equal(item.name,'Gamis wanita fixture');
  // Simulate another administrator updating the database after this editor read the row.
  item.updated_at='2026-12-01T08:01:00Z';await page.getByLabel('Harga (Rp)',{exact:true}).fill('95000');await page.getByRole('button',{name:'Simpan perubahan',exact:true}).click();await page.getByText('Produk berubah atau gagal disimpan. Muat ulang sebelum mencoba lagi.',{exact:true}).waitFor();assert.equal(productWrites,1);assert.equal(item.price,90000);
  await page.getByRole('button',{name:'Kembali',exact:true}).click();
@@ -707,7 +710,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByText('Pengaturan sinkronisasi disimpan.',{exact:true}).first().waitFor();
  for(const width of [320,360,390,768,1440]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'sync overflow '+width);await page.screenshot({path:'browser-evidence/automation-sync-'+width+'.png',fullPage:true});}
  await page.setViewportSize({width:360,height:800});
- await page.getByRole('button',{name:'Gambar AI',exact:true}).click();
+ await page.getByRole('button',{name:'Lookbook',exact:true}).click();
  await page.getByRole('heading',{name:'Riwayat cover lama',exact:true}).waitFor();
  const legacyResults=page.locator('.cover-results').filter({has:page.getByRole('heading',{name:'Hasil gambar',exact:true})});
  await legacyResults.locator('.cover-result').first().waitFor();
@@ -796,7 +799,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('heading',{name:'Strategi konten otomatis',exact:true}).waitFor();
  assert.equal(await page.getByLabel('Threads Access Token',{exact:true}).count(),0);
  assert.equal(await page.getByRole('button',{name:'Token manual Threads',exact:true}).count(),0);
-  await page.getByRole('heading',{name:'AI Editorial Engine',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Penerbitan Journal',exact:true}).waitFor();
   await page.getByLabel('Jam terbit WIB',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('Jam terbit WIB',{exact:true}).inputValue(),'08:00');
   await page.getByRole('button',{name:'Jadwal otomatis',exact:true}).click();

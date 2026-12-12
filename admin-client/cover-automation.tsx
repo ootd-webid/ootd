@@ -1,3 +1,4 @@
+import {StudioNotice} from './studio-notice';
 import {useEffect,useState} from 'react';
 import {type Purpose} from '../supabase/functions/ootd-cover/model';
 import {requireAdmin} from './auth';
@@ -12,7 +13,7 @@ const tokens=(u:Usage|null)=>u?.total_tokens!=null?u.total_tokens.toLocaleString
 async function call<T=Snapshot>(action:string,body:Record<string,unknown>={}):Promise<T>{
  const client=await requireAdmin();const {data}=await client.auth.getSession();if(!data.session)throw Error('Sesi berakhir.');
  const r=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-cover',{method:'POST',cache:'no-store',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action,...body})});
- const json=await r.json();if(!r.ok)throw Error(json.error||'Layanan visual AI belum tersedia.');return json;
+ const json=await r.json();if(!r.ok)throw Error(json.error||'Layanan Lookbook belum tersedia.');return json;
 }
 type FreeJob={id:string;product_id:string;source_id:string;state:string;error_code:string|null;created_at:string;reviewable:boolean;hash:string|null;mode?:'preserve'|'cloudflare'};
 type FreeSource={id:string;position:number;url:string|null};
@@ -30,7 +31,7 @@ function FreeLookbook({products}:{products:{id:string;name:string}[]}){
  }
  async function view(j:FreeJob){if(busy)return;setBusy(true);setError(false);setMessage('');setChecked(false);setPreview(null);try{const r=await call<{source:string;result:string;hash:string|null}>('free_preview',{product_id:j.product_id,job_id:j.id});setPreview({job:j,...r});}catch(e){setError(true);setMessage(e instanceof Error?e.message:'Pratinjau gagal.');}finally{setBusy(false);}}
  return <section className="panel cover-results" aria-label="Lookbook Cloudflare"><header className="section-head"><div><h2>Lookbook katalog</h2><p className="muted">Pilih foto asli dan metode. Maksimal dua preview per metode per hari. Foto hanya terbit setelah pemeriksaan Owner.</p></div><button type="button" className="btn alt" disabled={busy} onClick={()=>{void refresh().catch(()=>{setError(true);setMessage('Status belum tersedia.');});}}>Segarkan</button></header>
- {message&&<p role={error?'alert':'status'} className={'automation-notice'+(error?' is-error':'')}>{message}</p>}
+ <StudioNotice message={message} tone={error?'error':'success'}/>
  <label className="automation-field">Produk<select value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">Pilih produk</option>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
  <fieldset className="cover-purpose"><legend>Referensi asli (pilih varian yang belum terwakili)</legend>{sources.map(s=><label key={s.id} className={'cover-purpose-option'+(source===s.id?' is-selected':'')}><input type="radio" name="free-lookbook-source" checked={source===s.id} disabled={busy||!s.url} onChange={()=>setSource(s.id)}/>{s.url&&<img src={s.url} alt={'Foto asli '+(s.position+1)} loading="lazy" style={{width:88,height:88,objectFit:'contain'}}/>}<small>Foto {s.position+1}</small></label>)}</fieldset>
  <label className="automation-field">Metode<select aria-label="Metode" value={mode} disabled={busy} onChange={e=>setMode(e.target.value==='cloudflare'?'cloudflare':'preserve')}><option value="preserve">Pertahankan foto asli · tanpa API</option><option value="cloudflare">Edit latar Cloudflare · review ketat</option></select></label>
@@ -57,7 +58,7 @@ export function CoverAutomation({products}:{products:{id:string;name:string}[]})
  const name=products.find(p=>p.id===selected)?.name??'';
  const jobs=(data?.jobs??[]).filter(j=>allProducts||j.product_id===selected),visibleJobs=expandedHistory?jobs:jobs.slice(0,5);
  return <div className="cover-workspace"><FreeLookbook products={products}/>
- {message&&<p role={error?'alert':'status'} className={'automation-notice'+(error?' is-error':'')}>{message}</p>}
+ <StudioNotice message={message} tone={error?'error':'success'}/>
  <section className="panel cover-composer" aria-labelledby="cover-composer-title">
  <header className="section-head"><div><h2 id="cover-composer-title">Riwayat cover lama</h2><p className="muted">Kelola hasil lama dan pulihkan foto asli bila diperlukan.</p></div><button type="button" className="btn alt" disabled={busy} onClick={()=>void run('cover_status')}>Segarkan</button></header>
  {!data&&<p role="status">{busy?'Memuat gambar…':'Data belum tersedia. Coba segarkan.'}</p>}

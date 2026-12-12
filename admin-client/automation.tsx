@@ -1,3 +1,4 @@
+import {StudioNotice} from './studio-notice';
 import {FacebookEditorial} from './facebook-editorial';
 import {CommentAutomation} from './comment-automation';
 import {MessageAutomation} from './message-automation';
@@ -52,7 +53,7 @@ export function Automation({initialDraft=null,area='content'}:{initialDraft?:str
  return <div className="automation automation-modern">
  
 
- {msg&&<p role={failure?'alert':'status'} className={'automation-notice'+(failure?' is-error':'')}>{msg}</p>}
+ <StudioNotice message={msg} tone={failure?'error':'success'}/>
  <section id="automation-sync" role="tabpanel" aria-labelledby="tab-sync" hidden={tab!=='sync'}><MarketSync data={data.market} busy={busy} onSave={value=>run('save_market',{settings:value})} onHistory={()=>setTab('history')}/></section>
  <section id="automation-cover" role="tabpanel" aria-labelledby="tab-cover" hidden={tab!=='cover'}>{tab==='cover'&&<CoverAutomation products={data.products??[]}/>}</section>
  <section id="automation-content" role="tabpanel" aria-labelledby="tab-content" hidden={tab!=='content'}>
