@@ -168,6 +168,8 @@ export function Products({shortcut={},onUnsavedChange,contributor=false}:{shortc
 const marketplaceNames:Record<string,string>=marketplaceLabels;
 function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,onDirty,contributor=false}:{contributor?:boolean;product?:Product;categories:Category[];pending:boolean;save:(f:FormData)=>Promise<void>;onVideoVersion:(version:string,paths:string[])=>void;onMediaBusy:(busy:boolean)=>void;onDirty:()=>void}){
  const [link,setLink]=useState(p?.affiliate_url??''),[market,setMarket]=useState(p?.marketplace??'shopee');
+ const [otherLinks,setOtherLinks]=useState<Record<string,string>>(p?.marketplace_links??{});
+ function switchMarket(next:string,value?:string){if(next===market){if(value!==undefined)setLink(value);return;}setOtherLinks(prev=>({...prev,[market]:link}));setLink(value??otherLinks[next]??'');setMarket(next);onDirty();}
  const [name,setName]=useState(p?.name??''),[price,setPrice]=useState(p?.price??0),[note,setNote]=useState(p?.note??'');
  useEffect(()=>{if(p?.name!==undefined)setName(p.name);},[p?.name]);
  const [rawInfo,setRawInfo]=useState(''),[importBusy,setImportBusy]=useState(false),[importMessage,setImportMessage]=useState(''),[importCategory,setImportCategory]=useState('');
@@ -183,7 +185,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
    if(Object.keys(before).some(k=>before[k as keyof typeof before]!==now[k as keyof typeof now])){setImportMessage('Input berubah. Klik Generate kembali agar tidak menimpa perubahan.');return;}
    setName(result.title);if(result.description)setNote(result.description);
    if(result.price!==null)setPrice(result.price);
-   const m=affiliateMarketplace(result.link);if(m){setLink(result.link);setMarket(m);}
+   const m=affiliateMarketplace(result.link);if(m)switchMarket(m,result.link);
    setImportCategory(result.category+' · '+audienceLabels[result.audience]);
    setImportMessage((result.source==='local'?'Data dasar berhasil diambil dari teks produk. ':'Usulan diisikan ke form. ')+[result.description_source==='local'&&result.description?'Deskripsi memakai fakta dari teks asli.':'',result.price===null?'Harga belum jelas; isi atau periksa manual.':'',!m?'Tautan belum jelas; isi atau periksa manual.':'',!result.description?'Deskripsi perlu dilengkapi manual.':''].filter(Boolean).join(' ')+' Periksa sebelum menyimpan.');
    onDirty();
@@ -317,10 +319,10 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
  </details>{contributor?<><input type="hidden" name="status" value="draft"/><div className="studio-help-label">Draf <StudioHelp title="Status draf">Owner meninjau draf sebelum produk tayang.</StudioHelp></div></>:<label>Status<select name="status" defaultValue={p?.status??'draft'}>{Object.entries(statuses).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>}
  <details className="studio-wide studio-advanced"><summary>Varian ukuran dan warna</summary><div className="studio-inputs"><label>Ukuran (pisahkan koma)<input name="sizes" maxLength={500} defaultValue={p?.sizes.join(', ')}/></label><label>Warna (pisahkan koma)<input name="colors" maxLength={500} defaultValue={p?.colors.join(', ')}/></label>
  </div></details></div></section>
- <section className="studio-panel"><h3>Marketplace</h3><div className="studio-inputs"><label>Marketplace utama<select name="marketplace" value={market} onChange={e=>setMarket(e.target.value)}>{Object.entries(marketplaceNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
- <label>Tautan afiliasi<input type="url" name="affiliate_url" value={link} required maxLength={4096} onChange={e=>{setLink(e.target.value);const m=affiliateMarketplace(e.target.value);if(m)setMarket(m);}}/></label>
+ <section className="studio-panel"><h3>Marketplace</h3><div className="studio-inputs"><label>Marketplace utama<select name="marketplace" value={market} onChange={e=>switchMarket(e.target.value)}>{Object.entries(marketplaceNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+ <label>Tautan afiliasi<input type="url" name="affiliate_url" value={link} required maxLength={4096} onChange={e=>{const value=e.target.value,m=affiliateMarketplace(value);if(m&&m!==market)switchMarket(m,value);else {setLink(value);onDirty();}}}/></label>
  <div className="studio-wide"><p className="muted">Tautan utama tetap digunakan untuk penerbitan otomatis. Isi marketplace lain bila tersedia.</p></div>
- {marketplaces.filter(m=>m!==market).map(m=><label key={m}>Tautan {marketplaceLabels[m]} (opsional)<input type="url" name={'marketplace_link_'+m} defaultValue={p?.marketplace===m?p.affiliate_url:p?.marketplace_links?.[m]??''} maxLength={4096} placeholder={'https://…'} onChange={onDirty}/></label>)}
+ {marketplaces.filter(m=>m!==market).map(m=><label key={m}>Tautan {marketplaceLabels[m]} (opsional)<input type="url" name={'marketplace_link_'+m} value={otherLinks[m]??''} maxLength={4096} placeholder={'https://…'} onChange={e=>{setOtherLinks(old=>({...old,[m]:e.target.value}));onDirty();}}/></label>)}
  </div></section>
  </form>
  <section className="studio-panel"><h3>Foto &amp; video</h3>
