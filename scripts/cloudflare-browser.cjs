@@ -333,7 +333,11 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(url.pathname==='/rest/v1/rpc/ootd_product_permissions')return reply(200,[{product_id:item.id,editable:user.email==='ootd.web.id@gmail.com'||item.status==='draft',contributor:user.email}]);
   if(url.pathname==='/rest/v1/rpc/ootd_record_copy'){assert.equal(req.postDataJSON().target_product,item.id);assert.ok(['copy_link','copy_caption','copy_caption_link','copy_public_link'].includes(req.postDataJSON().copy_action));return reply(200,null);}
   if(url.pathname==='/functions/v1/ootd-cover'){
-   const b=req.postDataJSON();coverRequests.push(b.action);assert.equal(b.action,'cover_status','UI navigation and cancellation must not generate or configure covers');
+   const b=req.postDataJSON();coverRequests.push(b.action);
+   assert.ok(['cover_status','free_status','free_sources','free_preview'].includes(b.action),'Navigation and review must not generate, configure, or publish covers');
+   if(b.action==='free_status')return reply(200,{jobs:[{id:'fixture-free-review',product_id:item.id,source_id:'fixture-source',state:'review',error_code:null,created_at:'2026-12-01T08:00:00Z',reviewable:true,hash:'a'.repeat(64)}]});
+   if(b.action==='free_sources'){assert.equal(b.product_id,item.id);return reply(200,{sources:[{id:'fixture-source',position:0,url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSzkAAAAASUVORK5CYII='}]});}
+   if(b.action==='free_preview'){assert.equal(b.product_id,item.id);assert.equal(b.job_id,'fixture-free-review');const url='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSzkAAAAASUVORK5CYII=';return reply(200,{source:url,result:url,hash:'a'.repeat(64)});}
    return reply(200,{settings:{enabled:false,style:'soft_luxury',updated_at:'2026-12-01T00:00:00Z'},covered:[item.id],jobs:Array.from({length:6},(_,i)=>({id:'fixture-cover-'+i,product_id:item.id,state:'published',purpose:i%2?'social_thumbnail_feed':'catalog_cover',model:'fixture-model',fidelity:'pass',usage:{total_tokens:200},verification_usage:{total_tokens:100},automatic:false,created_at:'2026-12-01T08:00:00Z',updated_at:'2026-12-01T08:00:00Z',products:{name:item.name},current:i===0}))});
   }
   if(url.pathname==='/functions/v1/ootd-social'){
@@ -690,16 +694,26 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.setViewportSize({width:360,height:800});
  await page.getByRole('button',{name:'Gambar AI',exact:true}).click();
  await page.getByRole('heading',{name:'Buat gambar produk',exact:true}).waitFor();
- await page.waitForFunction(()=>document.querySelectorAll('.cover-result').length===5);
- assert.equal(await page.locator('.cover-result').count(),5,'recent results are bounded by default');
+ const legacyResults=page.locator('.cover-results').filter({has:page.getByRole('heading',{name:'Hasil gambar',exact:true})});
+ await legacyResults.locator('.cover-result').first().waitFor();
+ assert.equal(await legacyResults.locator('.cover-result').count(),5,'recent legacy results are bounded');
  assert.equal(await page.getByText('fixture-model',{exact:true}).first().isVisible(),false,'technical details stay collapsed');
- await page.getByRole('radio',{name:'Feed sosial',exact:true}).check();
- await page.getByRole('button',{name:'Siapkan gambar',exact:true}).click();
- await page.getByRole('group',{name:'Konfirmasi gambar'}).getByText('Gambar disimpan terpisah. Anda memilih dan memublikasikannya secara manual.',{exact:true}).waitFor();
- await page.getByRole('group',{name:'Konfirmasi gambar'}).getByRole('button',{name:'Batal',exact:true}).click();
- assert.ok(coverRequests.length>0&&coverRequests.every(action=>action==='cover_status'),'cancel and format selection consume no generation quota');
- await page.getByRole('button',{name:'Lihat 1 hasil lainnya',exact:true}).click();assert.equal(await page.locator('.cover-result').count(),6);
- await page.getByRole('button',{name:'Tampilkan lebih sedikit',exact:true}).click();assert.equal(await page.locator('.cover-result').count(),5);
+ const review=page.getByRole('region',{name:'Lookbook Cloudflare'});
+ await review.getByRole('button',{name:'Bandingkan foto',exact:true}).waitFor();
+ assert.ok(await page.getByRole('button',{name:'Siapkan gambar',exact:true}).isDisabled(),'retired paid generation stays disabled');
+ assert.ok(await page.getByRole('switch',{name:'Otomatis membuat cover AI'}).isDisabled(),'retired paid automation stays disabled');
+ assert.ok(await review.getByRole('button',{name:'Buat preview',exact:true}).isDisabled(),'source selection is required');
+ await review.getByRole('radio').first().check();
+ assert.ok(await review.getByRole('button',{name:'Buat preview',exact:true}).isEnabled());
+ await review.getByRole('button',{name:'Bandingkan foto',exact:true}).click();
+ await review.getByRole('img',{name:'Preview Lookbook',exact:true}).waitFor();
+ const approve=review.getByRole('button',{name:'Setujui & terbitkan',exact:true});
+ assert.ok(await approve.isDisabled(),'explicit visual acceptance required');
+ await review.getByRole('checkbox').check();assert.ok(await approve.isEnabled());
+ await review.getByRole('checkbox').uncheck();assert.ok(await approve.isDisabled());
+ assert.ok(coverRequests.length>0&&coverRequests.every(action=>['cover_status','free_status','free_sources','free_preview'].includes(action)),'review navigation consumes no generation quota and cannot publish');
+ await page.getByRole('button',{name:'Lihat 1 hasil lainnya',exact:true}).click();assert.equal(await legacyResults.locator('.cover-result').count(),6);
+ await page.getByRole('button',{name:'Tampilkan lebih sedikit',exact:true}).click();assert.equal(await legacyResults.locator('.cover-result').count(),5);
  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'cover workspace overflow '+width);await page.screenshot({path:'browser-evidence/cover-workspace-'+width+'.png',fullPage:true});}
  await page.setViewportSize({width:360,height:800});
  await page.getByRole('button',{name:'Konten',exact:true}).click();
