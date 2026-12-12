@@ -239,9 +239,11 @@ async function generateJournal(ticket:string,refresh=false){
   const seasonal=await contentContext(q.slot),selected=await model(),thinkingConfig=fastThinking(selected);
   const plan=readContentPlan(q.content_plan,false,'mofu');
   const legacyExact=refresh&&q.engine_version!=='2.1';
-  const products=refresh&&!legacyExact?journalCohort(q.products):q.products;
+  const cohort=refresh&&legacyExact?q.products:journalCohort(q.products);
+  const products=cohort.map((p:{id:string;name:string;note?:string;category?:string})=>({id:p.id,name:p.name,note:String(p.note??'').slice(0,500),category:p.category}));
+  const recent=(q.recent??[]).slice(0,8).map((r:{title:string;excerpt?:string})=>({title:r.title,excerpt:String(r.excerpt??'').slice(0,100)}));
   const exact=refresh;
-  const prompt=journalPrompt(products,q.recent??[],seasonalHint(seasonal),exact)+funnelPrompt(plan,false)+(refresh?' Pilih tema yang benar-benar koheren dan sudut berbeda dari versi lama. Gunakan hanya ID yang tersedia.':'');
+  const prompt=journalPrompt(products,recent,seasonalHint(seasonal),exact)+funnelPrompt(plan,false)+(refresh?' Pilih tema yang benar-benar koheren dan sudut berbeda dari versi lama. Gunakan hanya ID yang tersedia.':'');
   const allowedIds=products.map((product:{id:string})=>product.id);
   const fields=['title','excerpt','topic','body','product_ids'];
   const geminiSchema={
@@ -265,20 +267,22 @@ async function generateJournal(ticket:string,refresh=false){
   const data=await response.json(),candidate=data.candidates?.[0];
   if(data.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','RECITATION','MAX_TOKENS'].includes(candidate?.finishReason)){reason='journal_provider_rejected';throw Error(reason);}
   const raw=candidate?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
-  reason='journal_validation_failed';
-  const reviewed=await editorialReview(prompt+' Pertahankan artikel lengkap minimal 280 kata, jangan ringkas. Salin UUID persis, excerpt 85–140 karakter, minimal dua subjudul ##. Jangan menyalin judul sebelumnya.',raw,1800,{gemini:geminiSchema,openai:openaiSchema});
-  const reviewedValue=parseOutput(reviewed.raw);
-  reason=journalValidationIssue(reviewedValue,products,q.recent??[],exact)??'journal_editorial_quality_rejected';
-  let output=parseJournal(reviewedValue,products,q.recent??[],exact),provider=reviewed.provider;
-  // Keep the original draft only if the review introduced invalid catalog references.
-  if(!output&&reason==='journal_product_ids_invalid'){
-   const initialValue=parseOutput(raw);
-   const initial=parseJournal(initialValue,products,q.recent??[],exact);
-   if(!initial)reason=journalValidationIssue(initialValue,products,q.recent??[],exact)??reason;
-   const initialProvider=response.headers.get('x-ootd-ai-provider');
-   if(initial&&(initialProvider==='openai'||initialProvider==='gemini'||initialProvider==='groq')){output=initial;provider=initialProvider;}
+  // The free plan has a shared token-per-minute ceiling. Validate the complete first draft
+  // before spending a second request. Never weaken product, length or editorial gates.
+  const initialValue=parseOutput(raw);
+  let provider=response.headers.get('x-ootd-ai-provider');
+  let output=parseJournal(initialValue,products,q.recent??[],exact);
+  const editorialOK=(v:typeof output)=>!!v&&acceptableContent(v.title+' '+v.excerpt,[])&&respectsFunnel(v.title+' '+v.excerpt+' '+v.body,plan,false);
+  reason=journalValidationIssue(initialValue,products,q.recent??[],exact)??'journal_editorial_quality_rejected';
+  if(!editorialOK(output)){
+   const repair='Perbaiki JSON artikel berdasarkan kontrak berikut. Masalah: '+reason+'. Pertahankan fakta dan minimal 280 kata, salin ID produk persis. '+prompt+'\nDraf: '+raw.slice(0,3800);
+   reason='journal_review_unavailable';
+   const reviewed=await editorialReview(repair,'',1800,{gemini:geminiSchema,openai:openaiSchema});
+   const value=parseOutput(reviewed.raw);
+   reason=journalValidationIssue(value,products,q.recent??[],exact)??'journal_editorial_quality_rejected';
+   output=parseJournal(value,products,q.recent??[],exact);provider=reviewed.provider;
   }
-  if(!output||!acceptableContent(output.title+' '+output.excerpt,[])||!respectsFunnel(output.title+' '+output.excerpt+' '+output.body,plan,false)||!['openai','gemini','groq'].includes(provider??''))throw Error(reason);
+  if(!output||!editorialOK(output)||!['openai','gemini','groq'].includes(provider??''))throw Error(reason);
   reason='journal_store_failed';
   if(refresh){
    return await refreshFinish(ticket,q.refresh_job,output,provider,null);
