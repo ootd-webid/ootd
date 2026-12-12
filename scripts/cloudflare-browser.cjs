@@ -720,7 +720,9 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await review.getByRole('button',{name:'Bandingkan foto',exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Siapkan gambar',exact:true}).count(),0,'retired paid generator is removed');
  assert.equal(await page.getByRole('switch',{name:'Otomatis membuat cover AI'}).count(),0,'retired paid automation is removed');
- assert.ok(await review.getByRole('button',{name:'Buat preview',exact:true}).isDisabled(),'source selection is required');
+ await review.getByRole('radio').first().waitFor();
+ assert.ok(await review.getByRole('radio').first().isChecked(),'first original source selected automatically');
+ assert.ok(await review.getByRole('button',{name:'Buat preview',exact:true}).isEnabled(),'valid first source enables preview');
  assert.equal(await review.getByLabel('Metode',{exact:true}).inputValue(),'cloudflare','AI is the default manual method');
  await review.getByLabel('Metode',{exact:true}).selectOption('cloudflare');
  await review.getByText('Edit latar dan pencahayaan dengan AI.',{exact:false}).waitFor();
