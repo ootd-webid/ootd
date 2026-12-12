@@ -78,7 +78,7 @@ Deno.serve(async(req)=>{
   if(bytes.length<16||bytes.length>10000000)throw Error('invalid_output');
   const decodedOutput=await Image.decode(bytes);
   if(decodedOutput.width!==1024||decodedOutput.height!==1024)throw Error('unexpected_dimensions');
-  const output=brandLookbook(decodedOutput,createImage);
+  const output=await brandLookbook(decodedOutput,(text,style)=>Image.renderText(text,style),(image,label,x,y)=>image.composite(label,{x,y}));
   bytes=new Uint8Array(await output.encode());
   const rawType='image/png';
   const masterPath=prefix+'master.png';
@@ -89,7 +89,7 @@ Deno.serve(async(req)=>{
    const decoded=await Image.decode(b);if(decoded.width!==size||decoded.height!==size)throw Error('invalid_derivative');
    await persist(prefix+name,b,'image/webp');
   }
-  const metrics={pipeline:'review-v2',mode:j.mode,model:j.mode==='preserve'?'original-pixel-frame-v1':model,calls,estimated_neurons:j.mode==='preserve'?0:140,source_sha256:sourceHash,detail_sha256:await hash(full),thumbnail_sha256:await hash(thumb),master_sha256:await hash(bytes),master_path:masterPath,master_type:rawType,master_bytes:bytes.length,detail_bytes:full.length,thumbnail_bytes:thumb.length,detail_path:prefix+'1080.webp',thumbnail_path:prefix+'360.webp',reference_path:prefix+'reference.png',visual_review_required:true};
+  const metrics={pipeline:'review-v2',mode:j.mode,model:j.mode==='preserve'?'original-pixel-frame-v1':model,calls,estimated_neurons:j.mode==='preserve'?0:140,source_sha256:sourceHash,detail_sha256:await hash(full),thumbnail_sha256:await hash(thumb),master_sha256:await hash(bytes),master_path:masterPath,master_type:rawType,master_bytes:bytes.length,detail_bytes:full.length,thumbnail_bytes:thumb.length,detail_path:prefix+'1080.webp',thumbnail_path:prefix+'360.webp',reference_path:prefix+'reference.png',branding_version:'editorial-v2',visual_review_required:true};
   const saved=await db.from('ootd_free_lookbook_jobs').update({state:'review',finished_at:new Date().toISOString(),metrics,error_code:null}).eq('id',j.id).eq('state','generating').select('id').maybeSingle();
   if(saved.error||!saved.data)throw Error('job_write_failed');
   return response(200,{state:'review',id:j.id,calls});

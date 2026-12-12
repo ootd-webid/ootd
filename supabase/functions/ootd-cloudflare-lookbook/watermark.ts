@@ -1,3 +1,5 @@
+import {italiana, abel} from './watermark-fonts.ts';
+
 type BitmapImage={
  width:number;
  height:number;
@@ -5,45 +7,44 @@ type BitmapImage={
  resize(width:number,height:number):unknown;
 };
 
-const glyphs:Record<string,string>={
- O:'0e11111111110e',T:'1f040404040404',D:'1e11111111111e',W:'1111111515150a',Y:'11110a04040404',V:'11111111110a04',
- o:'00000e1111110e',u:'0000111111130d',t:'04040e04040403',f:'06090c08080808',i:'04000c0404040e',h:'10101619111111',
- e:'00000e111f100e',n:'00001619111111',a:'00000e010f110f',r:'00001619101010',l:'0c04040404040e',s:'00000f100e011e',
- w:'0000111115150a',d:'01010d1311110f',b:'10101e1111111e','-':'0000001f000000','.':'00000000000c0c',' ':'00000000000000'
-};
+type TextStyle={font:Uint8Array;size:number;color:number};
+const size=1024;
+const inset=42;
+const markWidth=340;
+const markHeight=120;
 
-function line(image:BitmapImage,text:string,top:number,scale:number,color:readonly number[]){
- const left=Math.floor((image.width-(text.length*6-1)*scale)/2);
- for(const [index,char] of Array.from(text).entries()){
-  const rows=glyphs[char];
-  if(!rows)throw Error('watermark_glyph_missing');
-  for(let row=0;row<7;row++){
-   const mask=parseInt(rows.slice(row*2,row*2+2),16);
-   for(let col=0;col<5;col++){
-    if(!(mask&(16>>col)))continue;
-    for(let dy=0;dy<scale;dy++)for(let dx=0;dx<scale;dx++){
-     const offset=((top+row*scale+dy)*image.width+left+(index*6+col)*scale+dx)*4;
-     image.bitmap.set(color,offset);
-    }
-   }
-  }
- }
+function luminance(bitmap:BitmapImage['bitmap'],i:number){
+ return (bitmap[i]*54+bitmap[i+1]*183+bitmap[i+2]*19)/256;
 }
 
-export function brandLookbook<T extends BitmapImage>(photo:T,create:(width:number,height:number)=>T){
- const image=create(1024,1024);
- const size=908,left=(1024-size)/2;
- photo.resize(size,size);
- for(let y=0;y<1024;y++)for(let x=0;x<1024;x++){
-  const offset=(y*1024+x)*4;
-  if(y>=size)image.bitmap.set([25,25,22,255],offset);
-  else if(x>=left&&x<left+size)image.bitmap.set(photo.bitmap.subarray((y*size+x-left)*4,(y*size+x-left)*4+4),offset);
-  else image.bitmap.set([245,242,236,255],offset);
+function stats(image:BitmapImage,x:number,y:number){
+ let sum=0,squares=0,count=0;
+ for(let row=y;row<y+markHeight;row+=4)for(let col=x;col<x+markWidth;col+=4){
+  const value=luminance(image.bitmap,(row*size+col)*4);
+  sum+=value;squares+=value*value;count++;
  }
- line(image,'OOTD-Outfit Of The Deen',923,4,[249,244,231,255]);
- line(image,'Wear Your Values',964,3,[224,201,152,255]);
- line(image,'ootd.web.id',996,2,[249,244,231,255]);
- return image;
+ const mean=sum/count;
+ return {x,y,mean,variance:squares/count-mean*mean};
+}
+
+export async function brandLookbook<T extends BitmapImage>(photo:T,render:(text:string,style:TextStyle)=>Promise<T>,overlay:(image:T,label:T,x:number,y:number)=>void){
+ if(photo.width!==size||photo.height!==size)throw Error('watermark_dimensions');
+ const left=stats(photo,inset,size-inset-markHeight);
+ const right=stats(photo,size-inset-markWidth,size-inset-markHeight);
+ const corner=right.variance+120<left.variance?right:left;
+ const light=corner.mean>=126;
+ const labels=[
+  ['OOTD · Outfit Of The Deen',{font:italiana,size:30,color:light?0x251f19ff:0xfff9efff}],
+  ['Wear Your Values',{font:abel,size:22,color:light?0x42382eff:0xffeddeff}],
+  ['ootd.web.id',{font:abel,size:19,color:light?0x42382eff:0xffeddeff}],
+ ] as const;
+ const rendered=await Promise.all(labels.map(([text,style])=>render(text,style)));
+ const rowTop=[8,55,87];
+ for(const [i,label] of rendered.entries()){
+  const x=corner===right?corner.x+markWidth-label.width:corner.x;
+  overlay(photo,label,x,corner.y+rowTop[i]);
+ }
+ return photo;
 }
 
 export function squareReference<T extends BitmapImage>(photo:T,create:(width:number,height:number)=>T){
@@ -59,3 +60,4 @@ export function squareReference<T extends BitmapImage>(photo:T,create:(width:num
  }
  return image;
 }
+
