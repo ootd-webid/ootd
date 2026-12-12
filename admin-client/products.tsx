@@ -181,7 +181,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
    if(result.price!==null)setPrice(result.price);
    const m=affiliateMarketplace(result.link);if(m){setLink(result.link);setMarket(m);}
    setImportCategory(result.category+' · '+audienceLabels[result.audience]);
-   setImportMessage((result.source==='local'?'Data dasar berhasil diambil dari teks produk. ':'Usulan diisikan ke form. ')+[result.price===null?'Harga belum jelas; isi atau periksa manual.':'',!m?'Tautan belum jelas; isi atau periksa manual.':'',!result.description?'Deskripsi perlu dilengkapi manual.':''].filter(Boolean).join(' ')+' Periksa sebelum menyimpan.');
+   setImportMessage((result.source==='local'?'Data dasar berhasil diambil dari teks produk. ':'Usulan diisikan ke form. ')+[result.description_source==='local'&&result.description?'Deskripsi memakai fakta dari teks asli.':'',result.price===null?'Harga belum jelas; isi atau periksa manual.':'',!m?'Tautan belum jelas; isi atau periksa manual.':'',!result.description?'Deskripsi perlu dilengkapi manual.':''].filter(Boolean).join(' ')+' Periksa sebelum menyimpan.');
    onDirty();
   }catch(e){setImportMessage(e instanceof Error?e.message:'Info belum dapat diolah.');}
   finally{importLock.current=false;setImportBusy(false);}
