@@ -65,7 +65,7 @@ Deno.serve(async(req)=>{
   form.set('prompt','Edit this reference into one premium modest fashion lookbook image. Treat the product in the reference as the sole product truth, including bags and accessories. Preserve its shape, hardware, straps, closures, logos, finish and materials. Preserve the actual color, print scale and placement, fabric texture, stitches, buttons, seams, construction, cut, sleeve shape and length exactly. Keep the garment and pose where possible. Do not redraw the garment, move seams, simplify intricate prints or change the original pose. Make the smallest edit possible, restricted to the background and gentle ambient lighting. Neutral warm ivory studio, subtle shadows, full garment visible, realistic fabric. No extra accessories, redesign, recoloring, added text, logos, collage or borders. Do not invent missing garment details. Square photograph.');
   form.set('width','1024');form.set('height','1024');
   // FLUX Klein accepts reference images no larger than 512x512.
-  const modelReference=reference.clone().resize(512,512);
+  const modelReference=reference.clone();modelReference.resize(512,512);
   const squareInput=await modelReference.encode();
   form.set('input_image_0',new Blob([new Uint8Array(squareInput)],{type:'image/png'}),'reference.png');
   calls=1;
