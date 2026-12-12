@@ -703,6 +703,11 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.ok(await page.getByRole('button',{name:'Siapkan gambar',exact:true}).isDisabled(),'retired paid generation stays disabled');
  assert.ok(await page.getByRole('switch',{name:'Otomatis membuat cover AI'}).isDisabled(),'retired paid automation stays disabled');
  assert.ok(await review.getByRole('button',{name:'Buat preview',exact:true}).isDisabled(),'source selection is required');
+ assert.equal(await review.getByLabel('Metode',{exact:true}).inputValue(),'preserve','non-generative preservation is default');
+ await review.getByLabel('Metode',{exact:true}).selectOption('cloudflare');
+ await review.getByText('Eksperimen edit latar dan pencahayaan.',{exact:false}).waitFor();
+ await review.getByLabel('Metode',{exact:true}).selectOption('preserve');
+ await review.getByText('Komposisi persegi dengan ruang netral',{exact:false}).waitFor();
  await review.getByRole('radio').first().check();
  assert.ok(await review.getByRole('button',{name:'Buat preview',exact:true}).isEnabled());
  await review.getByRole('button',{name:'Bandingkan foto',exact:true}).click();
