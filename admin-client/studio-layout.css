@@ -553,3 +553,28 @@
 .admin-workspace .cover-result-preview .check input{flex:0 0 18px;margin-top:2px}
 .admin-workspace .cover-result-preview .automation-actions .btn{white-space:normal;max-width:100%}
 @media(max-width:420px){.admin-workspace .cover-workspace .panel{padding:12px}.admin-workspace .cover-workspace .cover-automatic{flex-wrap:wrap}.admin-workspace .cover-result-preview .automation-actions{align-items:stretch}.admin-workspace .cover-result-preview .automation-actions .btn{width:100%}}
+
+/* Shared action feedback */
+.studio-notification {
+ position:fixed; z-index:85; inset:auto max(18px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) auto;
+ display:grid; grid-template-columns:36px minmax(0,1fr) 36px; align-items:start; gap:11px;
+ box-sizing:border-box; width:min(380px,calc(100vw - 36px)); padding:12px; border:1px solid var(--line); border-radius:14px;
+ background:var(--bg); color:var(--ink); box-shadow:0 12px 36px #131d1926;
+ animation:studio-notice-in .18s ease-out;
+}
+.studio-notification-icon {display:grid;place-items:center;width:36px;height:36px;border-radius:10px;color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--bg))}
+.studio-notification[data-tone="error"] .studio-notification-icon {color:var(--ink);background:color-mix(in srgb,#d97366 24%,var(--bg))}
+.studio-notification-icon svg,.studio-notification-close svg {width:18px;height:18px}
+.studio-notification strong,.studio-notification span:not([aria-hidden]) {display:block;overflow-wrap:anywhere}
+.studio-notification strong {font-size:14px;line-height:1.25;margin:2px 0 4px}
+.studio-notification span:not([aria-hidden]) {font-size:13px;line-height:1.45;color:var(--muted)}
+.studio-notification-close {width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:8px;background:none;color:var(--ink);cursor:pointer}
+.studio-notification-close:hover {background:var(--surface)}
+.studio-notification-close:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.studio-modal:not(.studio-sheet)::backdrop {background:#151b1861;backdrop-filter:blur(3px)}
+.studio-modal:not(.studio-sheet) .studio-modal-inner {gap:14px;padding:clamp(16px,4vw,23px)}
+.studio-modal:not(.studio-sheet) .studio-modal-inner>header {padding-bottom:10px;border-bottom:1px solid var(--line)}
+.studio-modal:not(.studio-sheet) .studio-modal-inner>.chips:last-child {justify-content:flex-end;gap:8px}
+@keyframes studio-notice-in {from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:820px){.studio-notification{inset:auto 12px calc(76px + env(safe-area-inset-bottom)) 12px;width:auto}}
+@media(prefers-reduced-motion:reduce){.studio-notification{animation:none}}

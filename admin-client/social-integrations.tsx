@@ -1,3 +1,4 @@
+import {StudioNotice} from './studio-notice';
 import {StudioHelp} from './studio-help';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {requestSocial} from './studio-data';
@@ -177,7 +178,7 @@ export function SocialIntegrations(){
  <Account icon="facebook" name="Facebook" account={mc?.page_name||'OOTD'} status={ms} tone={connectionTone(ms,meta.error)}/>
  <Account icon="instagram" name="Instagram" account={mc?.instagram_username?'@'+mc.instagram_username:'@ootd.web.id'} status={ms} tone={connectionTone(ms,meta.error)}/>
  <dl className="social-connect-meta"><div><dt>Token</dt><dd>{mc?.expires_at?when(mc.expires_at):ms==='Valid saat diperiksa'?'Tanpa tanggal tetap':'—'}</dd></div><div><dt>Akses data</dt><dd>{when(mc?.data_expires_at)}</dd></div><div><dt>Terakhir diperiksa</dt><dd>{when(mc?.checked_at)}</dd></div></dl>
- {meta.error&&<p className="automation-notice is-error" role="alert">{meta.error}</p>}{meta.notice&&<p className="automation-notice" role="status">{meta.notice}</p>}
+ <StudioNotice message={meta.error||meta.notice} tone={meta.error?'error':'success'}/>
  <HealthNotice health={meta.data?.health} expires={mc?.expires_at} dataExpires={mc?.data_expires_at}/>
  {!meta.data?.oauth_config?.ready&&<small className="social-connect-pending">OAuth Meta belum diaktifkan</small>}
  </section>
@@ -185,7 +186,7 @@ export function SocialIntegrations(){
  <div className="social-connect-group-heading"><div className="social-connect-actions"><button className="btn alt" disabled={threads.busy} onClick={()=>void threads.run('social_health_check',{provider:'threads'})}><Icon name="refresh"/>Cek token Threads</button>{threads.data?.oauth_config?.ready&&<button className="btn" disabled={threads.busy} onClick={()=>void threads.beginOAuth()}>{activeThreads?'Hubungkan ulang Threads':'Hubungkan Threads'}</button>}</div></div>
  <Account icon="threads" name="Threads" account={tc?.username?'@'+tc.username:'@ootd.web.id'} status={ts} tone={connectionTone(ts,threads.error)}/>
  <dl className="social-connect-meta"><div><dt>Token hingga</dt><dd>{when(tc?.expires_at)}</dd></div><div><dt>Publikasi otomatis</dt><dd>{tc?tc.enabled?'Aktif':'Nonaktif':'—'}</dd></div><div><dt>Terakhir diperiksa</dt><dd>{when(tc?.checked_at)}</dd></div></dl>
- {threads.error&&<p className="automation-notice is-error" role="alert">{threads.error}</p>}{threads.notice&&<p className="automation-notice" role="status">{threads.notice}</p>}
+ <StudioNotice message={threads.error||threads.notice} tone={threads.error?'error':'success'}/>
  <HealthNotice health={threads.data?.health} expires={tc?.expires_at}/>
  {!threads.data?.oauth_config?.ready&&<small className="social-connect-pending">OAuth Threads belum diaktifkan</small>}
  </section>
