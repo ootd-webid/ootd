@@ -1,6 +1,6 @@
 import type {Product,Look} from '../lib/catalog-types';
 import {cardTitle} from '../lib/storefront-labels';
-import {visibleLooks} from '../lib/catalog-integrity';
+import {visibleLooks,purchasableLooks} from '../lib/catalog-integrity';
 import {rankRelated} from '../lib/recommendations';
 import {parseStorefrontSettings,storefrontDefaults} from '../lib/storefront-config';
 import {categoryParams,settingParams,productParams,firstCatalogSize} from '../lib/public-catalog-fields';
@@ -72,13 +72,13 @@ export async function loadProduct(slug:string):Promise<PublicCatalog>{
  const ids=new Set(categories.map(c=>c.id));
  return {...emptyCatalog,categories,products:products.filter(p=>p.slug===slug&&ids.has(p.category_id)&&['active','soldout'].includes(p.status)).map(asProduct)};
 }
-export async function loadLooks(products:Product[]){
+export async function loadLooks(products:Product[],completeOnly=false){
  const looks:Look[]=[];
  for(let offset=0;;offset+=500){
   const data=await rows<Look>('outfit_sets',{select:'id,slug,title,description,cover_url,outfit_set_items(product_id,position,hotspot_x,hotspot_y)',order:'position.asc,id.asc',offset:String(offset),limit:'500'});
   looks.push(...data);if(data.length<500)break;
  }
- return visibleLooks(looks,products);
+ return visibleLooks(completeOnly?purchasableLooks(looks,products):looks,products);
 }
 export async function loadCatalog(onFirst?:(data:PublicCatalog)=>void,seed?:PublicCatalog){
  if(!url||!key)return {...emptyCatalog,failed:true};
