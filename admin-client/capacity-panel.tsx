@@ -50,9 +50,10 @@ export function CapacityPanel(){
      <dt>Database</dt><dd>{mb(report.database_bytes)} / 500 MB per proyek<br/><small>{capacitySignal(report.database_bytes,350000000,450000000)?.label??'Belum dapat dinilai'} · ambang internal 350 / 450 MB.</small></dd>
      <dt>Riwayat cron</dt><dd>{mb(report.cron_bytes)} · {number.format(report.cron_runs)} eksekusi OOTD dalam 24 jam</dd>
     </dl>
+    {report.storage_bytes>=650000000&&<p className="muted">Prioritaskan video berukuran besar dan media sementara yang tidak lagi diperlukan. Jangan hapus media produk, arsip asli, atau media dengan status publikasi belum pasti. Sisa menuju ambang internal 750 MB: {mb(Math.max(0,750000000-report.storage_bytes))}.</p>}
     <details>
      <summary>Rincian penyimpanan</summary>
-     <ul>{report.buckets.map(bucket=><li key={bucket.name}>{bucket.name} · {number.format(bucket.objects)} file · {mb(bucket.bytes)}</li>)}</ul>
+     <ul>{[...report.buckets].sort((a,b)=>b.bytes-a.bytes).map(bucket=><li key={bucket.name}>{bucket.name} · {number.format(bucket.objects)} file · {mb(bucket.bytes)}{report.storage_bytes>0?' · '+decimal.format(100*bucket.bytes/report.storage_bytes)+'%':''}</li>)}</ul>
     </details>
     {report.dispatch.length>0&&<details>
      <summary>Pekerjaan latar hari ini · WIB</summary>
