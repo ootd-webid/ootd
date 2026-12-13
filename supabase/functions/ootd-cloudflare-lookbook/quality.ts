@@ -3,6 +3,9 @@
 type Bitmap={width:number;height:number;bitmap:Uint8Array|Uint8ClampedArray};
 export function minimalEdit(reference:Bitmap,result:Bitmap){
  if(reference.width!==1024||reference.height!==1024||result.width!==1024||result.height!==1024)return {pass:false,reason:'dimensions'};
+ if(reference.bitmap.length!==1024*1024*4||result.bitmap.length!==1024*1024*4)return {pass:false,reason:'invalid_bitmap'};
+ // Transparent or partially transparent output can hide altered pixels during compositing.
+ for(let i=3;i<result.bitmap.length;i+=4)if(result.bitmap[i]!==255)return {pass:false,reason:'non_opaque_output'};
  const size=1024,step=4,regions=new Float64Array(64),counts=new Uint32Array(64);
  let sum=0,n=0,large=0,central=0,centralN=0,edgeSum=0,edgeError=0;
  const luma=(b:Bitmap['bitmap'],i:number)=>(54*b[i]+183*b[i+1]+19*b[i+2])/256;
@@ -19,6 +22,7 @@ export function minimalEdit(reference:Bitmap,result:Bitmap){
   }
  }
  const mean=sum/n,center=central/centralN,maxTile=Math.max(...regions.map((v,i)=>v/counts[i])),largeFraction=large/n,edgeRatio=edgeSum?edgeError/edgeSum:1;
- const pass=mean<=9&&center<=7&&maxTile<=18&&largeFraction<=0.035&&edgeRatio<=0.32&&edgeSum>1000;
- return {pass,reason:pass?'minimal_edit':'visual_review_required',mean,center,maxTile,largeFraction,edgeRatio};
+ const checks={color:mean<=9&&center<=7,local:maxTile<=18,large:largeFraction<=0.035,texture:edgeRatio<=0.32&&edgeSum>1000};
+ const pass=Object.values(checks).every(Boolean);
+ return {pass,reason:pass?'minimal_edit':'visual_review_required',mean,center,maxTile,largeFraction,edgeRatio,checks};
 }
