@@ -20,9 +20,9 @@ const aliases=[
  ['abu','grey','gray'],
  ['cokelat','coklat','brown'],
 ] as const;
-const equivalents=new Map<string,readonly string[]>(aliases.flatMap(group=>group.map(word=>[word,group] as const)));
+const equivalents=new Map<string,readonly string[]>(aliases.flatMap<readonly [string,readonly string[]]>(group=>group.map(word=>[word,group] as const)));
 const words=(s:string)=>s.normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase('id').match(/[\p{L}\p{N}]+/gu)??[];
-const filler=new Set(['cari','carikan','mencari','produk','yang','untuk','dengan']);
+const filler=new Set(['cari','carikan','mencari','produk','yang','untuk','dengan','ukuran','warna']);
 const budgetPattern=/\b(maks(?:imal)?\.?|di bawah|kurang dari|hingga|sampai)\s*(?:rp\s*)?(\d{1,3}(?:\.\d{3})+|\d{1,9}(?:[.,]\d{1,2})?)\s*(ribu|rb|k|juta|jt)?(?=\s|$)/gi;
 export type LocalCatalogQuery={terms:string[];budget:number|null;invalid:boolean};
 export function parseLocalCatalogQuery(value:string):LocalCatalogQuery{
