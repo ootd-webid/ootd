@@ -279,7 +279,7 @@ async function verifyFirstPaint(browser){
  const quick=page.locator('.product-dialog[open]');
  await quick.locator('.detail-media .product-photo').waitFor();
  await quick.getByRole('button',{name:'Tutup',exact:true}).click();
- for(const [width,height] of [[1024,600],[1440,900],[1920,1080]]){
+ for(const [width,height] of [[621,900],[768,1024],[820,1180],[1024,768],[1180,820],[1024,600],[1440,900],[1920,1080]]){
   await page.setViewportSize({width,height});
   await page.locator('.card-photo-link').first().click();
   await quick.locator('.detail-media .product-photo').waitFor();
@@ -292,11 +292,11 @@ async function verifyFirstPaint(browser){
    const inside=r=>r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1;
    return {noOuterScroll:d.scrollHeight<=d.clientHeight+1&&d.scrollWidth<=d.clientWidth+1,fullMedia:inside(media)&&inside(img)&&Math.abs(img.height-media.height)<=2&&getComputedStyle(photo).objectFit==='contain',sideBySide:media.right<=copy.left,verticalRail:rail.right<=media.left&&getComputedStyle(d.querySelector('.media-sequence')).flexDirection==='column',summary:inside(title)&&inside(price),actions:buttons.length===4&&buttons.every(inside),infoScroll:getComputedStyle(info).overflowY==='auto',oneRow:buttons.every(r=>Math.abs(r.top-buttons[0].top)<=1)};
   });
-  assert.equal(geometry.noOuterScroll,true,'desktop dialog does not scroll at '+width);
+  assert.equal(geometry.noOuterScroll,true,'tablet/desktop dialog does not scroll at '+width);
   assert.equal(geometry.fullMedia,true,'full photo visible at '+width);
   assert.equal(geometry.sideBySide,true);assert.equal(geometry.verticalRail,true);assert.equal(geometry.summary,true);assert.equal(geometry.actions,true);assert.equal(geometry.infoScroll,true);
   if(width>=1280)assert.equal(geometry.oneRow,true,'marketplaces are aligned on wide desktop');
-  await page.screenshot({path:'browser-evidence/quick-view-'+width+'.png'});
+  await page.screenshot({path:'browser-evidence/quick-view-'+width+'x'+height+'.png'});
   await quick.getByRole('button',{name:'Tutup',exact:true}).click();
  }
  await page.setViewportSize({width:390,height:900});
