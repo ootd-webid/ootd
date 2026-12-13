@@ -31,13 +31,14 @@ import {recordCopy,activityLabels} from './activity';
 import {Icon,type Platform} from './studio-icons';
 import {StudioModal} from './studio-modal';
 import {autoCategoryProductInput,affiliateMarketplace} from '../lib/product-input';
+import {marketplaceLabels,marketplaces} from '../lib/affiliate-marketplace';
 import {describeProduct,importProductInfo,autoCategory,marketQueue,type MarketData} from './auto-category';
 import {MarketReview} from './market-review';
 import {audienceLabels,isAudience,type Audience} from '../supabase/functions/ootd-caption/audience';
 import {PRODUCT_PAGE_SIZE} from '../lib/admin-ui';
 import {localClassification,requireVersion} from '../lib/product-write';
 type Category={id:string;name:string};
-type Product={first_published_at?:string|null;updated_at?:string;audience?:Audience;slug?:string;product_images?:{id:string;url:string;position:number}[];video_path?:string|null;video_paths?:string[];id:string;name:string;affiliate_url:string;marketplace:string;category_id:string;price:number;note:string;sizes:string[];colors:string[];status:string;price_checked_at:string|null;deleted_at:string|null};
+type Product={first_published_at?:string|null;updated_at?:string;audience?:Audience;slug?:string;product_images?:{id:string;url:string;position:number}[];video_path?:string|null;video_paths?:string[];id:string;name:string;affiliate_url:string;marketplace:string;marketplace_links?:Record<string,string>;category_id:string;price:number;note:string;sizes:string[];colors:string[];status:string;price_checked_at:string|null;deleted_at:string|null};
 const statuses:Record<string,string>={draft:'Draf',active:'Tayang',hidden:'Tersembunyi',soldout:'Habis'};
 const format=(n:number)=>'Rp'+n.toLocaleString('id-ID');
 async function syncTitleAlt(sb:Awaited<ReturnType<typeof requireAdmin>>,id:string,previous:string,next:string){if(previous===next)return;try{const r=await sb.from('product_images').update({alt:next}).eq('product_id',id).eq('alt',previous);if(r.error)console.warn('ootd-studio: generated alt sync failed');}catch{console.warn('ootd-studio: generated alt sync failed');}}
@@ -89,7 +90,7 @@ export function Products({shortcut={},onUnsavedChange,contributor=false}:{shortc
   return()=>{alive=false;};
  },[shortcut.id]);
  useEffect(()=>{let alive=true,loaded=false;setPending(true);setRows([]);setCount(0);setMsg('');setQueued({});setContributors({});setEditable({});
- (async()=>{const sb=await requireAdmin();let q=sb.from('products').select('id,slug,name,affiliate_url,marketplace,category_id,audience,price,note,sizes,colors,status,price_checked_at,first_published_at,updated_at,deleted_at,video_path,video_paths,product_images(id,url,position)',{count:'exact'});
+ (async()=>{const sb=await requireAdmin();let q=sb.from('products').select('id,slug,name,affiliate_url,marketplace,marketplace_links,category_id,audience,price,note,sizes,colors,status,price_checked_at,first_published_at,updated_at,deleted_at,video_path,video_paths,product_images(id,url,position)',{count:'exact'});
  q=status==='sampah'?q.gte('deleted_at',new Date(Date.now()-30*86400000).toISOString()):q.is('deleted_at',null);
  if(reviewFilter==='photo')q=q.is('product_images',null);
  if(reviewFilter==='price')q=q.eq('status','active').lte('first_published_at',stalePriceDate()).or('price_checked_at.is.null,price_checked_at.lt.'+stalePriceDate());
@@ -112,6 +113,8 @@ export function Products({shortcut={},onUnsavedChange,contributor=false}:{shortc
   try{
    if(contributor)f.set('status','draft');
    const p=autoCategoryProductInput.safeParse(Object.fromEntries(f));if(!p.success)throw Error('Periksa nama, harga, status dan tautan sesuai marketplace.');
+   const marketplace_links:Record<string,string>={};
+   for(const market of marketplaces){const value=String(f.get('marketplace_link_'+market)??'').trim();if(market===p.data.marketplace||!value)continue;if(value.length>4096||affiliateMarketplace(value)!==market)throw Error('Tautan '+marketplaceLabels[market]+' tidak valid.');marketplace_links[market]=value;}
    const sb=await requireAdmin();const old=edit==='new'?null:edit;
    const contentChanged=!old||old.name!==p.data.name||old.note!==p.data.note||old.affiliate_url!==p.data.affiliate_url;
    const needsClassification=contentChanged||!old?.audience||old.audience==='unknown';
@@ -121,7 +124,7 @@ export function Products({shortcut={},onUnsavedChange,contributor=false}:{shortc
    const category_id=classified?.category_id??local?.id??old?.category_id;if(!category_id)throw Error('Kategori belum tersedia.');
    if(local)setCategories(list=>list.some(c=>c.id===local.id)?list:[...list,{id:local.id,name:local.name}]);
    if(classified)setCategories(list=>list.some(c=>c.id===classified.category_id)?list:[...list,{id:classified.category_id,name:classified.name}]);
-   const values={...p.data,name:classified?.optimized_name??p.data.name,category_id,audience:classified?.audience??local?.audience??old?.audience??'unknown',...(!old||old.price!==p.data.price?{price_checked_at:new Date().toISOString()}:{})};
+   const values={...p.data,marketplace_links,name:classified?.optimized_name??p.data.name,category_id,audience:classified?.audience??local?.audience??old?.audience??'unknown',...(!old||old.price!==p.data.price?{price_checked_at:new Date().toISOString()}:{})};
    const slug=(values.name.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'produk')+'-'+crypto.randomUUID().slice(0,8);
    const r=old?await sb.from('products').update(values).eq('id',old.id).eq('updated_at',requireVersion(old.updated_at)).is('deleted_at',null).select('id,updated_at,first_published_at,slug').single():await sb.from('products').insert({...values,slug}).select('id,updated_at,first_published_at,slug').single();
    if(r.error)throw Error(old?'Produk berubah atau gagal disimpan. Muat ulang sebelum mencoba lagi.':'Produk gagal disimpan. Periksa kategori dan coba lagi.');
@@ -162,9 +165,11 @@ export function Products({shortcut={},onUnsavedChange,contributor=false}:{shortc
  {count>PRODUCT_PAGE_SIZE&&<nav className="admin-pagination" aria-label="Halaman produk"><span>Halaman {page}</span><button className="btn alt" disabled={pending||page<=1} onClick={()=>setPage(p=>p-1)}>Sebelumnya</button><button className="btn alt" disabled={pending||page*PRODUCT_PAGE_SIZE>=count} onClick={()=>setPage(p=>p+1)}>Berikutnya</button></nav>}</>}
  </>;
 }
-const marketplaceNames:Record<string,string>={shopee:'Shopee',tokopedia:'Tokopedia',tiktok_shop:'TikTok Shop'};
+const marketplaceNames:Record<string,string>=marketplaceLabels;
 function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,onDirty,contributor=false}:{contributor?:boolean;product?:Product;categories:Category[];pending:boolean;save:(f:FormData)=>Promise<void>;onVideoVersion:(version:string,paths:string[])=>void;onMediaBusy:(busy:boolean)=>void;onDirty:()=>void}){
  const [link,setLink]=useState(p?.affiliate_url??''),[market,setMarket]=useState(p?.marketplace??'shopee');
+ const [otherLinks,setOtherLinks]=useState<Record<string,string>>(p?.marketplace_links??{});
+ function switchMarket(next:string,value?:string){if(next===market){if(value!==undefined)setLink(value);return;}setOtherLinks(prev=>({...prev,[market]:link}));setLink(value??otherLinks[next]??'');setMarket(next);onDirty();}
  const [name,setName]=useState(p?.name??''),[price,setPrice]=useState(p?.price??0),[note,setNote]=useState(p?.note??'');
  useEffect(()=>{if(p?.name!==undefined)setName(p.name);},[p?.name]);
  const [rawInfo,setRawInfo]=useState(''),[importBusy,setImportBusy]=useState(false),[importMessage,setImportMessage]=useState(''),[importCategory,setImportCategory]=useState('');
@@ -180,7 +185,7 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
    if(Object.keys(before).some(k=>before[k as keyof typeof before]!==now[k as keyof typeof now])){setImportMessage('Input berubah. Klik Generate kembali agar tidak menimpa perubahan.');return;}
    setName(result.title);if(result.description)setNote(result.description);
    if(result.price!==null)setPrice(result.price);
-   const m=affiliateMarketplace(result.link);if(m){setLink(result.link);setMarket(m);}
+   const m=affiliateMarketplace(result.link);if(m)switchMarket(m,result.link);
    setImportCategory(result.category+' · '+audienceLabels[result.audience]);
    setImportMessage((result.source==='local'?'Data dasar berhasil diambil dari teks produk. ':'Usulan diisikan ke form. ')+[result.description_source==='local'&&result.description?'Deskripsi memakai fakta dari teks asli.':'',result.price===null?'Harga belum jelas; isi atau periksa manual.':'',!m?'Tautan belum jelas; isi atau periksa manual.':'',!result.description?'Deskripsi perlu dilengkapi manual.':''].filter(Boolean).join(' ')+' Periksa sebelum menyimpan.');
    onDirty();
@@ -314,8 +319,10 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
  </details>{contributor?<><input type="hidden" name="status" value="draft"/><div className="studio-help-label">Draf <StudioHelp title="Status draf">Owner meninjau draf sebelum produk tayang.</StudioHelp></div></>:<label>Status<select name="status" defaultValue={p?.status??'draft'}>{Object.entries(statuses).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>}
  <details className="studio-wide studio-advanced"><summary>Varian ukuran dan warna</summary><div className="studio-inputs"><label>Ukuran (pisahkan koma)<input name="sizes" maxLength={500} defaultValue={p?.sizes.join(', ')}/></label><label>Warna (pisahkan koma)<input name="colors" maxLength={500} defaultValue={p?.colors.join(', ')}/></label>
  </div></details></div></section>
- <section className="studio-panel"><h3>Marketplace</h3><div className="studio-inputs"><label>Marketplace<select name="marketplace" value={market} onChange={e=>setMarket(e.target.value)}>{Object.entries(marketplaceNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
- <label>Tautan afiliasi<input type="url" name="affiliate_url" value={link} required maxLength={4096} onChange={e=>{setLink(e.target.value);const m=affiliateMarketplace(e.target.value);if(m)setMarket(m);}}/></label>
+ <section className="studio-panel"><h3>Marketplace</h3><div className="studio-inputs"><label>Marketplace utama<select name="marketplace" value={market} onChange={e=>switchMarket(e.target.value)}>{Object.entries(marketplaceNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+ <label>Tautan afiliasi<input type="url" name="affiliate_url" value={link} required maxLength={4096} onChange={e=>{const value=e.target.value,m=affiliateMarketplace(value);if(m&&m!==market)switchMarket(m,value);else {setLink(value);onDirty();}}}/></label>
+ <div className="studio-wide"><p className="muted">Tautan utama tetap digunakan untuk penerbitan otomatis. Isi marketplace lain bila tersedia.</p></div>
+ {marketplaces.filter(m=>m!==market).map(m=><label key={m}>Tautan {marketplaceLabels[m]} (opsional)<input type="url" name={'marketplace_link_'+m} value={otherLinks[m]??''} maxLength={4096} placeholder={'https://…'} onChange={e=>{setOtherLinks(old=>({...old,[m]:e.target.value}));onDirty();}}/></label>)}
  </div></section>
  </form>
  <section className="studio-panel"><h3>Foto &amp; video</h3>

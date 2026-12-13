@@ -10,7 +10,7 @@ test('thumbnail caches public WebP only, with bounded TTL and no signed URL expo
   if(url.includes('/functions/v1/'))return Response.json({url:config.url+'/storage/v1/object/sign/fashion-images/'+id+'-360.webp?token=x',expires_in:300});
   return new Response(new Uint8Array([82,73,70,70]),{headers:{'Content-Type':'image/webp'}});
  };
- const first=await thumbnail(request,id,undefined,cache,fetcher);assert.equal(first.status,200);assert.equal(calls,2);assert.match(first.headers.get('cache-control')||'',/max-age=30/);
+ const first=await thumbnail(request,id,undefined,cache,fetcher);assert.equal(first.status,200);assert.equal(calls,2);assert.match(first.headers.get('cache-control')||'',/max-age=3600/);
  assert.equal(first.headers.has('x-ootd-cached-at'),false);assert.equal(first.headers.has('location'),false);
  const again=await thumbnail(request,id,undefined,cache,fetcher);assert.equal(again.status,200);assert.equal(calls,2);
  const expired=new Headers(stored!.headers);expired.set('x-ootd-cached-at',String(Date.now()-61000));stored=new Response(new Uint8Array([82,73,70,70]),{headers:expired});

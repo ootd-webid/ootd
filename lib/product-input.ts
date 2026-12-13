@@ -5,7 +5,7 @@ import {affiliateMarketplace} from './affiliate-marketplace';
 export {affiliateMarketplace} from './affiliate-marketplace';
 const productFields = z.object({
   name: z.string().trim().min(1).max(200),
-  marketplace: z.enum(['shopee','tokopedia','tiktok_shop']),
+  marketplace: z.enum(['shopee','tokopedia','tiktok_shop','lazada']),
   affiliate_url: z.string().trim().max(4096),
   price: z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(z.number().max(2147483647)),
   category_id: z.uuid(),

@@ -1,12 +1,16 @@
+export const marketplaceLabels={shopee:'Shopee',tokopedia:'Tokopedia',tiktok_shop:'TikTok Shop',lazada:'Lazada'} as const;
+export type Marketplace=keyof typeof marketplaceLabels;
+export const marketplaces=Object.keys(marketplaceLabels) as Marketplace[];
 const hosts = {
   shopee: ['shopee.co.id', 's.shopee.co.id', 'shope.ee'],
   tokopedia: ['tokopedia.com', 'www.tokopedia.com', 'tk.tokopedia.com', 'tokopedia.link'],
+  lazada: ['lazada.co.id','www.lazada.co.id','s.lazada.co.id','lzd.co'],
   tiktok_shop: ['shop.tiktok.com', 'vt.tiktok.com', 'vm.tiktok.com', 'www.tiktok.com'],
 };
-export function affiliateMarketplace(value:string) {
+export function affiliateMarketplace(value:string):Marketplace|undefined {
   try {
     const url = new URL(value);
     return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
-      url.pathname.length > 1 ? Object.entries(hosts).find(([,list])=>list.includes(url.hostname))?.[0] : undefined;
+      url.pathname.length > 1 ? Object.entries(hosts).find(([,list])=>list.includes(url.hostname))?.[0] as Marketplace|undefined : undefined;
   } catch { return undefined; }
 }

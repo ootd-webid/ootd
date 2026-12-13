@@ -1,5 +1,4 @@
-import {videoLimit} from './video-cache';
-import {videoUploadLimit} from './video-policy';
+import {videoRenditionLimit,videoUploadLimit} from './video-policy';
 export {videoUploadLimit} from './video-policy';
 export const compressionBudgetMs=240000;
 export function uploadVideoMime(name:string,mime:string){
@@ -16,14 +15,14 @@ export async function prepareUploadVideo(file:Blob,compress:Compression,budgetMs
  // The strict MP4 *download* validator is not an upload parser; valid MP4 may
  // contain leading boxes or metadata beyond its 4 KiB inspection window.
  // Never publish an oversized original when the web encoder fails.
- if(file.size<=videoLimit)return {media:file,fallback:false};
+ if(file.size<=videoRenditionLimit)return {media:file,fallback:false};
  const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
  const timeout=new Promise<never>((_,reject)=>{
   timer=setTimeout(()=>{controller.abort();reject(Error('Kompresi melewati batas waktu'));},budgetMs);
  });
  try{
   const media=await Promise.race([compress(controller.signal),timeout]);
-  if(!media.size||media.size>videoLimit||!['video/mp4','video/webm'].includes(media.type))throw Error('Hasil kompresi tidak sesuai');
+  if(!media.size||media.size>videoRenditionLimit||!['video/mp4','video/webm'].includes(media.type))throw Error('Hasil kompresi tidak sesuai');
   return {media,fallback:false};
  }catch(e){
   const detail=e instanceof Error?e.message:'';

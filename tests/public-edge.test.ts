@@ -64,3 +64,16 @@ test('Journal metrics accept bounded anonymous events and respect privacy',async
  assert.equal((await post(e,{origin:'https://evil.invalid'})).status,403);
  assert.equal(recorded.length,3);
 });
+
+ test('multi marketplace destinations are explicit, allowlisted and backward compatible',async()=>{
+ const primary='https://s.shopee.co.id/abc';
+ const f=handler('public',{...backend,async product(){return {affiliate_url:primary,marketplace:'shopee',marketplace_links:{tokopedia:'https://tokopedia.link/abc',lazada:'https://s.lazada.co.id/abc',tiktok_shop:'https://evil.invalid/x'}};}});
+ const read=(path:string)=>f(new Request(base+path,{headers:{apikey:'public'}}));
+ assert.deepEqual(await (await read('go/item')).json(),{url:primary});
+ assert.deepEqual(await (await read('go/item?marketplace=tokopedia')).json(),{url:'https://tokopedia.link/abc'});
+ assert.deepEqual(await (await read('go/item?marketplace=lazada')).json(),{url:'https://s.lazada.co.id/abc'});
+ assert.equal((await read('go/item?marketplace=tiktok_shop')).status,404);
+ assert.equal((await read('go/item?marketplace=evil')).status,400);
+ assert.equal((await read('go/item?marketplace=shopee&marketplace=lazada')).status,400);
+ assert.equal((await get('go/item?marketplace=lazada')).status,404);
+});

@@ -11,3 +11,5 @@ test('validates the marketplace destination and normalizes sizes', () => {
 test('rejects zero, fractional and overflowing product prices', () => {
   for (const price of ['0','1.5','2147483648']) assert.equal(productInput.safeParse({...item,price}).success,false);
 });
+
+test('Lazada may be the primary marketplace with an approved URL',()=>{assert.equal(productInput.safeParse({...item,marketplace:'lazada',affiliate_url:'https://s.lazada.co.id/abc'}).success,true);assert.equal(productInput.safeParse({...item,marketplace:'lazada',affiliate_url:'https://lazada.co.id.evil.invalid/abc'}).success,false);});

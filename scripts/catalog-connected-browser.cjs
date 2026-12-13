@@ -4,6 +4,7 @@ const config=require('../config/public-project.json');
 const project=config.url,origin='https://ootd.web.id';
 const id='11111111-1111-4111-8111-111111111111',second='22222222-2222-4222-8222-222222222222',photo='33333333-3333-4333-8333-333333333333',category='44444444-4444-4444-8444-444444444444';
 const videoPath=id+'/66666666-6666-4666-8666-666666666666.webm';
+const landscapePath=id+'/77777777-7777-4777-8777-777777777777.webm';
 const products=[{id,video_path:videoPath,slug:'baju',name:'Baju Uji',audience:'women',price:99000,category_id:category,marketplace:'shopee',note:'Catatan',sizes:['M'],colors:['Biru'],status:'active',price_checked_at:null,created_at:'2026-11-20T00:00:00Z',product_images:[{id:photo,alt:'Foto baju uji',position:0}]},{id:second,slug:'celana',name:'Celana Uji',audience:'men',price:120000,category_id:category,marketplace:'shopee',note:'',sizes:[],colors:[],status:'soldout',price_checked_at:null,created_at:'2026-11-21T00:00:00Z',product_images:[]}];
 products.push(...Array.from({length:11},(_,i)=>({...products[1],id:'extra-'+i,slug:'extra-'+i,name:'Tambahan '+i,...(i<6?{audience:'women',status:'active'}:{}),created_at:'2026-11-19T00:00:00Z'})));
 const looks=[{id:'55555555-5555-4555-8555-555555555555',slug:'set-uji',title:'Set Uji',description:'Set uji',cover_url:'/foto/'+photo,outfit_set_items:[{product_id:id,position:0,hotspot_x:50,hotspot_y:30},{product_id:second,position:1,hotspot_x:null,hotspot_y:null}]}];
@@ -57,7 +58,7 @@ async function verifyFirstPaint(browser){
  const browser=await chromium.launch();try{
  await verifyFirstPaint(browser);
  const page=await browser.newPage({viewport:{width:390,height:900}});
- let edgeRequests=0,fullPhotoRequests=0,buyRequests=0,unexpectedVisits=0,relatedRequests=0,videoFixture=null;
+ let edgeRequests=0,fullPhotoRequests=0,buyRequests=0,unexpectedVisits=0,relatedRequests=0,videoFixture=null,landscapeFixture=null,portraitRequests=0;
  let releaseCategories,releaseLooks;const productsRequested=new Promise(resolve=>{releaseCategories=resolve;});const catalogRendered=new Promise(resolve=>{releaseLooks=resolve;});
  let failLaterPage=false;
  let initialCatalog=true;let warmGate=null;let latency=0;
@@ -73,8 +74,10 @@ async function verifyFirstPaint(browser){
   const headers={'access-control-allow-origin':origin,'access-control-allow-headers':'apikey,authorization,content-type,x-client-info,range,range-unit,accept-profile','access-control-allow-methods':'GET, POST, OPTIONS','content-type':'application/json'};
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
   if(p.startsWith('/storage/v1/object/sign/product-videos/')){
-   if(req.method()==='POST')return route.fulfill({status:200,headers,json:{signedURL:'/object/sign/product-videos/'+videoPath+'?token=test'}});
-   if(videoFixture)return route.fulfill({status:200,headers:{...headers,'content-type':'video/webm'},body:videoFixture});
+   if(req.method()==='POST')return route.fulfill({status:200,headers,json:{signedURL:'/object/sign/product-videos/'+p.split('/product-videos/')[1]+'?token=test'}});
+   const fixture=p.endsWith(landscapePath)?landscapeFixture:videoFixture;
+   if(p.endsWith(videoPath))portraitRequests++;
+   if(fixture)return route.fulfill({status:200,headers:{...headers,'content-type':'video/webm'},body:fixture});
    return route.fulfill({status:404,headers});
   }
   if(p.startsWith('/storage/v1/object/sign/'))return route.fulfill({status:200,contentType:'image/svg+xml',body:svg});
@@ -187,7 +190,18 @@ async function verifyFirstPaint(browser){
  assert.equal(await page.locator('.catalog-video-dialog[open] .video-controls').isVisible(),true,'paused video keeps controls accessible');
  assert.equal(await page.getByRole('dialog').count(),1);await page.getByRole('button',{name:'Tutup video Baju Uji',exact:true}).click();
  await page.locator('.catalog-video-dialog[open]').waitFor({state:'hidden'});assert.equal(await page.locator('.catalog-video-dialog video').count(),0,'closing disposes video');
- videoFixture=await makeVideoFixture(128,72);
+ // Storage object paths are immutable; test cached replay and a distinct asset.
+ await page.waitForFunction(async key=>!!(await (await caches.open('ootd-public-video-v2')).match(new URL('/__ootd_video_cache/'+key,location.origin))),videoPath);
+ const beforeReplay=portraitRequests;
+ await page.getByRole('button',{name:'Putar video Baju Uji',exact:true}).click();await video.waitFor();await assertAspect(9/16);
+ assert.equal(await video.evaluate(v=>v.src.startsWith('blob:')),true,'replay uses local cache');
+ assert.equal(portraitRequests,beforeReplay,'cached replay does not download again');
+ await page.keyboard.press('Escape');await page.locator('.catalog-video-dialog[open]').waitFor({state:'hidden'});
+ landscapeFixture=await makeVideoFixture(128,72);
+ products[0].video_path=landscapePath;
+ await page.evaluate(()=>localStorage.removeItem('ootd-public-catalog-v3'));
+ await page.reload();await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
+ await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v3'));
  await page.getByRole('button',{name:'Putar video Baju Uji',exact:true}).click();await video.waitFor();await assertAspect(16/9);assert.equal(await video.evaluate(v=>v.loop&&!v.muted),true,'reopening resets defaults');await page.keyboard.press('Escape');await page.locator('.catalog-video-dialog[open]').waitFor({state:'hidden'});
  let releaseWarm;warmGate=new Promise(resolve=>{releaseWarm=resolve;});
  await page.reload();await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();

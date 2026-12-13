@@ -14,7 +14,7 @@ const backend:Backend={
  async traffic(kind,slug,source){const {data,error}=await admin.rpc('ootd_record_traffic',{kind,slug,channel:source});if(error)throw Error('traffic_write');return data===true;},
  async photo(id){const {data,error}=await anon.from('product_images').select('product_id,url').eq('id',id).maybeSingle();if(error)throw error;return data;},
  async cover(id){const {data,error}=await anon.from('outfit_sets').select('id').eq('cover_url','/sampul/'+id).eq('status','active').limit(1);if(error)throw error;return data.length>0;},
- async product(slug){const {data,error}=await anon.from('products').select('affiliate_url,marketplace').eq('slug',slug).eq('status','active').maybeSingle();if(error)throw error;return data;},
+ async product(slug){const {data,error}=await anon.from('products').select('affiliate_url,marketplace,marketplace_links').eq('slug',slug).eq('status','active').maybeSingle();if(error)throw error;return data;},
  async seo(offset,slug){
   if(slug){const {data,error}=await anon.from('products').select('slug,name,note,product_images(id,position)').eq('slug',slug).in('status',['active','soldout']).limit(1);if(error)throw error;return data;}
   const {data,error}=await anon.from('products').select('slug').in('status',['active','soldout']).order('slug').range(offset,offset+499);if(error)throw error;return data;

@@ -31,10 +31,10 @@ export function resolvePhoto(path:string){
  if(photos.size>=256)photos.delete(photos.keys().next().value!);
  photos.set(path,entry);return entry.promise;
 }
-export async function resolvePurchase(slug:string){
+export async function resolvePurchase(slug:string,marketplace?:string){
  if(!/^[a-z0-9][a-z0-9-]{0,250}$/i.test(slug))throw Error('Produk tidak valid.');
- const r=await request('/go/'+encodeURIComponent(slug));
- if(typeof r.url!=='string'||!affiliateMarketplace(r.url))throw Error('Tautan produk tidak tersedia.');
+ const r=await request('/go/'+encodeURIComponent(slug)+(marketplace?'?marketplace='+encodeURIComponent(marketplace):''));
+ if(typeof r.url!=='string'||!affiliateMarketplace(r.url)||(marketplace&&affiliateMarketplace(r.url)!==marketplace))throw Error('Tautan produk tidak tersedia.');
  return r.url;
 }
 
