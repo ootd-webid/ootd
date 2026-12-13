@@ -605,3 +605,11 @@ dialog.product-dialog{position:fixed;inset:0;margin:auto;width:min(94vw,860px);m
 .photo-transition-status>span{width:15px;height:15px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:ootd-photo-spin .8s linear infinite}
 @keyframes ootd-photo-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.photo-transition-status>span{animation:none;border-color:var(--accent)}}
+
+/* Optional discovery belongs inside the existing filter; no additional header or grid. */
+.catalog-popover .catalog-discovery-settings{border-top:1px solid var(--line);padding-top:8px;display:grid;gap:6px}
+.catalog-popover .discovery-toggle{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.catalog-popover .discovery-toggle input{flex:0 0 auto;width:18px;height:18px;accent-color:var(--accent)}
+.catalog-discovery-settings small{font-size:12px;line-height:1.4;color:var(--mute)}
+.catalog-discovery-settings .text-link{justify-self:start;text-align:left}
+.catalog-popover{max-height:calc(100dvh - 120px);overflow-y:auto;overscroll-behavior:contain}
