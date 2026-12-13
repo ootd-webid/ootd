@@ -290,6 +290,14 @@ async function verifyFirstPaint(browser){
  // Fixture has one sold-out item; do not advertise an incomplete purchasable outfit.
  await lookDialog.getByText('Belum ada inspirasi outfit yang tersedia.',{exact:true}).waitFor();
  await lookDialog.getByRole('button',{name:'Tutup inspirasi'}).click();
+ await lookFilter.getByRole('button',{name:'Fashion Finder',exact:true}).click();
+ const finder=page.getByRole('dialog',{name:'Fashion Finder'});
+ await finder.getByLabel('Anggaran maksimal (Rp)',{exact:true}).fill('99000');
+ await finder.getByRole('status').getByText('1 produk cocok',{exact:true}).waitFor();
+ assert.equal(await finder.locator('.finder-product').count(),1);
+ await finder.getByLabel('Anggaran maksimal (Rp)',{exact:true}).fill('98999');
+ await finder.getByRole('status').getByText('0 produk cocok',{exact:true}).waitFor();
+ await finder.getByRole('button',{name:'Tutup inspirasi'}).click();
  await lookFilter.getByRole('button',{name:'Tutup filter',exact:true}).click();
  await page.locator('.card-photo-link').first().click();await page.getByRole('dialog').waitFor();
  assert.ok(await page.locator('.product-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
