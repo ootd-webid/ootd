@@ -330,6 +330,28 @@ async function verifyFirstPaint(browser){
   await quick.getByRole('button',{name:'Tutup',exact:true}).click();
  }
  await page.setViewportSize({width:390,height:900});
+ // Discovery is off by default and never records a visit before explicit consent.
+ assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-discovery-v1')),null);
+ const filter=page.locator('.catalog-filter');
+ await filter.locator('summary').click();
+ const preference=filter.getByRole('checkbox',{name:'Rekomendasi personal & riwayat'});
+ assert.equal(await preference.isChecked(),false);
+ await preference.check();
+ await filter.getByRole('button',{name:'Tutup filter',exact:true}).click();
+ await page.locator('.card-photo-link').first().click();
+ await quick.locator('.detail-media .product-photo').waitFor();
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('ootd-discovery-v1')||'{}').recent?.length===1);
+ await quick.getByRole('button',{name:'Tutup',exact:true}).click();
+ await filter.locator('summary').click();
+ await filter.getByRole('button',{name:'Terakhir dilihat',exact:true}).click();
+ await page.waitForFunction(()=>new URL(location.href).searchParams.get('cepat')==='dilihat');
+ assert.equal(await page.locator('.product-grid article').count(),1);
+ await filter.getByRole('button',{name:'Hapus riwayat dilihat',exact:true}).click();
+ await page.getByRole('heading',{name:'Belum ada riwayat produk yang tersedia'}).waitFor();
+ await preference.uncheck();
+ assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-discovery-v1')),null);
+ assert.equal(new URL(page.url()).searchParams.get('cepat'),null);
+ await filter.getByRole('button',{name:'Tutup filter',exact:true}).click();
  assert.equal(await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).count(),0);
  await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
  await page.getByRole('heading',{name:'Tentang Kami',exact:true}).waitFor();

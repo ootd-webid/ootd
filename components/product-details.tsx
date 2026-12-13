@@ -9,6 +9,7 @@ import {marketplaceLabels,marketplaces} from '../lib/affiliate-marketplace';
 import {MarketplaceIcon} from './marketplace-icon';
 import {shareProduct} from '../lib/attribution';
 import {recordTraffic} from '../lib/public-edge';
+import {rememberProduct} from '../lib/local-discovery';
 import type {Product} from '../lib/catalog-types';
 import {stepPhotoIndex} from '../lib/catalog-ui';
 import {Photo,Bookmark,currency} from './product-photo';
@@ -28,7 +29,7 @@ function VideoThumbnail({product}:{product:Product}){
  </span>;
 }
 export default function Details({p,saved,toggle,related=[],full=false}:{p:Product;saved:boolean;toggle:()=>void;related?:Product[];full?:boolean}){
-  useEffect(()=>{recordTraffic('view',p.slug);},[p.slug]);
+  useEffect(()=>{recordTraffic('view',p.slug);rememberProduct(p.id);},[p.slug,p.id]);
   const videoIndex=p.product_images.length;
   const videos=productVideos(p);
   const total=videoIndex+videos.length;
