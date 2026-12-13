@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useEffect,useState,useRef} from 'react';
 import type {Look,Product} from '../lib/catalog-types';
 import {lookProducts} from '../lib/catalog-integrity';
 import {productHref} from '../lib/site-paths';
@@ -7,6 +7,7 @@ import {Photo,currency} from './product-photo';
 import {addCollection,collectionEvent,readCollections,saveCollections,toggleCollectionProduct} from '../lib/personal-collections';
 import {validSlug} from '../lib/seo-content';
 import {audienceLabels} from '../supabase/functions/ootd-caption/audience';
+import {inspectPhotoColors,matchesPhotoColor,colorNames,type ColorFamily} from '../lib/photo-color-discovery';
 import {emptyFinder,findFashion,parseFinderBudget,paletteLabels,matchesPalette,type FashionPalette,type FinderPreferences} from '../lib/fashion-finder';
 
 export function CuratedLooks({products,load}:{products:Product[];load:(products:Product[])=>Promise<Look[]>}){
@@ -40,20 +41,26 @@ export function CollectionPanel({products,saved}:{products:Product[];saved:strin
 
 export function FashionFinder({products,categories}:{products:Product[];categories:{id:string;name:string}[]}){
  const [prefs,setPrefs]=useState(emptyFinder),[limit,setLimit]=useState(12);
+ const [photoColors,setPhotoColors]=useState<ColorFamily[]>([]),[photoColor,setPhotoColor]=useState<ColorFamily|''>(''),[photoStatus,setPhotoStatus]=useState('');
+ const photoRequest=useRef(0);
+ useEffect(()=>()=>{photoRequest.current++;},[]);
+ function clearPhoto(){photoRequest.current++;setPhotoColors([]);setPhotoColor('');setPhotoStatus('');}
+ async function readPhoto(file:File){clearPhoto();const request=photoRequest.current;setPhotoStatus('Memeriksa warna foto…');try{const colors=await inspectPhotoColors(file);if(request!==photoRequest.current)return;setPhotoColors(colors);setPhotoStatus(colors.length?'Pilih perkiraan warna yang ingin dicari.':'Warna belum dapat ditentukan. Coba foto lain.');}catch{if(request===photoRequest.current)setPhotoStatus('Foto tidak dapat dibaca. Gunakan JPG, PNG atau WebP maksimal 8 MB.');}}
  const patch=(value:Partial<FinderPreferences>)=>{setPrefs(p=>({...p,...value}));setLimit(12);};
  const available=products.filter(p=>p.status==='active');
  const colors=[...new Set(available.flatMap(p=>p.colors??[]).map(c=>c.trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id')).slice(0,100);
- const results=findFashion(products,prefs);
+ const results=findFashion(products,prefs).filter(p=>!photoColor||matchesPhotoColor(p.colors??[],photoColor));
  const palettes=(Object.keys(paletteLabels) as FashionPalette[]).filter(key=>available.some(p=>matchesPalette(p,key)));
  return <div className="fashion-finder">
-  {palettes.length>0&&<div className="catalog-quick"><strong>Koleksi warna</strong><div className="chips" role="group" aria-label="Koleksi warna">{palettes.map(key=><button key={key} className="chip" type="button" aria-pressed={prefs.palette===key} onClick={()=>patch({palette:prefs.palette===key?'':key,color:''})}>{paletteLabels[key]}</button>)}</div><small>Dikelompokkan berdasarkan warna yang tercatat di katalog.</small></div>}
+  {palettes.length>0&&<div className="catalog-quick"><strong>Koleksi warna</strong><div className="chips" role="group" aria-label="Koleksi warna">{palettes.map(key=><button key={key} className="chip" type="button" aria-pressed={prefs.palette===key} onClick={()=>{setPhotoColor('');patch({palette:prefs.palette===key?'':key,color:''});}}>{paletteLabels[key]}</button>)}</div><small>Dikelompokkan berdasarkan warna yang tercatat di katalog.</small></div>}
+  <details className="photo-discovery"><summary>Cari warna dari foto</summary><p><small>Foto diproses di perangkat ini, tidak diunggah. Perkiraan warna bagian tengah foto dapat dipengaruhi latar dan pencahayaan; bukan pencocokan model pakaian.</small></p><label className="photo-discovery-input">Pilih foto<input aria-label="Foto referensi warna" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void readPhoto(file);}}/></label>{photoStatus&&<p role="status">{photoStatus}</p>}{photoColors.length>0&&<div className="chips" role="group" aria-label="Perkiraan warna foto">{photoColors.map(color=><button type="button" className="chip" key={color} aria-pressed={photoColor===color} onClick={()=>{patch({color:'',palette:''});setPhotoColor(photoColor===color?'':color);}}>{colorNames[color]}</button>)}</div>}{(photoStatus||photoColors.length>0)&&<button type="button" className="text-link" onClick={clearPhoto}>Hapus referensi</button>}</details>
   <div className="finder-controls">
    <label>Gaya<select value={prefs.audience} onChange={e=>patch({audience:e.target.value})}><option value="">Semua</option>{Object.entries(audienceLabels).filter(([key])=>key!=='unknown'&&available.some(p=>p.audience===key)).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
    <label>Kategori<select value={prefs.category} onChange={e=>patch({category:e.target.value})}><option value="">Semua</option>{categories.filter(c=>available.some(p=>p.category_id===c.id)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
    <label>Anggaran maksimal (Rp)<input type="text" inputMode="numeric" maxLength={9} placeholder="Contoh: 150000" value={prefs.budget} onChange={e=>patch({budget:e.target.value})}/></label>
-   <label>Warna<select value={prefs.color} onChange={e=>patch({color:e.target.value,palette:''})}><option value="">Semua</option>{colors.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
+   <label>Warna<select value={prefs.color} onChange={e=>{setPhotoColor('');patch({color:e.target.value,palette:''});}}><option value="">Semua</option>{colors.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
   </div>
-  <div className="collection-summary"><p role="status">{parseFinderBudget(prefs.budget)===undefined?'Masukkan anggaran dalam angka.':results.length+' produk cocok'}</p><button className="text-link" type="button" onClick={()=>{setPrefs(emptyFinder);setLimit(12);}}>Reset</button></div>
+  <div className="collection-summary"><p role="status">{parseFinderBudget(prefs.budget)===undefined?'Masukkan anggaran dalam angka.':results.length+' produk cocok'}</p><button className="text-link" type="button" onClick={()=>{setPrefs(emptyFinder);setLimit(12);clearPhoto();}}>Reset</button></div>
   <div className="discovery-look-grid">{results.slice(0,limit).map(p=><a className="discovery-look-card finder-product" key={p.id} href={productHref(p.slug)}><Photo p={p} small/><strong>{p.name}</strong><small>{currency(p.price)}</small></a>)}</div>
   {results.length>limit&&<button className="btn alt" type="button" onClick={()=>setLimit(v=>v+12)}>Lihat lainnya</button>}
   <small>Harga mengikuti data etalase dan dapat berubah di marketplace.</small>
