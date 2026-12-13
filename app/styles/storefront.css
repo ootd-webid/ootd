@@ -526,3 +526,50 @@ dialog.product-dialog{position:fixed;inset:0;margin:auto;width:min(94vw,860px);m
 
 .gallery-step{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:var(--bg);color:var(--ink);font-size:24px;line-height:1;padding:0;box-shadow:0 2px 8px #0001}
 .gallery-step:disabled{visibility:hidden}.gallery-prev{left:8px}.gallery-next{right:8px}
+
+/* Quick view: desktop editorial layout. Only the information and thumbnail
+   rails may scroll; the complete media frame and purchase actions stay visible.
+   Keep the storefront, standalone product route and mobile dialog untouched. */
+.detail-summary,.detail-information{display:contents}
+.detail-attributes,.detail-description-title{display:none}
+@media(min-width:900px) and (min-height:500px){.product-dialog .detail-attributes{display:grid;gap:8px}.product-dialog .detail-description-title{display:block}.product-dialog .detail-legacy-attributes{display:none}}
+.detail-attributes strong{font-size:13px;font-weight:650}
+.detail-attribute-values{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.detail-attribute-values span{border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:13px;line-height:1.3}
+.detail-description-title{font:650 15px/1.4 var(--font-body),system-ui,sans-serif;margin:12px 0 6px}
+@media(min-width:900px) and (min-height:500px){
+ dialog.product-dialog{box-sizing:border-box;width:min(95vw,1440px);height:min(88dvh,820px);max-height:calc(100dvh - 32px);padding:clamp(16px,2vw,28px);overflow:hidden;border-radius:24px}
+ .product-dialog>.detail-close{position:absolute;top:12px;right:12px;margin:0;z-index:5}
+ .product-dialog>.product-details{display:grid;grid-template-columns:minmax(0,1.13fr) minmax(0,1fr);gap:clamp(16px,2vw,32px);height:100%;min-height:0;align-items:stretch}
+ .product-dialog .detail-gallery{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px;min-height:0;min-width:0}
+ .product-dialog .detail-gallery[data-has-thumbnails=true]{grid-template-columns:clamp(54px,6vw,90px) minmax(0,1fr)}
+ .product-dialog .detail-media{grid-column:-2/-1;grid-row:1;width:100%;height:100%;min-height:0;max-height:none;aspect-ratio:auto;border-radius:14px}
+ .product-dialog .detail-media .product-photo,.product-dialog .detail-media .missing-photo,.product-dialog .detail-media .product-video{height:100%;width:100%;max-height:none;object-fit:contain;aspect-ratio:auto}
+ .product-dialog .media-sequence{grid-column:1;grid-row:1;display:flex;flex-direction:column;align-items:stretch;gap:10px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;margin:0;padding:3px}
+ .product-dialog .media-sequence .gallery-thumbnail{box-sizing:border-box;width:100%;height:auto;aspect-ratio:1;padding:3px;border-radius:11px;flex:0 0 auto;min-width:0}
+ .product-dialog .media-sequence .gallery-thumbnail .catalog-image-frame{width:100%;height:100%}
+ .product-dialog .media-sequence .gallery-thumbnail :is(.product-photo,.missing-photo){width:100%;height:100%;aspect-ratio:1;max-height:none;border-radius:7px;object-fit:cover}
+ .product-dialog .media-sequence .gallery-thumbnail[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:-2px}
+ .product-dialog .video-thumbnail-frame,.product-dialog .video-thumbnail-frame>span:first-child,.product-dialog .video-thumbnail-frame img{width:100%;height:100%;object-fit:cover}
+ .product-dialog .detail-photo-expand{top:10px;right:10px;bottom:auto;border-radius:50%;box-shadow:0 2px 8px #0001}
+ .product-dialog .detail-copy{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"summary" "info" "buy";gap:12px;min-height:0;min-width:0}
+ .product-dialog .detail-summary{display:block;grid-area:summary;padding-right:44px}
+ .product-dialog .detail-summary h2{font:650 clamp(19px,1.8vw,28px)/1.25 var(--font-body),system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 10px;overflow-wrap:anywhere}
+ .product-dialog .detail-price-row{justify-content:space-between;gap:8px}
+ .product-dialog .detail-copy .price{font-size:clamp(23px,2vw,30px);margin:0}
+ .product-dialog .detail-information{display:block;grid-area:info;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;padding:2px 8px 4px 0}
+ .product-dialog .product-description p{font-size:14px;line-height:1.65;margin:5px 0 12px}
+ .product-dialog .detail-purchase{grid-area:buy;position:static;padding:12px 0 0;border-top:1px solid var(--line);min-width:0}
+ .product-dialog .marketplace-purchase{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .product-dialog .marketplace-purchase[data-count="1"]{grid-template-columns:minmax(0,1fr)}
+ .product-dialog .marketplace-purchase[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .product-dialog .marketplace-purchase[data-count="3"]>.marketplace-purchase-item:last-child{grid-column:auto}
+ .product-dialog .marketplace-purchase-item>.btn{font-size:12px;line-height:1.25;min-height:44px;padding:8px 5px;text-align:center;justify-content:center;border-radius:10px}
+ .product-dialog .marketplace-purchase-item[data-marketplace="shopee"]>.btn{background:#c64019;border-color:#c64019;color:#fff}
+ .product-dialog .marketplace-purchase-item[data-marketplace="tokopedia"]>.btn{background:#167137;border-color:#167137;color:#fff}
+ .product-dialog .marketplace-purchase-item[data-marketplace="tiktok_shop"]>.btn{background:#171717;border-color:#171717;color:#fff}
+ .product-dialog .marketplace-purchase-item[data-marketplace="lazada"]>.btn{background:#51429a;border-color:#51429a;color:#fff}
+}
+@media(min-width:1280px) and (min-height:500px){
+ .product-dialog .marketplace-purchase[data-count="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}
+}

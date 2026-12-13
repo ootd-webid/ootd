@@ -15,7 +15,7 @@ import {DeferredContent} from './deferred-content';
 const ProductVideo=lazy(()=>import('./product-video'));
 function Buy({p,detail=false}:{p:Product;detail?:boolean}){
   const available=marketplaces.filter(m=>m===p.marketplace||p.additional_marketplaces?.includes(m));
-  return p.status==='soldout'?<button className="btn alt stock-disabled" disabled>Stok habis</button>:<div className="marketplace-purchase" data-count={available.length}>{available.map(m=><div key={m} className="marketplace-purchase-item"><AffiliateLink className="btn" slug={p.slug} marketplace={m}>{detail?'Beli di':'Lihat di'} {marketplaceLabels[m]}</AffiliateLink></div>)}</div>;
+  return p.status==='soldout'?<button className="btn alt stock-disabled" disabled>Stok habis</button>:<div className="marketplace-purchase" data-count={available.length}>{available.map(m=><div key={m} className="marketplace-purchase-item" data-marketplace={m}><AffiliateLink className="btn" slug={p.slug} marketplace={m}>{detail?'Beli di':'Lihat di'} {marketplaceLabels[m]}</AffiliateLink></div>)}</div>;
 }
 // A thumbnail shows a real, paused frame. Sign and load only when the tile is near the viewport.
 function VideoThumbnail({product}:{product:Product}){
@@ -41,7 +41,7 @@ export default function Details({p,saved,toggle,related=[],full=false}:{p:Produc
     if(!p.product_images[index]||!photoViewer.current||photoViewer.current.open)return;
     photoViewer.current.showModal();setViewerOpen(true);
   }
-  return <div className="details-grid product-details"><div className="detail-gallery">
+  return <div className="details-grid product-details"><div className="detail-gallery" data-has-thumbnails={total>1}>
     <div className="detail-media">
       {showingVideo?<DeferredContent><Suspense fallback={<p role="status">Memuat video…</p>}><ProductVideo key={showingVideo} path={showingVideo}/></Suspense></DeferredContent>:<div onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{
         const delta=e.changedTouches[0].clientX-start.current;
@@ -66,8 +66,8 @@ export default function Details({p,saved,toggle,related=[],full=false}:{p:Produc
       {videos.map((path,i)=><button type="button" key={path} className="chip gallery-thumbnail video-thumbnail" aria-label={'Lihat video '+(i+1)} aria-pressed={index===videoIndex+i} onClick={()=>setIndex(videoIndex+i)}><VideoThumbnail product={p}/></button>)}
     </div>}
   </div>
-    <div className="detail-copy">{full?<h1>{p.name}</h1>:<h2>{p.name}</h2>}<div className="detail-price-row"><p className="price">{currency(p.price)}</p><button className="btn alt detail-bookmark" aria-label={saved?'Tersimpan':'Simpan'} aria-pressed={saved} onClick={toggle}><Bookmark active={saved}/></button></div>
-    <div className="detail-purchase"><Buy p={p} detail/></div><div className="product-description">{productDetailParagraphs(p.name,p.note).map((paragraph,i)=><p key={i}>{paragraph}</p>)}</div>
-    {p.sizes.length>0&&<p>Ukuran · {p.sizes.join(', ')}</p>}{p.colors.length>0&&<p>Warna · {p.colors.join(', ')}</p>}
-    <p><a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(p.name+' '+shareProduct(p.slug))} target="_blank" rel="noopener noreferrer">Kirim ke WhatsApp</a></p>{related.length>0&&<section className="related-products"><h3>Produk terkait</h3><ul className="related-grid">{related.map(item=><li key={item.id}><a href={productHref(item.slug)} aria-label={item.name+' · '+currency(item.price)}><CatalogImage path={item.product_images[0]?'/foto/'+item.product_images[0].id+'?size=small':''} alt="" lazy/><span className="related-name">{item.name}</span><span className="related-price">{currency(item.price)}</span></a></li>)}</ul></section>}</div></div>;
+    <div className="detail-copy"><div className="detail-summary">{full?<h1>{p.name}</h1>:<h2>{p.name}</h2>}<div className="detail-price-row"><p className="price">{currency(p.price)}</p><button className="btn alt detail-bookmark" aria-label={saved?'Tersimpan':'Simpan'} aria-pressed={saved} onClick={toggle}><Bookmark active={saved}/></button></div></div>
+    <div className="detail-purchase"><Buy p={p} detail/></div><div className="detail-information"><div className="detail-attributes">{p.colors.length>0&&<div><strong>Warna</strong><div className="detail-attribute-values">{p.colors.map((color,i)=><span key={i}>{color}</span>)}</div></div>}{p.sizes.length>0&&<div><strong>Ukuran</strong><div className="detail-attribute-values">{p.sizes.map((size,i)=><span key={i}>{size}</span>)}</div></div>}</div><div className="product-description">{!full&&<h3 className="detail-description-title">Deskripsi Produk</h3>}{productDetailParagraphs(p.name,p.note).map((paragraph,i)=><p key={i}>{paragraph}</p>)}</div>
+    {p.sizes.length>0&&<p className="detail-legacy-attributes">Ukuran · {p.sizes.join(', ')}</p>}{p.colors.length>0&&<p className="detail-legacy-attributes">Warna · {p.colors.join(', ')}</p>}
+    <p><a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(p.name+' '+shareProduct(p.slug))} target="_blank" rel="noopener noreferrer">Kirim ke WhatsApp</a></p>{related.length>0&&<section className="related-products"><h3>Produk terkait</h3><ul className="related-grid">{related.map(item=><li key={item.id}><a href={productHref(item.slug)} aria-label={item.name+' · '+currency(item.price)}><CatalogImage path={item.product_images[0]?'/foto/'+item.product_images[0].id+'?size=small':''} alt="" lazy/><span className="related-name">{item.name}</span><span className="related-price">{currency(item.price)}</span></a></li>)}</ul></section>}</div></div></div>;
 }
