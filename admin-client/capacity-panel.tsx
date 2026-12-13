@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
 import {requireAdmin} from './auth';
+import {capacitySignal} from '../lib/business-priorities';
 
 type Capacity={
  database_bytes:number;
@@ -43,10 +44,10 @@ export function CapacityPanel(){
   {open&&<>
    {error&&<p role="alert">Kapasitas belum bisa dimuat. <button type="button" className="btn alt" onClick={()=>reload(n=>n+1)}>Coba lagi</button></p>}
    {!error&&!report&&<p role="status">Memuat penggunaan proyek…</p>}
-   {report&&<>
+   {report&&!error&&<>
     <dl>
-     <dt>Storage proyek</dt><dd>{mb(report.storage_bytes)} · kuota Free 1 GB per organisasi</dd>
-     <dt>Database</dt><dd>{mb(report.database_bytes)} / 500 MB per proyek</dd>
+     <dt>Storage proyek</dt><dd>{mb(report.storage_bytes)} · kuota Free 1 GB per organisasi<br/><small>{capacitySignal(report.storage_bytes,650000000,750000000)?.label??'Belum dapat dinilai'} · ambang internal 650 / 750 MB; cek total organisasi sebelum menambah media.</small></dd>
+     <dt>Database</dt><dd>{mb(report.database_bytes)} / 500 MB per proyek<br/><small>{capacitySignal(report.database_bytes,350000000,450000000)?.label??'Belum dapat dinilai'} · ambang internal 350 / 450 MB.</small></dd>
      <dt>Riwayat cron</dt><dd>{mb(report.cron_bytes)} · {number.format(report.cron_runs)} eksekusi OOTD dalam 24 jam</dd>
     </dl>
     <details>
