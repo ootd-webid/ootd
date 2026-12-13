@@ -25,7 +25,7 @@ export async function preloadProductDetails(){
 const Details=lazy(preloadProductDetails);
 const CuratedLooks=lazy(()=>import('./shopping-discovery').then(m=>({default:m.CuratedLooks})));
 const CollectionPanel=lazy(()=>import('./shopping-discovery').then(m=>({default:m.CollectionPanel})));
-const loadCuratedLooks=(products:Product[])=>import('../static/catalog').then(m=>m.loadLooks(products));
+const loadCuratedLooks=(products:Product[])=>import('../static/catalog').then(m=>m.loadLooks(products,true));
 function savedIds():string[]{
   try {const value=JSON.parse(localStorage.getItem('ootd-saved')??'[]');return Array.isArray(value)?value.filter(v=>typeof v==='string'):[];}catch{return [];}
 }
