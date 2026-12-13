@@ -16,3 +16,16 @@ export function journalValidation(a:Pick<JournalArticle,'title'|'slug'|'excerpt'
  if(publish&&(a.excerpt.trim().length<20||a.body.trim().length<200))return 'Lengkapi ringkasan minimal 20 karakter dan isi minimal 200 karakter sebelum terbit.';
  return '';
 }
+
+export type JournalReference=Pick<JournalArticle,'slug'|'title'|'topic'|'product_ids'|'published_at'>;
+export function relatedJournal<T extends JournalReference>(current:JournalReference,items:T[],now=Date.now()):T[]{
+ const seen=new Set<string>();const ids=new Set(current.product_ids);
+ return items.flatMap(a=>{
+  const date=Date.parse(a.published_at??'');
+  if(a.slug===current.slug||seen.has(a.slug)||!journalSlugValid(a.slug)||!Number.isFinite(date)||date>now||!Array.isArray(a.product_ids))return [];
+  const overlap=new Set(a.product_ids.filter(id=>ids.has(id))).size;
+  const score=overlap*10+Number(a.topic===current.topic);
+  if(!score)return [];
+  seen.add(a.slug);return [{a,score,date}];
+ }).sort((x,y)=>y.score-x.score||y.date-x.date||x.a.slug.localeCompare(y.a.slug)).slice(0,3).map(r=>r.a);
+}
