@@ -10,6 +10,8 @@ import {recoveryLabel} from './publication-recovery-labels';
 import {requestSocial} from './studio-data';
 import {PublicationCalendar} from './publication-calendar';
 import {AdaptivePublishing} from './adaptive-publishing';
+import {PublicationRotation} from './publication-rotation';
+import {hasOccupiedSlot} from '../lib/adaptive-publishing';
 import {JournalCalendar} from './journal-calendar';
 import {StudioOperations} from './studio-operations';
 import {SocialDraftEditor,publicationLabels,type SocialDraft} from './social-draft-editor';
@@ -29,10 +31,11 @@ export function Automation({initialDraft=null,area='content'}:{initialDraft?:str
  const [threads,setThreads]=useState<ThreadRow[]>([]),[threadsError,setThreadsError]=useState('');
  useEffect(()=>{if(area!=='content'&&area!=='calendar')return;let alive=true;const refresh=()=>request<{queue:ThreadRow[]}>('threads_status').then(result=>{if(alive){setThreads(result.queue);setThreadsError('');}}).catch(()=>{if(alive)setThreadsError('Antrean Threads belum dapat dimuat.');});void refresh();const timer=setInterval(()=>{if(document.visibilityState==='visible')void refresh();},30000);return()=>{alive=false;clearInterval(timer);};},[area]);
  const [workspace,setWorkspace]=useState<'agenda'|'schedule'|'facebook'|'instagram'|'threads'>(area==='settings'?'schedule':'agenda');
+ const [snapshotAt,setSnapshotAt]=useState(0);
  const [dateQueue,setDateQueue]=useState<{date:string;rows:Draft[]}|null>(null),[queueError,setQueueError]=useState('');
  const [tab,setTab]=useState<'sync'|'cover'|'content'|'history'>(area==='sync'?'sync':area==='cover'?'cover':'content');
  const [data,setData]=useState<Snapshot|null>(null),[settings,setSettings]=useState<Settings|null>(null),[busy,setBusy]=useState(true),[msg,setMsg]=useState(''),[failure,setFailure]=useState(false),[selected,setSelected]=useState<string|null>(initialDraft),[selectedDate,setSelectedDate]=useState(todayWib),[showArchive,setShowArchive]=useState(false);
- function accept(d:Snapshot,reset:boolean){setDateQueue(null);setData(d);if(reset)setSettings({...d.settings,calendar:d.settings.calendar??legacyCalendar(d.settings)});}
+ function accept(d:Snapshot,reset:boolean){setDateQueue(null);setData(d);setSnapshotAt(Date.now());if(reset)setSettings({...d.settings,calendar:d.settings.calendar??legacyCalendar(d.settings)});}
  useEffect(()=>{let active=true;void request('status').then(d=>{if(active)accept(d,true);}).catch(e=>{if(active)setMsg(e.message);}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[]);
  async function run(action:string,body:Record<string,unknown>={},reset=false){if(busy)return false;setBusy(true);setMsg('');setFailure(false);try{accept(await request(action,body),reset);if(action==='save'||action==='save_calendar')setMsg('Jadwal disimpan.');else if(action==='prepare')setMsg('Antrean diperbarui.');else if(action==='save_publish')setMsg('Pengaturan publikasi disimpan.');else if(action==='edit_draft')setMsg('Draf disimpan.');else if(action==='delete_draft')setMsg('Draf dihapus.');else if(action==='restore_draft')setMsg('Draf dipulihkan.');else if(action==='reschedule_draft')setMsg('Draf dijadwalkan ulang. Pilih tanggal baru untuk melihatnya.');else if(action==='archive_draft')setMsg('Draf diarsipkan.');else if(action==='skip')setMsg('Draf dilewati.');return true;}catch(e){setFailure(true);setMsg(e instanceof Error?e.message:'Permintaan gagal.');return false;}finally{setBusy(false);}}
  useEffect(()=>{
@@ -71,7 +74,16 @@ export function Automation({initialDraft=null,area='content'}:{initialDraft?:str
  <form className="automation-calendar-form" onSubmit={e=>{e.preventDefault();if(!calendarProblem)void run('save_calendar',{enabled:settings.enabled,caption_mode:settings.caption_mode,calendar,version:settings.updated_at??null},true);}}>
  <section className="panel"><div className="section-head"><h2>Pengaturan draf</h2><label className="check"><input type="checkbox" role="switch" checked={settings.enabled} onChange={e=>setSettings({...settings,enabled:e.target.checked})}/> Jadwalkan draf</label></div><div className="publication-preferences"><label className="automation-field">Caption<select value={settings.caption_mode} onChange={e=>setSettings({...settings,caption_mode:e.target.value==='stored'?'stored':'catalog'})}><option value="stored">Caption tersimpan / katalog</option><option value="catalog">Deskripsi katalog</option></select></label><label className="automation-field">Jeda produk per platform<select value={calendar.cooldown} onChange={e=>setSettings({...settings,calendar:{...calendar,cooldown:Number(e.target.value)}})}>{[1,3,7,14,30].map(n=><option key={n} value={n}>{n} hari</option>)}</select></label></div><p className="muted">Draf disiapkan untuk 24 jam ke depan. Edit draf dipertahankan selama jadwalnya tetap cocok. Publikasi otomatis mengikuti pengaturan di atas.</p></section>
  <section className="panel"><div className="section-head"><h2>Kalender draf</h2><small>Asia/Jakarta</small></div><PublicationCalendar calendar={calendar} onChange={next=>setSettings(old=>old?{...old,calendar:next}:old)} products={data.products??[]} busy={busy} date={selectedDate} onDateChange={value=>{setSelectedDate(value);setSelected(null);}} queue={[...data.queue.filter(q=>wibSlot(q.slot).slice(0,10)!==selectedDate),...dayQueue]} enabled={settings.enabled}/>{calendarProblem&&<p role="alert">{calendarProblem}</p>}<div className="publication-save"><button className="btn" disabled={busy||!!calendarProblem}>Simpan pengaturan</button></div></section>
- </form>{area==='settings'&&workspace==='schedule'&&<><AdaptivePublishing calendar={storedCalendar} date={selectedDate} enabled={data.settings.enabled} busy={busy} canApprove={JSON.stringify(calendar)===JSON.stringify(storedCalendar)&&settings.enabled===data.settings.enabled&&settings.caption_mode===data.settings.caption_mode} onApprove={next=>run('save_calendar',{enabled:data.settings.enabled,caption_mode:data.settings.caption_mode,calendar:next,version:data.settings.updated_at??null},true)}/><CommentAutomation request={request}/><MessageAutomation request={request}/></>}</div>
+ </form>{area==='settings'&&workspace==='schedule'&&<><AdaptivePublishing calendar={storedCalendar} date={selectedDate} enabled={data.settings.enabled} busy={busy} canApprove={JSON.stringify(calendar)===JSON.stringify(storedCalendar)&&settings.enabled===data.settings.enabled&&settings.caption_mode===data.settings.caption_mode} occupied={!queueError&&dateQueue?.date===selectedDate?dateQueue.rows:null} onApprove={async next=>{
+ const before=effectiveSlots(storedCalendar,selectedDate),after=effectiveSlots(next,selectedDate);
+ const changed=before.flatMap((s,i)=>after[i]&&s.time!==after[i].time?[{channel:s.channel,times:[s.time,after[i].time]}]:[]);
+ if(changed.length!==1||changed[0].channel==='both')return false;
+ try{
+ const latest=await request<{queue:Draft[]}>('queue_date',{date:selectedDate});
+ if(!Array.isArray(latest.queue)||hasOccupiedSlot(latest.queue,selectedDate,changed[0].channel,changed[0].times)){setMsg('Slot sudah memiliki antrean. Rekomendasi tidak diterapkan.');setFailure(true);return false;}
+ return run('save_calendar',{enabled:data.settings.enabled,caption_mode:data.settings.caption_mode,calendar:next,version:data.settings.updated_at??null},true);
+ }catch{setMsg('Antrean belum dapat diverifikasi. Rekomendasi tidak diterapkan.');setFailure(true);return false;}
+ }}/><PublicationRotation rows={data.queue} asOf={snapshotAt}/><CommentAutomation request={request}/><MessageAutomation request={request}/></>}</div>
 
  <div hidden={workspace!=='facebook'}>{tab==='content'&&area==='settings'&&<FacebookEditorial request={request} date={selectedDate}/>}</div>
  <div hidden={workspace!=='instagram'}>{tab==='content'&&area==='settings'&&<FacebookEditorial request={request} date={selectedDate} instagram/>}</div>

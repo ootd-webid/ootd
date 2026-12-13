@@ -1,4 +1,4 @@
-import {calendarError,datePlus,effectiveSlots,isoDate,platformChannels,weekday,type Calendar,type Slot} from '../supabase/functions/ootd-social/calendar';
+import {calendarError,datePlus,effectiveSlots,isoDate,platformChannels,weekday,wibSlot,type Calendar,type Slot} from '../supabase/functions/ootd-social/calendar';
 
 export type HourGroup={channel:string;content_kind:string;weekday:number;hour:number;samples:number;mean_interactions:number};
 export type PostingEvidence={groups:HourGroup[];meta_fresh:boolean;threads_fresh:boolean};
@@ -17,7 +17,11 @@ export function compareHours(groups:HourGroup[],channel:string,kind:string,date:
  return {baseline,best,time:String(best.hour).padStart(2,'0')+time.slice(2)};
 }
 
-export function adaptiveProposals(calendar:Calendar,date:string,today:string,evidence:PostingEvidence):AdaptiveProposal[]{
+export type OccupiedSlot={slot:string;platform:string};
+export function hasOccupiedSlot(rows:OccupiedSlot[],date:string,channel:string,times:string[]){
+ return rows.some(r=>r.platform.startsWith(channel+'_')&&Number.isFinite(Date.parse(r.slot))&&times.some(time=>wibSlot(r.slot)===date+'T'+time));
+}
+export function adaptiveProposals(calendar:Calendar,date:string,today:string,evidence:PostingEvidence,occupied:OccupiedSlot[]=[]):AdaptiveProposal[]{
  if(!isoDate(date)||!isoDate(today)||date<datePlus(today,2)||calendarError(calendar)||!evidence.meta_fresh)return [];
  const rows=effectiveSlots(calendar,date),out:AdaptiveProposal[]=[];
  for(const [index,before] of rows.entries()){
@@ -25,6 +29,7 @@ export function adaptiveProposals(calendar:Calendar,date:string,today:string,evi
   const result=compareHours(evidence.groups,before.channel,before.kind,date,before.time);
   if(!result)continue;
   const after={...before,time:result.time};
+  if(hasOccupiedSlot(occupied,date,before.channel,[before.time,after.time]))continue;
   if(rows.some((s,i)=>i!==index&&s.time===after.time&&platformChannels(s).includes(before.channel as 'facebook'|'instagram')))continue;
   const next:Calendar={...calendar,dates:{...calendar.dates,[date]:rows.map((s,i)=>i===index?after:s)}};
   if(!calendarError(next))out.push({index,before,after,baseline:result.baseline,best:result.best,calendar:next});
