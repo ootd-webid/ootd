@@ -75,3 +75,11 @@ test('journal article exposes the official publisher and stable search icon',asy
  assert.ok(html.includes('Outfit Of The Deen · Wear Your Values.'));
  assert.ok(html.includes('"publisher":{"@type":"Organization","name":"Outfit Of The Deen"'));
 });
+
+import {relatedJournal,type JournalReference} from '../lib/journal';
+test('related reading uses explicit overlap and excludes current, future and unrelated articles',()=>{
+ const current:JournalReference={slug:'current',title:'Current',topic:'Panduan',product_ids:['p'],published_at:'2026-12-01T00:00:00Z'};
+ const item=(slug:string,patch:Partial<JournalReference>={}):JournalReference=>({...current,slug,...patch});
+ const rows=[current,item('topic',{product_ids:[]}),item('product',{topic:'Inspirasi'}),item('both'),item('both'),item('future',{published_at:'2026-12-30T00:00:00Z'}),item('unrelated',{topic:'Musiman',product_ids:[]})];
+ assert.deepEqual(relatedJournal(current,rows,Date.parse('2026-12-14T00:00:00Z')).map(a=>a.slug),['both','product','topic']);
+});
