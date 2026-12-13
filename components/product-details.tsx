@@ -35,7 +35,7 @@ export default function Details({p,saved,toggle,related=[],full=false}:{p:Produc
   const [viewerOpen,setViewerOpen]=useState(false);
   const start=useRef(0),viewerStart=useRef<number|null>(null),photoViewer=useRef<HTMLDialogElement>(null),expandButton=useRef<HTMLButtonElement>(null);
   const showingVideo=videos[index-videoIndex];
-  useEffect(()=>{if(showingVideo)return;const connection=(navigator as Navigator&{connection?:{saveData?:boolean;effectiveType?:string}}).connection;if(connection?.saveData||/2g/.test(connection?.effectiveType??''))return;const adjacent=[index+1,index-1,index+2].map(i=>p.product_images[i]).filter(Boolean).slice(0,2);const timer=setTimeout(()=>{void Promise.allSettled(adjacent.map(image=>warmCatalogPhoto('/foto/'+image.id)));},150);return()=>clearTimeout(timer);},[p.product_images,index,showingVideo]);
+  useEffect(()=>{if(showingVideo)return;const connection=(navigator as Navigator&{connection?:{saveData?:boolean;effectiveType?:string}}).connection;if(connection?.saveData||/2g|3g/.test(connection?.effectiveType??''))return;const adjacent=p.product_images[index+1]??p.product_images[index-1];if(!adjacent)return;const timer=setTimeout(()=>{void warmCatalogPhoto('/foto/'+adjacent.id).catch(()=>{});},250);return()=>clearTimeout(timer);},[p.product_images,index,showingVideo]);
   function movePhoto(direction:-1|1){setIndex(i=>stepPhotoIndex(i,videoIndex,direction));}
   function openPhotoViewer(){
     if(!p.product_images[index]||!photoViewer.current||photoViewer.current.open)return;
