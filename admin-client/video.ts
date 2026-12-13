@@ -1,6 +1,5 @@
-import {videoUploadLimit} from '../lib/video-policy';
+import {videoUploadLimit,videoRenditionLimit} from '../lib/video-policy';
 import {chooseVideoEncoder} from '../lib/video-encoder';
-import {videoLimit} from '../lib/video-cache';
 import {exportMaxSeconds,videoExportTiming} from '../lib/video-export-timing';
 
 // Resume during the file-picker event, before async storage/auth work loses activation.
@@ -10,8 +9,8 @@ export function beginVideoAudio(){
 
 export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seconds:number,duration:number|null)=>void,signal?:AbortSignal,preferWebm=false,audioContext?:AudioContext):Promise<Blob>{
  if(mp4Download&&file.type==='video/mp4')return file;
- if(!mp4Download&&file.size<=videoLimit){onProgress?.(1,1);return file;}
- const limit=mp4Download?videoUploadLimit:videoLimit;
+ if(!mp4Download&&file.size<=videoRenditionLimit){onProgress?.(1,1);return file;}
+ const limit=mp4Download?videoUploadLimit:videoRenditionLimit;
  const noEncoder='Browser ini tidak mendukung konversi MP4. Buka Studio dengan Chrome desktop yang mendukung encoder MP4.';
  // Keep compatible smaller originals when the browser cannot safely transcode audio.
  const video=document.createElement('video') as HTMLVideoElement & {captureStream?:()=>MediaStream};
@@ -21,7 +20,7 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
  if(mp4Download&&!mime)throw Error(noEncoder);
  const format=mime?.startsWith('video/mp4')?'video/mp4':'video/webm';
  const unsupported='Browser ini belum bisa mengompres video. Gunakan Chrome desktop atau pilih MP4/WebM maksimal 5 MB.';
- if(!mime||!context||!canvas.captureStream||(!video.captureStream&&!audioContext)){if(mp4Download)throw Error(noEncoder);if(file.size<=videoLimit)return file;throw Error(unsupported);}
+ if(!mime||!context||!canvas.captureStream||(!video.captureStream&&!audioContext)){if(mp4Download)throw Error(noEncoder);if(file.size<=videoRenditionLimit)return file;throw Error(unsupported);}
  if(signal?.aborted)throw Error('Kompresi dibatalkan.');
  const url=URL.createObjectURL(file);
  let source:MediaStream|undefined;
@@ -114,12 +113,12 @@ export async function prepareVideo(file:Blob,mp4Download=false,onProgress?:(seco
    if(video.ended){completed=true;encoder.stop();}
   }));
   if(lateAudio||(graphAudio&&audioContext?.state!=='running')||(!recordedAudio&&(Number(audioProbe.webkitAudioDecodedByteCount)>0||Number(audioProbe.audioTracks?.length)>0)))throw Error('Audio sumber tidak dapat dipertahankan.');
-  if(!mp4Download&&file.type===format&&file.size<=videoLimit&&file.size<=result.size)return file;
+  if(!mp4Download&&file.type===format&&file.size<=videoRenditionLimit&&file.size<=result.size)return file;
   if(!result.size||result.size>limit)throw Error(mp4Download?'Hasil konversi MP4 melebihi batas 25 MB.':'Hasil kompresi melebihi 5 MB. Gunakan klip lebih pendek.');
   return result;
  }catch(e){
   // A compatible original within the web limit is preferable to a failed compression.
-  if(!mp4Download&&file.size<=videoLimit)return file;
+  if(!mp4Download&&file.size<=videoRenditionLimit)return file;
   throw e;
  }finally{
   signal?.removeEventListener('abort',cancel);
