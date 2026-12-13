@@ -38,7 +38,13 @@ export async function brandLookbook<T extends BitmapImage>(photo:T,render:(text:
   ['Wear Your Values',{font:abel,size:22,color:light?0x42382eff:0xffeddeff}],
   ['ootd.web.id',{font:abel,size:19,color:light?0x42382eff:0xffeddeff}],
  ] as const;
- const rendered=await Promise.all(labels.map(([text,style])=>render(text,style)));
+ // Keep the existing editorial typography, but fit actual rendered glyphs to the safe mark.
+ const rendered=await Promise.all(labels.map(async([text,style])=>{
+  const label=await render(text,style);
+  const scale=Math.min(1,markWidth/Math.max(1,label.width),30/Math.max(1,label.height));
+  if(scale<1)label.resize(Math.max(1,Math.floor(label.width*scale)),Math.max(1,Math.floor(label.height*scale)));
+  return label;
+ }));
  const rowTop=[8,55,87];
  for(const [i,label] of rendered.entries()){
   const x=corner===right?corner.x+markWidth-label.width:corner.x;
@@ -48,14 +54,18 @@ export async function brandLookbook<T extends BitmapImage>(photo:T,render:(text:
 }
 
 export function squareReference<T extends BitmapImage>(photo:T,create:(width:number,height:number)=>T){
- if(photo.width===1024&&photo.height===1024)return photo;
+ if(photo.width===1024&&photo.height===1024&&photo.bitmap.every((value,i)=>i%4!==3||value===255))return photo;
  const image=create(1024,1024);
  const left=Math.floor((image.width-photo.width)/2),top=Math.floor((image.height-photo.height)/2);
  for(let y=0;y<1024;y++)for(let x=0;x<1024;x++){
   const target=(y*1024+x)*4;
   if(x>=left&&x<left+photo.width&&y>=top&&y<top+photo.height){
    const source=((y-top)*photo.width+x-left)*4;
-   image.bitmap.set(photo.bitmap.subarray(source,source+4),target);
+   const alpha=photo.bitmap[source+3]/255;
+   image.bitmap[target]=Math.round(photo.bitmap[source]*alpha+245*(1-alpha));
+   image.bitmap[target+1]=Math.round(photo.bitmap[source+1]*alpha+242*(1-alpha));
+   image.bitmap[target+2]=Math.round(photo.bitmap[source+2]*alpha+236*(1-alpha));
+   image.bitmap[target+3]=255;
   }else image.bitmap.set([245,242,236,255],target);
  }
  return image;
