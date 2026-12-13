@@ -60,7 +60,7 @@ async function verifyFirstPaint(browser){
  const page=await browser.newPage({viewport:{width:390,height:900}});
  let edgeRequests=0,fullPhotoRequests=0,buyRequests=0,unexpectedVisits=0,relatedRequests=0,videoFixture=null,landscapeFixture=null,portraitRequests=0;
  let releaseCategories,releaseLooks;const productsRequested=new Promise(resolve=>{releaseCategories=resolve;});const catalogRendered=new Promise(resolve=>{releaseLooks=resolve;});
- let failLaterPage=false;
+ let failLaterPage=false,recommendationsOff=false;
  let initialCatalog=true;let warmGate=null;let latency=0;
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route(origin+'/**',async route=>{
@@ -95,7 +95,7 @@ async function verifyFirstPaint(browser){
   if(initialCatalog&&table==='products')releaseCategories();
   if(initialCatalog&&table==='outfit_sets')await catalogRendered;
   if(failLaterPage&&table==='products'&&Number(u.searchParams.get('offset'))>0)return route.fulfill({status:503,headers,json:{error:'fixture'}});
-  const all={settings:[{key:'hero_title',value:'Pilihan fashion hari ini'},{key:'hero_description',value:'Kurasi produk pilihan fixture'}],categories:[{id:category,name:'Atasan',slug:'atasan'}],products,outfit_sets:looks}[table];
+  const all={settings:[{key:'hero_title',value:'Pilihan fashion hari ini'},{key:'hero_description',value:'Kurasi produk pilihan fixture'},{key:'quick_filters',value:recommendationsOff?['disable_personal_recommendations']:[]}],categories:[{id:category,name:'Atasan',slug:'atasan'}],products,outfit_sets:looks}[table];
   if(table==='products'&&Number(u.searchParams.get('offset'))>0&&initialCatalog)await catalogRendered;
   const data=table==='products'?all.filter(p=>(!u.searchParams.has('slug')||'eq.'+p.slug===u.searchParams.get('slug'))&&(!u.searchParams.has('category_id')||'eq.'+p.category_id===u.searchParams.get('category_id'))&&(!u.searchParams.has('id')||'neq.'+p.id!==u.searchParams.get('id'))&&(!u.searchParams.has('status')||u.searchParams.get('status')!=='eq.active'||p.status==='active')).slice(Number(u.searchParams.get('offset')||0),Number(u.searchParams.get('offset')||0)+Number(u.searchParams.get('limit')||100)):all;
   if(!data)return route.fulfill({status:404,headers});
@@ -364,6 +364,14 @@ async function verifyFirstPaint(browser){
  assert.equal(await filter.getByRole('button',{name:'Hapus riwayat dilihat',exact:true}).count(),0);
  assert.equal(await filter.getByRole('option',{name:'Untukmu'}).count(),1);
  await filter.getByRole('button',{name:'Tutup filter',exact:true}).click();
+ recommendationsOff=true;
+ await page.evaluate(()=>localStorage.removeItem('ootd-public-catalog-v3'));
+ await page.goto(origin+'/?urut=untukmu');
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('ootd-public-catalog-v3')||'{}').quickFilters?.includes('disable_personal_recommendations'));
+ await page.locator('.catalog-filter summary').click();
+ assert.equal(await page.locator('.catalog-filter').getByRole('option',{name:'Untukmu'}).count(),0);
+ assert.equal(await page.getByRole('combobox',{name:'Urutkan produk'}).inputValue(),'baru');
+ await page.locator('.catalog-filter').getByRole('button',{name:'Tutup filter',exact:true}).click();
  assert.equal(await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).count(),0);
  await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
  await page.getByRole('heading',{name:'Tentang Kami',exact:true}).waitFor();
