@@ -22,3 +22,9 @@ export function lookCover(look:Look,products:Product[]){
 export function coverMatches(look:Look,products:Product[]){
   return lookCover(look,products)===look.cover_url;
 }
+
+// A promoted purchasable look must contain every original item, each active and unique.
+export function purchasableLooks(looks:Look[],products:Product[]){
+ const active=new Set(products.filter(p=>p.status==='active').map(p=>p.id));
+ return looks.filter(l=>{const ids=l.outfit_set_items.map(i=>i.product_id);return ids.length>=2&&new Set(ids).size===ids.length&&ids.every(id=>active.has(id));});
+}
