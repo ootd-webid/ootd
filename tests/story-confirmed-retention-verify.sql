@@ -1,6 +1,6 @@
 begin;
 do $test$
-declare i int; q uuid; asset text; eligible text; paths text[]; old timestamptz:=now()-interval '3 days'; v text:='Inspirasi fashion untuk kegiatan sehari-hari dengan pilihan warna yang sederhana.';
+declare i int; q uuid; asset text; eligible text; paths text[]; fixture_paths text[]:='{}'; old timestamptz:=now()-interval '3 days'; v text:='Inspirasi fashion untuk kegiatan sehari-hari dengan pilihan warna yang sederhana.';
 begin
  if has_function_privilege('anon','public.ootd_story_cleanup_confirmed_paths()','EXECUTE') or has_function_privilege('authenticated','public.ootd_story_cleanup_confirmed_paths()','EXECUTE') or not has_function_privilege('service_role','public.ootd_story_cleanup_confirmed_paths()','EXECUTE') then raise exception 'Incorrect Story cleanup privileges';end if;
  for i in 1..7 loop
@@ -16,9 +16,10 @@ begin
    case when i in (2,3) then null when i=4 then now()-interval '1 day' else old end,
    case when i=6 then now() else old end,null from public.ootd_social_queue where id=q;
   end if;
+  fixture_paths:=array_append(fixture_paths,asset);
   if i=1 then eligible:=asset;end if;
  end loop;
- paths:=public.ootd_story_cleanup_confirmed_paths();
+ select array_agg(p) into paths from unnest(public.ootd_story_cleanup_confirmed_paths()) p where p=any(fixture_paths);
  if paths is distinct from array[eligible] then raise exception 'Incorrect early retention eligibility: %',paths;end if;
 end $test$;
 rollback;
