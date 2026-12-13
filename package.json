@@ -15,7 +15,7 @@
     "typecheck:production": "npm run typecheck"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.89.0",
+    "@supabase/supabase-js": "2.120.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sharp": "0.35.6",
