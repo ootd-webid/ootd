@@ -257,6 +257,13 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/catalog-topic-rotation-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210010000_ootd_draft_refresh.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/draft-refresh-verify.sql
+          {
+            echo 'begin;'
+            cat tests/refresh-quota-fixture.sql
+            cat supabase/migrations/20261213224109_ootd_draft_refresh_quota_deferral.sql
+            cat tests/refresh-quota-verify.sql
+            echo 'rollback;'
+          } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210012000_ootd_refresh_media_swap.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/refresh-media-swap-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210014000_ootd_studio_funnel_controls.sql
