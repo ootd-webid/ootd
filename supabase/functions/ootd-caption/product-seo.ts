@@ -4,6 +4,7 @@ import {supportedCatalogClaims} from './catalog-facts.ts';
 const hosts = {
   shopee: ['shopee.co.id', 's.shopee.co.id', 'shope.ee'],
   tokopedia: ['tokopedia.com', 'www.tokopedia.com', 'tk.tokopedia.com', 'tokopedia.link'],
+  lazada: ['lazada.co.id','www.lazada.co.id','s.lazada.co.id','lzd.co'],
   tiktok_shop: ['shop.tiktok.com', 'vt.tiktok.com', 'vm.tiktok.com', 'www.tiktok.com'],
 };
 export function affiliateMarketplace(value:string) {
