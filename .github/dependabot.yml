@@ -8,6 +8,12 @@ updates:
       time: '03:00'
       timezone: Asia/Jakarta
     open-pull-requests-limit: 3
+    # Routine updates only; major migrations require a separate reviewed PR.
+    # allow.update-types limits version updates, not security updates.
+    allow:
+      - update-types:
+          - version-update:semver-minor
+          - version-update:semver-patch
     groups:
       react-types:
         patterns:
@@ -41,6 +47,12 @@ updates:
       time: '03:30'
       timezone: Asia/Jakarta
     open-pull-requests-limit: 3
+    # Routine updates only; major migrations require a separate reviewed PR.
+    # allow.update-types limits version updates, not security updates.
+    allow:
+      - update-types:
+          - version-update:semver-minor
+          - version-update:semver-patch
     groups:
       routine-actions:
         patterns:
