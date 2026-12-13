@@ -303,6 +303,15 @@ async function verifyFirstPaint(browser){
  assert.equal(await finder.locator('.finder-product').count(),1);
  await finder.getByLabel('Anggaran maksimal (Rp)',{exact:true}).fill('98999');
  await finder.getByRole('status').getByText('0 produk cocok',{exact:true}).waitFor();
+ await finder.getByLabel('Anggaran maksimal (Rp)',{exact:true}).fill('99000');
+ await finder.getByText('Cari warna dari foto',{exact:true}).click();
+ const bluePng=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=32;const ctx=canvas.getContext('2d');ctx.fillStyle='#1932b4';ctx.fillRect(0,0,32,32);return canvas.toDataURL('image/png').split(',')[1];});
+ await finder.getByLabel('Foto referensi warna').setInputFiles({name:'reference.png',mimeType:'image/png',buffer:Buffer.from(bluePng,'base64')});
+ await finder.getByRole('group',{name:'Perkiraan warna foto'}).getByRole('button',{name:'Biru',exact:true}).click();
+ await finder.getByText('1 produk cocok',{exact:true}).waitFor();
+ assert.equal(await finder.locator('.finder-product').count(),1);
+ await finder.getByRole('button',{name:'Hapus referensi'}).click();
+ assert.equal(await finder.getByRole('group',{name:'Perkiraan warna foto'}).count(),0);
  await finder.getByRole('button',{name:'Tutup inspirasi'}).click();
  await lookFilter.getByRole('button',{name:'Tutup filter',exact:true}).click();
  await page.locator('.card-photo-link').first().click();await page.getByRole('dialog').waitFor();
@@ -390,6 +399,11 @@ async function verifyFirstPaint(browser){
  await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).waitFor();
  await page.goto(origin+'/?outfit=set-uji');
  await page.getByRole('heading',{name:'Set Uji',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Lihat pilihan pembelian'}).click();
+ const lookPurchase=page.getByRole('dialog',{name:'Beli item dalam set'});
+ for(const marketplace of ['Shopee','Tokopedia','TikTok Shop','Lazada'])await lookPurchase.getByRole('button',{name:marketplace,exact:true}).waitFor();
+ assert.equal(await lookPurchase.locator('.look-purchase-item').count(),1);
+ await lookPurchase.getByRole('button',{name:'Tutup',exact:true}).click();
  await page.getByRole('button',{name:'Baju Uji',exact:true}).click();
  await page.getByRole('link',{name:'Baju Uji · Lihat produk'}).click();
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
