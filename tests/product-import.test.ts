@@ -45,3 +45,17 @@ test('local import preserves description, negation, price and link without inven
  const result=importedProduct(raw,null);
  assert.equal(result.description_source,'local');assert.match(result.description,/tanpa saku/);assert.match(result.description,/Warna hitam/);assert.doesNotMatch(result.description,/https|Rp129|Harga:/);assert.equal(result.price,129000);
 });
+
+test('Lazada import preserves exact URL and separates size range from price',()=>{
+ const link='https://s.lazada.co.id/s.example';
+ const raw='Cek Peci Hitam Purboyo ukuran 9-10-11 cm dengan harga Rp75.000. Dapatkan di Lazada sekarang! '+link;
+ const result=importedProduct(raw,null);
+ assert.equal(result.price,75000);
+ assert.equal(result.link,link);
+ assert.match(result.title,/Peci Hitam Purboyo/);
+ assert.doesNotMatch(result.title,/Lazada|Rp|https/);
+ assert.doesNotMatch(result.description,/Lazada|Rp|https/);
+ assert.equal(importFacts('Peci Rp75.000 - 90.000').price,null);
+ assert.equal(importFacts('Peci 75.000 - Rp90.000').price,null);
+ assert.equal(importFacts('Peci Rp75.000- Rp90.000').price,null);
+});
