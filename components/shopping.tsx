@@ -5,7 +5,7 @@ import {Photo,Bookmark,currency} from './product-photo';
 import {DeferredContent} from './deferred-content';
 export {currency} from './product-photo';
 import {catalogImageSizes} from '../lib/catalog-image-sizes';
-import {productDetailParagraphs} from '../lib/seo-content';
+import {parseLocalCatalogQuery,matchLocalCatalog} from '../lib/contextual-catalog-search';
 import {shareProduct} from '../lib/attribution';
 import {lazy,Suspense,useState,useEffect,useLayoutEffect,useRef,useMemo,useCallback,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
@@ -134,11 +134,12 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   const matches=useMemo(()=>{
     const order=ranked&&new Map(ranked.ids.map((id,index)=>[id,index]));
     const query=filters.q.toLocaleLowerCase('id').trim();
+    const contextual=parseLocalCatalogQuery(query);
     const candidates=products.filter(p=>{
     const cat=names.get(p.category_id);
     return matchesAudience(p.audience,filters.segmen)&&(!filters.kategori||(filters.kategori==='tersimpan'?favorites.has(p.id):filters.kategori===cat?.slug))&&
       (!ranked||order?.has(p.id))&&
-      (ranked||!query||query.split(/\s+/).every(term=>(p.name+' '+(cat?.name??'')+' '+productDetailParagraphs(p.name,p.note).join(' ')).toLocaleLowerCase('id').includes(term)))&&
+      (ranked?matchLocalCatalog(p,cat?.name??'',{...contextual,terms:[]}):!query||matchLocalCatalog(p,cat?.name??'',contextual))&&
       (filters.cepat!=='hemat'||p.price<150000)&&(filters.cepat!=='hemat100'||p.price<100000)&&(filters.cepat!=='hemat300'||p.price<300000)&&(filters.cepat!=='minggu'||Date.now()-Date.parse(p.created_at)<7*86400000);
   });
     if(filters.cepat==='dilihat')return recentProducts(candidates,discovery);
