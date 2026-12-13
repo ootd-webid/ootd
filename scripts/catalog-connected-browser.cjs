@@ -5,7 +5,7 @@ const project=config.url,origin='https://ootd.web.id';
 const id='11111111-1111-4111-8111-111111111111',second='22222222-2222-4222-8222-222222222222',photo='33333333-3333-4333-8333-333333333333',category='44444444-4444-4444-8444-444444444444';
 const videoPath=id+'/66666666-6666-4666-8666-666666666666.webm';
 const landscapePath=id+'/77777777-7777-4777-8777-777777777777.webm';
-const products=[{id,video_path:videoPath,slug:'baju',name:'Baju Uji',audience:'women',price:99000,category_id:category,marketplace:'shopee',note:'Catatan',sizes:['M'],colors:['Biru'],status:'active',price_checked_at:null,created_at:'2026-11-20T00:00:00Z',product_images:[{id:photo,alt:'Foto baju uji',position:0}]},{id:second,slug:'celana',name:'Celana Uji',audience:'men',price:120000,category_id:category,marketplace:'shopee',note:'',sizes:[],colors:[],status:'soldout',price_checked_at:null,created_at:'2026-11-21T00:00:00Z',product_images:[]}];
+const products=[{id,video_path:videoPath,slug:'baju',name:'Baju Uji',audience:'women',price:99000,category_id:category,marketplace:'shopee',additional_marketplaces:['tokopedia','tiktok_shop','lazada'],note:'Catatan',sizes:['M'],colors:['Biru'],status:'active',price_checked_at:null,created_at:'2026-11-20T00:00:00Z',product_images:[{id:photo,alt:'Foto baju uji',position:0}]},{id:second,slug:'celana',name:'Celana Uji',audience:'men',price:120000,category_id:category,marketplace:'shopee',note:'',sizes:[],colors:[],status:'soldout',price_checked_at:null,created_at:'2026-11-21T00:00:00Z',product_images:[]}];
 products.push(...Array.from({length:11},(_,i)=>({...products[1],id:'extra-'+i,slug:'extra-'+i,name:'Tambahan '+i,...(i<6?{audience:'women',status:'active'}:{}),created_at:'2026-11-19T00:00:00Z'})));
 const looks=[{id:'55555555-5555-4555-8555-555555555555',slug:'set-uji',title:'Set Uji',description:'Set uji',cover_url:'/foto/'+photo,outfit_set_items:[{product_id:id,position:0,hotspot_x:50,hotspot_y:30},{product_id:second,position:1,hotspot_x:null,hotspot_y:null}]}];
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect width="60" height="80" fill="#ddd"/></svg>';
@@ -276,7 +276,30 @@ async function verifyFirstPaint(browser){
  await page.getByRole('button',{name:'Tersimpan (1)'}).click();assert.equal(await page.locator('.product-grid article').count(),1);
  await page.locator('.card-photo-link').first().click();await page.getByRole('dialog').waitFor();
  assert.ok(await page.locator('.product-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
- await page.getByRole('button',{name:'Tutup'}).click();
+ const quick=page.locator('.product-dialog[open]');
+ await quick.locator('.detail-media .product-photo').waitFor();
+ await quick.getByRole('button',{name:'Tutup',exact:true}).click();
+ for(const [width,height] of [[1024,600],[1440,900],[1920,1080]]){
+  await page.setViewportSize({width,height});
+  await page.locator('.card-photo-link').first().click();
+  await quick.locator('.detail-media .product-photo').waitFor();
+  await page.waitForFunction(()=>{
+   const d=document.querySelector('.product-dialog[open]'),media=d?.querySelector('.detail-media'),copy=d?.querySelector('.detail-copy');
+   return d&&media&&copy&&media.getBoundingClientRect().right<=copy.getBoundingClientRect().left&&d.getAnimations().every(a=>a.playState!=='running');
+  });
+  const geometry=await quick.evaluate(d=>{
+   const box=d.getBoundingClientRect(),media=d.querySelector('.detail-media').getBoundingClientRect(),photo=d.querySelector('.detail-media .product-photo'),img=photo.getBoundingClientRect(),copy=d.querySelector('.detail-copy').getBoundingClientRect(),rail=d.querySelector('.media-sequence').getBoundingClientRect(),info=d.querySelector('.detail-information'),title=d.querySelector('.detail-summary h2').getBoundingClientRect(),price=d.querySelector('.detail-price-row').getBoundingClientRect(),buttons=[...d.querySelectorAll('.detail-purchase button')].map(b=>b.getBoundingClientRect());
+   const inside=r=>r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1;
+   return {noOuterScroll:d.scrollHeight<=d.clientHeight+1&&d.scrollWidth<=d.clientWidth+1,fullMedia:inside(media)&&inside(img)&&Math.abs(img.height-media.height)<=2&&getComputedStyle(photo).objectFit==='contain',sideBySide:media.right<=copy.left,verticalRail:rail.right<=media.left&&getComputedStyle(d.querySelector('.media-sequence')).flexDirection==='column',summary:inside(title)&&inside(price),actions:buttons.length===4&&buttons.every(inside),infoScroll:getComputedStyle(info).overflowY==='auto',oneRow:buttons.every(r=>Math.abs(r.top-buttons[0].top)<=1)};
+  });
+  assert.equal(geometry.noOuterScroll,true,'desktop dialog does not scroll at '+width);
+  assert.equal(geometry.fullMedia,true,'full photo visible at '+width);
+  assert.equal(geometry.sideBySide,true);assert.equal(geometry.verticalRail,true);assert.equal(geometry.summary,true);assert.equal(geometry.actions,true);assert.equal(geometry.infoScroll,true);
+  if(width>=1280)assert.equal(geometry.oneRow,true,'marketplaces are aligned on wide desktop');
+  await page.screenshot({path:'browser-evidence/quick-view-'+width+'.png'});
+  await quick.getByRole('button',{name:'Tutup',exact:true}).click();
+ }
+ await page.setViewportSize({width:390,height:900});
  assert.equal(await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).count(),0);
  await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
  await page.getByRole('heading',{name:'Tentang Kami',exact:true}).waitFor();
