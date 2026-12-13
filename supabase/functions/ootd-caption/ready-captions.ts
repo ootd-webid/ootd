@@ -34,7 +34,7 @@ export function productKeywords(p:CaptionProduct){
  const matches=kinds.map(k=>({kind:k,found:identityName.match(k[0])})).filter(x=>x.found!==null).sort((a,b)=>(a.found!.index??0)-(b.found!.index??0));
  const match=matches[0]?.kind;
  const type=matches[0]?.found?.[0]??clean(p.category||'Fashion');
- const display=cleanCatalogIdentity(identityName).replace(/\b(?:nyaman|lembut)\b/gi,' ').replace(/\s+/g,' ').trim();
+ const display=cleanCatalogIdentity(name.split(/\s+(?:dipadukan dengan|cocok dengan|padu padan dengan|untuk\s+(?=gamis\b|koko\b|hijab\b|rok\b|celana\b|atasan\b|bawahan\b|dress\b|abaya\b))/i)[0]).replace(/\b(?:nyaman|lembut)\b/gi,' ').replace(/\s+/g,' ').trim();
  const compact=/^lorra blouse\b/i.test(display)&&/\bpleated\b/i.test(display)&&/\bknit mix\b/i.test(display)?'Lorra Blouse Pleated Knit Mix'+(/\bsabrina\b/i.test(display)?' Sabrina':''):display;
  const label=clip(compact||type,65);
  const terms=(cleanCatalogIdentity(identityName).match(/[\p{L}\p{N}]+/gu)||[]).filter(x=>!stop.test(x));
@@ -80,7 +80,7 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
  const opening=chosen?.[1]??'Model yang simpel pun bisa punya detail menarik.';
  const pairing=chosen?.[2]??'Pilihan model tetap soal selera masing-masing.';
  const decision=chosen?.[3]??'Kalau sedang mencari model seperti ini';
- const mofu=[detailLine,pairing+' '+short+'.',opening+' '+short+'.',detail?short+'. Fokusnya di '+detail+'.':short+'. '+opening,pairing+' '+short+'.',chosen?short+'. '+pairing:short+'.'];
+ const mofu=[detailLine,pairing+' '+short+'.',opening+' '+short+'.',detail?short+'. Fokusnya di '+detail+'.':short+'. '+opening,pairing+' '+short+'.',short+'. '+pairing];
  const bofu=[short+'. Lihat modelnya di etalase.',decision+'? '+short+'.',detail?detailLine+' Lihat pilihan produknya.':short+'. Cek modelnya.',short+' — kalau model ini yang kamu cari, lihat produknya.',decision+', '+short+' bisa masuk daftar pilihan.',short+'. Lihat detailnya di tautan produk.'];
  const body=(channel:Platform,i:number)=>copyFunnelStage(channel,i)==='bofu'?bofu[i]:mofu[i];
  const suffix=(a:string[])=>'\n\n'+uniq(a).join(' ');
