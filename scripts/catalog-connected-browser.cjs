@@ -262,6 +262,12 @@ async function verifyFirstPaint(browser){
  await search.fill('Baju Uji');
  await page.waitForFunction(()=>new URL(location.href).searchParams.get('q')==='Baju Uji');
  assert.equal(await page.locator('.product-grid article').count(),1);
+ await search.fill('cari Baju Uji maksimal Rp99.000');
+ await page.waitForFunction(()=>new URL(location.href).searchParams.get('q')==='cari Baju Uji maksimal Rp99.000');
+ assert.equal(await page.locator('.product-grid article').count(),1);
+ await search.fill('Baju Uji di bawah Rp99.000');
+ await page.waitForFunction(()=>new URL(location.href).searchParams.get('q')==='Baju Uji di bawah Rp99.000');
+ assert.equal(await page.locator('.product-grid article').count(),0);
  await search.fill('');await page.waitForFunction(()=>!new URL(location.href).searchParams.get('q'));
  assert.ok(await page.locator('.catalog.wrap').evaluate(el=>el.getBoundingClientRect().width>=innerWidth-2));
  await page.setViewportSize({width:768,height:1180});
