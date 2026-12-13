@@ -279,6 +279,35 @@ async function verifyFirstPaint(browser){
  const quick=page.locator('.product-dialog[open]');
  await quick.locator('.detail-media .product-photo').waitFor();
  await quick.getByRole('button',{name:'Tutup',exact:true}).click();
+ const verifyMarketplaceButtons=async(scope,columns)=>{
+  const purchase=scope.locator('.marketplace-purchase');
+  await purchase.getByRole('button',{name:'Beli di Shopee',exact:true}).waitFor();
+  const layout=await purchase.evaluate(grid=>{
+   const expected={shopee:'rgb(198, 64, 25)',tokopedia:'rgb(22, 113, 55)',tiktok_shop:'rgb(23, 23, 23)',lazada:'rgb(81, 66, 154)'};
+   const items=[...grid.querySelectorAll('.marketplace-purchase-item')];
+   const buttons=items.map(item=>item.querySelector('button'));
+   const rects=buttons.map(button=>button.getBoundingClientRect());
+   return {count:items.length,columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+    branded:items.every((item,i)=>getComputedStyle(buttons[i]).backgroundColor===expected[item.dataset.marketplace]&&getComputedStyle(buttons[i]).color==='rgb(255, 255, 255)'&&buttons[i].querySelector('svg.marketplace-brand-icon[aria-hidden="true"]')),
+    noOverflow:grid.scrollWidth<=grid.clientWidth+1&&buttons.every(button=>button.scrollWidth<=button.clientWidth+1&&button.scrollHeight<=button.clientHeight+1),
+    equal:rects.every(r=>Math.abs(r.width-rects[0].width)<=1&&Math.abs(r.height-rects[0].height)<=1&&r.height>=44),
+    aligned:rects.length===4&&Math.abs(rects[0].top-rects[1].top)<=1&&Math.abs(rects[2].top-rects[3].top)<=1};
+  });
+  assert.equal(layout.count,4);assert.equal(layout.columns,columns);
+  assert.ok(layout.branded,'marketplace marks and colors match each destination');
+  assert.ok(layout.noOverflow,'purchase labels fit inside their controls');
+  assert.ok(layout.equal,'purchase controls have consistent dimensions and touch targets');
+  assert.ok(layout.aligned,'purchase controls are aligned by row');
+ };
+ for(const width of [320,360,390,430]){
+  await page.setViewportSize({width,height:900});
+  await page.locator('.card-photo-link').first().click();
+  await quick.locator('.detail-media .product-photo').waitFor();
+  await quick.evaluate(d=>Promise.all(d.getAnimations().map(a=>a.finished.catch(()=>{}))));
+  await verifyMarketplaceButtons(quick,2);
+  await page.screenshot({path:'browser-evidence/marketplace-mobile-'+width+'.png'});
+  await quick.getByRole('button',{name:'Tutup',exact:true}).click();
+ }
  for(const [width,height] of [[621,900],[768,1024],[820,1180],[1024,768],[1180,820],[1024,600],[1440,900],[1920,1080]]){
   await page.setViewportSize({width,height});
   await page.locator('.card-photo-link').first().click();
@@ -296,6 +325,7 @@ async function verifyFirstPaint(browser){
   assert.equal(geometry.fullMedia,true,'full photo visible at '+width);
   assert.equal(geometry.sideBySide,true);assert.equal(geometry.verticalRail,true);assert.equal(geometry.summary,true);assert.equal(geometry.actions,true);assert.equal(geometry.infoScroll,true);
   if(width>=1280)assert.equal(geometry.oneRow,true,'marketplaces are aligned on wide desktop');
+  await verifyMarketplaceButtons(quick,width>=1280?4:2);
   await page.screenshot({path:'browser-evidence/quick-view-'+width+'x'+height+'.png'});
   await quick.getByRole('button',{name:'Tutup',exact:true}).click();
  }
@@ -316,6 +346,7 @@ async function verifyFirstPaint(browser){
  assert.equal(await related.getByRole('link',{name:/Celana Uji/}).count(),0);
  assert.equal(await related.getByRole('link',{name:/Baju Uji/}).count(),0);
  assert.equal(await related.getByRole('link').count(),6);assert.equal(relatedRequests,1);
+ await verifyMarketplaceButtons(page.locator('.product-details'),2);
  await page.getByRole('button',{name:'Beli di Shopee'}).click();
  await page.waitForURL('https://shopee.co.id/item-uji');
  assert.equal(buyRequests,1);assert.equal(unexpectedVisits,0);assert.deepEqual(errors,[]);
