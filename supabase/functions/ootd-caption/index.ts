@@ -176,7 +176,7 @@ async function generateThreads(ticket:string,refresh=false){
   const commercial=q.style==='soft'||q.style==='direct',plan=readContentPlan(q.content_plan,commercial,q.style==='direct'?'bofu':commercial?'mofu':'tofu');
   const prompt=threadsPrompt(q.style as Style,q.product,q.recent,q.slot,evidence,seasonalHint(seasonal))+funnelPrompt(plan,commercial,commercial?fallbackCategory(String(q.product?.name??''),''):undefined);
   const schemas={gemini:{type:'OBJECT',properties:{caption:{type:'STRING'},topic:{type:'STRING'}},required:['caption','topic']},openai:{type:'object',additionalProperties:false,properties:{caption:{type:'string'},topic:{type:'string'}},required:['caption','topic']}};
-  const qualityOK=(output:ReturnType<typeof formatThreadsDraft>)=>!hasBureaucraticThreadsVoice(output.caption)&&respectsFunnel(output.caption,plan,commercial)&&(!commercial||supportedCatalogClaims(output.caption.split(/\n\s*#afiliasi\b/i)[0],JSON.stringify(q.product)))&&acceptableContent(output.caption,q.recent);
+  const qualityOK=(output:ReturnType<typeof formatThreadsDraft>)=>!hasBureaucraticThreadsVoice(output.caption)&&respectsFunnel(output.caption,plan,commercial)&&(!commercial||supportedCatalogClaims(output.caption.split(/\n\s*#afiliasi\b/i)[0],JSON.stringify(q.product)))&&acceptableContent(output.caption,q.recent)&&!repeatedOpening(output.caption,q.recent);
   async function requestDraft(instruction:string){
    const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:instruction}]}],generationConfig:{temperature:0.8,maxOutputTokens:500,responseMimeType:'application/json',responseSchema:schemas.gemini,...(thinkingConfig?{thinkingConfig}:{})}})},schemas.openai);
    if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
@@ -224,11 +224,11 @@ async function generateFacebookEditorial(ticket:string,instagram=false,refresh=f
   reason='editorial_caption_invalid';
   const reviewed=await editorialReview(prompt,raw,700);
   const parsed=parseFacebookEditorial(reviewed.raw);
-  if(!respectsFunnel(parsed,plan,false)||!acceptableContent(parsed,q.recent)){reason='editorial_quality_rejected';throw Error(reason);}
+  if(!respectsFunnel(parsed,plan,false)||!acceptableContent(parsed,q.recent)||repeatedOpening(parsed,q.recent)){reason='editorial_quality_rejected';throw Error(reason);}
   body=parsed;provider=reviewed.provider;
   if(provider!=='openai'&&provider!=='gemini'&&provider!=='groq'){body=null;reason='provider_missing';throw Error(reason);}
  }catch{console.warn('ootd-caption: facebook_editorial '+reason);}
- if(!body&&allowFallback){body=editorialFallback(q.style,q.slot,q.recent,seasonal?.occasion?.id);if(body&&!respectsFunnel(body,plan,false))body=null;if(body){provider='template';console.info('ootd-caption: facebook_editorial template_fallback');}}
+ if(!body&&allowFallback){body=editorialFallback(q.style,q.slot,q.recent,seasonal?.occasion?.id);if(body&&(!respectsFunnel(body,plan,false)||repeatedOpening(body,q.recent)))body=null;if(body){provider='template';console.info('ootd-caption: facebook_editorial template_fallback');}}
  if(refresh)return await refreshFinish(ticket,q.refresh_job,body&&provider?{caption:body}:null,provider,body?null:reason);
  if(body&&provider){
   const result=await admin.rpc(prefix+'_finish',{run_ticket:ticket,body,ai_provider:provider,reason:null});

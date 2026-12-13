@@ -3,7 +3,7 @@ export function cleanDescription(value:string):string{
  return value.normalize('NFC')
  .replace(/\\n/g,'\n')
  .replace(/(?:https?:\/\/|www\.)[^\s<>"']+/gi,'')
- .replace(/\b(?:dapatkan|beli|checkout|pesan|belanja)\s+(?:produk\s+ini\s+)?(?:di|melalui)\s+(?:shopee|tokopedia|tiktok\s*shop)(?:\s+sekarang)?[!. ]*/gi,'')
+ .replace(/\b(?:dapatkan|beli|checkout|pesan|belanja)\s+(?:produk\s+ini\s+)?(?:di|melalui)\s+(?:shopee|tokopedia|tiktok\s*shop|lazada)(?:\s+sekarang)?[!. ]*/gi,'')
  .replace(/\b(?:dengan\s+harga|harga\s+(?:promo|normal|diskon)|harga)\s*:?\s*Rp\s*\d[\d.,]*(?:\s*(?:ribu|rb|jt|juta))?/gi,'')
  .replace(/\bRp\s*\d[\d.,]*(?:\s*(?:ribu|rb|jt|juta))?/gi,'')
  .replace(/(^|\s)#[\p{L}\p{N}_-]+/gu,'$1')

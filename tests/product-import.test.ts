@@ -59,3 +59,9 @@ test('Lazada import preserves exact URL and separates size range from price',()=
  assert.equal(importFacts('Peci 75.000 - Rp90.000').price,null);
  assert.equal(importFacts('Peci Rp75.000- Rp90.000').price,null);
 });
+
+test('marketplace URL tokens cannot support generated product identity or facts',()=>{
+ const raw='Peci Purboyo Hitam dengan harga Rp75.000. Dapatkan di Lazada sekarang! https://s.lazada.co.id/katun';
+ assert.deepEqual(verifiedImportFacts(raw,['Peci Purboyo','katun','Lazada']),['Peci Purboyo']);
+ assert.equal(importedProduct(raw,{title:'Peci Katun Purboyo'}).title,importedProduct(raw,null).title);
+});

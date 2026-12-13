@@ -18,9 +18,10 @@ export function importFacts(raw:string){
 // Evidence must be a contiguous quotation from the original admin paste.
 export function verifiedImportFacts(raw:string,value:unknown):string[]{
  if(!Array.isArray(value))return [];
- const source=' '+factTokens(raw).join(' ')+' ';
+ const sourceText=productPasteText(raw);
+ const source=' '+factTokens(sourceText).join(' ')+' ';
  // Do not let a truncated quote turn a negated attribute into a positive one.
- if(/\b(?:bukan|tidak|tanpa)\b/i.test(raw))return []; // manual review for negated specifications
+ if(/\b(?:bukan|tidak|tanpa)\b/i.test(sourceText))return []; // manual review for negated specifications
  return [...new Set(value.slice(0,20).filter((x):x is string=>typeof x==='string'&&x.trim().length>=2&&x.length<=240&&!/https?:|www\.|#|\b(?:Rp\s*\d|voucher|gratis ongkir|best seller|ready stock|diskon|rating|terjual)\b/i.test(x)).map(x=>x.trim()).filter(x=>{const phrase=factTokens(x).join(' ');return !!phrase&&source.includes(' '+phrase+' ');}))];
 }
 export function productPasteText(raw:string){
@@ -33,7 +34,7 @@ export function importedProduct(raw:string,value:unknown){
  const cleaned=cleanCatalogIdentity(cleanDescription(original)).replace(/\bLebaran\b/gi,'').replace(/\s+/g,' ').trim();
  const fallback=boundedIdentity(cleaned,120);
  const evidence=verifiedImportFacts(raw,o.facts);
- const title=safeTitle(o.title,fallback,raw);
+ const title=safeTitle(o.title,fallback,productPasteText(raw));
  const desc=typeof o.description==='string'&&evidence.length?contextualDraft(cleanDescription(o.description),evidence.join(' ')):null;
  const slug=isCategorySlug(o.slug)&&o.slug!=='lainnya'?o.slug:fallbackCategory(title,raw);
  const knownAudience=fallbackAudience(title,raw,slug);

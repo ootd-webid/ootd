@@ -5,9 +5,10 @@ import {copyFunnelStage} from './content-intelligence.ts';
 export type CaptionProduct={id:string;name:string;note?:string;category?:string;slug?:string;status?:string;updated_at?:string;affiliate_url?:string};
 export type ReadyCaptions=Record<Platform,string[]>;
 const kinds:[RegExp,string,string,string][]=[
+ [/\b(peci|kopiah|songkok)\b/i,'Peci','baju koko polos','BusanaMuslimPria'],
  [/\b(sarung)\b/i,'Sarung','baju koko polos','BusanaMuslimPria'],
  [/\b(gamis|abaya|kaftan|jubah)\b/i,'Gamis','hijab polos dan tas simpel','BusanaMuslim'],
- [/\b(pashmina|bergo|khimar|hijab|jilbab|kerudung)\b/i,'Hijab','atasan polos dan warna senada','HijabStyle'],
+ [/\b(pashmina|pasmina|bergo|khimar|hijab|jilbab|kerudung)\b/i,'Hijab','atasan polos dan warna senada','HijabStyle'],
  [/\b(mukena)\b/i,'Mukena','cek ukuran dan detailnya dulu','PerlengkapanIbadah'],
  [/\b(baju koko|koko|kurta)\b/i,'Baju Koko','celana polos dan sandal simpel','BusanaMuslim'],
  [/\b(blouse|blus|kemeja|tunik|kaos|shirt|atasan|sweater)\b/i,'Atasan','bawahan polos dan tas simpel','PaduPadanAtasan'],
@@ -22,21 +23,21 @@ const kinds:[RegExp,string,string,string][]=[
 const clean=(s:string)=>s.normalize('NFKC').replace(/https?:\/\/\S+|www\.\S+|#[\p{L}\p{N}_]+|[<>\u0000-\u001f]/gu,' ').replace(/\s+/g,' ').trim();
 const clip=boundedIdentity;
 const tag=(s:string)=>'#'+(s.match(/[\p{L}\p{N}]+/gu)??[]).map(x=>x[0].toUpperCase()+x.slice(1).toLowerCase()).join('').slice(0,42);
-const uniq=(a:string[])=>[...new Map(a.filter(x=>!/afiliasi|affiliate/i.test(x)&&/^#[\p{L}\p{N}_]{2,50}$/u.test(x)).map(x=>[x.toLowerCase(),x])).values()];
+const uniq=(a:string[])=>[...new Map(a.filter(x=>!/afiliasi|affiliate|komisi|commission/i.test(x)&&/^#[\p{L}\p{N}_]{2,50}$/u.test(x)).map(x=>[x.toLowerCase(),x])).values()];
 const copyContextTags=(type:string)=>[...['Padu Padan','Inspirasi','Ide OOTD','Referensi','Model','Pilihan','Gaya','Koleksi','Rekomendasi','Inspirasi Outfit','Ide Styling','Referensi Outfit','Pilihan Model','Inspirasi Gaya','Ide Padu Padan','Referensi Fashion','Detail','Tips Memilih','Pilihan Outfit'].map(prefix=>tag(prefix+' '+type)),...['Harian','Casual','Fashion','Style','Outfit','Indonesia','Inspiration','Look','Styling','Modest Style','Mix And Match','Fashion Indonesia'].map(suffix=>tag(type+' '+suffix))];
 const stop=/^(?:terbaru|kekinian|premium|viral|best|seller|original|mewah|murah|promo|diskon|super|ready|stock|fashion|model|baju|fyp|foryou|trending|hits|terlaris|termurah|recommended|rekomendasi)$/i;
 export function productKeywords(p:CaptionProduct){
- const name=clean(p.name).replace(/\b(?:afiliasi|affiliate|komisi)\b/gi,' ').replace(/\b(?:auto checkout|dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d+)\b/gi,'').replace(/\s+/g,' ').trim();
+ const name=clean(p.name).replace(/\b(?:afiliasi|affiliate|komisi|commission)\b/gi,' ').replace(/\b(?:auto checkout|dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d+)\b/gi,'').replace(/\s+/g,' ').trim();
  // A title may mention another item as a styling suggestion; prefer the first
  // recognized type in its identity segment, not the order of the type dictionary.
  const identityName=name.split(/\s+(?:untuk|dipadukan dengan|cocok dengan|padu padan dengan)\s+/i)[0];
  const matches=kinds.map(k=>({kind:k,found:identityName.match(k[0])})).filter(x=>x.found!==null).sort((a,b)=>(a.found!.index??0)-(b.found!.index??0));
  const match=matches[0]?.kind;
  const type=matches[0]?.found?.[0]??clean(p.category||'Fashion');
- const display=cleanCatalogIdentity(name).replace(/\b(?:nyaman|lembut)\b/gi,' ').replace(/\s+/g,' ').trim();
+ const display=cleanCatalogIdentity(name.split(/\s+(?:dipadukan dengan|cocok dengan|padu padan dengan|untuk\s+(?=gamis\b|koko\b|hijab\b|rok\b|celana\b|atasan\b|bawahan\b|dress\b|abaya\b))/i)[0]).replace(/\b(?:nyaman|lembut)\b/gi,' ').replace(/\s+/g,' ').trim();
  const compact=/^lorra blouse\b/i.test(display)&&/\bpleated\b/i.test(display)&&/\bknit mix\b/i.test(display)?'Lorra Blouse Pleated Knit Mix'+(/\bsabrina\b/i.test(display)?' Sabrina':''):display;
  const label=clip(compact||type,65);
- const terms=(identityName.match(/[\p{L}\p{N}]+/gu)||[]).filter(x=>!stop.test(x));
+ const terms=(cleanCatalogIdentity(identityName).match(/[\p{L}\p{N}]+/gu)||[]).filter(x=>!stop.test(x));
  const identity=tag(terms.slice(0,5).join(' '));
  const specific=tag(type);
  // Whole attribute phrases, not arbitrary fragments of the supplier title.
@@ -61,9 +62,10 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
  const kind=type.toLowerCase(),short=label.replace(/[.!?]+$/,'');
  const detailLine=detail?short+', dengan '+detail+'.':short+'.';
  const angles:[RegExp,string,string,string][]=[
-  [/sarung/i,'Sarung bermotif dan koko polos, kombinasi yang nggak perlu banyak tambahan.','Sarung bermotif bisa jadi pusat perhatian.','Buat yang sedang mencari sarung'],
+  [/peci|kopiah|songkok/i,'Peci bisa dipadukan dengan koko polos tanpa perlu banyak aksesori.','Warna peci bisa senada dengan baju atau jadi aksen tersendiri.','Kalau sedang mencari peci'],
+  [/sarung/i,'Sarung dan koko polos, kombinasi yang nggak perlu banyak tambahan.','Sarung bisa jadi fokus satu outfit.','Buat yang sedang mencari sarung'],
   [/gamis|abaya|kaftan|jubah|dress|gaun/i,'Kalau pakai dress panjang, aksesori nggak harus ikut ramai.','Hijab polos bisa jadi pasangan yang menarik untuk busana bermotif.','Kalau lagi cari satu busana terusan'],
-  [/hijab|jilbab|bergo|pashmina|khimar|kerudung/i,'Kadang yang mengubah seluruh outfit cuma pilihan hijab.','Paduan hijab dan atasan yang sederhana juga bisa menarik.','Buat yang lagi lihat-lihat model hijab'],
+  [/hijab|jilbab|bergo|pashmina|pasmina|khimar|kerudung/i,'Kadang yang mengubah seluruh outfit cuma pilihan hijab.','Paduan hijab dan atasan yang sederhana juga bisa menarik.','Buat yang lagi lihat-lihat model hijab'],
   [/mukena/i,'Model mukena itu soal preferensi; ada yang suka model sederhana, ada yang lebih suka detail.','Bentuk dan detail mukena lebih penting daripada judul panjang di etalase.','Kalau sedang memilih mukena'],
   [/koko|kurta/i,'Koko dan celana polos sudah cukup buat satu kombinasi yang rapi.','Untuk koko bermotif, bawahan polos bisa jadi pasangannya.','Buat yang sedang mencari baju koko'],
   [/rok|skirt|kulot|celana|jeans|pants/i,'Satu bawahan bisa kelihatan berbeda hanya karena ganti atasan.','Kalau ingin siluet yang lebih sederhana, coba atasan polos.','Lagi cari alternatif bawahan'],
@@ -78,7 +80,7 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
  const opening=chosen?.[1]??'Model yang simpel pun bisa punya detail menarik.';
  const pairing=chosen?.[2]??'Pilihan model tetap soal selera masing-masing.';
  const decision=chosen?.[3]??'Kalau sedang mencari model seperti ini';
- const mofu=[detailLine,pairing+' '+short+'.',opening+' '+short+'.',detail?short+'. Fokusnya di '+detail+'.':short+'. '+opening,pairing+' '+short+'.',chosen?short+'. '+pairing:short+'. Lihat bentuk dan modelnya.'];
+ const mofu=[detailLine,pairing+' '+short+'.',opening+' '+short+'.',detail?short+'. Fokusnya di '+detail+'.':short+'. '+opening,pairing+' '+short+'.',short+'. '+pairing];
  const bofu=[short+'. Lihat modelnya di etalase.',decision+'? '+short+'.',detail?detailLine+' Lihat pilihan produknya.':short+'. Cek modelnya.',short+' — kalau model ini yang kamu cari, lihat produknya.',decision+', '+short+' bisa masuk daftar pilihan.',short+'. Lihat detailnya di tautan produk.'];
  const body=(channel:Platform,i:number)=>copyFunnelStage(channel,i)==='bofu'?bofu[i]:mofu[i];
  const suffix=(a:string[])=>'\n\n'+uniq(a).join(' ');
