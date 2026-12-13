@@ -12,3 +12,10 @@ test('auto fidelity accepts tiny tonal adjustment but rejects material color and
  const d=photo();for(let i=0;i<d.bitmap.length;i+=4)d.bitmap.set([120,135,145,255],i);
  assert.equal(minimalEdit(a,d).pass,false);
 });
+
+test('transparent pixels and truncated buffers cannot pass automatic fidelity',()=>{
+ const a=photo(),b=photo();b.bitmap[7]=0;
+ assert.deepEqual(minimalEdit(a,b),{pass:false,reason:'non_opaque_output'});
+ assert.deepEqual(minimalEdit(a,{...b,bitmap:b.bitmap.slice(0,16)}),{pass:false,reason:'invalid_bitmap'});
+ assert.equal(minimalEdit(a,photo()).pass,true);
+});
