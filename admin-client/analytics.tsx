@@ -4,6 +4,7 @@ import {requireAdmin} from './auth';
 import {SocialIntelligence} from './social-intelligence';
 import {JournalInsights} from './journal-insights';
 import {CapacityPanel} from './capacity-panel';
+import {BusinessPriorities} from './business-priorities';
 import {FunnelStudio} from './funnel-studio';
 import {Icon} from './studio-icons';
 import {type AnalyticsReport,sourceLabels,marketplaceLabels,number as nf,percentage,todayJakarta,shiftDay,dateLabel,rangeProblem,clickRatio,changeLabel,analyticsCsv} from '../lib/studio-analytics';
@@ -49,6 +50,7 @@ export function Analytics({open}:{open:(id:string)=>void}){
  <div className="analytics-stats"><Metric label="Tampilan website" value={totals.views} old={previous.views} hint="Etalase + halaman produk" available={comparison}/><Metric label="Tampilan etalase" value={totals.catalog_views} old={previous.catalog_views} hint="Halaman katalog" available={comparison}/><Metric label="Tampilan produk" value={totals.product_views} old={previous.product_views} hint="Halaman detail produk" available={comparison}/><Metric label="Klik marketplace" value={totals.clicks} old={previous.clicks} hint="Klik menuju tautan pembelian" available={comparison}/></div>
  <div className="analytics-secondary"><div><span>Klik per tampilan produk</span><strong>{clickRatio(totals.clicks,totals.product_views)===null?'—':percentage(clickRatio(totals.clicks,totals.product_views)!)}</strong><small>Perbandingan aktivitas, bukan konversi penjualan</small></div><div><span>Rata-rata tampilan / hari</span><strong>{nf.format(Math.round(totals.views/r.daily.length*10)/10)}</strong><small>Termasuk hari tanpa aktivitas</small></div><div><span>Produk dengan aktivitas</span><strong>{nf.format(r.product_count)}</strong><small>Memiliki tampilan atau klik</small></div></div>
  <Trend key={r.start_on+r.end_on+source} r={r}/>
+ <BusinessPriorities report={r} open={open} stale={!!error}/>
  <section className="panel"><h2>Alur katalog</h2><p>{nf.format(totals.catalog_views)} tampilan etalase → {nf.format(totals.product_views)} tampilan detail → {nf.format(totals.clicks)} klik marketplace. Jumlah aktivitas independen; bukan perjalanan pengguna unik.</p></section>
  <JournalInsights start={range.start} end={range.end} source={source} revision={revision}/>
  <SocialIntelligence start={range.start} end={range.end} revision={revision} products={r.products} source={source} open={open}/>

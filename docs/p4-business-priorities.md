@@ -1,0 +1,9 @@
+# P4 — Evidence-based business priorities
+
+Audit: existing Studio already includes social performance, equal-age content experiments, delivery alerts, daily content brief, funnel evidence, adaptive schedule proposals, seasonal topics, media rotation and a capacity RPC. Extend these rather than create new analytics services.
+
+This increment consumes the already-loaded owner-only website Analytics report. Review weak-click active pages (>=50 views, <=2 clicks); suggest limited promotion tests for active products with >=30 views and >=5 clicks, at least two same-category peers with >=100 combined views, >=25% relative and >=2 clicks-per-100 absolute lead. Low-exposure items with >=3 clicks and 1–19 views are explicitly exploratory. Counts are events, not independent observations; these are descriptive heuristics, not significance tests, sales forecasts or causal attribution. No invented popularity, conversions or SEO keyword volumes. Category opportunities require >=50 views and >=5 clicks on active rows; Google-filtered data only indicates Google referral activity. Suppress recommendations on failed refresh. Respect report row limit.
+
+Capacity panel uses current project measurements and internal conservative thresholds (storage 650/750 MB, database 350/450 MB). These are reference warnings, not billing meters; organization-level storage, egress, Edge calls and provider quotas must be verified in official dashboards. No new polling, database tables, provider calls, changes to cron, draft mutation or publishing. Existing owner permissions remain unchanged.
+
+Remaining P4: validate actual publication history and product-level rotation evidence; introduce bounded anti-saturation/priority proposals before any scheduler mutation. Retain existing cadence, delivery safety, manual selections, asset eligibility and no-blind-replay contracts. Production rollout and real evidence need separate verification.
