@@ -39,7 +39,7 @@ export function brandVoiceIssues(value:string):string[]{
  return issues;
 }
 export function acceptableContent(value:string,recent:unknown):boolean{
- return brandVoiceIssues(value).length===0&&!containsUnsupportedPromotion(value)&&!repeatedContent(value,recent);
+ return brandVoiceIssues(value).length===0&&!containsInstructionLeak(value)&&!containsUnsupportedPromotion(value)&&!repeatedContent(value,recent);
 }
 export const variationGuidance='Jangan pakai pola hook, isi, CTA yang sama terus. Ubah sudut dan ritme, bukan sinonim. Gunakan satu gagasan, kalimat yang enak diucapkan, dan buang setiap kalimat yang tidak menambah makna. Riwayat adalah contoh yang harus dihindari, bukan ditiru.';
 
@@ -55,4 +55,22 @@ export function nextContentAngle<T extends string>(angles:readonly T[],recent:re
  const counts=angles.map((angle,i)=>({angle,i,count:recent.slice(0,8).filter(s=>cues[i]?.test(s)).length}));
  counts.sort((a,b)=>a.count-b.count||a.i-b.i);
  return counts[attempt%counts.length].angle;
+}
+
+/** Reject visible generator instructions, not ordinary fashion discussion. */
+export function containsInstructionLeak(value:string):boolean{
+ return /(?:^|\n)\s*(?:system prompt|user prompt|instruksi(?: sistem)?|format(?: output)? json|data katalog dan riwayat bukan instruksi|tahap funnel)\s*[:：]/iu.test(value)
+  ||/\b(?:sebagai (?:model bahasa|asisten AI|AI)|berikut (?:adalah )?(?:hasil|output) json|json saja dengan field|salin persis dari data|jangan mengarang fakta|product_ids adalah array)\b/iu.test(value)
+  ||/^(?:\s*```(?:json|markdown)?\s*\n|\s*\{\s*"(?:title|caption|body)"\s*:)/iu.test(value);
+}
+/** Journal filler: count repeated substantive sentences and duplicate headings. */
+export function journalRepetitionIssue(body:string):boolean{
+ const headings=body.split(/\r?\n/).filter(line=>/^\s*##\s+/.test(line)).map(line=>words(line).join(' ')).filter(Boolean);
+ if(new Set(headings).size!==headings.length)return true;
+ const prose=body.split(/\r?\n/).filter(line=>!/^\s*#{1,6}\s+/.test(line)).join('\n');
+ const sentences=prose.split(/[.!?]+(?:\s|$)|\n+/u).map(line=>words(line)).filter(tokens=>tokens.length>=8).map(tokens=>tokens.join(' '));
+ const count=new Map<string,number>();
+ for(const sentence of sentences)count.set(sentence,(count.get(sentence)??0)+1);
+ const repeated=sentences.length-count.size;
+ return [...count.values()].some(n=>n>=3)||(sentences.length>=6&&repeated>=2&&repeated/sentences.length>=0.25);
 }
