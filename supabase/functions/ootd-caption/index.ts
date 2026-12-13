@@ -1,5 +1,6 @@
 import {copyFunnelStage,readContentPlan,funnelPrompt,respectsFunnel} from './content-intelligence.ts';
 import {supportedCatalogClaims} from './catalog-facts.ts';
+import {validateScheduledCaption,captionReviewGuidance} from './scheduled-caption-quality.ts';
 import {naturalVoice,editorialPolicy,platformGuidance,titleInstruction,contentAngles,factBoundary,descriptionInstruction} from './content-policy.ts';
 import {acceptableContent,brandVoiceIssues,variationGuidance,nextContentAngle,repeatedOpening} from './content-quality.ts';
 import {cleanDescription} from './clean-description.ts';
@@ -83,7 +84,7 @@ async function dailyTrend(ticket:string){
  if(evidence&&finish.data!==true){await admin.rpc('ootd_trend_finish',{run_ticket:ticket,theme:null,source:null,published:null});}
  return !finish.error&&finish.data===true;
 }
-async function generate(platform:Platform,product:unknown,recent:string[],hint='',attempt=0,allowedTags:string[]=[],contentPlan:unknown=null,category:unknown=null,scope:AiScope='automation'){
+async function generate(platform:Platform,product:unknown,recent:string[],hint='',attempt=0,allowedTags:string[]=[],contentPlan:unknown=null,category:unknown=null,scope:AiScope='automation',reviewHint?:(raw:string,plan:ReturnType<typeof readContentPlan>)=>string){
  const selected=await model(),thinkingConfig=fastThinking(selected);
  const plan=readContentPlan(contentPlan,true,copyFunnelStage(platform,attempt));
  const prompt=editorialPolicy+' '+platformGuidance[platform]+' '+variationGuidance+(platform==='comment'?'':funnelPrompt(plan,true,category))+
@@ -95,7 +96,8 @@ async function generate(platform:Platform,product:unknown,recent:string[],hint='
  if(!res.ok)throw Error('AI belum dapat membuat caption. Coba lagi.');
  const data=await res.json(),candidate=data.candidates?.[0];
  const raw=candidate?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
- const reviewed=await editorialReview(prompt,raw,platform==='shopee'?350:850,undefined,scope);
+ const reviewPrompt=reviewHint?prompt+'\n'+reviewHint(raw,plan):prompt;
+ const reviewed=await editorialReview(reviewPrompt,raw,platform==='shopee'?350:850,undefined,scope);
  return {value:parseOutput(reviewed.raw),grounded:false,provider:reviewed.provider,plan};
 }
 async function refreshFinish(ticket:string,job:string,output:unknown,provider:string|null,reason:string|null){
@@ -116,10 +118,15 @@ async function generateScheduledCaption(ticket:string,refresh=false){
   const keywords=productKeywords({id:q.product_id,name:String(q.product.nama??''),category:String(q.product.kategori??'')});
   const tags=await requiredTags(q.product_id),seasonal=await contentContext(q.slot),category=String(q.category_slug??'');
   const tag=seasonalTag(seasonal,category);if(tag)tags[1]=tag;
-  const generated=await generate(platform,q.product,recent,seasonalHint(seasonal,category||'unclassified'),0,keywords.phraseTags,q.content_plan,category);
-  reason='caption_validation_failed';
-  const output=formatCaption(platform,generated.value,tag||platform==='instagram'?tags:selectContextTag(tags,keywords.phraseTags,generated.value?.hashtag_candidates));
-  if(output.text.length>1800||!supportedCatalogClaims(output.text.replace(/#[\p{L}\p{N}_]+/gu,''),JSON.stringify(q.product))||!respectsFunnel(output.text,generated.plan,true)||!acceptableContent(output.text,recent)||repeatedOpening(output.text,recent)||!['openai','gemini','groq'].includes(generated.provider??''))throw Error(reason);
+  const context=(plan:ReturnType<typeof readContentPlan>)=>({platform,product:q.product,plan,recent,tags,allowedTags:keywords.phraseTags,fixedTags:Boolean(tag)||platform==='instagram'});
+  const generated=await generate(platform,q.product,recent,seasonalHint(seasonal,category||'unclassified'),0,keywords.phraseTags,q.content_plan,category,'automation',(raw,plan)=>{
+   let value:unknown=null;
+   try{value=parseOutput(raw);}catch{/* invalid JSON is reported through the same format gate */}
+   return captionReviewGuidance(validateScheduledCaption(value,context(plan)));
+  });
+  const output=validateScheduledCaption(generated.value,context(generated.plan));
+  if(!output.ok){reason=output.reason;throw Error(reason);}
+  if(!['openai','gemini','groq'].includes(generated.provider??'')){reason='caption_provider_invalid';throw Error(reason);}
   reason='caption_store_failed';
   if(refresh)return await refreshFinish(ticket,q.refresh_job,{caption:output.text},generated.provider,null);
   const done=await admin.rpc('ootd_scheduled_caption_finish',{run_ticket:ticket,body:output.text,ai_provider:generated.provider,reason_code:null});
