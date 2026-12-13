@@ -7,7 +7,7 @@ import {Photo,currency} from './product-photo';
 import {addCollection,collectionEvent,readCollections,saveCollections,toggleCollectionProduct} from '../lib/personal-collections';
 import {validSlug} from '../lib/seo-content';
 import {audienceLabels} from '../supabase/functions/ootd-caption/audience';
-import {emptyFinder,findFashion,parseFinderBudget,type FinderPreferences} from '../lib/fashion-finder';
+import {emptyFinder,findFashion,parseFinderBudget,paletteLabels,matchesPalette,type FashionPalette,type FinderPreferences} from '../lib/fashion-finder';
 
 export function CuratedLooks({products,load}:{products:Product[];load:(products:Product[])=>Promise<Look[]>}){
  const [rows,setRows]=useState<Look[]|null>(null),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
@@ -44,12 +44,14 @@ export function FashionFinder({products,categories}:{products:Product[];categori
  const available=products.filter(p=>p.status==='active');
  const colors=[...new Set(available.flatMap(p=>p.colors??[]).map(c=>c.trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id')).slice(0,100);
  const results=findFashion(products,prefs);
+ const palettes=(Object.keys(paletteLabels) as FashionPalette[]).filter(key=>available.some(p=>matchesPalette(p,key)));
  return <div className="fashion-finder">
+  {palettes.length>0&&<div className="catalog-quick"><strong>Koleksi warna</strong><div className="chips" role="group" aria-label="Koleksi warna">{palettes.map(key=><button key={key} className="chip" type="button" aria-pressed={prefs.palette===key} onClick={()=>patch({palette:prefs.palette===key?'':key,color:''})}>{paletteLabels[key]}</button>)}</div><small>Dikelompokkan berdasarkan warna yang tercatat di katalog.</small></div>}
   <div className="finder-controls">
    <label>Gaya<select value={prefs.audience} onChange={e=>patch({audience:e.target.value})}><option value="">Semua</option>{Object.entries(audienceLabels).filter(([key])=>key!=='unknown'&&available.some(p=>p.audience===key)).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
    <label>Kategori<select value={prefs.category} onChange={e=>patch({category:e.target.value})}><option value="">Semua</option>{categories.filter(c=>available.some(p=>p.category_id===c.id)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
    <label>Anggaran maksimal (Rp)<input type="text" inputMode="numeric" maxLength={9} placeholder="Contoh: 150000" value={prefs.budget} onChange={e=>patch({budget:e.target.value})}/></label>
-   <label>Warna<select value={prefs.color} onChange={e=>patch({color:e.target.value})}><option value="">Semua</option>{colors.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
+   <label>Warna<select value={prefs.color} onChange={e=>patch({color:e.target.value,palette:''})}><option value="">Semua</option>{colors.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
   </div>
   <div className="collection-summary"><p role="status">{parseFinderBudget(prefs.budget)===undefined?'Masukkan anggaran dalam angka.':results.length+' produk cocok'}</p><button className="text-link" type="button" onClick={()=>{setPrefs(emptyFinder);setLimit(12);}}>Reset</button></div>
   <div className="discovery-look-grid">{results.slice(0,limit).map(p=><a className="discovery-look-card finder-product" key={p.id} href={productHref(p.slug)}><Photo p={p} small/><strong>{p.name}</strong><small>{currency(p.price)}</small></a>)}</div>
