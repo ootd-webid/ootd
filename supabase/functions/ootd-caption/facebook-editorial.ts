@@ -1,5 +1,5 @@
 import {naturalVoice} from './content-policy.ts';
-import {acceptableContent,variationGuidance} from './content-quality.ts';
+import {acceptableContent,repeatedOpening,variationGuidance} from './content-quality.ts';
 export function facebookEditorialPrompt(style:unknown,recent:unknown,slot:unknown,hint=''){
  const guidance:Record<string,string>={education:'Satu trik yang benar-benar bisa dicoba, tanpa gaya guru.',conversation:'Opini ringan atau dilema relatable, boleh tanpa pertanyaan.',interaction:'Dua pilihan yang nyata, ajak ngobrol tanpa engagement bait.',inspiration:'Satu momen kecil atau ide styling yang terasa dekat, bukan motivasi klise.'};
  if(typeof style!=='string'||!Object.hasOwn(guidance,style))throw Error('editorial_style_invalid');
@@ -74,7 +74,7 @@ export function editorialFallback(style:unknown,slot:unknown,recent:unknown,occa
  const time=typeof slot==='string'?Date.parse(slot):NaN;if(!Number.isFinite(time))return null;
  const pool=templates[style],start=Math.floor(time/3600000)%pool.length;
  const seasonal=occasionId?seasonTemplates[occasionId.split('-')[0]]?.[style]:undefined;
- if(seasonal&&acceptableContent(seasonal,recent))return formatFacebookEditorial({caption:seasonal});
- for(let i=0;i<pool.length;i++){const candidate=pool[(start+i+pool.length)%pool.length];if(acceptableContent(candidate,recent))return formatFacebookEditorial({caption:candidate});}
+ if(seasonal&&acceptableContent(seasonal,recent)&&!repeatedOpening(seasonal,recent))return formatFacebookEditorial({caption:seasonal});
+ for(let i=0;i<pool.length;i++){const candidate=pool[(start+i+pool.length)%pool.length];if(acceptableContent(candidate,recent)&&!repeatedOpening(candidate,recent))return formatFacebookEditorial({caption:candidate});}
  return null;
 }
