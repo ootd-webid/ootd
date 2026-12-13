@@ -4,7 +4,8 @@ import {MediaProgress,type MediaProgressState} from './media-progress';
 import {photoPaths,editedPhotoAlt} from '../lib/media-edit';
 import {z} from 'zod';
 import {requireAdmin} from './auth';
-import {encodePhoto,gallerySlot} from './photo';
+import {mediaFingerprint} from '../lib/media-dedup';
+import {encodePhoto,gallerySlot,maxBytes} from './photo';
 import {maxProductPhotos} from '../lib/media-library';
 import {ensureStorageSpace} from './storage-budget';
 import {moveItem} from '../lib/admin-ui';
@@ -41,10 +42,13 @@ export function Gallery({id,disabled=false,downloadOnly=false,allowDownload=true
  async function upload(files:File[]){
   if(busy||disabled||!ready||!files.length)return;
   if(files.length+photos.length>maxProductPhotos){setMsg('Maksimal 60 foto per produk.');return;}
-  setBusy(true);setMsg('');let saved=0;
+  setBusy(true);setMsg('');let saved=0,duplicates=0;
+  const confirmedHashes=new Set<string>();
   const phase=(label:string,working=true)=>setProgress({label,done:saved,total:files.length,working});
   try{
    for(const file of files){
+    const fingerprint=await mediaFingerprint(file,maxBytes);
+    if(confirmedHashes.has(fingerprint)){duplicates++;continue;}
     const sb=await requireAdmin();
     const [product,slots]=await Promise.all([sb.from('products').select('name').eq('id',id).is('deleted_at',null).maybeSingle(),sb.from('product_images').select('position').eq('product_id',id)]);
     if(product.error||!product.data||slots.error)throw Error('Produk atau galeri tidak tersedia.');
@@ -64,9 +68,9 @@ export function Gallery({id,disabled=false,downloadOnly=false,allowDownload=true
     phase('Menyimpan foto '+(saved+1)+'…');
     const r=await sb.from('product_images').insert({id:imageId,product_id:id,url:uploaded[1],position:slot,alt:product.data.name});
     if(r.error){if(r.error.code&&/^[0-9A-Z]{5}$/.test(r.error.code)){await bucket.remove(uploaded);await master.remove([masterPath]);}throw Error('Foto gagal dikonfirmasi. Muat ulang sebelum mengunggah kembali.');}
-    saved++;phase('Foto tersimpan',false);
+    confirmedHashes.add(fingerprint);saved++;phase('Foto tersimpan',false);
    }
-   setMsg(saved+' foto disimpan.');onChange?.();
+   setMsg(saved+' foto disimpan.'+(duplicates?' '+duplicates+' file identik dilewati.':''));if(saved)onChange?.();
   }catch(e){setMsg(saved+' foto dikonfirmasi. '+(e instanceof Error?e.message:'Unggah gagal.'));}
   finally{setProgress(null);reload(n=>n+1);setBusy(false);}
  }

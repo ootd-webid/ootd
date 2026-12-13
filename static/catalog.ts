@@ -13,13 +13,13 @@ export function readCatalogCache():PublicCatalog|null{
  if(!url||!key)return null;
  try{
   const e=JSON.parse(localStorage.getItem(cacheKey)||'null');
-  if(e?.project===url&&Number.isFinite(e.saved)&&Date.now()>=e.saved&&Date.now()-e.saved<cacheLifetime&&Array.isArray(e.products)&&e.products.every((p:Product)=>typeof p.audience==='string')&&Array.isArray(e.categories))return {...emptyCatalog,...parseStorefrontSettings([{key:'hero_title',value:e.title},{key:'hero_description',value:e.description},{key:'affiliate_disclosure',value:e.disclosure}]),products:e.products.map((p:Product)=>({...p,name:cardTitle(p.name)})),categories:e.categories};
+  if(e?.project===url&&Number.isFinite(e.saved)&&Date.now()>=e.saved&&Date.now()-e.saved<cacheLifetime&&Array.isArray(e.products)&&e.products.every((p:Product)=>typeof p.audience==='string')&&Array.isArray(e.categories))return {...emptyCatalog,...parseStorefrontSettings([{key:'hero_title',value:e.title},{key:'hero_description',value:e.description},{key:'affiliate_disclosure',value:e.disclosure},{key:'quick_filters',value:e.quickFilters}]),products:e.products.map((p:Product)=>({...p,name:cardTitle(p.name)})),categories:e.categories};
   localStorage.removeItem(cacheKey);
  }catch{}
  return null;
 }
 function writeCatalogCache(data:PublicCatalog){
- try{const value=JSON.stringify({project:url,saved:Date.now(),products:data.products,categories:data.categories,title:data.title,description:data.description,disclosure:data.disclosure});if(value.length<=1_000_000)localStorage.setItem(cacheKey,value);else localStorage.removeItem(cacheKey);}catch{}
+ try{const value=JSON.stringify({project:url,saved:Date.now(),products:data.products,categories:data.categories,title:data.title,description:data.description,disclosure:data.disclosure,quickFilters:data.quickFilters});if(value.length<=1_000_000)localStorage.setItem(cacheKey,value);else localStorage.removeItem(cacheKey);}catch{}
 }
 async function rows<T>(table:string,params:Record<string,string>){
  if(!url||!key)throw Error('Katalog belum dikonfigurasi.');
@@ -85,7 +85,7 @@ export async function loadCatalog(onFirst?:(data:PublicCatalog)=>void,seed?:Publ
  const firstSize=firstCatalogSize,nextSize=100;
  const initial=seed&&Number.isInteger(seed.initialReceived)&&seed.initialReceived!>=seed.products.length&&seed.initialReceived!<=firstSize?seed:undefined;
  const edge=initial?null:await edgeCatalog();
- const initialSettings=initial?{title:initial.title,description:initial.description,disclosure:initial.disclosure}:undefined;
+ const initialSettings=initial?{title:initial.title,description:initial.description,disclosure:initial.disclosure,recommendations:initial.recommendations,quickFilters:initial.quickFilters}:undefined;
  const settings=initialSettings?Promise.resolve(initialSettings):edge?Promise.resolve(parseStorefrontSettings(edge.settings)):loadSettings().catch(()=>null);
  const [categories,first]=initial?[initial.categories,initial.products]:edge?[edge.categories,edge.products]:await Promise.all([rows<Category>('categories',categoryParams),productPage(0,firstSize)]);
  const categoryIds=new Set(categories.map(c=>c.id)),products=new Map<string,Product>();

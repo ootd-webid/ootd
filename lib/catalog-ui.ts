@@ -17,7 +17,7 @@ export function readCatalogFilters(params:URLSearchParams,slugs:string[]){
     segmen:isAudience(params.get('segmen'))&&params.get('segmen')!=='unknown'?params.get('segmen')!:'' ,
     kategori:category==='tersimpan'||slugs.includes(category)?category:'',
     urut:['baru','rendah','tinggi','untukmu'].includes(order)?order:'baru',
-    cepat:['hemat','minggu','dilihat','hemat100','hemat300'].includes(quick)?quick:'',
+    cepat:['hemat','minggu','hemat100','hemat300'].includes(quick)?quick:'',
   };
 }
 

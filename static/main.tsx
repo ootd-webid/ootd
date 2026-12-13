@@ -83,7 +83,7 @@ function App(){
  {inner&&<a className="back" href="/#etalase">← Etalase</a>}
  <Suspense fallback={<p role="status">Memuat halaman…</p>}>
  {info==='tentang'?<AboutContent description={data.description} disclosure={data.disclosure}/>:info==='syarat-penggunaan'?<TermsContent/>:info==='kontak'?<ContactContent/>:info==='kebijakan-privasi'?<PrivacyContent/>:inner?(loading?<p role="status">Memuat katalog…</p>:data.failed?<p role="alert">Katalog gagal dimuat.</p>:p?<ProductDetails p={p} related={related.length?related:relatedProducts(p.id,data.products,data.looks)}/>:l?<LookDetail look={l} products={lookProducts(l,data.products)}/>:<h1>Halaman tidak ditemukan</h1>):<>
- {loading?<section className="wrap catalog catalog-editorial" aria-busy="true"><div className="catalog-heading"><h1>Etalase</h1></div><p role="status">Memuat etalase…</p><div className="product-grid" aria-hidden="true">{[0,1,2,3].map(item=><div key={item} className="catalog-skeleton"/>)}</div></section>:<Catalog home heroTitle={data.title} heroDescription={data.description} products={data.products} categories={data.categories} looks={data.looks} failed={data.failed} partial={partial}/>}
+ {loading?<section className="wrap catalog catalog-editorial" aria-busy="true"><div className="catalog-heading"><h1>Etalase</h1></div><p role="status">Memuat etalase…</p><div className="product-grid" aria-hidden="true">{[0,1,2,3].map(item=><div key={item} className="catalog-skeleton"/>)}</div></section>:<Catalog home recommendations={data.recommendations} heroTitle={data.title} heroDescription={data.description} products={data.products} categories={data.categories} looks={data.looks} failed={data.failed} partial={partial}/>}
  </>}
  </Suspense>
  </main><StoreFooter/></>;
