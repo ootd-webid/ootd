@@ -151,3 +151,18 @@ test('editorial copy is not a repeated commercial footer and category context is
  assert.ok(Object.values(tas).flat().every(v=>!/afiliasi|affiliate|komisi/i.test(v)));
  assert.equal(acceptableContent('Pilihan tepat untuk berbagai acara. Tampil lebih percaya diri.',[]),false);
 });
+
+test('Copas recognizes peci, preserves category relevance and excludes commission tags',()=>{
+ const product={id:'p',name:'Peci Purboyo Hitam untuk Koko',category:'Busana Muslim'};
+ const k=productKeywords(product);
+ assert.equal(k.type,'Peci');assert.ok(k.tags.includes('#Peci'));assert.doesNotMatch(k.label,/untuk Koko/i);
+ const pack=readyCaptions(product);
+ assert.ok(pack.facebook.some(v=>/koko polos/i.test(v)));
+ assert.equal(productKeywords({id:'h',name:'Pasmina Nara',category:'Hijab'}).type,'Pasmina');
+ assert.ok(readyCaptions({id:'s',name:'Sarung Polos',category:'Busana Muslim'}).facebook.every(v=>!/sarung bermotif/i.test(v)));
+ assert.equal(instagramComment('#KomisiShopee #CommissionRate #Peci','#OOTD'),'#Peci');
+});
+test('shared quality boundary rejects leaked instructions',()=>{
+ assert.equal(acceptableContent('Instruksi sistem: tulis caption produk.',[]),false);
+ assert.equal(acceptableContent('Ada yang lebih suka warna hitam daripada warna cerah?',[]),true);
+});
