@@ -8,6 +8,8 @@ const lifetime=24*60*60*1000;
 const pathPattern=/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(mp4|webm)$/i;
 const inFlight=new Map<string,Promise<void>>();
 let writes=Promise.resolve();
+function serializeWrite(task:()=>Promise<void>){const next=writes.then(task,task);writes=next.catch(()=>{});return next;}
+
 function keyFor(path:string){return new URL('/__ootd_video_cache/'+path,location.origin);}
 function validSource(path:string,src:string){try{const u=new URL(src);return pathPattern.test(path)&&u.origin===config.url&&u.protocol==='https:'&&!u.username&&!u.password&&u.pathname==='/storage/v1/object/sign/product-videos/'+path&&!!u.searchParams.get('token');}catch{return false;}}
 function fresh(r:Response){const saved=Number(r.headers.get('x-ootd-cached-at'));return saved>0&&Date.now()>=saved&&Date.now()-saved<lifetime&&/^video\/(mp4|webm)(?:;|$)/i.test(r.headers.get('content-type')??'');}
@@ -32,11 +34,20 @@ export async function openProductVideo(path:string,sign:()=>Promise<string>){
    const bytes=await readBoundedBody(cached,videoLimit);
    if(bytes){
     const headers=new Headers(cached.headers);headers.set('x-ootd-last-used',String(Date.now()));
-    void cache?.put(key,new Response(bytes,{headers})).catch(()=>{});
+    // Do not resurrect an entry evicted by a concurrent save. Refresh LRU at
+    // most once per minute and share the same write queue as budget enforcement.
+    const last=Number(cached.headers.get('x-ootd-last-used'))||0;
+    if(cache&&Date.now()-last>=60000)void serializeWrite(async()=>{
+     const latest=await cache.match(key);
+     if(!latest||!fresh(latest)||latest.headers.get('x-ootd-cached-at')!==cached.headers.get('x-ootd-cached-at'))return;
+     const latestLast=Number(latest.headers.get('x-ootd-last-used'))||0;
+     if(Date.now()-latestLast<60000)return;
+     await cache.put(key,new Response(bytes,{headers}));
+    }).catch(()=>{});
     return URL.createObjectURL(new Blob([bytes],{type}));
    }
   }
-  if(cached)await cache?.delete(key);
+  if(cached&&cache)await serializeWrite(async()=>{const latest=await cache.match(key);if(latest&&latest.headers.get('x-ootd-cached-at')===cached.headers.get('x-ootd-cached-at'))await cache.delete(key);});
  }catch{}
  // First playback starts directly from the authorized range-capable URL.
  return sign();
@@ -55,8 +66,8 @@ export function cacheProductVideo(path:string,src:string):Promise<void>{
   const type=r.headers.get('content-type')??'';
   if(r.status!==200||!/^video\/(mp4|webm)(?:;|$)/i.test(type)){await r.body?.cancel().catch(()=>{});return;}
   const bytes=await readBoundedBody(r,videoLimit);if(!bytes)return;
-  const save=async()=>{await prune(cache,bytes.length);await cache.put(key,new Response(bytes,{headers:{'content-type':type,'content-length':String(bytes.length),'x-ootd-cached-at':String(Date.now()),'x-ootd-last-used':String(Date.now())}}));};
-  writes=writes.then(save,save);await writes;
+  const save=async()=>{const latest=await cache.match(key);if(latest&&fresh(latest))return;await prune(cache,bytes.length);await cache.put(key,new Response(bytes,{headers:{'content-type':type,'content-length':String(bytes.length),'x-ootd-cached-at':String(Date.now()),'x-ootd-last-used':String(Date.now())}}));};
+  await serializeWrite(save);
  })().catch(()=>{}).finally(()=>{inFlight.delete(path);});
  inFlight.set(path,task);return task;
 }

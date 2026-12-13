@@ -591,3 +591,10 @@ dialog.product-dialog{position:fixed;inset:0;margin:auto;width:min(94vw,860px);m
  .product-dialog .marketplace-purchase[data-count="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}
  .product-dialog .marketplace-purchase[data-count="3"]>.marketplace-purchase-item:last-child{grid-column:1/-1}
 }
+
+/* Gallery transitions: retain the previous decoded image without changing geometry. */
+.catalog-image-frame:has(.photo-transition-status,.photo-transition-error){position:relative}
+.photo-transition-status,.photo-transition-error{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:1;pointer-events:none;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 12px;box-shadow:0 2px 10px #0002;font-size:12px;max-width:calc(100% - 24px);text-align:center}
+.photo-transition-status>span{width:15px;height:15px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:ootd-photo-spin .8s linear infinite}
+@keyframes ootd-photo-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.photo-transition-status>span{animation:none;border-color:var(--accent)}}
