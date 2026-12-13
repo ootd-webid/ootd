@@ -520,7 +520,18 @@ dialog.product-dialog{position:fixed;inset:0;margin:auto;width:min(94vw,860px);m
 .marketplace-purchase[data-count="1"]{grid-template-columns:minmax(0,1fr)}
 .marketplace-purchase[data-count="3"]>.marketplace-purchase-item:last-child{grid-column:1/-1}
 .marketplace-purchase-item{min-width:0;display:flex;flex-direction:column}
-.detail-purchase .marketplace-purchase-item>.btn{width:100%;min-width:0;font-size:13px;white-space:normal;line-height:1.25;padding:10px 6px;min-height:44px}
+.detail-purchase .marketplace-purchase-item>.btn{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-width:0;font-size:13px;white-space:normal;line-height:1.2;padding:8px 6px;min-height:44px;height:100%;text-align:center;font-weight:650}
+.marketplace-brand-icon{display:block;flex:0 0 18px;width:18px;height:18px}
+.marketplace-brand-label{min-width:0;overflow-wrap:normal}
+.detail-purchase .marketplace-purchase-item[data-marketplace="shopee"]>.btn:not(.alt){background:#c64019;border-color:#c64019;color:#fff}
+.detail-purchase .marketplace-purchase-item[data-marketplace="tokopedia"]>.btn:not(.alt){background:#167137;border-color:#167137;color:#fff}
+.detail-purchase .marketplace-purchase-item[data-marketplace="tiktok_shop"]>.btn:not(.alt){background:#171717;border-color:#171717;color:#fff}
+.detail-purchase .marketplace-purchase-item[data-marketplace="lazada"]>.btn:not(.alt){background:#51429a;border-color:#51429a;color:#fff}
+@media(max-width:620px){
+ .marketplace-purchase{gap:8px;grid-auto-rows:minmax(46px,auto)}
+ .product-details .detail-purchase .marketplace-purchase-item>.btn{font-size:12px;padding:8px 5px;min-height:46px;gap:5px;border-radius:10px}
+ .marketplace-brand-icon{flex-basis:17px;width:17px;height:17px}
+}
 @media(max-width:620px){dialog.product-dialog{width:calc(100vw - 24px);max-height:88dvh;padding:10px 14px 16px;border-radius:22px}.product-dialog .detail-media{max-height:unset;aspect-ratio:1}.product-dialog .detail-copy h2{font:650 19px/1.3 var(--font-body),system-ui,sans-serif}}
 @media(prefers-reduced-motion:reduce){.product-dialog[open],.product-dialog::backdrop{animation:none}}
 
@@ -565,10 +576,6 @@ dialog.product-dialog{position:fixed;inset:0;margin:auto;width:min(94vw,860px);m
  .product-dialog .marketplace-purchase[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
  .product-dialog .marketplace-purchase[data-count="3"]>.marketplace-purchase-item:last-child{grid-column:auto}
  .product-dialog .marketplace-purchase-item>.btn{font-size:12px;line-height:1.25;min-height:44px;padding:8px 5px;text-align:center;justify-content:center;border-radius:10px}
- .product-dialog .marketplace-purchase-item[data-marketplace="shopee"]>.btn{background:#c64019;border-color:#c64019;color:#fff}
- .product-dialog .marketplace-purchase-item[data-marketplace="tokopedia"]>.btn{background:#167137;border-color:#167137;color:#fff}
- .product-dialog .marketplace-purchase-item[data-marketplace="tiktok_shop"]>.btn{background:#171717;border-color:#171717;color:#fff}
- .product-dialog .marketplace-purchase-item[data-marketplace="lazada"]>.btn{background:#51429a;border-color:#51429a;color:#fff}
 }
 @media(min-width:1280px) and (min-height:500px){
  .product-dialog .marketplace-purchase[data-count="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}
