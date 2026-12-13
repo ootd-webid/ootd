@@ -6,6 +6,8 @@ import {productHref} from '../lib/site-paths';
 import {Photo,currency} from './product-photo';
 import {addCollection,collectionEvent,readCollections,saveCollections,toggleCollectionProduct} from '../lib/personal-collections';
 import {validSlug} from '../lib/seo-content';
+import {audienceLabels} from '../supabase/functions/ootd-caption/audience';
+import {emptyFinder,findFashion,parseFinderBudget,type FinderPreferences} from '../lib/fashion-finder';
 
 export function CuratedLooks({products,load}:{products:Product[];load:(products:Product[])=>Promise<Look[]>}){
  const [rows,setRows]=useState<Look[]|null>(null),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
@@ -33,5 +35,25 @@ export function CollectionPanel({products,saved}:{products:Product[];saved:strin
   {unavailable>0&&<p><small>{unavailable} produk tidak tersedia di katalog.</small></p>}
   {candidates.length===0?<p>Simpan produk terlebih dahulu untuk mengisi koleksi.</p>:<div className="collection-items">{candidates.map(p=><div className="collection-item" key={p.id}><label><input type="checkbox" checked={current.productIds.includes(p.id)} onChange={()=>commit(toggleCollectionProduct(readCollections(),current.id,p.id))}/><span>{p.name}{p.status!=='active'?' · Stok habis':''}</span></label>{current.productIds.includes(p.id)&&<a className="text-link" href={productHref(p.slug)}>Lihat</a>}</div>)}</div>}</>}
   {error&&<p role="alert">{error}</p>}
+ </div>;
+}
+
+export function FashionFinder({products,categories}:{products:Product[];categories:{id:string;name:string}[]}){
+ const [prefs,setPrefs]=useState(emptyFinder),[limit,setLimit]=useState(12);
+ const patch=(value:Partial<FinderPreferences>)=>{setPrefs(p=>({...p,...value}));setLimit(12);};
+ const available=products.filter(p=>p.status==='active');
+ const colors=[...new Set(available.flatMap(p=>p.colors??[]).map(c=>c.trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id')).slice(0,100);
+ const results=findFashion(products,prefs);
+ return <div className="fashion-finder">
+  <div className="finder-controls">
+   <label>Gaya<select value={prefs.audience} onChange={e=>patch({audience:e.target.value})}><option value="">Semua</option>{Object.entries(audienceLabels).filter(([key])=>key!=='unknown'&&available.some(p=>p.audience===key)).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+   <label>Kategori<select value={prefs.category} onChange={e=>patch({category:e.target.value})}><option value="">Semua</option>{categories.filter(c=>available.some(p=>p.category_id===c.id)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+   <label>Anggaran maksimal (Rp)<input type="text" inputMode="numeric" maxLength={9} placeholder="Contoh: 150000" value={prefs.budget} onChange={e=>patch({budget:e.target.value})}/></label>
+   <label>Warna<select value={prefs.color} onChange={e=>patch({color:e.target.value})}><option value="">Semua</option>{colors.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
+  </div>
+  <div className="collection-summary"><p role="status">{parseFinderBudget(prefs.budget)===undefined?'Masukkan anggaran dalam angka.':results.length+' produk cocok'}</p><button className="text-link" type="button" onClick={()=>{setPrefs(emptyFinder);setLimit(12);}}>Reset</button></div>
+  <div className="discovery-look-grid">{results.slice(0,limit).map(p=><a className="discovery-look-card finder-product" key={p.id} href={productHref(p.slug)}><Photo p={p} small/><strong>{p.name}</strong><small>{currency(p.price)}</small></a>)}</div>
+  {results.length>limit&&<button className="btn alt" type="button" onClick={()=>setLimit(v=>v+12)}>Lihat lainnya</button>}
+  <small>Harga mengikuti data etalase dan dapat berubah di marketplace.</small>
  </div>;
 }
