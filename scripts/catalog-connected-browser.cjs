@@ -274,6 +274,23 @@ async function verifyFirstPaint(browser){
  assert.equal(await page.getByRole('button',{name:'Terlaris',exact:true}).count(),0);
  await page.getByRole('button',{name:'Simpan Baju Uji'}).click();
  await page.getByRole('button',{name:'Tersimpan (1)'}).click();assert.equal(await page.locator('.product-grid article').count(),1);
+ const collection=page.locator('.personal-collections');
+ await collection.locator('summary').click();
+ await collection.getByRole('textbox',{name:'Nama koleksi'}).fill('Gaya harian');
+ await collection.getByRole('button',{name:'Buat',exact:true}).click();
+ await collection.getByRole('checkbox',{name:'Baju Uji',exact:true}).check();
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('ootd-collections-v1')||'[]')[0]?.productIds.length===1);
+ await collection.getByRole('button',{name:'Hapus koleksi',exact:true}).click();
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('ootd-collections-v1')||'[]')),[]);
+ await collection.locator('summary').click();
+ const lookFilter=page.locator('.catalog-filter');
+ await lookFilter.locator('summary').click();
+ await lookFilter.getByRole('button',{name:'Shop The Look',exact:true}).click();
+ const lookDialog=page.getByRole('dialog',{name:'Shop The Look'});
+ // Fixture has one sold-out item; do not advertise an incomplete purchasable outfit.
+ await lookDialog.getByText('Belum ada inspirasi outfit yang tersedia.',{exact:true}).waitFor();
+ await lookDialog.getByRole('button',{name:'Tutup inspirasi'}).click();
+ await lookFilter.getByRole('button',{name:'Tutup filter',exact:true}).click();
  await page.locator('.card-photo-link').first().click();await page.getByRole('dialog').waitFor();
  assert.ok(await page.locator('.product-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  const quick=page.locator('.product-dialog[open]');
