@@ -25,9 +25,14 @@ const previewBucket=db.storage.from('ootd-media-masters');
 const sha256=async(bytes:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(bytes)))).map(b=>b.toString(16).padStart(2,'0')).join('');
 async function freeJob(id:string){const r=await db.from('ootd_free_lookbook_jobs').select('id,product_id,source_id,product_version,state,metrics,error_code,reviewed_by,created_at').eq('id',id).maybeSingle();if(r.error)throw Error('free_job_read');return r.data;}
 async function freeSnapshot(){
- const r=await db.from('ootd_free_lookbook_jobs').select('id,product_id,source_id,state,error_code,created_at,metrics,mode').order('created_at',{ascending:false}).limit(50);
+ const r=await db.from('ootd_free_lookbook_jobs').select('id,product_id,source_id,product_version,state,error_code,created_at,metrics,mode,products(updated_at,status,deleted_at)').order('created_at',{ascending:false}).limit(50);
  if(r.error)throw Error('free_status');
- return {jobs:(r.data??[]).map(j=>({id:j.id,product_id:j.product_id,source_id:j.source_id,state:j.state,error_code:j.error_code,created_at:j.created_at,mode:j.mode,reviewable:j.metrics?.pipeline==='review-v2',hash:j.metrics?.detail_sha256??null}))};
+ return {jobs:(r.data??[]).map(j=>{
+  const product=Array.isArray(j.products)?j.products[0]:j.products;
+  const stale=['review','approved'].includes(j.state)&&(!product||product.status!=='active'||!!product.deleted_at||product.updated_at!==j.product_version);
+  const q=j.metrics?.auto_quality;
+  return {id:j.id,product_id:j.product_id,source_id:j.source_id,state:j.state,error_code:j.error_code,created_at:j.created_at,mode:j.mode,stale,quality:q?{pass:q.pass===true,reason:q.reason,mean:q.mean,center:q.center,maxTile:q.maxTile,largeFraction:q.largeFraction,edgeRatio:q.edgeRatio}:null,reviewable:!stale&&j.metrics?.pipeline==='review-v2',hash:j.metrics?.detail_sha256??null};
+ })};
 }
 async function freeSources(product:string){
  const r=await db.from('product_images').select('id,url,alt,position').eq('product_id',product).order('position');
