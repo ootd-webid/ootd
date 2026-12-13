@@ -13,6 +13,7 @@ import type {Product,Look} from '../lib/catalog-types';
 import {cardTitle, shelfTitle} from '../lib/storefront-labels';
 import {audienceLabels,matchesAudience,isAudience} from '../supabase/functions/ootd-caption/audience';
 import {catalogQueryLimit,relatedProducts,readCatalogFilters,readTabletColumns,nextTabletColumns,tabletColumnsKey,type TabletColumns} from '../lib/catalog-ui';
+import {readDiscovery,discoveryEvent,setDiscoveryEnabled,clearDiscovery,discoveryRank,recentProducts} from '../lib/local-discovery';
 const loadProductVideo=()=>import('./product-video');
 const ProductVideo=lazy(loadProductVideo);
 let loadedDetails:typeof import('./product-details').default|undefined;
@@ -92,6 +93,8 @@ function CatalogMore({hasMore,partial,failed,onMore}:{hasMore:boolean;partial:bo
 }
 export function Catalog({products,categories,failed,looks=[],home=false,partial=false,heroTitle='Temukan Gaya Terbaikmu',heroDescription='Kurasi fashion wanita, pria, dan aksesori pilihan untuk setiap gaya dan kesempatan.'}:{heroTitle?:string;heroDescription?:string;partial?:boolean;home?:boolean;products:Product[];categories:{id:string;name:string;slug:string}[];failed:boolean;looks?:Look[]}){
   const f=useFavorites();
+  const [discovery,setDiscovery]=useState(readDiscovery);
+  useEffect(()=>{const sync=()=>setDiscovery(readDiscovery());sync();window.addEventListener(discoveryEvent,sync);window.addEventListener('storage',sync);return()=>{window.removeEventListener(discoveryEvent,sync);window.removeEventListener('storage',sync);};},[]);
   const [toolbarHost,setToolbarHost]=useState<HTMLElement|null>();
   useLayoutEffect(()=>{setToolbarHost(home?document.getElementById('catalog-header-tools'):null);},[home]);
   const [filters,setFilters]=useState(()=>readCatalogFilters(new URLSearchParams(typeof location==='undefined'?'':location.search),categories.map(c=>c.slug)));
@@ -123,13 +126,16 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   const matches=useMemo(()=>{
     const order=ranked&&new Map(ranked.ids.map((id,index)=>[id,index]));
     const query=filters.q.toLocaleLowerCase('id').trim();
-    return products.filter(p=>{
+    const candidates=products.filter(p=>{
     const cat=names.get(p.category_id);
     return matchesAudience(p.audience,filters.segmen)&&(!filters.kategori||(filters.kategori==='tersimpan'?favorites.has(p.id):filters.kategori===cat?.slug))&&
       (!ranked||order?.has(p.id))&&
       (ranked||!query||query.split(/\s+/).every(term=>(p.name+' '+(cat?.name??'')+' '+productDetailParagraphs(p.name,p.note).join(' ')).toLocaleLowerCase('id').includes(term)))&&
-      (filters.cepat!=='hemat'||p.price<150000)&&(filters.cepat!=='minggu'||Date.now()-Date.parse(p.created_at)<7*86400000);
-  }).sort((a,b)=>filters.urut==='rendah'?a.price-b.price:filters.urut==='tinggi'?b.price-a.price:order?(order.get(a.id)??0)-(order.get(b.id)??0):Date.parse(b.created_at)-Date.parse(a.created_at));},[products,filters,names,favorites,ranked]);
+      (filters.cepat!=='hemat'||p.price<150000)&&(filters.cepat!=='hemat100'||p.price<100000)&&(filters.cepat!=='hemat300'||p.price<300000)&&(filters.cepat!=='minggu'||Date.now()-Date.parse(p.created_at)<7*86400000);
+  });
+    if(filters.cepat==='dilihat')return recentProducts(candidates,discovery);
+    if(filters.urut==='untukmu'&&!ranked&&!query&&filters.kategori!=='tersimpan')return discoveryRank(candidates,products,discovery,f.ids);
+    return candidates.sort((a,b)=>filters.urut==='rendah'?a.price-b.price:filters.urut==='tinggi'?b.price-a.price:order?(order.get(a.id)??0)-(order.get(b.id)??0):Date.parse(b.created_at)-Date.parse(a.created_at));},[products,filters,names,favorites,ranked,discovery,f.ids]);
   const [playingCard,setPlayingCard]=useState<{id:string;name:string;path:string}|null>(null);
   const [videoRatio,setVideoRatio]=useState(9/16);
   const videoDialog=useRef<HTMLDialogElement>(null),videoTrigger=useRef<HTMLButtonElement|null>(null);
@@ -149,7 +155,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   useEffect(()=>{const close=()=>{if(videoDialog.current?.open)closeVideo();};window.addEventListener('popstate',close);return()=>window.removeEventListener('popstate',close);},[]);
   const availableAudiences=Object.keys(audienceLabels).filter(v=>v!=='unknown'&&products.some(p=>p.audience===v));
   const savedEmpty=filters.kategori==='tersimpan'&&favorites.size===0;
-  const quickLabel=filters.cepat==='hemat'?'Di bawah Rp150 ribu':filters.cepat==='minggu'?'Baru minggu ini':'';
+  const quickLabel=({'hemat':'Di bawah Rp150 ribu','hemat100':'Di bawah Rp100 ribu','hemat300':'Di bawah Rp300 ribu','minggu':'Baru minggu ini','dilihat':'Terakhir dilihat'} as Record<string,string>)[filters.cepat]??'';
   const categoryHeading=categories.find(c=>c.slug===filters.kategori)?.name;
   const visibleCategories=categories.filter(c=>partial||products.some(p=>p.category_id===c.id&&matchesAudience(p.audience,filters.segmen)));
   const toolbar=<div className="catalog-toolbar">
@@ -157,8 +163,9 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
     <details className="catalog-filter"><summary><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8Z"/></svg>Filter{isAudience(filters.segmen)&&<span className="filter-selection"> · {audienceLabels[filters.segmen]}</span>} <span aria-hidden="true">⌄</span></summary>
       <div className="catalog-popover"><button type="button" className="text-link" onClick={e=>e.currentTarget.closest('details')?.removeAttribute('open')}>Tutup filter</button>
   {availableAudiences.length>1&&<div className="fashion-audiences" role="group" aria-label="Segmen fashion"><button className="chip" type="button" aria-pressed={!filters.segmen} onClick={()=>apply({segmen:'',kategori:''})}>Semua gaya</button>{availableAudiences.map(v=>isAudience(v)&&<button type="button" key={v} className="chip" aria-pressed={filters.segmen===v} onClick={()=>apply({segmen:v,kategori:''})}>{audienceLabels[v]}</button>)}</div>}
-        <label>Urutan<select aria-label="Urutkan produk" value={filters.urut} onChange={e=>apply({urut:e.target.value})}><option value="baru">Terbaru</option><option value="rendah">Harga terendah</option><option value="tinggi">Harga tertinggi</option></select></label>
-        <div className="catalog-quick"><strong>Filter cepat</strong><div className="chips">{[['hemat','Di bawah Rp150 ribu'],['minggu','Baru minggu ini']].map(([v,label])=><button className="chip" key={v} aria-pressed={filters.cepat===v} onClick={()=>{apply({cepat:filters.cepat===v?'':v});}}>{label}</button>)}</div></div>
+        <label>Urutan<select aria-label="Urutkan produk" value={filters.urut} onChange={e=>apply({urut:e.target.value})}><option value="baru">Terbaru</option>{discovery.enabled&&<option value="untukmu">Untukmu</option>}<option value="rendah">Harga terendah</option><option value="tinggi">Harga tertinggi</option></select></label>
+        <div className="catalog-quick"><strong>Filter cepat</strong><div className="chips">{[['hemat100','Di bawah Rp100 ribu'],['hemat','Di bawah Rp150 ribu'],['hemat300','Di bawah Rp300 ribu'],['minggu','Baru minggu ini'],...(discovery.enabled?[['dilihat','Terakhir dilihat']]:[])].map(([v,label])=><button className="chip" key={v} aria-pressed={filters.cepat===v} onClick={()=>{apply({cepat:filters.cepat===v?'':v});}}>{label}</button>)}</div></div>
+        <div className="catalog-quick catalog-discovery-settings"><strong>Preferensi belanja</strong><label className="discovery-toggle"><input type="checkbox" checked={discovery.enabled} onChange={e=>{const enabled=e.target.checked;setDiscoveryEnabled(enabled);setDiscovery(readDiscovery());if(!enabled)apply({urut:filters.urut==='untukmu'?'baru':filters.urut,cepat:filters.cepat==='dilihat'?'':filters.cepat});}}/> Rekomendasi personal & riwayat</label><small>Hanya di perangkat ini. Tidak dikirim ke server.</small>{discovery.enabled&&<button type="button" className="text-link" onClick={()=>{clearDiscovery();setDiscovery(readDiscovery());}}>Hapus riwayat dilihat</button>}</div>
       </div>
     </details>
     <button type="button" className="catalog-grid-toggle" aria-label={'Tampilan grid: '+tabletColumns+' kolom. Ubah ke '+nextTabletColumns(tabletColumns)+' kolom'} title={'Ubah ke '+nextTabletColumns(tabletColumns)+' kolom'} onClick={cycleGrid}><GridDensityIcon columns={tabletColumns}/><span className="grid-column-count" aria-hidden="true">{tabletColumns}</span></button>
@@ -169,7 +176,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   <div className="catalog-controls">{toolbarHost?createPortal(toolbar,toolbarHost):!home||toolbarHost===null?toolbar:null}
   <div className="fashion-categories" role="group" aria-label="Filter kategori"><button type="button" className="chip" aria-pressed={!filters.kategori} onClick={()=>apply({kategori:''})}>Semua</button>{visibleCategories.map(c=><button type="button" className="chip" key={c.slug} aria-pressed={filters.kategori===c.slug} onClick={()=>apply({kategori:c.slug})}>{c.name}</button>)}</div>
   </div><h2 className="visually-hidden">Daftar produk</h2><p className="catalog-feedback" role="status">{failed?'Etalase belum dapat dimuat.':partial?'Memuat produk lainnya…':[matches.length+' produk',quickLabel].filter(Boolean).join(' · ')}</p>
-  {matches.length===0&&partial?<p role="status">Memuat produk lainnya…</p>:matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':savedEmpty?'Belum ada produk tersimpan':ranked?'Belum ada produk yang cocok':filters.q?'Tidak ada hasil untuk “'+filters.q+'”':products.length?'Tidak ada produk yang cocok dengan filter ini':'Belum ada produk'}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setRanked(null);window.dispatchEvent(new Event('ootd-search-dismiss'));setQuery('');apply({q:'',kategori:'',segmen:'',cepat:'',urut:'baru'});}}>{savedEmpty?'Jelajahi etalase':'Hapus filter'}</button>}</div>:
+  {matches.length===0&&partial?<p role="status">Memuat produk lainnya…</p>:matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':savedEmpty?'Belum ada produk tersimpan':filters.cepat==='dilihat'?'Belum ada riwayat produk yang tersedia':ranked?'Belum ada produk yang cocok':filters.q?'Tidak ada hasil untuk “'+filters.q+'”':products.length?'Tidak ada produk yang cocok dengan filter ini':'Belum ada produk'}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setRanked(null);window.dispatchEvent(new Event('ootd-search-dismiss'));setQuery('');apply({q:'',kategori:'',segmen:'',cepat:'',urut:'baru'});}}>{savedEmpty?'Jelajahi etalase':'Hapus filter'}</button>}</div>:
   <div className="product-grid">{matches.slice(0,limit).map((p,i)=><article key={p.id} className={[p.status==='soldout'?'soldout':'',i>=initialCatalogLimit?'catalog-appended':''].filter(Boolean).join(' ')||undefined}><div className="card-media"><CardPhoto p={p} open={()=>openDetail(p)} priority={i===0} eager={i<4} columns={tabletColumns}/>{productVideos(p).length>0&&<button type="button" className="chip card-video" aria-label={'Putar video '+p.name} title="Putar video" onPointerEnter={()=>{void loadProductVideo().catch(()=>{});}} onClick={e=>{videoTrigger.current=e.currentTarget;setVideoRatio(9/16);setPlayingCard({id:p.id,name:p.name,path:productVideos(p)[0]});}}><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>}</div><div className="fashion-card-copy"><h3 className="catalog-product-name"><a href={productHref(p.slug)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();openDetail(p);}}}>{cardTitle(p.name)}</a></h3><div className="fashion-card-price"><b>{currency(p.price)}</b><button type="button" className="save" aria-label={(f.ids.includes(p.id)?'Hapus dari tersimpan ':'Simpan ')+p.name} aria-pressed={f.ids.includes(p.id)} onClick={()=>f.toggle(p.id)}><Bookmark active={f.ids.includes(p.id)}/></button></div>{p.status==='soldout'&&<span className="stock">Stok habis</span>}</div></article>)}</div>}
   {matches.length>0&&<CatalogMore key={JSON.stringify([filters,ranked?.ids,limit,matches.length>limit])} hasMore={matches.length>limit} partial={partial} failed={failed} onMore={loadNext}/>}
 
