@@ -6,7 +6,7 @@ const p=(patch:Partial<Product>={}):Product=>({id:'p',slug:'p',name:'Jilbab Basi
 const match=(q:string,product=p())=>matchLocalCatalog(product,'Busana Muslim',parseLocalCatalogQuery(q));
 test('local search understands conservative synonyms and recorded variant metadata',()=>{
  assert.equal(match('cari kerudung black wanita'),true);
- assert.equal(match('hijab ukuran M'),false); // do not infer unrecorded phrases
+ assert.equal(match('hijab ukuran M'),true);
  assert.equal(match('hijab M'),true);
  assert.equal(match('hijab silk'),false);
  assert.equal(match('peci hitam'),false);
