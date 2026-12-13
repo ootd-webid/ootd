@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {visiblePoll,type PollRuntime} from '../lib/visible-poll';
 function fixture(){
- let clock=0,visible=true,handler=()=>{},timer:{fn:()=>void;due:number}|null=null,subscribed=false;
- const runtime:PollRuntime={now:()=>clock,visible:()=>visible,schedule:(fn,ms)=>{const t={fn,due:clock+ms};timer=t;return()=>{if(timer===t)timer=null;};},subscribe:fn=>{handler=fn;subscribed=true;return()=>{subscribed=false;handler=()=>{};};}};
- return {runtime,visibility(v:boolean){visible=v;handler();},advance(ms:number){clock+=ms;const t=timer;if(t&&t.due<=clock){timer=null;t.fn();}},hasTimer:()=>!!timer,subscribed:()=>subscribed};
+ let clock=0,visible=true,online=true,handler=()=>{},timer:{fn:()=>void;due:number}|null=null,subscribed=false;
+ const runtime:PollRuntime={now:()=>clock,visible:()=>visible,online:()=>online,schedule:(fn,ms)=>{const t={fn,due:clock+ms};timer=t;return()=>{if(timer===t)timer=null;};},subscribe:fn=>{handler=fn;subscribed=true;return()=>{subscribed=false;handler=()=>{};};}};
+ return {runtime,connectivity(v:boolean){online=v;handler();},visibility(v:boolean){visible=v;handler();},advance(ms:number){clock+=ms;const t=timer;if(t&&t.due<=clock){timer=null;t.fn();}},hasTimer:()=>!!timer,subscribed:()=>subscribed};
 }
 const flush=async()=>{await Promise.resolve();await Promise.resolve();};
 test('poll pauses when hidden and refreshes once when due on return',async()=>{
@@ -24,4 +24,18 @@ test('hidden initial load waits for visibility and long reads do not overlap',as
 });
 test('failed read is handled and does not disable next refresh',async()=>{
  const f=fixture();let n=0,errors=0;const stop=visiblePoll(async()=>{n++;if(n===1)throw Error('fixture');},f.runtime,100,()=>{errors++;});await flush();assert.equal(errors,1);f.advance(100);await flush();assert.equal(n,2);stop();
+});
+
+test('offline reports suspend timers and recover once when online and visible',async()=>{
+ const f=fixture();f.connectivity(false);let reads=0;
+ const stop=visiblePoll(async()=>{reads++;},f.runtime,100);
+ assert.equal(reads,0);assert.equal(f.hasTimer(),false);
+ f.connectivity(true);f.advance(0);await flush();assert.equal(reads,1);
+ f.advance(40);f.connectivity(false);assert.equal(f.hasTimer(),false);
+ f.advance(500);assert.equal(reads,1);
+ f.visibility(false);f.connectivity(true);f.advance(0);assert.equal(reads,1);
+ f.visibility(true);f.advance(0);await flush();assert.equal(reads,2);
+ f.connectivity(false);f.connectivity(true);f.advance(0);assert.equal(reads,2);
+ f.advance(100);await flush();assert.equal(reads,3);
+ stop();assert.equal(f.hasTimer(),false);
 });

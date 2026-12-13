@@ -44,14 +44,20 @@ export function Overview({open,content,analytics,calendar}:{analytics:()=>void;c
     client.from('catalog_activity').select('action,actor_email,created_at,product_name').order('created_at',{ascending:false}).limit(4),
    ]);
    if([live,draft,missing,stale,recent,events].some(result=>result.error))throw Error('Ringkasan gagal dimuat.');
-   const rows=await Promise.all((recent.data??[]).map(async row=>{
+   // Publish operational counts immediately. A slow or unavailable thumbnail
+   // must not delay or invalidate the dashboard's actual database results.
+   const products=recent.data??[];
+   const rows=products.map(row=>({id:row.id,name:row.name,status:row.status,cover:''}));
+   if(!alive)return;
+   setSummary({live:live.count??0,draft:draft.count??0,missing:missing.count??0,stale:stale.count??0,recent:rows,events:(events.data??[]) as unknown as Event[]});
+   await Promise.allSettled(products.map(async row=>{
     const photo=[...row.product_images].sort((a,b)=>a.position-b.position)[0];
-    const file=photo?await client.storage.from('fashion-images').download(photo.url.replace(/-1080\.webp$/,'-360.webp')):null;
-    let cover='';
-    if(alive&&file?.data){cover=URL.createObjectURL(file.data);urls.push(cover);}
-    return {id:row.id,name:row.name,status:row.status,cover};
+    if(!photo)return;
+    const file=await client.storage.from('fashion-images').download(photo.url.replace(/-1080\.webp$/,'-360.webp'));
+    if(!alive||!file.data)return;
+    const cover=URL.createObjectURL(file.data);urls.push(cover);
+    setSummary(previous=>previous?{...previous,recent:previous.recent.map(item=>item.id===row.id?{...item,cover}:item)}:previous);
    }));
-   if(alive)setSummary({live:live.count??0,draft:draft.count??0,missing:missing.count??0,stale:stale.count??0,recent:rows,events:(events.data??[]) as unknown as Event[]});
   })().catch(()=>{if(alive)setFailed(true);});
   return()=>{alive=false;urls.forEach(url=>URL.revokeObjectURL(url));};
  },[attempt]);
