@@ -1,5 +1,5 @@
 // Local, deterministic ready-to-copy drafts. Never wait for a provider on open/copy.
-import type {Platform} from './format.ts';
+import {commercialTag,type Platform} from './format.ts';
 import {cleanCatalogIdentity,boundedIdentity} from './catalog-facts.ts';
 import {copyFunnelStage} from './content-intelligence.ts';
 export type CaptionProduct={id:string;name:string;note?:string;category?:string;slug?:string;status?:string;updated_at?:string;affiliate_url?:string};
@@ -23,7 +23,7 @@ const kinds:[RegExp,string,string,string][]=[
 const clean=(s:string)=>s.normalize('NFKC').replace(/https?:\/\/\S+|www\.\S+|#[\p{L}\p{N}_]+|[<>\u0000-\u001f]/gu,' ').replace(/\s+/g,' ').trim();
 const clip=boundedIdentity;
 const tag=(s:string)=>'#'+(s.match(/[\p{L}\p{N}]+/gu)??[]).map(x=>x[0].toUpperCase()+x.slice(1).toLowerCase()).join('').slice(0,42);
-const uniq=(a:string[])=>[...new Map(a.filter(x=>!/afiliasi|affiliate|komisi|commission/i.test(x)&&/^#[\p{L}\p{N}_]{2,50}$/u.test(x)).map(x=>[x.toLowerCase(),x])).values()];
+const uniq=(a:string[])=>[...new Map(a.filter(x=>!commercialTag(x)&&/^#[\p{L}\p{N}_]{2,50}$/u.test(x)).map(x=>[x.toLowerCase(),x])).values()];
 const copyContextTags=(type:string)=>[...['Padu Padan','Inspirasi','Ide OOTD','Referensi','Model','Pilihan','Gaya','Koleksi','Rekomendasi','Inspirasi Outfit','Ide Styling','Referensi Outfit','Pilihan Model','Inspirasi Gaya','Ide Padu Padan','Referensi Fashion','Detail','Tips Memilih','Pilihan Outfit'].map(prefix=>tag(prefix+' '+type)),...['Harian','Casual','Fashion','Style','Outfit','Indonesia','Inspiration','Look','Styling','Modest Style','Mix And Match','Fashion Indonesia'].map(suffix=>tag(type+' '+suffix))];
 const stop=/^(?:terbaru|kekinian|premium|viral|best|seller|original|mewah|murah|promo|diskon|super|ready|stock|fashion|model|baju|fyp|foryou|trending|hits|terlaris|termurah|recommended|rekomendasi)$/i;
 export function productKeywords(p:CaptionProduct){
