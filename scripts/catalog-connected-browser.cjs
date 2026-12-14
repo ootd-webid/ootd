@@ -293,7 +293,7 @@ async function verifyFirstPaint(browser){
  await lookFilter.locator('summary').click();
  assert.equal(await lookFilter.getByRole('button',{name:'Shop The Look',exact:true}).count(),0);
  assert.equal(await lookFilter.getByRole('button',{name:'Fashion Finder',exact:true}).count(),0);
- assert.equal(await lookFilter.getByRole('button',{name:'OOTD Stylist',exact:true}).count(),0,'preview off by default');
+ assert.equal(await lookFilter.getByRole('button',{name:'OOTD Stylist',exact:true}).count(),1,'public release uses existing Filter');
  assert.equal(await lookFilter.getByRole('checkbox').count(),0);
  assert.equal(await lookFilter.getByRole('option',{name:'Untukmu'}).count(),1);
  await lookFilter.getByRole('button',{name:'Tutup filter',exact:true}).click();
@@ -375,8 +375,8 @@ async function verifyFirstPaint(browser){
  assert.equal(await filter.getByRole('button',{name:'Hapus riwayat dilihat',exact:true}).count(),0);
  assert.equal(await filter.getByRole('option',{name:'Untukmu'}).count(),1);
  await filter.getByRole('button',{name:'Tutup filter',exact:true}).click();
- // Explicit P1 preview exercises local results, daily edit, preference reset and comparison.
- await page.goto(origin+'/?discovery=preview');
+ // Public release exercises the entire discovery suite without preview parameters.
+ await page.goto(origin+'/');
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
  await page.locator('.catalog-filter summary').click();
  await page.getByRole('button',{name:'OOTD Stylist',exact:true}).click();
@@ -402,6 +402,12 @@ async function verifyFirstPaint(browser){
  await core.getByRole('button',{name:'Kunci Pakaian inti',exact:true}).click();
  await stylist.getByRole('button',{name:'Acak ulang',exact:true}).click();
  await core.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
+ const downloadPromise=page.waitForEvent('download');
+ await stylist.getByRole('button',{name:'Simpan kolase',exact:true}).click();
+ const collage=await downloadPromise;
+ assert.equal(collage.suggestedFilename(),'ootd-outfit.png');
+ const png=fs.readFileSync(await collage.path());
+ assert.equal(png.readUInt32BE(16),1080);assert.equal(png.readUInt32BE(20),1350);
  await stylist.getByLabel('Nama set',{exact:true}).fill('Set Uji P2');
  await stylist.getByRole('button',{name:'Simpan set',exact:true}).click();
  assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('ootd-collections-v1')||'[]').some(c=>c.name==='Set Uji P2')));
@@ -421,13 +427,22 @@ async function verifyFirstPaint(browser){
  await owned.getByRole('button',{name:'Hapus kepemilikan Baju Uji',exact:true}).click();
  await owned.getByRole('link',{name:'Baju Uji',exact:true}).waitFor({state:'hidden'});
  await stylist.getByRole('button',{name:'Find My Match',exact:true}).click();
- await stylist.getByLabel('Warna yang dicari',{exact:true}).selectOption('biru');
+ const reference=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=48;c.height=48;const x=c.getContext('2d');x.fillStyle='#0000FF';x.fillRect(0,0,48,48);return c.toDataURL('image/png').split(',')[1];});
+ await stylist.getByLabel('Foto referensi',{exact:true}).setInputFiles({name:'blue.png',mimeType:'image/png',buffer:Buffer.from(reference,'base64')});
+ await stylist.getByRole('button',{name:'Biru',exact:true}).click();
+ assert.equal(await stylist.getByLabel('Warna yang dicari',{exact:true}).inputValue(),'biru');
  const colorResults=stylist.getByRole('region',{name:'Hasil pencocokan warna'});
  await colorResults.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
  assert.equal(await colorResults.getByRole('link',{name:'Celana Uji',exact:true}).count(),0);
  await stylist.getByLabel('Anggaran pencocokan',{exact:true}).fill('90000');
  await colorResults.getByText('Belum ada produk sesuai warna dan filter ini.').waitFor();
  await stylist.getByRole('button',{name:'Hapus referensi',exact:true}).click();
+ for(const [width,height] of [[320,800],[390,900],[768,1024],[1440,900]]){
+  await page.setViewportSize({width,height});
+  assert.ok(await stylist.evaluate(d=>d.scrollWidth<=d.clientWidth+1),'discovery dialog fits viewport '+width);
+  await page.screenshot({path:'browser-evidence/discovery-release-'+width+'.png'});
+ }
+ await page.setViewportSize({width:390,height:900});
  await stylist.getByRole('button',{name:'Tutup eksplorasi'}).click();
  await page.locator('.catalog-filter').getByRole('button',{name:'Tutup filter',exact:true}).click();
  // The default newest-first order puts Celana Uji ahead of Baju Uji.
@@ -448,6 +463,7 @@ async function verifyFirstPaint(browser){
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('ootd-public-catalog-v3')||'{}').quickFilters?.includes('disable_personal_recommendations'));
  await page.locator('.catalog-filter summary').click();
  assert.equal(await page.locator('.catalog-filter').getByRole('option',{name:'Untukmu'}).count(),0);
+ assert.equal(await page.locator('.catalog-filter').getByRole('button',{name:'OOTD Stylist',exact:true}).count(),0,'existing recommendation switch disables discovery');
  assert.equal(await page.getByRole('combobox',{name:'Urutkan produk'}).inputValue(),'baru');
  await page.locator('.catalog-filter').getByRole('button',{name:'Tutup filter',exact:true}).click();
  assert.equal(await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).count(),0);

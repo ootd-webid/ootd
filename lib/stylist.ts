@@ -35,7 +35,7 @@ export function dailyEdit(products:Product[],prefs:StylistPrefs,saved:readonly s
  const n=(type:string)=>Number(parts.find(x=>x.type===type)?.value??0);
  const offset=Math.floor(Date.UTC(n('year'),n('month')-1,n('day'))/86400000);
  const base=stylistMatches(products,prefs,saved).exact;
- for(let i=0;i<themes.length;i++){const theme=themes[(offset+i)%themes.length];const items=findFashion(base,{...emptyFinder,palette:theme.palette});if(items.length)return {day,title:theme.title,items:items.slice(0,4)};}
+ for(let i=0;i<themes.length;i++){const theme=themes[(offset+i)%themes.length];const eligible=new Set(findFashion(base,{...emptyFinder,palette:theme.palette}).map(p=>p.id));const items=base.filter(p=>eligible.has(p.id));if(items.length)return {day,title:theme.title,items:items.slice(0,4)};}
  return {day,title:'Pilihan katalog hari ini',items:base.slice(0,4)};
 }
 const garmentTypes=['gamis','abaya','mukena','koko','sarung','peci','pashmina','bergo','hijab','jilbab','blouse','blus','celana','rok','polo','tas','dress'];

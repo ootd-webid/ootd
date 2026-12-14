@@ -637,7 +637,7 @@ html:has(.stylist-dialog[open]){overflow:hidden}
 dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(720px,calc(100vw - 24px));max-width:calc(100vw - 24px);height:min(86dvh,720px);max-height:90dvh;overflow:auto;overscroll-behavior:contain;padding:16px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .stylist-dialog::backdrop{background:rgb(15 16 14 / .32);backdrop-filter:blur(5px)}
 .stylist-dialog>header{position:sticky;top:-16px;z-index:2;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
-.stylist-dialog>header h2{margin:0;font:650 20px/1.3 var(--font-body),system-ui,sans-serif}
+.stylist-dialog>header h2{margin:0;font:650 20px/1.3 system-ui,sans-serif}
 .stylist-dialog>header button{min-width:44px;min-height:44px;font-size:24px}
 .stylist-panel{display:grid;gap:14px;padding-top:12px}
 .stylist-panel p,.stylist-panel h3{margin:0;overflow-wrap:anywhere}
@@ -692,3 +692,10 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
 .photo-match-panel .stylist-results li{grid-template-columns:64px minmax(0,1fr)}
 .owned-row{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-block:6px;overflow-wrap:anywhere}
 .stylist-tabs{flex-wrap:wrap}
+
+/* Release hardening: constrain nested grid tracks, retain keyboard/touch controls. */
+.stylist-panel,.stylist-panel>section,.stylist-panel>div,.outfit-panel>section{min-width:0}
+.stylist-tabs .chip,.stylist-panel .btn,.photo-match-panel .chip,.owned-panel .text-link{min-height:44px}
+.stylist-panel .stylist-compare-picker{grid-template-columns:minmax(0,1fr) auto}
+.stylist-table-scroll{min-width:0;max-width:100%;width:100%}
+@media(max-width:360px){.stylist-form{grid-template-columns:minmax(0,1fr)}.stylist-compare-picker,.stylist-panel .stylist-compare-picker{grid-template-columns:minmax(0,1fr)}}
