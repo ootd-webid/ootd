@@ -1,5 +1,5 @@
 'use client';
-import {useState,useMemo,lazy,Suspense} from 'react';
+import {useRef,useState,useMemo,lazy,Suspense} from 'react';
 const OutfitPanel=lazy(()=>import('./outfit-panel'));
 const PhotoMatchPanel=lazy(()=>import('./photo-match-panel'));
 import type {Product} from '../lib/catalog-types';
@@ -18,6 +18,7 @@ export default function StylistPanel({products,categories,saved,initialId='',mod
  const update=(patch:Partial<StylistPrefs>)=>{setPrefs(p=>({...p,...patch}));setSubmitted(null);setNotice('');};
  const results=useMemo(()=>submitted?stylistMatches(products,submitted,saved):null,[products,submitted,saved]);
  const today=useMemo(()=>dailyEdit(products,prefs,saved,new Date()),[products,prefs,saved]);
+ const comparisonTable=useRef<HTMLDivElement>(null);
  const compared=comparisonItems(ids,products),current=products.find(p=>p.id===initialId);
  const cheaper=current?cheaperAlternatives(current,products):[];
  const add=(id:string)=>{if(!id)return;if(!ids.includes(id)&&ids.length>=3){setNotice('Maksimal tiga produk. Hapus satu pilihan terlebih dahulu.');return;}setIds(old=>toggleComparison(old,id));setNotice('');};
@@ -39,11 +40,15 @@ export default function StylistPanel({products,categories,saved,initialId='',mod
  {results&&<section aria-label="Hasil Stylist"><h3>Pilihan untukmu</h3>{results.exact.length?resultList(results.exact,'Sesuai filter yang dipilih'):<p>Tidak ada produk yang memenuhi seluruh pilihan.</p>}{results.alternatives.length>0&&<><h3>Alternatif</h3><p>Acara atau gaya belum cocok; batas harga, warna, kategori dan segmen tetap berlaku.</p>{resultList(results.alternatives,'Alternatif acara / gaya')}</>}</section>}
  <section aria-label="Today's Edit"><h3>Today's Edit</h3><p>{today.title} · {today.day}</p>{today.items.length?resultList(today.items,'Pilihan dari katalog hari ini'):<p>Belum ada pilihan untuk preferensi ini.</p>}</section>
  </>:<>
- <p>Pilih hingga tiga produk untuk melihat perbedaannya.</p>
+ {compared.length < 2 ? <p role="status">{compared.length ? 'Pilih satu atau dua produk lagi.' : 'Pilih hingga tiga produk untuk dibandingkan.'}</p> :
+   <button type="button" className="btn" onClick={()=>{
+     comparisonTable.current?.focus({preventScroll:true});
+     comparisonTable.current?.scrollIntoView({block:'nearest'});
+   }}>Lihat perbandingan ({compared.length})</button>}
  {ids.length < 3 && <ProductPicker label="Bandingkan" onPick={add}
    products={products.filter(p => ['active','soldout'].includes(p.status) && !ids.includes(p.id))} />}
  {ids.length>compared.length&&<p role="status">{ids.length-compared.length} pilihan tidak tersedia. <button className="text-link" onClick={()=>setIds(compared.map(p=>p.id))}>Bersihkan</button></p>}
- {compared.length>0&&<div className="stylist-table-scroll" tabIndex={0} role="region" aria-label="Tabel perbandingan produk"><table><thead><tr><th scope="col">Detail</th>{compared.map(p=><th scope="col" key={p.id}><a href={productHref(p.slug)} aria-label={p.name}><span className="picker-image"><Photo p={p} small /></span>{p.name}</a><button type="button" className="text-link" aria-label={'Hapus '+p.name} onClick={()=>add(p.id)}>Hapus</button></th>)}</tr></thead><tbody>{[
+ {compared.length>0&&<div ref={comparisonTable} className="stylist-table-scroll" tabIndex={0} role="region" aria-label="Tabel perbandingan produk"><table><thead><tr><th scope="col">Detail</th>{compared.map(p=><th scope="col" key={p.id}><a href={productHref(p.slug)} aria-label={p.name}><span className="picker-image"><Photo p={p} small /></span>{p.name}</a><button type="button" className="text-link" aria-label={'Hapus '+p.name} onClick={()=>add(p.id)}>Hapus</button></th>)}</tr></thead><tbody>{[
  ['Harga', (p:Product)=>price(p)],['Selisih dari termurah',(p:Product)=>{const prices=compared.filter(x=>Number.isSafeInteger(x.price)&&x.price>0).map(x=>x.price);return prices.length>=2&&Number.isSafeInteger(p.price)&&p.price>0?currency(p.price-Math.min(...prices)):unknown;}],['Ukuran',(p:Product)=>p.sizes?.join(', ')||unknown],['Warna',(p:Product)=>p.colors?.join(', ')||unknown],['Acara',(p:Product)=>knownOccasions(p).join(', ')||unknown],['Status',(p:Product)=>p.status==='active'?'Aktif di katalog':'Stok habis']
  ].map(([label,render])=><tr key={label as string}><th scope="row">{label as string}</th>{compared.map(p=><td key={p.id}>{(render as (p:Product)=>string)(p)}</td>)}</tr>)}</tbody></table></div>}
  {current&&<section><h3>Alternatif lebih murah</h3>{cheaper.length?resultList(cheaper,'Jenis dan kategori sepadan; harga tercatat lebih rendah'):<p>Belum ada alternatif lebih murah yang sepadan.</p>}</section>}
