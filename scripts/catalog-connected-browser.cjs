@@ -413,6 +413,21 @@ async function verifyFirstPaint(browser){
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ootd-style-swipe-v1')).liked.length),1);
  await stylist.getByRole('button',{name:'Reset swipe',exact:true}).click();
  assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-style-swipe-v1')),null);
+ await stylist.getByRole('button',{name:'Wardrobe',exact:true}).click();
+ await stylist.getByLabel('Produk dimiliki',{exact:true}).selectOption(id);
+ await stylist.getByRole('button',{name:'Tandai dimiliki',exact:true}).click();
+ const owned=stylist.getByRole('region',{name:'Pakaian dimiliki'});
+ await owned.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
+ await owned.getByRole('button',{name:'Hapus kepemilikan Baju Uji',exact:true}).click();
+ await owned.getByRole('link',{name:'Baju Uji',exact:true}).waitFor({state:'hidden'});
+ await stylist.getByRole('button',{name:'Find My Match',exact:true}).click();
+ await stylist.getByLabel('Warna yang dicari',{exact:true}).selectOption('biru');
+ const colorResults=stylist.getByRole('region',{name:'Hasil pencocokan warna'});
+ await colorResults.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
+ assert.equal(await colorResults.getByRole('link',{name:'Celana Uji',exact:true}).count(),0);
+ await stylist.getByLabel('Anggaran pencocokan',{exact:true}).fill('90000');
+ await colorResults.getByText('Belum ada produk sesuai warna dan filter ini.').waitFor();
+ await stylist.getByRole('button',{name:'Hapus referensi',exact:true}).click();
  await stylist.getByRole('button',{name:'Tutup eksplorasi'}).click();
  await page.locator('.catalog-filter').getByRole('button',{name:'Tutup filter',exact:true}).click();
  // The default newest-first order puts Celana Uji ahead of Baju Uji.
