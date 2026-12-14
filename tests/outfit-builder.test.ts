@@ -29,3 +29,9 @@ test('swipe is explicit, bounded, deduplicated and reversible',()=>{
  assert.equal(parseSwipe({liked:['x','x'],skipped:['x','y']}).skipped[0],'y');
  assert.equal(parseSwipe({liked:Array.from({length:150},(_,i)=>String(i))}).liked.length,100);
 });
+
+test('changing segment invalidates an existing outfit until compatible items are selected',()=>{
+ assert.ok(checkOutfit({core:'top'},products,[],'150000','men').error);
+ assert.equal(checkOutfit({core:'top'},products,[],'150000','women').error,'');
+ assert.deepEqual(outfitOptions('bag',{core:'top'},products,[],'150000','men'),[]);
+});
