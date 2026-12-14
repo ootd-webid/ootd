@@ -1,5 +1,5 @@
 import {naturalVoice} from './content-policy.ts';
-import {containsInstructionLeak,journalRepetitionIssue,containsUnsupportedPromotion} from './content-quality.ts';
+import {containsInstructionLeak,journalRepetitionIssue,containsUnsupportedPromotion,containsCommercialBoilerplate} from './content-quality.ts';
 type Product={id:string;name:string;note?:string;category?:string};
 type Recent={title:string;excerpt?:string};
 const topics=['Inspirasi','Panduan','Padu padan','Perbandingan','Musiman'];
@@ -35,7 +35,7 @@ export function journalValidationIssue(value:unknown,products:Product[],recent:R
  if(body.length<1200||body.length>10000||body.split(/\s+/).length<280||body.split(/\s+/).length>800)return 'journal_body_length';
  if(containsInstructionLeak(title+'\n'+excerpt+'\n'+body))return 'journal_instruction_leak';
  if(journalRepetitionIssue(body))return 'journal_repetitive_body';
- if(containsUnsupportedPromotion(title+' '+excerpt+' '+body))return 'journal_unsafe_content';
+ if(containsCommercialBoilerplate(title+' '+excerpt+' '+body)||containsUnsupportedPromotion(title+' '+excerpt+' '+body))return 'journal_unsafe_content';
  if(!topics.includes(topic))return 'journal_topic_invalid';
  if(/https?:\/\/|www\.|<[^>]+>|(?:^|\s)#[\p{L}\p{N}]|\bRp\s*[\d.]|\b(?:100%|pasti nyaman|terlaris|dijamin|viral)\b/iu.test(title+' '+excerpt+' '+body))return 'journal_unsafe_content';
  if((body.match(/^##\s+/gm)??[]).length<2)return 'journal_heading_missing';
