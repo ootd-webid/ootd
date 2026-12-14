@@ -615,11 +615,6 @@ dialog.product-dialog{position:fixed;inset:0;margin:auto;width:min(94vw,860px);m
 
 .look-purchase-item{padding:12px 0;border-top:1px solid var(--line)}.look-purchase-item h3{margin:0 0 4px;font-size:15px}.look-purchase-item .marketplace-purchase{margin-top:8px}.look-purchase-item .btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;white-space:normal;font-size:13px}.look-purchase-item .btn svg{width:18px;height:18px;flex:none}
 
-.catalog-index{margin-block:1rem;font-size:13px}
-.catalog-index summary{cursor:pointer;padding-block:12px}
-.catalog-index nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:4px 20px}
-.catalog-index a{padding-block:10px;overflow-wrap:anywhere}
-.catalog-index a:hover,.catalog-index a:focus-visible{text-decoration:underline}
 
 /* Stable quick-view geometry from the first paint. Existing desktop and tablet sizes win. */
 @media(max-width:620px){dialog.product-dialog{box-sizing:border-box;height:min(88dvh,760px)}}
@@ -644,7 +639,7 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
 .stylist-panel section{display:grid;gap:8px}
 .stylist-panel h3{font-size:16px}
 .stylist-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.stylist-form label,.stylist-compare-picker label{display:grid;gap:4px;min-width:0;font-size:13px;font-weight:600}
+.stylist-form label{display:grid;gap:4px;min-width:0;font-size:13px;font-weight:600}
 .stylist-panel select,.stylist-panel input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--surface);color:var(--ink);font:inherit}
 .stylist-submit{grid-column:1/-1}
 .stylist-pref-actions{display:flex;flex-wrap:wrap;gap:12px}
@@ -656,7 +651,6 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
 .stylist-results li>div:nth-child(2){display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
 .stylist-results li strong{color:var(--accent)}.stylist-results li small{color:var(--mute)}
 .stylist-results .chip{min-height:44px;min-width:44px;justify-content:center}
-.stylist-compare-picker{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
 .stylist-table-scroll{max-width:100%;overflow:auto;overscroll-behavior:contain}
 .stylist-table-scroll table{border-collapse:collapse;font-size:13px;width:100%;text-align:left}
 .stylist-table-scroll th,.stylist-table-scroll td{border:1px solid var(--line);padding:10px;vertical-align:top;min-width:112px;overflow-wrap:anywhere}
@@ -696,9 +690,8 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
 /* Release hardening: constrain nested grid tracks, retain keyboard/touch controls. */
 .stylist-panel,.stylist-panel>section,.stylist-panel>div,.outfit-panel>section{min-width:0}
 .stylist-tabs .chip,.stylist-panel .btn,.photo-match-panel .chip,.owned-panel .text-link{min-height:44px}
-.stylist-panel .stylist-compare-picker{grid-template-columns:minmax(0,1fr) auto}
 .stylist-table-scroll{min-width:0;max-width:100%;width:100%}
-@media(max-width:360px){.stylist-form{grid-template-columns:minmax(0,1fr)}.stylist-compare-picker,.stylist-panel .stylist-compare-picker{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:360px){.stylist-form{grid-template-columns:minmax(0,1fr)}}
 
 /* Keep the price and save action aligned across narrow catalog cards. */
 .catalog-editorial .fashion-card-copy .catalog-product-name > a {
@@ -737,4 +730,62 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
     align-items: center;
     min-height: 44px;
   }
+}
+
+/* Product discovery */
+.stylist-panel p {font-size:14px;line-height:1.55;color:var(--mute)}
+.stylist-panel select,.stylist-panel input[type=search],.stylist-panel input[inputmode] {
+  background:var(--bg);border-radius:14px;padding-inline:12px;font-size:16px;font-weight:400;
+}
+.stylist-tabs.chips {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:5px;border-radius:18px;background:var(--surface)}
+.stylist-tabs .chip {justify-content:center;white-space:normal;border:0;border-radius:14px;background:transparent;color:var(--ink);font-size:13px}
+.stylist-tabs .chip[aria-pressed=true] {background:var(--accent);color:var(--on-accent)}
+@media(min-width:680px){.stylist-tabs.chips{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.visual-picker,.picker-grid {min-width:0}
+.picker-grid {
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,124px),1fr));
+  gap:10px;max-height:min(40dvh,360px);overflow:auto;padding:4px;
+}
+.picker-grid button {
+  display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:5px;
+  color:var(--ink);font:inherit;background:transparent;border:0;padding:0 0 6px;
+  min-width:0;cursor:pointer;border-radius:14px;
+}
+.picker-image {display:block;aspect-ratio:1;overflow:hidden;background:var(--surface);border-radius:14px}
+.picker-grid .picker-image {width:100%;flex:none}
+.picker-image :is(img,.product-photo,.missing-photo) {display:block;width:100%;height:100%;object-fit:cover}
+.picker-grid button:is(:hover,:focus-visible) .picker-image {outline:2px solid var(--accent);outline-offset:-2px}
+.picker-name {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-size:13px;line-height:1.4}
+.picker-grid strong {font-size:14px;color:var(--accent);margin-top:auto;overflow-wrap:anywhere}
+.stylist-table-scroll {border:1px solid var(--line);border-radius:16px}
+.stylist-table-scroll th .picker-image {width:88px;margin:0 auto 8px}
+.stylist-table-scroll tbody th {background:var(--surface);font-weight:500}
+.stylist-table-scroll thead th {text-align:center}
+.photo-match-panel .photo-match-upload {
+  position:relative;display:grid;justify-items:center;background:var(--surface);border-radius:18px;
+  padding:16px;cursor:pointer;border:1px dashed var(--accent);color:var(--accent);
+}
+.photo-match-upload span {font-size:26px}
+.photo-match-upload small {font-size:12px;color:var(--mute)}
+.photo-match-upload img {width:96px;height:96px;object-fit:contain;border-radius:12px}
+.photo-match-upload input {position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}
+.photo-match-upload:focus-within {outline:2px solid var(--accent);outline-offset:2px}
+.match-palette {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.match-palette button {
+  display:grid;justify-items:center;align-content:center;gap:5px;min-height:64px;
+  padding:6px 2px;font:inherit;font-size:12px;color:var(--ink);border-radius:14px;
+  border:1px solid var(--line);background:var(--bg);cursor:pointer;
+}
+.match-palette button span {width:22px;height:22px;border-radius:50%;border:1px solid var(--line)}
+.match-palette button[aria-pressed=true] {background:var(--surface);box-shadow:inset 0 0 0 2px var(--accent);font-weight:700}
+.photo-match-panel .text-link {min-height:44px}
+
+.stylist-table-scroll {scroll-margin-top:80px}
+.stylist-table-scroll tr > th:first-child {
+  position:sticky;left:0;z-index:1;background:var(--surface);
+}
+@media(max-width:520px) {
+  .stylist-table-scroll :is(th,td) {min-width:94px;padding:6px;font-size:12px}
+  .stylist-table-scroll tr > th:first-child {min-width:58px}
+  .stylist-table-scroll th .picker-image {width:72px}
 }

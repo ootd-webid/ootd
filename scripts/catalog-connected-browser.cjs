@@ -420,8 +420,7 @@ async function verifyFirstPaint(browser){
  await stylist.getByRole('button',{name:'Reset swipe',exact:true}).click();
  assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-style-swipe-v1')),null);
  await stylist.getByRole('button',{name:'Wardrobe',exact:true}).click();
- await stylist.getByLabel('Produk dimiliki',{exact:true}).selectOption(id);
- await stylist.getByRole('button',{name:'Tandai dimiliki',exact:true}).click();
+ await stylist.getByRole('button',{name:'Tandai dimiliki Baju Uji',exact:true}).click();
  const owned=stylist.getByRole('region',{name:'Pakaian dimiliki'});
  await owned.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
  await owned.getByRole('button',{name:'Hapus kepemilikan Baju Uji',exact:true}).click();
@@ -430,7 +429,8 @@ async function verifyFirstPaint(browser){
  const reference=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=48;c.height=48;const x=c.getContext('2d');x.fillStyle='#0000FF';x.fillRect(0,0,48,48);return c.toDataURL('image/png').split(',')[1];});
  await stylist.getByLabel('Foto referensi',{exact:true}).setInputFiles({name:'blue.png',mimeType:'image/png',buffer:Buffer.from(reference,'base64')});
  await stylist.getByRole('button',{name:'Biru',exact:true}).click();
- assert.equal(await stylist.getByLabel('Warna yang dicari',{exact:true}).inputValue(),'biru');
+ assert.equal(await stylist.getByRole('button',{name:'Biru',exact:true}).getAttribute('aria-pressed'),'true');
+ await stylist.getByRole('img',{name:'Pratinjau foto referensi'}).waitFor();
  const colorResults=stylist.getByRole('region',{name:'Hasil pencocokan warna'});
  await colorResults.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
  assert.equal(await colorResults.getByRole('link',{name:'Celana Uji',exact:true}).count(),0);
@@ -451,8 +451,9 @@ async function verifyFirstPaint(browser){
  await quick.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
  await quick.getByRole('button',{name:'Bandingkan',exact:true}).click();
  await stylist.getByRole('table').getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
- await stylist.getByLabel('Produk',{exact:true}).selectOption(second);
- await stylist.getByRole('button',{name:'Tambah',exact:true}).click();
+ const option=stylist.getByRole('button',{name:'Bandingkan Celana Uji',exact:true});
+ await option.locator('.picker-image').waitFor();
+ await option.click();
  await stylist.getByRole('table').getByRole('link',{name:'Celana Uji',exact:true}).waitFor();
  await stylist.getByRole('button',{name:'Tutup eksplorasi'}).click();
  assert.equal(await quick.isVisible(),true,'comparison preserves product modal');
