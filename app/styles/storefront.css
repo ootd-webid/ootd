@@ -614,3 +614,9 @@ dialog.product-dialog{position:fixed;inset:0;margin:auto;width:min(94vw,860px);m
 
 
 .look-purchase-item{padding:12px 0;border-top:1px solid var(--line)}.look-purchase-item h3{margin:0 0 4px;font-size:15px}.look-purchase-item .marketplace-purchase{margin-top:8px}.look-purchase-item .btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;white-space:normal;font-size:13px}.look-purchase-item .btn svg{width:18px;height:18px;flex:none}
+
+.catalog-index{margin-block:1rem;font-size:13px}
+.catalog-index summary{cursor:pointer;padding-block:12px}
+.catalog-index nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:4px 20px}
+.catalog-index a{padding-block:10px;overflow-wrap:anywhere}
+.catalog-index a:hover,.catalog-index a:focus-visible{text-decoration:underline}
