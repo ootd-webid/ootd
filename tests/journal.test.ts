@@ -83,3 +83,13 @@ test('related reading uses explicit overlap and excludes current, future and unr
  const rows=[current,item('topic',{product_ids:[]}),item('product',{topic:'Inspirasi'}),item('both'),item('both'),item('future',{published_at:'2026-12-30T00:00:00Z'}),item('unrelated',{topic:'Musiman',product_ids:[]})];
  assert.deepEqual(relatedJournal(current,rows,Date.parse('2026-12-14T00:00:00Z')).map(a=>a.slug),['both','product','topic']);
 });
+
+test('Journal canonical path redirect preserves listening parameters without fetching upstream',async()=>{
+ const r=await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab/?dengarkan=1&src=wa'),async()=>{throw Error('unexpected upstream');});
+ assert.equal(r.status,301);assert.equal(r.headers.get('location'),'https://ootd.web.id/journal/panduan-hijab?dengarkan=1&src=wa');
+});
+test('Journal sitemap uses real valid modification dates, deduplicates, and tolerates old fallback',async()=>{
+ const items=[{slug:'panduan-hijab',published_at:'2026-01-01T00:00:00Z',updated_at:'2026-01-02T00:00:00Z'},{slug:'panduan-hijab',published_at:'2026-01-01T00:00:00Z',updated_at:'2026-01-02T00:00:00Z'},{slug:'old-fallback'},{slug:'bad-date',updated_at:'9999-01-01T00:00:00Z'}];
+ const r=await journalResponse(new Request('https://ootd.web.id/journal/sitemap.xml'),mock(items));const xml=await r.text();
+ assert.equal((xml.match(/journal\/panduan-hijab/g)||[]).length,1);assert.match(xml,/<lastmod>2026-01-02T00:00:00.000Z<\/lastmod>/);assert.doesNotMatch(xml,/9999/);assert.match(xml,/old-fallback<\/loc><\/url>/);
+});
