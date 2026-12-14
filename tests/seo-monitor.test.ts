@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {canonicalPage,validReport,trustedSeoWorkflow,site,type SeoReport} from '../supabase/functions/ootd-seo-monitor/policy';
-import {sitemapUrls,inspectHtml} from '../scripts/seo-monitor';
+import {sitemapUrls,inspectHtml,refreshSearchToken} from '../scripts/seo-monitor';
 test('crawler accepts only canonical public URLs on OOTD',()=>{
  for(const u of [site+'/',site+'/?produk=gamis',site+'/?kategori=hijab',site+'/journal/panduan-hijab',site+'/?halaman=kontak'])assert.equal(canonicalPage(u),true,u);
  for(const u of ['http://ootd.web.id/','https://studio.ootd.web.id/',site+'/?kategori=tersimpan',site+'/?produk=gamis&src=wa',site+'/journal/',site+'/admin',site+'/#saved',site+'/?produk=../private'])assert.equal(canonicalPage(u),false,u);
@@ -24,4 +24,19 @@ test('report validation limits origins and separates missing Google data from ze
  assert.equal(validReport(report,now+86400001),false);
  const p={repository_id:'1474764182',repository:'ootd-webid/ootd',ref:'refs/heads/main',workflow_ref:'ootd-webid/ootd/.github/workflows/seo-monitor.yml@refs/heads/main',event_name:'schedule'};
  assert.ok(trustedSeoWorkflow(p));assert.equal(trustedSeoWorkflow({...p,ref:'refs/heads/feature'}),false);assert.equal(trustedSeoWorkflow({...p,event_name:'pull_request'}),false);
+});
+
+test('Search Console OAuth requires only readonly scope and rejects redirects',async()=>{
+ const config=JSON.stringify({client_id:'example.apps.googleusercontent.com',client_secret:'mock',refresh_token:'mock'});
+ const scope='https://www.googleapis.com/auth/webmasters.readonly';
+ const mock=(grant:string):typeof fetch=>async(url,options)=>{
+  assert.equal(url,'https://oauth2.googleapis.com/token');
+  assert.equal(options?.redirect,'error');
+  assert.equal((options?.body as URLSearchParams).get('grant_type'),'refresh_token');
+  return Response.json({scope:grant,token_type:'Bearer',access_token:'mock'});
+ };
+ assert.equal(await refreshSearchToken(config,mock(scope)),'mock');
+ await assert.rejects(refreshSearchToken(config,mock(scope+' openid')),/google_scope/);
+ await assert.rejects(refreshSearchToken('{}',mock(scope)),/google_config/);
+ await assert.rejects(refreshSearchToken(config,async()=>new Response(null,{status:403})),/google_auth/);
 });
