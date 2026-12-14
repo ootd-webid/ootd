@@ -620,3 +620,14 @@ dialog.product-dialog{position:fixed;inset:0;margin:auto;width:min(94vw,860px);m
 .catalog-index nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:4px 20px}
 .catalog-index a{padding-block:10px;overflow-wrap:anywhere}
 .catalog-index a:hover,.catalog-index a:focus-visible{text-decoration:underline}
+
+/* Stable quick-view geometry from the first paint. Existing desktop and tablet sizes win. */
+@media(max-width:620px){dialog.product-dialog{box-sizing:border-box;height:min(88dvh,760px)}}
+@media(min-width:621px) and (max-height:499px){dialog.product-dialog{box-sizing:border-box;height:90dvh}}
+.product-dialog .detail-media .detail-preview-image{display:block;width:100%;height:100%;max-height:none;object-fit:contain;aspect-ratio:auto}
+.detail-skeleton{background:var(--surface);border-radius:8px;min-height:14px}
+.detail-skeleton-line{height:14px;width:100%;margin:10px 0}
+.detail-skeleton-line.short{width:65%}
+.detail-skeleton-action{height:46px}
+.detail-skeleton-thumb{display:block;width:44px;aspect-ratio:1;flex:none}
+@media(min-width:621px) and (min-height:500px){.product-dialog .detail-skeleton-thumb{width:100%}}

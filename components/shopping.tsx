@@ -2,6 +2,7 @@
 import {productVideos} from '../lib/media-library';
 import {productHref} from '../lib/site-paths';
 import {Photo,Bookmark,currency} from './product-photo';
+import {useCatalogImage} from './catalog-image';
 import {DeferredContent} from './deferred-content';
 export {currency} from './product-photo';
 import {catalogImageSizes} from '../lib/catalog-image-sizes';
@@ -62,6 +63,20 @@ function CardPhoto({p,open,priority=false,eager=false,columns=2}:{p:Product;open
   return <a className="card-photo-link" href={productHref(p.slug)} onPointerEnter={e=>{if(e.pointerType==='mouse'&&p.product_images.length>1)setSecond(true);}} onPointerLeave={e=>{if(e.pointerType==='mouse')setSecond(false);}} onTouchStart={e=>{start.current=e.touches[0].clientX;swiped.current=false;}} onTouchEnd={e=>{if(start.current===null)return;const delta=e.changedTouches[0].clientX-start.current;start.current=null;if(Math.abs(delta)>40&&p.product_images.length>1){swiped.current=true;setSecond(delta<0);}}} onTouchCancel={()=>{start.current=null;swiped.current=false;}} onClick={e=>{if(swiped.current){swiped.current=false;e.preventDefault();return;}if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();open();}}}><Photo p={p} index={second?1:0} sizes={catalogImageSizes(columns)} lazy={!eager} priority={priority}/></a>;
 }
 export function ProductDetails({p,related=[]}:{p:Product;related?:Product[]}){const f=useFavorites();const FullDetails=loadedDetails??Details;return <DeferredContent><Suspense fallback={<p role="status">Memuat detail produk…</p>}><FullDetails full p={p} related={related} saved={f.ids.includes(p.id)} toggle={()=>f.toggle(p.id)}/></Suspense></DeferredContent>;}
+// Keep the actual product identity and final dialog geometry while the optional detail chunk loads.
+function DetailLoading({p}:{p:Product}){
+ const photo=p.product_images[0],{ref,src,fail}=useCatalogImage(photo?'/foto/'+photo.id+'?size=small':'',true);
+ return <div className="details-grid product-details detail-loading" aria-busy="true">
+  <div className="detail-gallery" data-has-thumbnails={p.product_images.length+productVideos(p).length>1}>
+   <div className="detail-media"><div ref={ref} className="catalog-image-frame">{src?<img className="detail-preview-image" src={src} alt="" onError={fail}/>:<div className="missing-photo" aria-hidden="true">OOTD</div>}</div></div>
+   {p.product_images.length+productVideos(p).length>1&&<div className="chips media-sequence" aria-hidden="true"><span className="detail-skeleton detail-skeleton-thumb"/></div>}
+  </div>
+  <div className="detail-copy"><div className="detail-summary"><h2>{p.name}</h2><div className="detail-price-row"><p className="price">{currency(p.price)}</p></div></div>
+   <div className="detail-information"><span className="visually-hidden" role="status">Memuat detail produk…</span><div className="detail-skeleton detail-skeleton-line" aria-hidden="true"/><div className="detail-skeleton detail-skeleton-line short" aria-hidden="true"/></div>
+   <div className="detail-purchase" aria-hidden="true"><div className="detail-skeleton detail-skeleton-action"/></div>
+  </div>
+ </div>;
+}
 function GridDensityIcon({columns}:{columns:TabletColumns}){
  const size=20/columns,gap=2,cell=size-gap;
  return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.35" aria-hidden="true">{Array.from({length:columns*2},(_,i)=><rect key={i} x={3+(i%columns)*size} y={2+(Math.floor(i/columns))*10} width={cell} height={8} rx=".8"/>)}</svg>;
@@ -120,7 +135,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   useEffect(()=>{const sync=()=>{const u=new URL(location.href).searchParams;const state=readCatalogFilters(u,JSON.parse(categoryKey) as string[]);setFilters(state);setQuery(state.q);setLimit(initialCatalogLimit);};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync);},[categoryKey]);
   function apply(patch:Partial<typeof filters>,replace=false){const next={...filters,...patch};setFilters(next);setLimit(initialCatalogLimit);const url=new URL(location.href);for(const [k,v] of Object.entries(next)){if(v&&!(k==='urut'&&v==='baru'))url.searchParams.set(k,v);else url.searchParams.delete(k);}if(replace)history.replaceState(null,'',url);else history.pushState(null,'',url);window.dispatchEvent(new Event('ootd-catalog-filters'));}
   useEffect(()=>{if(query===filters.q)return;const timer=setTimeout(()=>apply({q:query},true),250);return()=>clearTimeout(timer);},[query,filters]);
-  useEffect(()=>{if(selected&&!dialog.current?.open)dialog.current?.showModal();},[selected]);
+  useLayoutEffect(()=>{if(selected&&!dialog.current?.open)dialog.current?.showModal();},[selected]);
   useEffect(()=>{if(!selected||partial)return;const current=products.find(p=>p.id===selected.id);if(!current){dialog.current?.close();select(null);}else if(current!==selected)select(current);},[products,selected,partial]);
   const names=useMemo(()=>new Map(categories.map(c=>[c.id,c])),[categories]);
   const favorites=useMemo(()=>new Set(f.ids),[f.ids]);
@@ -205,5 +220,5 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
       {playingCard&&<DeferredContent key={playingCard.id} fallback={<p className="catalog-video-status" role="status">Video gagal dimuat.</p>}><Suspense fallback={<p className="catalog-video-status" role="status">Memuat video…</p>}><ProductVideo key={playingCard.path} path={playingCard.path} popup onAspectRatio={setVideoRatio}/></Suspense></DeferredContent>}
     </div>
   </dialog>
-  <dialog className="product-dialog" ref={dialog} aria-label={selected?.name??'Detail produk'} onPointerDown={e=>{detailBackdrop.current=e.target===e.currentTarget&&!(e.clientX>=e.currentTarget.getBoundingClientRect().left&&e.clientX<=e.currentTarget.getBoundingClientRect().right&&e.clientY>=e.currentTarget.getBoundingClientRect().top&&e.clientY<=e.currentTarget.getBoundingClientRect().bottom);}} onClick={e=>{if(detailBackdrop.current&&e.target===e.currentTarget)dialog.current?.close();detailBackdrop.current=false;}} onClose={e=>{if(e.target!==e.currentTarget)return;select(null);detailTrigger.current?.focus({preventScroll:true});}}><button type="button" autoFocus className="chip close detail-close" aria-label="Tutup" title="Tutup" onClick={()=>dialog.current?.close()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>{selected&&<DeferredContent key={selected.id}><Suspense fallback={<p role="status">Memuat detail produk…</p>}><Details key={selected.id} p={selected} related={relatedProducts(selected.id,products,looks)} saved={f.ids.includes(selected.id)} toggle={()=>f.toggle(selected.id)}/></Suspense></DeferredContent>}</dialog></section>;
+  <dialog className="product-dialog" ref={dialog} aria-label={selected?.name??'Detail produk'} onPointerDown={e=>{detailBackdrop.current=e.target===e.currentTarget&&!(e.clientX>=e.currentTarget.getBoundingClientRect().left&&e.clientX<=e.currentTarget.getBoundingClientRect().right&&e.clientY>=e.currentTarget.getBoundingClientRect().top&&e.clientY<=e.currentTarget.getBoundingClientRect().bottom);}} onClick={e=>{if(detailBackdrop.current&&e.target===e.currentTarget)dialog.current?.close();detailBackdrop.current=false;}} onClose={e=>{if(e.target!==e.currentTarget)return;select(null);detailTrigger.current?.focus({preventScroll:true});}}><button type="button" autoFocus className="chip close detail-close" aria-label="Tutup" title="Tutup" onClick={()=>dialog.current?.close()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>{selected&&<DeferredContent key={selected.id}><Suspense fallback={<DetailLoading p={selected}/>}><Details key={selected.id} p={selected} related={relatedProducts(selected.id,products,looks)} saved={f.ids.includes(selected.id)} toggle={()=>f.toggle(selected.id)}/></Suspense></DeferredContent>}</dialog></section>;
 }
