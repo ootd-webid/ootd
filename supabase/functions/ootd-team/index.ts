@@ -1,5 +1,5 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
-import {isRemoved,isManagedContributor,canRestore,canResend,isListed,invitationLink} from './member-lifecycle.ts';
+import {isRemoved,isManagedContributor,canRestore,canResend,isListed,invitationLink,canManuallyActivate,validInitialPassword} from './member-lifecycle.ts';
 const env=(n:string)=>Deno.env.get(n)||'';
 const named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),key=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
@@ -28,7 +28,7 @@ Deno.serve(async req=>{
  const raw=await req.text();if(raw.length>4096)return json(400,{error:'Permintaan terlalu besar.'});
  const body=JSON.parse(raw);if(!body||typeof body!=='object')return json(400,{error:'Permintaan tidak valid.'});
  if(body.action==='list'){
- const users=await allUsers();return json(200,{members:users.filter(isListed).map(u=>({id:u.id,email:u.email,name:typeof u.user_metadata?.display_name==='string'?u.user_metadata.display_name.slice(0,100):u.email?.split('@')[0],owner:u.id===data.user.id,active:u.app_metadata?.role==='admin',confirmed:!!u.email_confirmed_at}))});
+ const users=await allUsers();return json(200,{members:users.filter(isListed).map(u=>({id:u.id,email:u.email,name:typeof u.user_metadata?.display_name==='string'?u.user_metadata.display_name.slice(0,100):u.email?.split('@')[0],owner:u.id===data.user.id,active:u.app_metadata?.role==='admin',confirmed:!!u.email_confirmed_at,manualActivation:canManuallyActivate(u,data.user.id,ownerEmail)}))});
  }
  if(body.action==='invite'){
  const email=typeof body.email==='string'?body.email.trim().toLowerCase():'',name=typeof body.name==='string'?body.name.trim():'';
@@ -57,10 +57,25 @@ Deno.serve(async req=>{
  if(promoted.error)return json(500,{error:'Akun undangan belum memiliki akses. Periksa Authentication sebelum mengundang ulang.'});
  return json(200,{activation:invitationLink(created.data.properties.hashed_token)});
  }
- if(['disable','enable','remove','resend'].includes(body.action)){
+ if(['disable','enable','remove','resend','manual_activate'].includes(body.action)){
  const id=typeof body.id==='string'?body.id:'';if(!uuid.test(id)||id===data.user.id)return json(400,{error:'Akun Owner dilindungi.'});
  const target=await service.auth.admin.getUserById(id);const u=target.data?.user;
  if(target.error||!u||!isManagedContributor(u,data.user.id,ownerEmail)||isRemoved(u))return json(404,{error:'Kontributor tidak ditemukan.'});
+ if(body.action==='manual_activate'){
+  // Owner and current session already verified above. No role promotion,
+  // unban, password reset of confirmed accounts or direct Auth-table writes.
+  if(!canManuallyActivate(u,data.user.id,ownerEmail))return json(409,{error:'Aktivasi manual hanya untuk kontributor aktif yang belum pernah masuk dan belum dikonfirmasi.'});
+  if(body.confirmEmail!==true||typeof body.email!=='string'||body.email.trim().toLowerCase()!==u.email?.toLowerCase())return json(400,{error:'Owner harus memastikan alamat email kontributor sebelum mengaktifkan.'});
+  if(!validInitialPassword(body.password))return json(400,{error:'Kata sandi minimal 8 karakter, maksimal 72 byte, tanpa karakter kontrol.'});
+  const revoked=await service.rpc('ootd_revoke_member_sessions',{target:id});
+  if(revoked.error)return json(500,{error:'Sesi lama belum dicabut. Aktivasi dibatalkan.'});
+  const current=await service.auth.admin.getUserById(id);const member=current.data?.user;
+  if(current.error||!member||member.email?.toLowerCase()!==u.email?.toLowerCase()||!canManuallyActivate(member,data.user.id,ownerEmail))return json(409,{error:'Status akun berubah. Muat ulang daftar.'});
+  const updated=await service.auth.admin.updateUserById(id,{password:body.password,email_confirm:true});
+  if(updated.error)return json(400,{error:'Aktivasi gagal. Periksa persyaratan kata sandi atau coba lagi.'});
+  if(updated.data.user?.id!==id||!updated.data.user.email_confirmed_at)return json(500,{error:'Aktivasi belum terkonfirmasi. Muat ulang daftar.'});
+  return json(200,{ok:true});
+ }
  if(body.action==='resend'){
   if(!canResend(u,data.user.id,ownerEmail)||!u.email)return json(409,{error:'Undangan ulang hanya tersedia untuk akun aktif yang belum mengonfirmasi email.'});
   const link=await service.auth.admin.generateLink({type:'invite',email:u.email});
