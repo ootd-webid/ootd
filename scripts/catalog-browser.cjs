@@ -124,7 +124,7 @@ const fixture=makeFixture();
    assert.equal(await allLink.getAttribute('aria-current'),'page');
    assert.equal(await allLink.getAttribute('href'),'/#etalase');
    assert.equal(await categories.getByRole('link',{name:'Atasan',exact:true}).getAttribute('href'),'/?kategori=atasan');
-   assert.ok(await page.locator('.catalog-index nav a[href]').count()>12,'links beyond the first grid batch exist before scrolling');
+   assert.equal(await page.locator('.catalog-index').count(),0,'no duplicate directory below product cards');
    assert.equal(await page.getByLabel('Kategori',{exact:true}).count(),0,'category chips are the single category selector');
    await page.getByRole('button',{name:'Tutup filter',exact:true}).click();
    await page.locator('.card-media a').first().click();
