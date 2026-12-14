@@ -30,5 +30,6 @@ jobs:
       - name: Audit public canonical pages and optional Search Console
         env:
           GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
+          GSC_OAUTH_JSON: ${{ secrets.GSC_OAUTH_JSON }}
           GSC_PROPERTY: ${{ vars.GSC_PROPERTY }}
         run: node --experimental-strip-types scripts/seo-monitor.ts
