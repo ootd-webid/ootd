@@ -60,7 +60,9 @@ async function googleReport(urls:string[]):Promise<SeoReport['google']>{
   g.queries=rows(results[0]);g.daily=rows(results[1]);
   let failed=false;
   // Stop the bounded inspection batch on first API error; unknown URLs stay unknown.
+  const deadline=Date.now()+180000;
   for(const url of urls){
+   if(Date.now()>deadline){failed=true;break;}
    try{const x=await post('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect',{inspectionUrl:url,siteUrl:property,languageCode:'id-ID'});const i=x.inspectionResult?.indexStatusResult;if(!i){failed=true;continue;}const entry:Inspection={url,verdict:String(i.verdict??'VERDICT_UNSPECIFIED').slice(0,50),coverage:String(i.coverageState??'').replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,250)};g.inspection.push(entry);}catch{failed=true;break;}
   }
   if(!failed&&results.every(x=>x.status==='fulfilled'))g.state='ready';
@@ -70,7 +72,8 @@ async function googleReport(urls:string[]):Promise<SeoReport['google']>{
 export async function run(){
  const checked_at=new Date().toISOString(),all=new Set<string>();
  const sitemaps=await Promise.all(['/sitemap.xml','/journal/sitemap.xml'].map(async path=>{const url=site+path;try{const r=await fetch(url,{redirect:'manual',signal:timeout()});if(!r.ok)throw Error('sitemap_http');const urls=sitemapUrls(await boundedText(r));urls.forEach(u=>all.add(u));return {url,ok:true,count:urls.length};}catch{return {url,ok:false,count:0};}}));
- const urls=[...all].sort().slice(0,maxPages),pages=await parallel(urls,page),google=await googleReport(urls);
+ const sorted=[...all].sort(),offset=sorted.length>maxPages?Math.floor(Date.now()/86400000)*maxPages%sorted.length:0;
+ const urls=[...sorted.slice(offset),...sorted.slice(0,offset)].slice(0,maxPages),pages=await parallel(urls,page),google=await googleReport(urls);
  const report:SeoReport={version:1,checked_at,sitemaps,discovered:all.size,pages,google};
  if(!validReport(report))throw Error('invalid_report');
  const u=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL??'');u.searchParams.set('audience',audience);
