@@ -393,9 +393,12 @@ async function verifyFirstPaint(browser){
  assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-stylist-preferences-v1')),null);
  await stylist.getByRole('button',{name:'Tutup eksplorasi'}).click();
  await page.locator('.catalog-filter').getByRole('button',{name:'Tutup filter',exact:true}).click();
- await page.locator('.card-photo-link').first().click();
+ // The default newest-first order puts Celana Uji ahead of Baju Uji.
+ // Open the intended starting product, not whichever card happens to be first.
+ await page.locator('.product-grid article').filter({has:page.getByRole('heading',{name:'Baju Uji',exact:true})}).locator('.card-photo-link').click();
+ await quick.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
  await quick.getByRole('button',{name:'Bandingkan',exact:true}).click();
- await stylist.getByRole('table').waitFor();
+ await stylist.getByRole('table').getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
  await stylist.getByLabel('Produk',{exact:true}).selectOption(second);
  await stylist.getByRole('button',{name:'Tambah',exact:true}).click();
  await stylist.getByRole('table').getByRole('link',{name:'Celana Uji',exact:true}).waitFor();
