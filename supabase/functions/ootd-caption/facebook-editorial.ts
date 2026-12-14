@@ -1,5 +1,5 @@
 import {naturalVoice} from './content-policy.ts';
-import {acceptableContent,repeatedOpening,variationGuidance} from './content-quality.ts';
+import {acceptableContent,repeatedOpening,variationGuidance,containsCommercialBoilerplate} from './content-quality.ts';
 export function facebookEditorialPrompt(style:unknown,recent:unknown,slot:unknown,hint=''){
  const guidance:Record<string,string>={education:'Satu trik yang benar-benar bisa dicoba, tanpa gaya guru.',conversation:'Opini ringan atau dilema relatable, boleh tanpa pertanyaan.',interaction:'Dua pilihan yang nyata, ajak ngobrol tanpa engagement bait.',inspiration:'Satu momen kecil atau ide styling yang terasa dekat, bukan motivasi klise.'};
  if(typeof style!=='string'||!Object.hasOwn(guidance,style))throw Error('editorial_style_invalid');
@@ -9,7 +9,7 @@ export function formatFacebookEditorial(value:unknown){
  const raw=value&&typeof value==='object'?(value as {caption?:unknown}).caption:null;
  if(typeof raw!=='string')throw Error('editorial_caption_invalid');
  const text=raw.trim().replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n');
- if(text.length<60||text.length>600||/https?:\/\/|www\.|#|(?:rp\.?\s*\d)|(?:diskon|promo)\s*\d|\blink\s+di\s+bio\b|\b(?:beli sekarang|checkout sekarang)\b/i.test(text))throw Error('editorial_caption_invalid');
+ if(text.length<60||text.length>600||containsCommercialBoilerplate(text)||/https?:\/\/|www\.|#|(?:rp\.?\s*\d)|(?:diskon|promo)\s*\d|\blink\s+di\s+bio\b|\b(?:beli sekarang|checkout sekarang)\b/i.test(text))throw Error('editorial_caption_invalid');
  return text;
 }
 
