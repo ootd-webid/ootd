@@ -61,7 +61,7 @@ async function verifyFirstPaint(browser){
  let edgeRequests=0,fullPhotoRequests=0,buyRequests=0,unexpectedVisits=0,relatedRequests=0,videoFixture=null,landscapeFixture=null,portraitRequests=0;
  let releaseCategories,releaseLooks;const productsRequested=new Promise(resolve=>{releaseCategories=resolve;});const catalogRendered=new Promise(resolve=>{releaseLooks=resolve;});
  let failLaterPage=false,recommendationsOff=false;
- let initialCatalog=true;let warmGate=null;let latency=0;
+ let initialCatalog=true;let warmGate=null;let latency=0;let fullPhotoGate=null;
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route(origin+'/**',async route=>{
   const name=new URL(route.request().url()).pathname;const root=path.resolve('out/catalog-preview');
@@ -85,7 +85,7 @@ async function verifyFirstPaint(browser){
   if(p.startsWith('/functions/v1/ootd-public/')){
    assert.equal(req.headers().apikey,config.publishableKey);
    if(p.includes('/go/')){buyRequests++;return route.fulfill({status:200,headers,json:{url:'https://shopee.co.id/item-uji'}});}
-   edgeRequests++;if(p.includes('/foto/')&&!u.searchParams.has('size'))fullPhotoRequests++;return route.fulfill({status:200,headers,json:{url:project+'/storage/v1/object/sign/fashion-images/'+photo+(u.searchParams.get('size')==='small'?'-360.webp':'-1080.webp')+'?token=test',expires_in:300}});
+   edgeRequests++;if(p.includes('/foto/')&&!u.searchParams.has('size')){fullPhotoRequests++;if(fullPhotoGate)await fullPhotoGate;}return route.fulfill({status:200,headers,json:{url:project+'/storage/v1/object/sign/fashion-images/'+photo+(u.searchParams.get('size')==='small'?'-360.webp':'-1080.webp')+'?token=test',expires_in:300}});
   }
   const table=p.split('/').pop();
   if(table==='products'&&u.searchParams.has('id')){assert.equal(u.searchParams.get('id'),'neq.'+id);assert.equal(u.searchParams.get('category_id'),'eq.'+category);assert.equal(u.searchParams.get('limit'),'24');assert.equal(u.searchParams.get('status'),'eq.active');relatedRequests++;}
@@ -296,10 +296,20 @@ async function verifyFirstPaint(browser){
  assert.equal(await lookFilter.getByRole('checkbox').count(),0);
  assert.equal(await lookFilter.getByRole('option',{name:'Untukmu'}).count(),1);
  await lookFilter.getByRole('button',{name:'Tutup filter',exact:true}).click();
+ let releaseFullPhoto;fullPhotoGate=new Promise(resolve=>{releaseFullPhoto=resolve;});
  await page.locator('.card-photo-link').first().click();await page.getByRole('dialog').waitFor();
  assert.ok(await page.locator('.product-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  const quick=page.locator('.product-dialog[open]');
- await quick.locator('.detail-media .product-photo').waitFor();
+ try{
+  await quick.locator('.detail-media .detail-preview-image').waitFor();
+  await quick.evaluate(d=>Promise.all(d.getAnimations().map(a=>a.finished.catch(()=>{}))));
+  const bounds=await quick.boundingBox();assert.ok(bounds);
+  fullPhotoGate=null;releaseFullPhoto();
+  await quick.locator('.detail-media .product-photo').waitFor();
+  const final=await quick.boundingBox();assert.ok(final);
+  assert.ok(Math.abs(bounds.width-final.width)<=1&&Math.abs(bounds.height-final.height)<=1,'quick view keeps its initial dimensions while loading');
+ }finally{fullPhotoGate=null;releaseFullPhoto();}
+
  await quick.getByRole('button',{name:'Tutup',exact:true}).click();
  const verifyMarketplaceButtons=async(scope,columns)=>{
   const purchase=scope.locator('.marketplace-purchase');

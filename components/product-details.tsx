@@ -48,7 +48,7 @@ export default function Details({p,saved,toggle,related=[],full=false}:{p:Produc
       {showingVideo?<DeferredContent><Suspense fallback={<p role="status">Memuat video…</p>}><ProductVideo key={showingVideo} path={showingVideo}/></Suspense></DeferredContent>:<div onTouchStart={e=>start.current=e.touches[0].clientX} onTouchEnd={e=>{
         const delta=e.changedTouches[0].clientX-start.current;
         if(Math.abs(delta)>40){setIndex(i=>Math.max(0,Math.min(total-1,i+(delta<0?1:-1))));}
-      }}><Photo p={p} index={index} priority smooth/></div>}
+      }}><Photo p={p} index={index} priority smooth preview={!full&&index===0}/></div>}
       {!showingVideo&&videoIndex>1&&<><button type="button" className="gallery-step gallery-prev" aria-label="Geser foto sebelumnya" disabled={index===0} onClick={()=>setIndex(i=>Math.max(0,i-1))}>‹</button><button type="button" className="gallery-step gallery-next" aria-label="Geser foto berikutnya" disabled={index>=videoIndex-1} onClick={()=>setIndex(i=>Math.min(videoIndex-1,i+1))}>›</button></>}
       {!showingVideo&&p.product_images[index]&&<button type="button" ref={expandButton} className="detail-photo-expand" aria-label="Lihat foto layar penuh" title="Lihat foto layar penuh" onClick={openPhotoViewer}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button>}
     </div>
