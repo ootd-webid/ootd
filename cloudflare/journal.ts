@@ -11,7 +11,7 @@ const uuid=(s:string)=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9
 const columns='id,slug,title,excerpt,topic,product_ids,published_at,updated_at,ootd_journal_audio_jobs(state,duration_seconds,article_revision)',pageSize=18,landing=site+'/journal',desc='Inspirasi fashion, panduan memilih bahan, ide padu padan dan rekomendasi produk OOTD.';
 async function rows<T>(table:string,params:Record<string,string>,fetcher:typeof fetch):Promise<T[]>{
  const u=new URL(config.url+'/rest/v1/'+table);u.search=new URLSearchParams(params).toString();
- const backup=new URL(config.url+'/functions/v1/ootd-public/journal/'+(table==='products'?'products':params.slug?'article':params.select==='slug'?'sitemap':'list'));
+ const backup=new URL(config.url+'/functions/v1/ootd-public/journal/'+(table==='products'?'products':params.slug?'article':(params.select==='slug'||params.select==='slug,published_at,updated_at')?'sitemap':'list'));
  if(table==='products')backup.searchParams.set('ids',params.id.slice(4,-1));
  else if(params.slug)backup.searchParams.set('slug',params.slug.slice(3));
  else backup.searchParams.set('offset',params.offset??'0');
@@ -131,11 +131,15 @@ const listParams=(params:Record<string,string>)=>({...params,status:'eq.publishe
 function coverMarkup(a:Item,products:Product[],lazy=true){const p=cover(a,products);return p?'<img class="cover" src="'+esc(img(p)+(lazy?'':'?size=full'))+'" alt="'+esc(p.name)+'" width="'+(lazy?'360':'1080')+'" height="'+(lazy?'360':'1080')+'" '+(lazy?'loading="lazy"':'fetchpriority="high"')+' decoding="async">':'<div class="cover no-cover" aria-hidden="true">OOTD Journal</div>';}
 export async function journalResponse(request:Request,fetcher:typeof fetch=upstreamFetch){
  const u=new URL(request.url),path=u.pathname.replace(/\/$/,'')||'/';let result:Response;
+ // A single canonical path; keep tracking and listening parameters intact.
+ if(u.pathname!==path&&path.startsWith('/journal')&&(path==='/journal'||/^\/journal\/[a-z0-9-]+$/.test(path)||path==='/journal/sitemap.xml')){
+  u.pathname=path;return new Response(null,{status:301,headers:{Location:u.href}});
+ }
  const audioRoute=/^\/journal\/([^/]+)\/audio$/.exec(path);if(audioRoute)return audioResponse(audioRoute[1],u.searchParams.getAll('revision').length===1&&[...u.searchParams.keys()].length===1?u.searchParams.get('revision')!:'',fetcher);
  try{
   if(path==='/journal/sitemap.xml'){
-   const urls=[landing];for(let offset=0;offset<49000;offset+=500){const items=await rows<{slug:string}>('ootd_journal_articles',listParams({select:'slug',order:'slug.asc',limit:'500',offset:String(offset)}),fetcher);for(const item of items)if(journalSlugValid(item.slug))urls.push(site+journalHref(item.slug));if(items.length<500)break;}
-   result=new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.map(url=>'<url><loc>'+esc(url)+'</loc></url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml; charset=utf-8'}});
+   const urls=new Map<string,string>([[landing,'']]);for(let offset=0;offset<49000;offset+=500){const items=await rows<{slug:string;published_at?:string;updated_at?:string}>('ootd_journal_articles',listParams({select:'slug,published_at,updated_at',order:'slug.asc',limit:'500',offset:String(offset)}),fetcher);for(const item of items)if(journalSlugValid(item.slug)){const modified=Date.parse(item.updated_at??item.published_at??'');const published=Date.parse(item.published_at??'');const lastmod=Number.isFinite(modified)&&modified<=Date.now()&&(!Number.isFinite(published)||modified>=published)?new Date(modified).toISOString():'';urls.set(site+journalHref(item.slug),lastmod);}if(items.length<500)break;}
+   result=new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+[...urls].map(([url,lastmod])=>'<url><loc>'+esc(url)+'</loc>'+(lastmod?'<lastmod>'+lastmod+'</lastmod>':'')+'</url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml; charset=utf-8'}});
   }else if(path==='/journal'){
    const raw=u.searchParams.get('page')??'1',page=/^[1-9][0-9]{0,2}$/.test(raw)?Number(raw):0;
    if(!page)result=layout('Halaman tidak ditemukan | OOTD',desc,landing,'<h1>Halaman tidak ditemukan</h1>',{status:404});
