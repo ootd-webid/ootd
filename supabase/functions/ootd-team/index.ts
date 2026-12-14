@@ -52,6 +52,7 @@ Deno.serve(async req=>{
  }
  const created=await service.auth.admin.generateLink({type:'invite',email,options:{data:{display_name:name}}});
  if(created.error||!created.data.user||!created.data.properties?.hashed_token)return json(400,{error:'Undangan gagal dibuat.'});
+ if(created.data.user.id===data.user.id||created.data.user.email?.toLowerCase()!==email||created.data.user.email_confirmed_at||created.data.user.app_metadata?.role)return json(409,{error:'Status akun berubah. Muat ulang daftar.'});
  const promoted=await service.auth.admin.updateUserById(created.data.user.id,{app_metadata:{role:'admin',team_removed:false}});
  if(promoted.error)return json(500,{error:'Akun undangan belum memiliki akses. Periksa Authentication sebelum mengundang ulang.'});
  return json(200,{activation:invitationLink(created.data.properties.hashed_token)});
