@@ -1,5 +1,6 @@
 'use client';
 import {BrandIcon} from './brand-icon';
+import {parseLocalCatalogQuery,requiresLocalCatalogMatch} from '../lib/contextual-catalog-search';
 import {useEffect,useRef,useState} from 'react';
 
 const project=process.env.NEXT_PUBLIC_SUPABASE_URL||'';
@@ -46,6 +47,7 @@ export function CatalogSearch({query,change}:{query:string;change(value:string):
  }
 
  async function run(){
+  if(requiresLocalCatalogMatch(parseLocalCatalogQuery(query))){reset();return;}
   if(!features.text||query.trim().length<2)return;
   reset();
   const controller=new AbortController();
@@ -63,7 +65,7 @@ export function CatalogSearch({query,change}:{query:string;change(value:string):
    if(controller.signal.aborted)return;
    if(!Array.isArray(data.ids))throw Error('Search response invalid');
    const ids=data.ids.filter((id:unknown):id is string=>typeof id==='string').slice(0,48);
-   window.dispatchEvent(new CustomEvent('ootd-ranked-search',{detail:{ids}}));
+   window.dispatchEvent(new CustomEvent('ootd-ranked-search',{detail:{ids,query:query.trim().toLocaleLowerCase('id')}}));
    setHasResults(true);
    if(!ids.length)setMessage('Belum ada produk yang cocok dengan deskripsi tersebut.');
   }catch{
@@ -79,7 +81,7 @@ export function CatalogSearch({query,change}:{query:string;change(value:string):
   <button className="catalog-search-action" type="submit" aria-label="Cari" title="Cari">
    <BrandIcon name="search"/>
   </button>
-  <input type="search" aria-label="Cari produk" placeholder="Temukan gaya pilihanmu" value={query} onChange={e=>{reset();change(e.target.value);}}/>
+  <input type="search" maxLength={160} aria-label="Cari produk" placeholder="Temukan gaya pilihanmu" value={query} onChange={e=>{reset();change(e.target.value);}}/>
   {(busy||message||hasResults)&&<div className="catalog-search-notice">
    <span role="status">{busy?'Mencari produk…':message||'Hasil pencarian berdasarkan deskripsi.'}</span>
    {(hasResults||busy)&&<button type="button" className="text-link" onClick={()=>{reset();change('');}}>Kembali ke etalase</button>}

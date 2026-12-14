@@ -5,7 +5,7 @@ import {Photo,Bookmark,currency} from './product-photo';
 import {DeferredContent} from './deferred-content';
 export {currency} from './product-photo';
 import {catalogImageSizes} from '../lib/catalog-image-sizes';
-import {parseLocalCatalogQuery,matchLocalCatalog} from '../lib/contextual-catalog-search';
+import {parseLocalCatalogQuery,matchLocalCatalog,requiresLocalCatalogMatch} from '../lib/contextual-catalog-search';
 import {shareProduct} from '../lib/attribution';
 import {lazy,Suspense,useState,useEffect,useLayoutEffect,useRef,useMemo,useCallback,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
@@ -101,7 +101,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   const [filters,setFilters]=useState(()=>readCatalogFilters(new URLSearchParams(typeof location==='undefined'?'':location.search),categories.map(c=>c.slug)));
   const [query,setQuery]=useState(filters.q);const [limit,setLimit]=useState(initialCatalogLimit);
   const loadNext=useCallback(()=>setLimit(current=>current+catalogBatchSize),[]);
-  const [ranked,setRanked]=useState<{ids:string[]}|null>(null);
+  const [ranked,setRanked]=useState<{ids:string[];query?:string}|null>(null);
   useEffect(()=>{
     const update=(event:Event)=>{setRanked((event as CustomEvent).detail);setLimit(initialCatalogLimit);};
     const clear=()=>setRanked(null);
@@ -125,18 +125,19 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   const names=useMemo(()=>new Map(categories.map(c=>[c.id,c])),[categories]);
   const favorites=useMemo(()=>new Set(f.ids),[f.ids]);
   const matches=useMemo(()=>{
-    const order=ranked&&new Map(ranked.ids.map((id,index)=>[id,index]));
-    const query=filters.q.toLocaleLowerCase('id').trim();
-    const contextual=parseLocalCatalogQuery(query);
+    const searchText=query.toLocaleLowerCase('id').trim();
+    const contextual=parseLocalCatalogQuery(searchText);
+    const activeRanked=ranked?.query===searchText&&!requiresLocalCatalogMatch(contextual)?ranked:null;
+    const order=activeRanked&&new Map(activeRanked.ids.map((id,index)=>[id,index]));
     const candidates=products.filter(p=>{
     const cat=names.get(p.category_id);
     return matchesAudience(p.audience,filters.segmen)&&(!filters.kategori||(filters.kategori==='tersimpan'?favorites.has(p.id):filters.kategori===cat?.slug))&&
-      (!ranked||order?.has(p.id))&&
-      (ranked?matchLocalCatalog(p,cat?.name??'',{...contextual,terms:[]}):!query||matchLocalCatalog(p,cat?.name??'',contextual))&&
-      (filters.cepat!=='hemat'||p.price<150000)&&(filters.cepat!=='hemat100'||p.price<100000)&&(filters.cepat!=='hemat300'||p.price<300000)&&(filters.cepat!=='minggu'||Date.now()-Date.parse(p.created_at)<7*86400000);
+      (!activeRanked||order?.has(p.id))&&
+      (activeRanked?matchLocalCatalog(p,cat?.name??'',{...contextual,terms:[]}):!searchText||matchLocalCatalog(p,cat?.name??'',contextual))&&
+      (filters.cepat!=='hemat'||Number.isFinite(p.price)&&p.price>0&&p.price<150000)&&(filters.cepat!=='hemat100'||Number.isFinite(p.price)&&p.price>0&&p.price<100000)&&(filters.cepat!=='hemat300'||Number.isFinite(p.price)&&p.price>0&&p.price<300000)&&(filters.cepat!=='minggu'||Date.now()-Date.parse(p.created_at)<7*86400000);
   });
-    if(recommendations&&filters.urut==='untukmu'&&!ranked&&!query&&filters.kategori!=='tersimpan')return discoveryRank(candidates,products,f.ids);
-    return candidates.sort((a,b)=>filters.urut==='rendah'?a.price-b.price:filters.urut==='tinggi'?b.price-a.price:order?(order.get(a.id)??0)-(order.get(b.id)??0):Date.parse(b.created_at)-Date.parse(a.created_at));},[products,filters,names,favorites,ranked,recommendations,f.ids]);
+    if(recommendations&&filters.urut==='untukmu'&&!activeRanked&&!searchText&&filters.kategori!=='tersimpan')return discoveryRank(candidates,products,f.ids);
+    return candidates.sort((a,b)=>filters.urut==='rendah'?a.price-b.price:filters.urut==='tinggi'?b.price-a.price:order?(order.get(a.id)??0)-(order.get(b.id)??0):Date.parse(b.created_at)-Date.parse(a.created_at));},[products,filters,query,names,favorites,ranked,recommendations,f.ids]);
   const [playingCard,setPlayingCard]=useState<{id:string;name:string;path:string}|null>(null);
   const [videoRatio,setVideoRatio]=useState(9/16);
   const videoDialog=useRef<HTMLDialogElement>(null),videoTrigger=useRef<HTMLButtonElement|null>(null);
