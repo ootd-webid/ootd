@@ -1,0 +1,26 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import type {Product} from '../lib/catalog-types';
+import {emptyStylist,stylistMatches,dailyEdit,jakartaDay,cheaperAlternatives,toggleComparison,comparisonItems,sanitizeStylist} from '../lib/stylist';
+const p=(id:string,patch:Partial<Product>={}):Product=>({id,slug:id,name:'Gamis '+id,category_id:'busana',audience:'women',price:100000,status:'active',colors:['Hitam'],sizes:[],note:'Gamis kondangan elegan',created_at:'2026-12-01',product_images:[],...patch} as Product);
+test('Stylist keeps budget, category, color, audience and availability hard even for alternatives',()=>{
+ const a=[p('exact'),p('unknown',{note:'Gamis'}),p('price',{price:150001}),p('zero',{price:0}),p('category',{category_id:'tas'}),p('color',{colors:[]}),p('segment',{audience:'men'}),p('sold',{status:'soldout'})];
+ const result=stylistMatches(a,{...emptyStylist,occasion:'Kondangan',style:'Elegan',budget:'150000',category:'busana',color:'Hitam',audience:'women'});
+ assert.deepEqual(result.exact.map(x=>x.id),['exact']);assert.deepEqual(result.alternatives.map(x=>x.id),['unknown']);
+ assert.deepEqual(stylistMatches(a,{...emptyStylist,budget:'bad'}),{exact:[],alternatives:[]});
+});
+test('Daily edit is stable within Jakarta day and does not invent colors',()=>{
+ const a=[p('one'),p('two',{colors:['Khaki']}),p('three',{colors:[],price:0})];
+ const date=new Date('2026-12-14T17:01:00Z'),later=new Date('2026-12-15T16:59:00Z');
+ assert.notEqual(jakartaDay(new Date('2026-12-14T16:59:00Z')),jakartaDay(date));
+ assert.deepEqual(dailyEdit(a,emptyStylist,[],date),dailyEdit(a,emptyStylist,[],later));
+ assert.ok(dailyEdit(a,emptyStylist,[],date).items.every(x=>x.colors.length>0&&x.price>0));
+});
+test('Cheaper alternatives preserve garment type and active status; comparison caps and dedupes',()=>{
+ const a=[p('same',{price:80000}),p('other',{name:'Koko pria',price:70000}),p('sold',{status:'soldout',price:70000}),p('expensive',{price:120000}),p('zero',{price:0})];
+ assert.deepEqual(cheaperAlternatives(p('current'),a).map(x=>x.id),['same']);
+ assert.deepEqual(toggleComparison(['a','b','c'],'d'),['a','b','c']);
+ assert.deepEqual(toggleComparison(['a','b','c'],'b'),['a','c']);
+ assert.deepEqual(comparisonItems(['same','same','missing','sold','expensive'],a).map(x=>x.id),['same','sold']);
+ assert.equal(sanitizeStylist({occasion:'invalid',budget:'abc'}).occasion,'');
+});

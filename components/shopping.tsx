@@ -24,6 +24,7 @@ export async function preloadProductDetails(){
   return module;
 }
 const Details=lazy(preloadProductDetails);
+const StylistPanel=lazy(()=>import('./stylist-panel'));
 const CollectionPanel=lazy(()=>import('./shopping-discovery').then(m=>({default:m.CollectionPanel})));
 function savedIds():string[]{
   try {const value=JSON.parse(localStorage.getItem('ootd-saved')??'[]');return Array.isArray(value)?value.filter(v=>typeof v==='string'):[];}catch{return [];}
@@ -110,6 +111,14 @@ function CatalogMore({hasMore,partial,failed,onMore}:{hasMore:boolean;partial:bo
 export function Catalog({products,categories,failed,looks=[],home=false,partial=false,recommendations=true,heroTitle='Temukan Gaya Terbaikmu',heroDescription='Kurasi fashion wanita, pria, dan aksesori pilihan untuk setiap gaya dan kesempatan.'}:{recommendations?:boolean;heroTitle?:string;heroDescription?:string;partial?:boolean;home?:boolean;products:Product[];categories:{id:string;name:string;slug:string}[];failed:boolean;looks?:Look[]}){
   const f=useFavorites();
   const [collectionsOpen,setCollectionsOpen]=useState(false);
+  // Explicit preview only; normal storefront and disabled recommendations stay unchanged.
+  const [discoveryPreview]=useState(()=>typeof location!=='undefined'&&new URLSearchParams(location.search).get('discovery')==='preview');
+  const discoveryEnabled=home&&recommendations&&discoveryPreview;
+  const [discovery,setDiscovery]=useState<{id:string;mode:'stylist'|'compare'}|null>(null);
+  const discoveryDialog=useRef<HTMLDialogElement>(null),discoveryTrigger=useRef<HTMLElement|null>(null);
+  function openDiscovery(id='',mode:'stylist'|'compare'='stylist'){discoveryTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setDiscovery({id,mode});}
+  useLayoutEffect(()=>{if(discovery&&discoveryEnabled&&!discoveryDialog.current?.open)discoveryDialog.current?.showModal();else if(!discoveryEnabled&&discoveryDialog.current?.open)discoveryDialog.current.close();},[discovery,discoveryEnabled]);
+  useEffect(()=>{const close=()=>discoveryDialog.current?.close();window.addEventListener('popstate',close);return()=>window.removeEventListener('popstate',close);},[]);
   useEffect(()=>{clearLegacyDiscovery();},[]);
   const [toolbarHost,setToolbarHost]=useState<HTMLElement|null>();
   useLayoutEffect(()=>{setToolbarHost(home?document.getElementById('catalog-header-tools'):null);},[home]);
@@ -180,6 +189,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
     <details className="catalog-filter"><summary><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8Z"/></svg>Filter{isAudience(filters.segmen)&&<span className="filter-selection"> · {audienceLabels[filters.segmen]}</span>} <span aria-hidden="true">⌄</span></summary>
       <div className="catalog-popover"><button type="button" className="text-link" onClick={e=>e.currentTarget.closest('details')?.removeAttribute('open')}>Tutup filter</button>
   {availableAudiences.length>1&&<div className="fashion-audiences" role="group" aria-label="Segmen fashion"><button className="chip" type="button" aria-pressed={!filters.segmen} onClick={()=>apply({segmen:'',kategori:''})}>Semua gaya</button>{availableAudiences.map(v=>isAudience(v)&&<button type="button" key={v} className="chip" aria-pressed={filters.segmen===v} onClick={()=>apply({segmen:v,kategori:''})}>{audienceLabels[v]}</button>)}</div>}
+        {discoveryEnabled&&<button type="button" className="btn alt" onClick={()=>openDiscovery()}>OOTD Stylist</button>}
         <label>Urutan<select aria-label="Urutkan produk" value={!recommendations&&filters.urut==='untukmu'?'baru':filters.urut} onChange={e=>apply({urut:e.target.value})}><option value="baru">Terbaru</option>{recommendations&&<option value="untukmu">Untukmu</option>}<option value="rendah">Harga terendah</option><option value="tinggi">Harga tertinggi</option></select></label>
         <div className="catalog-quick"><strong>Filter cepat</strong><div className="chips">{[['hemat100','Di bawah Rp100 ribu'],['hemat','Di bawah Rp150 ribu'],['hemat300','Di bawah Rp300 ribu'],['minggu','Baru minggu ini']].map(([v,label])=><button className="chip" key={v} aria-pressed={filters.cepat===v} onClick={()=>{apply({cepat:filters.cepat===v?'':v});}}>{label}</button>)}</div></div>
       </div>
@@ -220,5 +230,9 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
       {playingCard&&<DeferredContent key={playingCard.id} fallback={<p className="catalog-video-status" role="status">Video gagal dimuat.</p>}><Suspense fallback={<p className="catalog-video-status" role="status">Memuat video…</p>}><ProductVideo key={playingCard.path} path={playingCard.path} popup onAspectRatio={setVideoRatio}/></Suspense></DeferredContent>}
     </div>
   </dialog>
-  <dialog className="product-dialog" ref={dialog} aria-label={selected?.name??'Detail produk'} onPointerDown={e=>{detailBackdrop.current=e.target===e.currentTarget&&!(e.clientX>=e.currentTarget.getBoundingClientRect().left&&e.clientX<=e.currentTarget.getBoundingClientRect().right&&e.clientY>=e.currentTarget.getBoundingClientRect().top&&e.clientY<=e.currentTarget.getBoundingClientRect().bottom);}} onClick={e=>{if(detailBackdrop.current&&e.target===e.currentTarget)dialog.current?.close();detailBackdrop.current=false;}} onClose={e=>{if(e.target!==e.currentTarget)return;select(null);detailTrigger.current?.focus({preventScroll:true});}}><button type="button" autoFocus className="chip close detail-close" aria-label="Tutup" title="Tutup" onClick={()=>dialog.current?.close()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>{selected&&<DeferredContent key={selected.id}><Suspense fallback={<DetailLoading p={selected}/>}><Details key={selected.id} p={selected} related={relatedProducts(selected.id,products,looks)} saved={f.ids.includes(selected.id)} toggle={()=>f.toggle(selected.id)}/></Suspense></DeferredContent>}</dialog></section>;
+  <dialog className="product-dialog" ref={dialog} aria-label={selected?.name??'Detail produk'} onPointerDown={e=>{detailBackdrop.current=e.target===e.currentTarget&&!(e.clientX>=e.currentTarget.getBoundingClientRect().left&&e.clientX<=e.currentTarget.getBoundingClientRect().right&&e.clientY>=e.currentTarget.getBoundingClientRect().top&&e.clientY<=e.currentTarget.getBoundingClientRect().bottom);}} onClick={e=>{if(detailBackdrop.current&&e.target===e.currentTarget)dialog.current?.close();detailBackdrop.current=false;}} onClose={e=>{if(e.target!==e.currentTarget)return;select(null);detailTrigger.current?.focus({preventScroll:true});}}><button type="button" autoFocus className="chip close detail-close" aria-label="Tutup" title="Tutup" onClick={()=>dialog.current?.close()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>{selected&&<DeferredContent key={selected.id}><Suspense fallback={<DetailLoading p={selected}/>}><Details key={selected.id} p={selected} related={relatedProducts(selected.id,products,looks)} saved={f.ids.includes(selected.id)} toggle={()=>f.toggle(selected.id)} onCompare={discoveryEnabled?()=>openDiscovery(selected.id,'compare'):undefined}/></Suspense></DeferredContent>}</dialog>
+  {discoveryEnabled&&<dialog ref={discoveryDialog} className="stylist-dialog" aria-label="Eksplorasi OOTD" onClose={()=>{setDiscovery(null);discoveryTrigger.current?.focus({preventScroll:true});}}>
+    <header><h2>{discovery?.mode==='compare'?'Bandingkan produk':'OOTD Stylist'}</h2><button type="button" className="chip" aria-label="Tutup eksplorasi" onClick={()=>discoveryDialog.current?.close()}>×</button></header>
+    {discovery&&<DeferredContent><Suspense fallback={<p role="status">Memuat pilihan…</p>}><StylistPanel products={products} categories={categories} saved={f.ids} initialId={discovery.id} mode={discovery.mode}/></Suspense></DeferredContent>}
+  </dialog>}</section>;
 }

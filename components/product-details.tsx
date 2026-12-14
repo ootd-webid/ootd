@@ -28,7 +28,7 @@ function VideoThumbnail({product}:{product:Product}){
   <span className="video-thumbnail-play"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>
  </span>;
 }
-export default function Details({p,saved,toggle,related=[],full=false}:{p:Product;saved:boolean;toggle:()=>void;related?:Product[];full?:boolean}){
+export default function Details({p,saved,toggle,related=[],full=false,onCompare}:{p:Product;saved:boolean;toggle:()=>void;related?:Product[];full?:boolean;onCompare?:()=>void}){
   useEffect(()=>{recordTraffic('view',p.slug);clearLegacyDiscovery();},[p.slug,p.id]);
   const videoIndex=p.product_images.length;
   const videos=productVideos(p);
@@ -71,5 +71,6 @@ export default function Details({p,saved,toggle,related=[],full=false}:{p:Produc
     <div className="detail-copy"><div className="detail-summary">{full?<h1>{p.name}</h1>:<h2>{p.name}</h2>}<div className="detail-price-row"><p className="price">{currency(p.price)}</p><button className="btn alt detail-bookmark" aria-label={saved?'Tersimpan':'Simpan'} aria-pressed={saved} onClick={toggle}><Bookmark active={saved}/></button></div></div>
     <div className="detail-purchase"><Buy p={p} detail/></div><div className="detail-information"><div className="detail-attributes">{p.colors.length>0&&<div><strong>Warna</strong><div className="detail-attribute-values">{p.colors.map((color,i)=><span key={i}>{color}</span>)}</div></div>}{p.sizes.length>0&&<div><strong>Ukuran</strong><div className="detail-attribute-values">{p.sizes.map((size,i)=><span key={i}>{size}</span>)}</div></div>}</div><div className="product-description">{!full&&<h3 className="detail-description-title">Deskripsi Produk</h3>}{productDetailParagraphs(p.name,p.note).map((paragraph,i)=><p key={i}>{paragraph}</p>)}</div>
     {p.sizes.length>0&&<p className="detail-legacy-attributes">Ukuran · {p.sizes.join(', ')}</p>}{p.colors.length>0&&<p className="detail-legacy-attributes">Warna · {p.colors.join(', ')}</p>}
+    {onCompare&&<button className="btn alt detail-compare" type="button" onClick={onCompare}>Bandingkan</button>}
     <p><a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(p.name+' '+shareProduct(p.slug))} target="_blank" rel="noopener noreferrer">Kirim ke WhatsApp</a></p>{related.length>0&&<section className="related-products"><h3>Produk terkait</h3><ul className="related-grid">{related.map(item=><li key={item.id}><a href={productHref(item.slug)} aria-label={item.name+' · '+currency(item.price)}><CatalogImage path={item.product_images[0]?'/foto/'+item.product_images[0].id+'?size=small':''} alt="" lazy/><span className="related-name">{item.name}</span><span className="related-price">{currency(item.price)}</span></a></li>)}</ul></section>}</div></div></div>;
 }
