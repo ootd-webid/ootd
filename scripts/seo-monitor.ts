@@ -76,12 +76,26 @@ async function googleReport(urls:string[]):Promise<SeoReport['google']>{
   const rows=(x:PromiseSettledResult<any>):GoogleRow[]=>x.status==='fulfilled'?(x.value.rows??[]).filter((r:any)=>typeof r.keys?.[0]==='string'&&r.keys[0].length<=300&&!/[\u0000-\u001f\u007f]/.test(r.keys[0])).map((r:any)=>({key:r.keys[0],...metric(r)})):[];
   g.queries=rows(results[0]);g.daily=rows(results[1]);
   let failed=false;
-  // Stop the bounded inspection batch on first API error; unknown URLs stay unknown.
-  const deadline=Date.now()+180000;
-  for(const url of urls){
-   if(Date.now()>deadline){failed=true;break;}
-   try{const x=await post('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect',{inspectionUrl:url,siteUrl:property,languageCode:'id-ID'});const i=x.inspectionResult?.indexStatusResult;if(!i){failed=true;continue;}const entry:Inspection={url,verdict:String(i.verdict??'VERDICT_UNSPECIFIED').slice(0,50),coverage:String(i.coverageState??'').replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,250)};g.inspection.push(entry);}catch{failed=true;break;}
-  }
+  // Keep sitemap order and stop queuing on quota or authorization failures.
+  const deadline=Date.now()+300000;
+  let stopped=false;
+  const inspections=await parallel(urls,async(url):Promise<Inspection|null>=>{
+   for(let attempt=0;attempt<2;attempt++){
+    if(stopped||Date.now()>deadline)return null;
+    try{
+     const x=await post('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect',{inspectionUrl:url,siteUrl:property,languageCode:'id-ID'});
+     const i=x.inspectionResult?.indexStatusResult;
+     if(!i)return null;
+     return {url,verdict:String(i.verdict??'VERDICT_UNSPECIFIED').slice(0,50),coverage:String(i.coverageState??'').replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,250)};
+    }catch(error){
+     if(error instanceof Error&&/^google_http_4/.test(error.message)){stopped=true;return null;}
+     if(!attempt)await new Promise(resolve=>setTimeout(resolve,1000));
+    }
+   }
+   return null;
+  },4);
+  g.inspection=inspections.filter((item):item is Inspection=>item!==null);
+  failed=g.inspection.length!==urls.length;
   if(!failed&&results.every(x=>x.status==='fulfilled'))g.state='ready';
  }catch{/* Optional source remains explicitly unavailable, technical crawl still completes. */}
  return g;
