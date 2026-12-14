@@ -37,7 +37,7 @@ export type Backend={
  cover(id:string):Promise<boolean>;
  product(slug:string):Promise<{affiliate_url:string;marketplace:string;marketplace_links?:Record<string,string>}|null>;
  sign(path:string,seconds:number):Promise<string|null>;
- seo?(offset:number,slug?:string):Promise<{slug:string;name?:string;note?:string;product_images?:{id:string;position:number}[]}[]>;
+ seo?(offset:number,slug?:string):Promise<{slug:string;name?:string;note?:string;categories?:{slug:string;is_visible:boolean}|null;product_images?:{id:string;position:number}[]}[]>;
  journal?(mode:'list'|'article'|'sitemap',offset:number,slug?:string):Promise<{id?:string;slug:string;title?:string;excerpt?:string;topic?:string;product_ids?:string[];published_at?:string;updated_at?:string;body?:string;ootd_journal_audio_jobs?:{state:string;duration_seconds:number;article_revision:number}[]}[]>;
  journalAudio?(slug:string,revision:number):Promise<string|null>;
  journalProducts?(ids:string[]):Promise<{id:string;slug:string;name:string;price:number;status:string;product_images:{id:string;position:number}[]}[]>;
@@ -86,7 +86,7 @@ export function handler(key:string,backend:Backend){
    if(action==='seo'&&backend.seo){
     if(id==='sitemap'){
      const raw=u.searchParams.get('offset')??'0';if(!/^\d{1,5}$/.test(raw)||Number(raw)>49000||Number(raw)%500!==0)return json(400,{error:'Offset tidak valid'});
-     const rows=await backend.seo(Number(raw));return json(200,rows.map(p=>({slug:p.slug})));
+     const rows=await backend.seo(Number(raw));return json(200,rows.map(p=>({slug:p.slug,categories:p.categories?{slug:p.categories.slug,is_visible:p.categories.is_visible}:undefined,product_images:p.product_images?.map(i=>({id:i.id,position:i.position}))})));
     }
     if(id==='product'){
      const slug=u.searchParams.get('slug')??'';if(!/^[a-z0-9][a-z0-9-]{0,240}$/.test(slug))return json(400,{error:'Slug tidak valid'});
@@ -114,7 +114,7 @@ export function handler(key:string,backend:Backend){
      const raw=u.searchParams.get('offset')??'0',offset=Number(raw);
      if([...u.searchParams.keys()].some(k=>k!=='offset')||u.searchParams.getAll('offset').length>1||!/^\d{1,5}$/.test(raw)||offset>49000||offset%(id==='list'?18:500)!==0)return json(400,{error:'Offset tidak valid'});
      const rows=await backend.journal(id,offset);
-     return json(200,id==='sitemap'?rows.map(a=>({slug:a.slug})):rows.map(a=>({id:a.id,slug:a.slug,title:a.title,excerpt:a.excerpt,topic:a.topic,product_ids:a.product_ids,published_at:a.published_at,updated_at:a.updated_at,ootd_journal_audio_jobs:a.ootd_journal_audio_jobs})));
+     return json(200,id==='sitemap'?rows.map(a=>({slug:a.slug,published_at:a.published_at,updated_at:a.updated_at})):rows.map(a=>({id:a.id,slug:a.slug,title:a.title,excerpt:a.excerpt,topic:a.topic,product_ids:a.product_ids,published_at:a.published_at,updated_at:a.updated_at,ootd_journal_audio_jobs:a.ootd_journal_audio_jobs})));
     }
     return json(404,{error:'Tidak ditemukan'});
    }
