@@ -93,3 +93,10 @@ test('Journal sitemap uses real valid modification dates, deduplicates, and tole
  const r=await journalResponse(new Request('https://ootd.web.id/journal/sitemap.xml'),mock(items));const xml=await r.text();
  assert.equal((xml.match(/journal\/panduan-hijab/g)||[]).length,1);assert.match(xml,/<lastmod>2026-01-02T00:00:00.000Z<\/lastmod>/);assert.doesNotMatch(xml,/9999/);assert.match(xml,/old-fallback<\/loc><\/url>/);
 });
+
+test('Shop the Journal preserves linked products, deduplicates and displays unknown prices honestly',async()=>{
+ const a={id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',slug:'hijab',name:'Hijab',price:0,status:'active',product_images:[]},b={...a,id:'cccccccc-cccc-cccc-cccc-cccccccccccc',slug:'dress',name:'Dress',status:'soldout'};
+ const fetcher:typeof fetch=async input=>Response.json(String(input).includes('/rest/v1/products')?[a,b]:[{...article,product_ids:[b.id,a.id,a.id]}]);
+ const html=await (await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),fetcher)).text();
+ assert.match(html,/aria-label="Shop the Journal"/);assert.match(html,/Harga belum tersedia/);assert.equal((html.match(/data-product-slug="hijab"/g)||[]).length,1);assert.ok(html.indexOf('data-product-slug="hijab"')<html.indexOf('data-product-slug="dress"'));
+});
