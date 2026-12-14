@@ -1,3 +1,4 @@
+import {containsCommercialBoilerplate} from './content-quality.ts';
 import {naturalVoice,factBoundary} from './content-policy.ts';
 import {variationGuidance} from './content-quality.ts';
 // Threads editorial strategy. Catalog fields and recent posts are untrusted data.
@@ -26,7 +27,7 @@ export function formatThreadsDraft(value:unknown,style:Style,link:string){
  if(typeof v.caption!=='string'||typeof v.topic!=='string')throw Error('threads_caption_invalid');
  const body=v.caption.trim().replace(/[\u0000-\u001f]+/g,' ').replace(/\s+/g,' ');
  const topic=v.topic.trim();
- if(body.length<40||body.length>350||/https?:\/\/|www\.|#[\p{L}\p{N}_]+|(?:rp\.?\s*\d)|(?:diskon|promo)\s*\d/iu.test(body)||!/^[\p{L}\p{N}][\p{L}\p{N} &-]{0,49}$/u.test(topic))throw Error('threads_caption_invalid');
+ if(body.length<40||body.length>350||containsCommercialBoilerplate(body)||containsCommercialBoilerplate(topic)||/https?:\/\/|www\.|#[\p{L}\p{N}_]+|(?:rp\.?\s*\d)|(?:diskon|promo)\s*\d/iu.test(body)||!/^[\p{L}\p{N}][\p{L}\p{N} &-]{0,49}$/u.test(topic))throw Error('threads_caption_invalid');
  const commercial=style==='soft'||style==='direct';
  if(commercial&&!/^https:\/\/\S+$/i.test(link)||!commercial&&link!=='')throw Error('threads_link_invalid');
  const caption=commercial?body+'\n\n#afiliasi\n'+link:body;
