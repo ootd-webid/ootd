@@ -247,6 +247,8 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/facebook-story-delivery-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261209235000_ootd_facebook_text_story.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/facebook-text-story-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261213223731_ootd_story_confirmed_media_retention.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/story-confirmed-retention-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210000000_ootd_content_intelligence_foundation.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/content-intelligence-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210003000_ootd_scheduled_caption_engine.sql
@@ -255,6 +257,13 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/catalog-topic-rotation-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210010000_ootd_draft_refresh.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/draft-refresh-verify.sql
+          {
+            echo 'begin;'
+            cat tests/refresh-quota-fixture.sql
+            cat supabase/migrations/20261213224109_ootd_draft_refresh_quota_deferral.sql
+            cat tests/refresh-quota-verify.sql
+            echo 'rollback;'
+          } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210012000_ootd_refresh_media_swap.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/refresh-media-swap-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210014000_ootd_studio_funnel_controls.sql

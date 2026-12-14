@@ -2,7 +2,7 @@ import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {createRemoteJWKSet,jwtVerify} from 'npm:jose@6.1.3';
 import {trustedWorkflow} from './identity.ts';
 import {journalAudio} from './journal-audio.ts';
-import {safeStoryCleanup} from './story-retention.ts';
+import {safeStoryCleanup,confirmedStoryCleanup,type ConfirmedStoryReference} from './story-retention.ts';
 
 const env=(name:string)=>Deno.env.get(name)||'';
 const named=(name:string)=>{try{return JSON.parse(env(name)).default||'';}catch{return '';}};
@@ -58,17 +58,22 @@ Deno.serve(async req=>{
   if(action==='story-cleanup'){
    const r=await db.rpc('ootd_story_cleanup_paths');
    if(r.error||!Array.isArray(r.data)||r.data.length>100||r.data.some((p:unknown)=>typeof p!=='string'||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|mp4)$/.test(p)))return reply(503,{error:'story_cleanup_failed'});
-   if(!r.data.length)return reply(200,{removed:0});
+   // A separate service-only selector allows shorter retention solely for confirmed Stories.
+   const early=await db.rpc('ootd_story_cleanup_confirmed_paths');
+   if(early.error||!Array.isArray(early.data)||early.data.length>50||early.data.some((p:unknown)=>typeof p!=='string'||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|mp4)$/.test(p)))return reply(503,{error:'story_cleanup_failed'});
+   if(!r.data.length&&!early.data.length)return reply(200,{removed:0});
    // Recheck job references, including uncertain and failed receipts, before storage deletion.
    // Batches keep URL size bounded; any incomplete lookup stops cleanup entirely.
-   const paths:string[]=[...new Set<string>(r.data)];
-   const jobs:{asset_path:unknown;state:unknown;remote_id?:unknown;published_at?:unknown}[]=[];
+   const oldPaths:string[]=[...new Set<string>(r.data)];
+   const earlyPaths:string[]=[...new Set<string>(early.data)].filter(p=>!oldPaths.includes(p)).slice(0,Math.max(0,100-oldPaths.length));
+   const paths=[...oldPaths,...earlyPaths];
+   const jobs:ConfirmedStoryReference[]=[];
    for(let i=0;i<paths.length;i+=20){
-    const refs=await db.from('ootd_story_jobs').select('asset_path,state,remote_id,published_at').in('asset_path',paths.slice(i,i+20)).limit(1000);
+    const refs=await db.from('ootd_story_jobs').select('asset_path,queue_id,state,remote_id,published_at,updated_at,render_until').in('asset_path',paths.slice(i,i+20)).limit(1000);
     if(refs.error||!Array.isArray(refs.data)||refs.data.length>=1000)return reply(503,{error:'story_cleanup_failed'});
     jobs.push(...refs.data);
    }
-   const eligible=safeStoryCleanup(paths,jobs);
+   const eligible=[...safeStoryCleanup(oldPaths,jobs),...confirmedStoryCleanup(earlyPaths,jobs)];
    if(!eligible.length)return reply(200,{removed:0});
    const deleted=await db.storage.from('ootd-story-media').remove(eligible);
    return deleted.error?reply(503,{error:'story_cleanup_failed'}):reply(200,{removed:deleted.data?.length??0});
