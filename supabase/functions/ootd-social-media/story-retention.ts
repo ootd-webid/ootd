@@ -15,3 +15,10 @@ export function confirmedStoryCleanup(paths:string[],jobs:ConfirmedStoryReferenc
   return refs.length>0&&refs.every(j=>j.state==='published'&&j.queue_id===path.split('/')[0]&&typeof j.remote_id==='string'&&/^[0-9_]{1,100}$/.test(j.remote_id)&&validDate(j.published_at)<cutoff&&validDate(j.updated_at)<cutoff&&(j.render_until===null||validDate(j.render_until)<now));
  });
 }
+
+/** Only remove superseded paths that still pass the database receipt gate. */
+export function supersededStoryCleanup(paths:string[],rechecked:string[],jobs:ConfirmedStoryReference[]):string[]{
+ const confirmed=new Set(rechecked);
+ const referenced=new Set(jobs.map(j=>j.asset_path));
+ return [...new Set(paths)].filter(p=>confirmed.has(p)&&!referenced.has(p));
+}
