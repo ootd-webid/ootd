@@ -36,6 +36,22 @@ async function page(url:string):Promise<PageCheck>{
 async function parallel<T,R>(values:T[],run:(v:T)=>Promise<R>,limit=4){const out:R[]=[];let i=0;await Promise.all(Array.from({length:Math.min(limit,values.length)},async()=>{for(;;){const j=i++;if(j>=values.length)return;out[j]=await run(values[j]);}}));return out;}
 const date=(offset:number)=>new Date(Date.now()+offset*86400000).toISOString().slice(0,10);
 const base64=(s:string)=>Buffer.from(s).toString('base64url');
+const readonlyScope='https://www.googleapis.com/auth/webmasters.readonly';
+export async function refreshSearchToken(secret:string, request:typeof fetch=fetch):Promise<string>{
+ const {client_id,client_secret,refresh_token}=JSON.parse(secret);
+ if(typeof client_id!=='string'||!client_id.endsWith('.apps.googleusercontent.com')||
+    typeof client_secret!=='string'||!client_secret||typeof refresh_token!=='string'||!refresh_token)
+   throw Error('google_config');
+ const response=await request('https://oauth2.googleapis.com/token',{
+   method:'POST',redirect:'error',signal:timeout(),
+   body:new URLSearchParams({client_id,client_secret,refresh_token,grant_type:'refresh_token'})
+ });
+ if(!response.ok)throw Error('google_auth');
+ const token=await response.json();
+ if(token.scope!==readonlyScope||token.token_type!=='Bearer'||typeof token.access_token!=='string'||!token.access_token)
+   throw Error('google_scope');
+ return token.access_token;
+}
 async function googleToken(secret:string){
  const sa=JSON.parse(secret);if(typeof sa.client_email!=='string'||typeof sa.private_key!=='string')throw Error('google_config');
  const now=Math.floor(Date.now()/1000),unsigned=base64(JSON.stringify({alg:'RS256',typ:'JWT'}))+'.'+base64(JSON.stringify({iss:sa.client_email,scope:'https://www.googleapis.com/auth/webmasters.readonly',aud:'https://oauth2.googleapis.com/token',iat:now,exp:now+3600}));
@@ -45,10 +61,11 @@ async function googleToken(secret:string){
 }
 async function googleReport(urls:string[]):Promise<SeoReport['google']>{
  const start=date(-32),end=date(-3),g:SeoReport['google']={state:'not_connected',start,end,totals:null,queries:[],daily:[],inspection:[]};
- const secret=process.env.GSC_SERVICE_ACCOUNT_JSON;if(!secret)return g;
+ const oauth=process.env.GSC_OAUTH_JSON;
+ const secret=oauth||process.env.GSC_SERVICE_ACCOUNT_JSON;if(!secret)return g;
  g.state='unavailable';
  try{
-  const token=await googleToken(secret);const property=process.env.GSC_PROPERTY||site+'/';if(![site+'/','sc-domain:ootd.web.id'].includes(property))throw Error('property');
+  const token=oauth?await refreshSearchToken(oauth):await googleToken(secret);const property=process.env.GSC_PROPERTY||site+'/';if(![site+'/','sc-domain:ootd.web.id'].includes(property))throw Error('property');
   const post=async(url:string,body:unknown)=>{const r=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:timeout()});if(!r.ok){await r.body?.cancel();throw Error('google_http_'+r.status);}return await r.json();};
   const analytics='https://www.googleapis.com/webmasters/v3/sites/'+encodeURIComponent(property)+'/searchAnalytics/query';
   const query=(dimensions:string[],rowLimit:number)=>post(analytics,{startDate:start,endDate:end,type:'web',dataState:'final',dimensions,rowLimit});
