@@ -95,7 +95,7 @@ test('native fetch wrapper keeps the Workers receiver and accepts string URLs',a
 });
 test('sitemap retries transient upstream failures, caches only successful public XML and fails closed',async()=>{
  let calls=0,stored:Response|undefined;
- const fetcher:typeof fetch=async(input,init)=>{calls++;assert.equal(typeof input,'string');const url=new URL(String(input));if(calls===1){assert.equal(url.searchParams.get('select'),'slug,product_images(id,position)');assert.equal(url.searchParams.get('status'),'in.(active,soldout)');}else{assert.ok(url.pathname.endsWith('/seo/sitemap'));assert.equal(url.searchParams.get('offset'),'0');}assert.ok(new Headers(init?.headers).get('apikey')?.startsWith('sb_publishable_'));if(calls===1)return new Response(null,{status:503});return Response.json([{slug:'valid-product'},{slug:'<bad>'},{slug:'valid-product'}]);};
+ const fetcher:typeof fetch=async(input,init)=>{calls++;assert.equal(typeof input,'string');const url=new URL(String(input));if(calls===1){assert.equal(url.searchParams.get('select'),'slug,product_images(id,position),categories!inner(slug,is_visible)');assert.equal(url.searchParams.get('status'),'in.(active,soldout)');}else{assert.ok(url.pathname.endsWith('/seo/sitemap'));assert.equal(url.searchParams.get('offset'),'0');}assert.ok(new Headers(init?.headers).get('apikey')?.startsWith('sb_publishable_'));if(calls===1)return new Response(null,{status:503});return Response.json([{slug:'valid-product'},{slug:'<bad>'},{slug:'valid-product'}]);};
  const cache={match:async()=>stored?.clone(),put:async(_key:RequestInfo|URL,res:Response)=>{stored=res.clone();}};
  const map=await sitemap(fetcher,cache);assert.equal(map.status,200);assert.equal(calls,2);const xml=await map.text();assert.equal(xml.split('produk=valid-product').length,2);assert.ok(!xml.includes('<bad>'));
  assert.equal((await sitemap(fetcher,cache)).status,200);assert.equal(calls,2);
@@ -121,3 +121,8 @@ test('legacy public links use only canonical same-site query routes',async()=>{
 });
 
 test('OAuth callback is a private Studio-only no-store/no-referrer shell',async()=>{const r=await worker.fetch(new Request('https://studio.ootd.web.id/integrasi/oauth/callback?code=fixture&state=fixture'),env);assert.equal(r.status,200);assert.equal(requests.at(-1),'/admin/index.html');assert.equal(r.headers.get('referrer-policy'),'no-referrer');assert.equal(r.headers.get('cache-control'),'no-store, no-transform');assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');assert.equal((await worker.fetch(new Request('https://ootd.web.id/integrasi/oauth/callback?code=fixture'),env)).status,404);});
+
+test('legacy index.html redirects to the same canonical query route',async()=>{
+ const r=await worker.fetch(new Request('https://ootd.web.id/index.html?produk=baju&src=wa'),{ASSETS:{fetch:async()=>{throw Error('no asset lookup');}}});
+ assert.equal(r.status,301);assert.equal(r.headers.get('location'),'https://ootd.web.id/?produk=baju&src=wa');
+});

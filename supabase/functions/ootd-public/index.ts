@@ -17,11 +17,11 @@ const backend:Backend={
  async product(slug){const {data,error}=await anon.from('products').select('affiliate_url,marketplace,marketplace_links').eq('slug',slug).eq('status','active').maybeSingle();if(error)throw error;return data;},
  async seo(offset,slug){
   if(slug){const {data,error}=await anon.from('products').select('slug,name,note,product_images(id,position)').eq('slug',slug).in('status',['active','soldout']).limit(1);if(error)throw error;return data;}
-  const {data,error}=await anon.from('products').select('slug').in('status',['active','soldout']).order('slug').range(offset,offset+499);if(error)throw error;return data;
+  const {data,error}=await anon.from('products').select('slug,product_images(id,position),categories!inner(slug,is_visible)').eq('categories.is_visible',true).in('status',['active','soldout']).order('slug').range(offset,offset+499);if(error)throw error;return data as unknown as Awaited<ReturnType<NonNullable<Backend['seo']>>>;
  },
  async journal(mode,offset,slug){
   const columns='id,slug,title,excerpt,topic,product_ids,published_at,updated_at,ootd_journal_audio_jobs(state,duration_seconds,article_revision)';
-  const q=anon.from('ootd_journal_articles').select(mode==='sitemap'?'slug':mode==='article'?columns+',body':columns).eq('status','published').lte('published_at',new Date().toISOString());
+  const q=anon.from('ootd_journal_articles').select(mode==='sitemap'?'slug,published_at,updated_at':mode==='article'?columns+',body':columns).eq('status','published').lte('published_at',new Date().toISOString());
   const {data,error}=mode==='article'?await q.eq('slug',slug!).limit(1):mode==='sitemap'?await q.order('slug').range(offset,offset+499):await q.order('published_at',{ascending:false}).order('id').range(offset,offset+18);
   if(error)throw Error('journal_read');return data as unknown as Awaited<ReturnType<NonNullable<Backend['journal']>>>;
  },

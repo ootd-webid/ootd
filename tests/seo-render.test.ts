@@ -172,3 +172,17 @@ test('the same catalog title reaches the card, detail, seed, and product metadat
  assert.match(html,/"@type":"Product"[^}]*"name":"Kemeja Koko Embos"/);
  assert.doesNotMatch(html,/Judul Marketplace/);
 });
+
+test('canonical output removes conflicting preview metadata while keeping site verification',async()=>{
+ const source=new Response('<html><head><title>Preview</title><meta content="noindex" name="googlebot"><meta name="robots" content="noindex"><link href="https://preview.invalid/" rel="canonical"><meta name="description" content="Old"><meta name="google-site-verification" content="verification-fixture"></head><body><div id="root"></div></body></html>');
+ const r=await publicMetadata(source,url('?produk=baju-koko&src=wa'),'GET',undefined,async()=>data);const html=await r.text();
+ assert.equal(r.status,200);assert.equal((html.match(/rel="canonical"/g)||[]).length,1);assert.equal((html.match(/name="robots"/g)||[]).length,1);assert.equal((html.match(/name="description"/g)||[]).length,1);
+ assert.doesNotMatch(html,/noindex|preview\.invalid|name="googlebot"/);assert.match(html,/name="google-site-verification"/);
+});
+test('missing information prerender is a temporary failure, not an indexable empty page',async()=>{
+ for(const method of ['GET','HEAD']){const r=await publicMetadata(shell(),url('?halaman=kontak'),method,undefined,undefined,async()=>null);assert.equal(r.status,503);assert.equal(r.headers.get('Retry-After'),'300');assert.equal(r.headers.get('X-Robots-Tag'),null);}
+});
+test('catalog sitemap fallback retains public category and image coverage',async()=>{
+ let calls=0;const r=await sitemap(async()=>++calls===1?new Response(null,{status:503}):Response.json([{slug:'baju-koko',categories:{slug:'busana-muslim',is_visible:true},product_images:[{id,position:0}]}]));
+ const xml=await r.text();assert.equal(r.status,200);assert.equal(calls,2);assert.match(xml,/kategori=busana-muslim/);assert.ok(xml.includes('/thumb/'+id));
+});
