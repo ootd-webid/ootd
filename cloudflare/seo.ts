@@ -86,7 +86,7 @@ export async function publicMetadata(response:Response,u:URL,method:string,fetch
   if(Object.hasOwn(info,page)){
    t=info[page]+' | OOTD';canonical=site+'/?halaman='+page;
    d=infoDescriptions[page];
-   if(method!=='HEAD'&&loadInfo){try{infoHtml=await loadInfo(page);}catch{/* Client route remains available. */}}
+   if(loadInfo){try{infoHtml=await loadInfo(page);if(!infoHtml)status=503;}catch{status=503;}}
   }else{index=false;status=404;}
  }
  else if([...u.searchParams.keys()].some(k=>!attribution.includes(k)))index=false;
@@ -95,7 +95,12 @@ export async function publicMetadata(response:Response,u:URL,method:string,fetch
  const headers=new Headers(response.headers);headers.delete('Content-Length');headers.delete('Content-Encoding');headers.delete('ETag');if(!index)headers.set('X-Robots-Tag','noindex, follow');else headers.delete('X-Robots-Tag');if(status===503){headers.set('X-OOTD-Metadata-Status','unavailable');headers.set('Retry-After','300');}
  if(method==='HEAD')return new Response(null,{status,headers});
  const markup='<title>'+esc(t)+'</title><meta name="description" content="'+esc(d)+'"><meta name="robots" content="'+(index?'index,follow':'noindex,follow')+'"><link rel="canonical" href="'+esc(canonical)+'"><meta property="og:type" content="website"><meta property="og:site_name" content="'+esc(brandSiteName)+'"><meta property="og:title" content="'+esc(t)+'"><meta property="og:description" content="'+esc(d)+'"><meta property="og:url" content="'+esc(canonical)+'"><meta property="og:image" content="'+esc(image)+'"><meta name="twitter:card" content="'+(image.endsWith('/brand-social.png')||(rendered&&slug&&rendered.status===200)?'summary_large_image':'summary')+'">'+(rendered?.schema?'<script type="application/ld+json">'+rendered.schema+'</script>':plainHome&&index?'<script type="application/ld+json">'+brandIdentitySchema()+'</script>':'');
- let html=(await response.text()).replace(/<title>[^<]*<\/title>/i,'').replace(/<meta name="robots" content="[^"]*">/i,'').replace('</head>',()=>markup+'</head>');
+ // Strip only controlled SEO tags in the head, retaining verification, PWA and analytics.
+ let html=(await response.text()).replace(/<head\b[^>]*>[\s\S]*?<\/head>/i,head=>head
+  .replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi,'')
+  .replace(/<link\b[^>]*>/gi,tag=>/\brel\s*=\s*(?:"canonical"|'canonical'|canonical(?=\s|\/?>))/i.test(tag)?'':tag)
+  .replace(/<meta\b[^>]*>/gi,tag=>/\b(?:name|property)\s*=\s*(?:"(?:description|robots|googlebot|og:[^"]+|twitter:[^"]+)"|'(?:description|robots|googlebot|og:[^']+|twitter:[^']+)'|(?:description|robots|googlebot|og:[^\s>]+|twitter:[^\s>]+)(?=\s|\/?>))/i.test(tag)?'':tag)
+  .replace(/<\/head>/i,()=>markup+'</head>'));
  if(rendered){const body=rendered.body,seed=rendered.seed?'<script id="ootd-initial-catalog" type="application/json">'+jsonScript(rendered.seed)+'</script>':'';html=html.replace('<div id="root"></div>',()=>'<div id="root">'+body+'</div>'+seed);}
  if(infoHtml)html=html.replace('<div id="root"></div>',()=>'<div id="root">'+infoHtml+'</div>');
  return new Response(html,{status,headers});
