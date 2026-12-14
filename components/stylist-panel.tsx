@@ -1,5 +1,6 @@
 'use client';
-import {useState,useMemo} from 'react';
+import {useState,useMemo,lazy,Suspense} from 'react';
+const OutfitPanel=lazy(()=>import('./outfit-panel'));
 import type {Product} from '../lib/catalog-types';
 import {productHref} from '../lib/site-paths';
 import {Photo,currency} from './product-photo';
@@ -10,7 +11,7 @@ type Category={id:string;name:string};
 const unknown='Belum tersedia';
 const price=(p:Product)=>Number.isSafeInteger(p.price)&&p.price>0?currency(p.price):unknown;
 export default function StylistPanel({products,categories,saved,initialId='',mode='stylist'}:{products:Product[];categories:Category[];saved:string[];initialId?:string;mode?:'stylist'|'compare'}){
- const [tab,setTab]=useState(mode),[prefs,setPrefs]=useState<StylistPrefs>(readStylist),[submitted,setSubmitted]=useState<StylistPrefs|null>(null),[ids,setIds]=useState<string[]>(initialId?[initialId]:[]),[candidate,setCandidate]=useState(''),[notice,setNotice]=useState('');
+ const [tab,setTab]=useState<'stylist'|'compare'|'outfit'>(mode),[prefs,setPrefs]=useState<StylistPrefs>(readStylist),[submitted,setSubmitted]=useState<StylistPrefs|null>(null),[ids,setIds]=useState<string[]>(initialId?[initialId]:[]),[candidate,setCandidate]=useState(''),[notice,setNotice]=useState('');
  const colors=useMemo(()=>[...new Set(products.filter(p=>p.status==='active').flatMap(p=>p.colors??[]))].sort((a,b)=>a.localeCompare(b,'id')), [products]);
  const update=(patch:Partial<StylistPrefs>)=>{setPrefs(p=>({...p,...patch}));setSubmitted(null);setNotice('');};
  const results=useMemo(()=>submitted?stylistMatches(products,submitted,saved):null,[products,submitted,saved]);
@@ -20,9 +21,9 @@ export default function StylistPanel({products,categories,saved,initialId='',mod
  const add=(id:string)=>{if(!id)return;if(!ids.includes(id)&&ids.length>=3){setNotice('Maksimal tiga produk. Hapus satu pilihan terlebih dahulu.');return;}setIds(old=>toggleComparison(old,id));setNotice('');};
  const resultList=(items:Product[],reason:string)=><ul className="stylist-results">{items.map(p=><li key={p.id}><Photo p={p} small/><div><a href={productHref(p.slug)}>{p.name}</a><strong>{price(p)}</strong><small>{reason}</small></div><button className="chip" type="button" aria-pressed={ids.includes(p.id)} aria-label={(ids.includes(p.id)?'Hapus dari perbandingan ':'Bandingkan ')+p.name} onClick={()=>add(p.id)}>{ids.includes(p.id)?'✓':'+'}</button></li>)}</ul>;
  return <div className="stylist-panel">
- <div className="stylist-tabs chips" role="group" aria-label="Eksplorasi gaya"><button className="chip" type="button" aria-pressed={tab==='stylist'} onClick={()=>setTab('stylist')}>Stylist</button><button className="chip" type="button" aria-pressed={tab==='compare'} onClick={()=>setTab('compare')}>Bandingkan ({ids.length}/3)</button></div>
+ <div className="stylist-tabs chips" role="group" aria-label="Eksplorasi gaya"><button className="chip" type="button" aria-pressed={tab==='stylist'} onClick={()=>setTab('stylist')}>Stylist</button><button className="chip" type="button" aria-pressed={tab==='compare'} onClick={()=>setTab('compare')}>Bandingkan ({ids.length}/3)</button><button className="chip" type="button" aria-pressed={tab==='outfit'} onClick={()=>setTab('outfit')}>Outfit</button></div>
  {notice&&<p role="status">{notice}</p>}
- {tab==='stylist'?<>
+ {tab==='outfit'?<Suspense fallback={<p role="status">Memuat outfit…</p>}><OutfitPanel products={products} categories={categories} saved={saved}/></Suspense>:tab==='stylist'?<>
  <p>Temukan pilihan sesuai kebutuhanmu. Gunakan data katalog yang tersedia.</p>
  <form className="stylist-form" onSubmit={e=>{e.preventDefault();if(parseFinderBudget(prefs.budget)===undefined){setNotice('Masukkan anggaran rupiah yang valid.');return;}setSubmitted({...prefs});setNotice('');}}>
  <label>Acara<select value={prefs.occasion} onChange={e=>update({occasion:e.target.value})}><option value="">Semua acara</option>{occasions.map(v=><option key={v}>{v}</option>)}</select></label>

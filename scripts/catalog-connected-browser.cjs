@@ -391,6 +391,28 @@ async function verifyFirstPaint(browser){
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ootd-stylist-preferences-v1')).budget),'100000');
  await stylist.getByRole('button',{name:'Reset preferensi',exact:true}).click();
  assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-stylist-preferences-v1')),null);
+ await stylist.getByRole('button',{name:'Outfit',exact:true}).click();
+ await stylist.getByRole('button',{name:'Mix & Match',exact:true}).waitFor();
+ await stylist.getByLabel('Anggaran set (Rp)',{exact:true}).fill('100000');
+ await stylist.getByRole('button',{name:'Acak ulang',exact:true}).click();
+ // Playwright's inner "has" locator is evaluated relative to each slot, not the dialog.
+ const core=stylist.locator('.outfit-slot').filter({has:page.getByRole('heading',{name:'Pakaian inti',exact:true})});
+ await core.getByRole('heading',{name:'Pakaian inti',exact:true}).waitFor();
+ await core.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
+ await core.getByRole('button',{name:'Kunci Pakaian inti',exact:true}).click();
+ await stylist.getByRole('button',{name:'Acak ulang',exact:true}).click();
+ await core.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
+ await stylist.getByLabel('Nama set',{exact:true}).fill('Set Uji P2');
+ await stylist.getByRole('button',{name:'Simpan set',exact:true}).click();
+ assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('ootd-collections-v1')||'[]').some(c=>c.name==='Set Uji P2')));
+ await stylist.getByRole('button',{name:'Wardrobe',exact:true}).click();
+ await stylist.getByRole('button',{name:'Set Uji P2',exact:true}).click();
+ await stylist.getByRole('button',{name:'Hapus koleksi',exact:true}).click();
+ await stylist.getByRole('button',{name:'Style Swipe',exact:true}).click();
+ await stylist.getByRole('button',{name:'Suka',exact:true}).click();
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ootd-style-swipe-v1')).liked.length),1);
+ await stylist.getByRole('button',{name:'Reset swipe',exact:true}).click();
+ assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-style-swipe-v1')),null);
  await stylist.getByRole('button',{name:'Tutup eksplorasi'}).click();
  await page.locator('.catalog-filter').getByRole('button',{name:'Tutup filter',exact:true}).click();
  // The default newest-first order puts Celana Uji ahead of Baju Uji.
