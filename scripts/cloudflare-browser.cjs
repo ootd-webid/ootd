@@ -55,9 +55,16 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   await searchPage.locator('form[data-enhanced=true]').waitFor();
   assert.equal(await searchPage.locator('input[type=file]').count(),0);
   assert.equal(await searchPage.getByRole('button',{name:'Cari lewat foto'}).count(),0);
+  // Explicit category, variant and budget constraints stay local. The separate
+  // unconstrained description query must still exercise the semantic endpoint.
   await textInput.fill('abaya hitam');await textInput.press('Enter');
+  assert.equal(await textInput.inputValue(),'abaya hitam');
+  await textInput.fill('gamis kondangan di bawah Rp150 ribu');await textInput.press('Enter');
+  assert.equal(await textInput.inputValue(),'gamis kondangan di bawah Rp150 ribu');
+  assert.equal(await searchPage.getByText('Hasil pencarian berdasarkan deskripsi.',{exact:true}).count(),0);
+  await textInput.fill('inspirasi elegan');await textInput.press('Enter');
   await searchPage.getByText('Hasil pencarian berdasarkan deskripsi.',{exact:true}).waitFor();
-  assert.deepEqual(requests,[{query:'abaya hitam'}]);
+  assert.deepEqual(requests,[{query:'inspirasi elegan'}]);
  }finally{await searchPage.close();}
 
  // Exercise a real MediaRecorder WebM export, which can report Infinity duration.
