@@ -39,7 +39,7 @@ export function dailyEdit(products:Product[],prefs:StylistPrefs,saved:readonly s
  return {day,title:'Pilihan katalog hari ini',items:base.slice(0,4)};
 }
 const garmentTypes=['gamis','abaya','mukena','koko','sarung','peci','pashmina','bergo','hijab','jilbab','blouse','blus','celana','rok','polo','tas','dress'];
-function typeOf(p:Product){const name=p.name.toLocaleLowerCase('id').match(/[\p{L}\p{N}]+/gu)??[];return garmentTypes.find(t=>name.includes(t))??'';}
+function typeOf(p:Product){const name:string[]=p.name.toLocaleLowerCase('id').match(/[\p{L}\p{N}]+/gu)??[];return garmentTypes.find(t=>name.includes(t))??'';}
 export function cheaperAlternatives(current:Product,products:Product[]){
  if(!Number.isSafeInteger(current.price)||current.price<=0)return [];
  const kind=typeOf(current);
