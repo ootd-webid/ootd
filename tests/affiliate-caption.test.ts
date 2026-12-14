@@ -29,3 +29,13 @@ test('public copy and comment banks exclude commercial hashtags, including commi
  assert.equal(r.text,'#GamisBrokat');
  assert.equal(publicCopyCaption('Gamis brokat.\n\n#Gamis #KomisiShopee #CommissionRate #afiliasi'),'Gamis brokat.\n\n#Gamis');
 });
+
+test('editorial copy rejects accidental advertising labels; topical tags exclude metadata',()=>{
+ for(const label of ['Iklan','Konten sponsor','Paid partnership','Advertisement','Komisi']){
+  assert.throws(()=>formatCaption('facebook',{caption:label+' — Gamis motif bunga.',hashtags:[]},required));
+ }
+ const r=formatCaption('comment',{hashtags:['#IklanFashion','#Sponsored','#PaidPartnership','#ad','#GamisBrokat']},required);
+ assert.equal(r.text,'#GamisBrokat');
+ const valid=formatCaption('facebook',{caption:'Gamis motif bunga.',hashtags:[]},required);
+ assert.match(valid.text,/#afiliasi$/);
+});

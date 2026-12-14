@@ -59,10 +59,13 @@ const affiliateTag=/#afiliasi(?![\p{L}\p{N}_])/iu;
 // A text label does not replace native paid-partnership settings where required.
 const affiliateLabel='Iklan';
 const commercialTag=(tag:string)=>/afiliasi|affiliate|komisi/i.test(tag);
+// Topical comments must not contain redundant ad labels. Do not use this
+// filter to remove a required disclosure from the actual outgoing caption.
+const nonTopicalTag=(tag:string)=>commercialTag(tag)||/commission|iklan|sponsor|paid_?partnership|paid_?promotion/i.test(tag)||/^#(?:ad|ads|advertisement)$/i.test(tag);
 function cleanPromotionText(body:string){return body.replace(/(?:^|\n)\s*(?:Saya dapat menerima komisi\.|Iklan)\s*(?=\n|$)/gi,'').replace(/#[\p{L}\p{N}_]+/gu,tag=>commercialTag(tag)?'':tag).replace(/\b(?:afiliasi|affiliate)\b/giu,'').replace(/[ \t]+$/gm,'').trim();}
 export function metaCommentTags(caption:string,commentHashtags:readonly string[]=[]){
  const used=new Set((caption.match(/#[\p{L}\p{N}_]+/gu)??[]).filter(tag=>!commercialTag(tag)).map(tag=>tag.toLowerCase()));
- const unique=new Map(commentHashtags.filter(tag=>typeof tag==='string'&&/^#[\p{L}\p{N}_]{1,50}$/u.test(tag)&&!commercialTag(tag)&&!used.has(tag.toLowerCase())).map(tag=>[tag.toLowerCase(),tag]));
+ const unique=new Map(commentHashtags.filter(tag=>typeof tag==='string'&&/^#[\p{L}\p{N}_]{1,50}$/u.test(tag)&&!nonTopicalTag(tag)&&!used.has(tag.toLowerCase())).map(tag=>[tag.toLowerCase(),tag]));
  return [...unique.values()].slice(0,Math.max(0,5-used.size)).join(' ');
 }
 // Each public side effect has its own durable receipt. Never replay an ambiguous send.
@@ -83,7 +86,7 @@ export function publicationComments(q:PublishDraft):{link:string;hashtags:string
  if(instagramProductPhoto(q))return {link:'Cek link di bio.',hashtags:''};
  const tags=q.editorial===true?facebookNarrativeHashtags(q.caption):[...metaCommentTags(q.caption,q.comment_hashtags??[]).split(' ').filter(Boolean)];
  const fallback=(q.caption.match(/#[\p{L}\p{N}_]{1,50}/gu)??[]).filter(tag=>!commercialTag(tag));
- const hashtags=(tags.length?tags:fallback.length?fallback:facebookNarrativeHashtags(q.caption)).filter(tag=>!commercialTag(tag));
+ const hashtags=(tags.length?tags:fallback.length?fallback:facebookNarrativeHashtags(q.caption)).filter(tag=>!nonTopicalTag(tag));
  const link=q.platform==='facebook_reels'&&/^https:\/\/\S+$/i.test(q.affiliate_url)?'Klik link di bawah 👇\n'+q.affiliate_url:'';
  return {link,hashtags:[...new Map(hashtags.map(tag=>[tag.toLowerCase(),tag])).values()].slice(0,5).join(' ')};
 }

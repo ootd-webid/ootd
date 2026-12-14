@@ -26,11 +26,16 @@ export function repeatedContent(candidate:string,recent:unknown):boolean{
 export function containsUnsupportedPromotion(value:string):boolean{
  return /\b(?:dijamin viral|pasti viral|terlaris|termurah|best seller|100% original|gratis ongkir|stok terbatas|diskon\s*\d|auto checkout)\b/i.test(value);
 }
+// Detect stray marketing metadata in generated editorial prose, not in the
+// separate disclosure channel or a verified published receipt.
+export function containsCommercialBoilerplate(value:string):boolean{
+ return /\b(?:afiliasi|affiliate|komisi|commission|iklan|sponsor(?:ed)?|advertisement|paid\s+(?:partnership|promotion))\b/iu.test(value);
+}
 // Reject characteristic report-like copy without penalizing legitimate catalog facts.
 export function brandVoiceIssues(value:string):string[]{
  const body=value.split(/\n\s*#afiliasi\b/i)[0].replace(/#[\p{L}\p{N}_]+/gu,'').trim();
  const issues:string[]=[];
- if(/\b(?:afiliasi|affiliate|komisi)\b/i.test(body))issues.push('commercial_boilerplate');
+ if(containsCommercialBoilerplate(body))issues.push('commercial_boilerplate');
  if(/^(?:memilih\s+.{1,60}\s+untuk agenda|aku suka ide\b|saat (?:merencanakan|memilih|menentukan)\b|produk ini merupakan\b)/i.test(body))issues.push('robotic_opening');
  if(/\b(?:disebut sebagai pilihan|menjadi pertimbangan|dapat menjadi pertimbangan|agenda mendatang|sesuai kebutuhan|berdasarkan (?:data|informasi)|cek detail produknya (?:sebelum|untuk melihat)|sebelum menentukan pilihan|rencana padu padan(?:mu)?|memberi aksen|memberikan kesan elegan|tampilan tetap seimbang|potongannya yang berbentuk|koleksi pakaian yang lebih fungsional)\b/i.test(body))issues.push('report_language');
   if(/\b(?:tercatat|katalog menyebut|dalam keterangan produk|belanja terencana|rencanakan belanja|rencana 12\.12|sebelum belanja 12\.12|untuk 12\.12|buat rencana 12\.12|pertimbangkan dulu apakah|alasan untuk mengecek detail|lemari pun tetap adem)\b/i.test(body))issues.push('editorial_report_or_forced_season');
