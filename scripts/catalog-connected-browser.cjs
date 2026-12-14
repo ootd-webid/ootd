@@ -395,7 +395,9 @@ async function verifyFirstPaint(browser){
  await stylist.getByRole('button',{name:'Mix & Match',exact:true}).waitFor();
  await stylist.getByLabel('Anggaran set (Rp)',{exact:true}).fill('100000');
  await stylist.getByRole('button',{name:'Acak ulang',exact:true}).click();
- const core=stylist.locator('.outfit-slot').filter({has:stylist.getByRole('heading',{name:'Pakaian inti',exact:true})});
+ // Playwright's inner "has" locator is evaluated relative to each slot, not the dialog.
+ const core=stylist.locator('.outfit-slot').filter({has:page.getByRole('heading',{name:'Pakaian inti',exact:true})});
+ await core.getByRole('heading',{name:'Pakaian inti',exact:true}).waitFor();
  await core.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
  await core.getByRole('button',{name:'Kunci Pakaian inti',exact:true}).click();
  await stylist.getByRole('button',{name:'Acak ulang',exact:true}).click();
