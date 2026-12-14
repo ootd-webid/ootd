@@ -11,6 +11,22 @@ export type Prepared={receiptId?:string;send:()=>Promise<{state:'published'|'sub
 export class PublishProblem extends Error {
  constructor(public code:string,public retryable=false){super(code);}
 }
+// Diagnostics contain only allowlisted route categories, numeric provider
+// codes and a classified error category. Never emit raw URLs, IDs or messages.
+export function metaErrorDiagnostic(method:string,path:string,status:number,payload:unknown){
+ const route=/^[0-9_]+\/(media|media_publish|video_reels|photos|feed|comments)$/.exec(path)?.[1]??(/^[0-9_]+$/.test(path)?'object_read':'other');
+ const e=payload&&typeof payload==='object'&&!Array.isArray(payload)?payload as Record<string,unknown>:{};
+ const numeric=(x:unknown)=>typeof x==='number'&&Number.isSafeInteger(x)&&x>0&&x<100000000?x:null;
+ const message=typeof e.message==='string'?e.message.slice(0,2048):'';
+ const category=/rate limit|too many|quota/i.test(message)?'rate_limit':/permission|not authorized|access denied/i.test(message)?'permission':
+  /expired/i.test(message)?'expired':/download|fetch|could not access|not accessible/i.test(message)?'media_fetch':
+  /aspect ratio|codec|format|resolution|unsupported media|file size/i.test(message)?'media_validation':
+  /not ready|processing/i.test(message)?'processing':/temporar|try again|unknown error|internal error/i.test(message)?'temporary_or_internal':'unclassified';
+ return {method:method==='GET'?'GET':method==='POST'?'POST':'other',route,http_status:Number.isInteger(status)&&status>=100&&status<=599?status:null,meta_code:numeric(e.code),meta_subcode:numeric(e.error_subcode),transient:typeof e.is_transient==='boolean'?e.is_transient:null,category};
+}
+export function publicationFailureOutcome(error:unknown,publicSendStarted:boolean):'uncertain'|'retry'|'failed'{
+ return publicSendStarted?'uncertain':error instanceof PublishProblem&&error.retryable?'retry':'failed';
+}
 // Signed-media HEAD is reversible; never classify transport failures as permanent.
 export async function inspectMedia(url:string,fetcher:typeof fetch=fetch):Promise<{mime:string;size:number}>{
  let response:Response;

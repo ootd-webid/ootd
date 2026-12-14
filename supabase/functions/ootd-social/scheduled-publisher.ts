@@ -1,6 +1,6 @@
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {copyPublishedStory} from './story-copy.ts';
-import {inspectMedia,publicationComments,prepareMeta,facebookReelState,PublishProblem,type MetaTransport,type MediaAsset,type PublishDraft,type ContainerCheckpoint} from './meta-publisher.ts';
+import {inspectMedia,publicationComments,prepareMeta,facebookReelState,PublishProblem,metaErrorDiagnostic,publicationFailureOutcome,type MetaTransport,type MediaAsset,type PublishDraft,type ContainerCheckpoint} from './meta-publisher.ts';
 
 type Credentials={token:string;appSecret:string};
 type VerifiedCredentials=Credentials&{scopes:string[]};
@@ -19,7 +19,7 @@ export function transport(graphRoot:string,token:string):MetaTransport{
    let detail:any;try{detail=(await r.json()).error;}catch{/* non-JSON response */}
    const numeric=(x:unknown)=>typeof x==='number'&&Number.isSafeInteger(x)&&x>0&&x<100000000?String(x):'';
    const code=numeric(detail?.code),sub=numeric(detail?.error_subcode);
-   if(code)console.warn('Meta API failure:',r.status,code,sub);
+   console.warn(JSON.stringify({event:'meta_api_failure',...metaErrorDiagnostic(method,path,r.status,detail)}));
    throw new PublishProblem('meta_http_'+r.status+(code?'_'+code:'')+(sub?'_'+sub:''),r.status===429||r.status>=500);
   }
   try{return await r.json();}catch{throw new PublishProblem('meta_response_invalid',true);}
@@ -133,12 +133,14 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
  let publicSendStarted=false;
  let completed=false;
  let storyEligible=false;
+ let phase:'credentials'|'poll'|'media'|'checkpoint'|'prepare'|'begin'|'send'|'finish'='credentials';
  try{
   const saved=await db.rpc('ootd_social_read_secret');
   if(saved.error||!saved.data?.value)throw new PublishProblem('connection_unavailable');
   const credentials=await verify(JSON.parse(saved.data.value));
   const t=transport(graphRoot,credentials.token);
   if(q.mode==='poll'){
+   phase='poll';
    if(!safeId(q.remote_id))throw new PublishProblem('invalid_meta_id');
    const state=facebookReelState(await t.get(q.remote_id,{fields:'status'}));
    await finish(state,q.remote_id,state==='failed'?'facebook_video_rejected':null);
@@ -159,6 +161,7 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
   const editorial=q.editorial===true&&q.platform==='facebook_text'&&q.content_kind==='text'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===0;
   const photoEditorial=q.editorial===true&&['instagram_feed','facebook_feed'].includes(q.platform)&&q.content_kind==='photo'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===1&&(q.media_paths[0]===q.queue_id+'.jpg'||(typeof q.media_paths[0]==='string'&&q.media_paths[0].startsWith(q.queue_id+'/')&&/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.jpg$/.test(q.media_paths[0])));
   if(q.editorial&&!editorial&&!photoEditorial)throw new PublishProblem('invalid_editorial_payload');
+  phase='media';
   let media:MediaAsset[];
   if(photoEditorial){
    const editorialPath=q.media_paths?.[0];
@@ -169,6 +172,7 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
    if(mime!=='image/jpeg')throw new PublishProblem('media_mime_mismatch');
    media=[{url:signed.data.signedUrl,type:'photo'}];
   }else media=editorial?[]:await assets(db,q);
+  phase='checkpoint';
   let checkpoint:ContainerCheckpoint|undefined;
   if(q.platform.startsWith('instagram_')){
    const assetPath=media.map(asset=>new URL(asset.url).pathname).join(',');
@@ -191,17 +195,21 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
    checkpoint={container:existing??undefined,children,save:container=>persist({instagram_container_id:container}),
     saveChildren:ids=>persist({instagram_container_children:ids})};
   }
+  phase='prepare';
   const prepared=await prepareMeta(t,page,ig,q,media,checkpoint);
   if(prepared.receiptId){
    if(q.platform!=='facebook_reels'||!safeId(prepared.receiptId))throw new PublishProblem('invalid_meta_id');
    const checkpoint=await db.from('ootd_social_publications').update({facebook_video_checkpoint:prepared.receiptId}).eq('queue_id',q.queue_id).eq('ticket',ticket).eq('state','preparing').is('remote_id',null).select('queue_id').maybeSingle();
    if(checkpoint.error||!checkpoint.data)throw new PublishProblem('facebook_checkpoint_failed',true);
   }
+  phase='begin';
   const begin=await db.rpc('ootd_social_publish_begin',{run_ticket:ticket});
   if(begin.error)throw new PublishProblem('begin_failed',true);
   if(begin.data!==true)return {processed:false};
   publicSendStarted=true;
+  phase='send';
   const sent=await prepared.send();
+  phase='finish';
   await finish(sent.state,sent.id);
   completed=true;
   storyEligible=sent.state==='published'&&!editorial;
@@ -215,8 +223,10 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
    await finish('submitted',q.remote_id??null,safeCode(e));
    return {processed:true,state:'submitted'};
   }
-  const state=publicSendStarted?'uncertain':e instanceof PublishProblem&&e.retryable?'retry':'failed';
-  await finish(state,null,safeCode(e));
+  const state=publicationFailureOutcome(e,publicSendStarted);
+  const code=safeCode(e);
+  console.warn(JSON.stringify({event:'scheduled_publication_failure',platform:['facebook_feed','facebook_text','facebook_reels','instagram_feed','instagram_reels'].includes(q.platform)?q.platform:'other',phase,outcome:state,code:/^[a-z0-9_]{1,80}$/.test(code)?code:'worker_error'}));
+  await finish(state,null,code);
   return {processed:true,state};
  }finally{
   // Publication and both comment receipts take priority. A copy failure cannot

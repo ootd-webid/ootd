@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {publicationComments,inspectMedia,PublishProblem,prepareMeta,facebookReelState,makeCaption,metaCommentTags,facebookNarrativeHashtags,type MetaTransport,type PublishDraft} from '../supabase/functions/ootd-social/meta-publisher';
+import {publicationComments,inspectMedia,PublishProblem,prepareMeta,facebookReelState,makeCaption,metaCommentTags,facebookNarrativeHashtags,metaErrorDiagnostic,publicationFailureOutcome,type MetaTransport,type PublishDraft} from '../supabase/functions/ootd-social/meta-publisher';
 
 function fixture(){
  const calls:{method:string;path:string;params:Record<string,string>}[]=[];
@@ -194,4 +194,21 @@ test('topical comments exclude redundant ad and commission tags',()=>{
  const draft={...q,caption:'Gamis warna sage. #afiliasi #Gamis',comment_hashtags:['#IklanFashion','#CommissionRate','#Sponsored','#PaidPartnership','#ad','#PaduPadan']};
  assert.equal(metaCommentTags(draft.caption,draft.comment_hashtags),'#PaduPadan');
  assert.equal(publicationComments(draft).hashtags,'#PaduPadan');
+});
+
+test('Meta diagnostics identify preparation versus public publish without retaining raw identifiers',()=>{
+ const result=metaErrorDiagnostic('POST','123456789/media',500,{code:1,error_subcode:2207001,is_transient:true,message:'Internal error https://storage.invalid/signed?token=PRIVATE',fbtrace_id:'PRIVATE',access_token:'PRIVATE'});
+ assert.deepEqual(result,{method:'POST',route:'media',http_status:500,meta_code:1,meta_subcode:2207001,transient:true,category:'temporary_or_internal'});
+ assert.doesNotMatch(JSON.stringify(result),/PRIVATE|123456789|https:/);
+ assert.equal(metaErrorDiagnostic('POST','123456789/media_publish',500,{}).route,'media_publish');
+ assert.equal(metaErrorDiagnostic('GET','123456789',400,{message:'Permission denied'}).category,'permission');
+ assert.equal(metaErrorDiagnostic('GET','https://example.invalid/?token=SECRET',400,{code:'SECRET'}).route,'other');
+ assert.equal(metaErrorDiagnostic('GET','123456789',400,{code:'1'}).meta_code,null);
+});
+test('Retryable preparation can retry, but no failure after public send can replay',()=>{
+ const e=new PublishProblem('meta_http_500_1',true);
+ assert.equal(publicationFailureOutcome(e,false),'retry');
+ assert.equal(publicationFailureOutcome(new PublishProblem('invalid_caption'),false),'failed');
+ assert.equal(publicationFailureOutcome(new Error('unknown'),false),'failed');
+ for(const failure of [e,new PublishProblem('invalid_caption'),new Error('unknown'),null])assert.equal(publicationFailureOutcome(failure,true),'uncertain');
 });
