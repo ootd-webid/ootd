@@ -189,3 +189,9 @@ test('Instagram product photos carry hashtags in the caption and one bio comment
  assert.equal(publicationComments({...draft,editorial:true}).link,'');
  assert.equal(publicationComments({...draft,platform:'instagram_reels'}).link,'');
 });
+
+test('topical comments exclude redundant ad and commission tags',()=>{
+ const draft={...q,caption:'Gamis warna sage. #afiliasi #Gamis',comment_hashtags:['#IklanFashion','#CommissionRate','#Sponsored','#PaidPartnership','#ad','#PaduPadan']};
+ assert.equal(metaCommentTags(draft.caption,draft.comment_hashtags),'#PaduPadan');
+ assert.equal(publicationComments(draft).hashtags,'#PaduPadan');
+});
