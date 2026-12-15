@@ -17,6 +17,13 @@ if(!publicHtml.split('</head>')[0].includes('<meta name="p:domain_verify" conten
 const html=await readFile(out+'/admin/index.html','utf8');
 if(html.includes('p:domain_verify'))throw Error('Pinterest domain verification must remain on the public storefront');
 if(!html.includes('/admin/assets/')||!html.includes('/admin/theme-init.js'))throw Error('Admin asset paths invalid');
+// Studio and storefront ship as one Worker release. Reuse the validated public commit marker.
+const release=publicHtml.match(/<meta name="ootd-build-revision" content="([a-f0-9]{40})">/);
+if(release){
+ if(html.includes('name="ootd-build-revision"')||!html.includes('</head>'))throw Error('Invalid Studio release metadata');
+ await writeFile(out+'/admin/index.html',html.replace('</head>',()=>release[0]+'</head>'));
+}
+
 await writeFile(out+'/robots.txt','User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\nSitemap: https://ootd.web.id/sitemap.xml\nSitemap: https://ootd.web.id/journal/sitemap.xml\n');
 execFileSync(process.execPath,['--import','tsx','scripts/build-site-info.tsx',out],{stdio:'inherit'});
 // A live fetch failure must not prevent the storefront from building.
