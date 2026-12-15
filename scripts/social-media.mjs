@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdtemp,readFile,writeFile,stat,rm} from 'node:fs/promises';
@@ -68,7 +69,7 @@ function canRemuxReel(source,video,duration,size){
  const fps=ratio[0]/ratio[1],bitrate=Number(video.bit_rate),audioRate=Number(audio?.bit_rate);
  const limit=Math.min(1400000,Math.max(350000,(Math.floor((3*1024*1024*8)/duration/1000)-128)*1000));
  return Number.isFinite(duration)&&duration>=3&&duration<=90&&size>12&&size<=3*1024*1024&&
-  streams.length===2&&video.codec_name==='h264'&&video.profile==='High'&&video.width===720&&video.height===1280&&
+  streams.length===2&&video.codec_name==='h264'&&video.profile==='High'&&video.width===1080&&video.height===1920&&
   video.pix_fmt==='yuv420p'&&video.sample_aspect_ratio==='1:1'&&video.r_frame_rate==='30/1'&&
   Number.isFinite(fps)&&Math.abs(fps-30)<=0.5&&video.has_b_frames===0&&
   Number.isFinite(bitrate)&&bitrate>0&&bitrate<=limit&&
@@ -87,7 +88,7 @@ async function verifyRendition(output,purpose,inputDuration){
   const [frameNumerator,frameDenominator]=String(ov?.avg_frame_rate??'').split('/').map(Number);
   const averageFps=frameNumerator/frameDenominator;
   if(purpose==='threads_video'&&(ov?.profile!=='High'||ov?.has_b_frames!==0||oa?.profile!=='LC'||Number(oa?.sample_rate)!==48000||oa?.channels!==2||!Number.isFinite(Number(oa?.bit_rate))||Number(oa.bit_rate)>160000))throw problem('output_invalid');
-  if(ov?.codec_name!=='h264'||ov.width!==720||ov.height!==1280||ov.pix_fmt!=='yuv420p'||ov.r_frame_rate!=='30/1'||!Number.isFinite(averageFps)||Math.abs(averageFps-30)>0.5||oa?.codec_name!=='aac'||!Number.isFinite(duration)||Math.abs(duration-inputDuration)>0.5)throw problem('output_invalid');
+  if(ov?.codec_name!=='h264'||ov.width!==1080||ov.height!==1920||ov.pix_fmt!=='yuv420p'||ov.r_frame_rate!=='30/1'||!Number.isFinite(averageFps)||Math.abs(averageFps-30)>0.5||oa?.codec_name!=='aac'||!Number.isFinite(duration)||Math.abs(duration-inputDuration)>0.5)throw problem('output_invalid');
  }
  return size;
 }
@@ -103,7 +104,7 @@ async function convert(input,output,purpose,onReuse=()=>{}){
  const common=['-nostdin','-v','error','-y','-threads','2','-filter_threads','1','-protocol_whitelist','file,pipe','-f',format,'-i',input];
  if(purpose==='feed'){
   if(!['webp','mjpeg','png'].includes(v.codec_name))throw problem('unsupported_source');
-  await command('ffmpeg',[...common,'-map','0:v:0','-frames:v','1','-vf',geometry(1080,1350),'-q:v','3','-pix_fmt','yuvj420p','-an','-map_metadata','-1',output]);
+  await command('ffmpeg',[...common,'-map','0:v:0','-frames:v','1','-vf',geometry(1080,1350),'-q:v','2','-pix_fmt','yuvj420p','-an','-map_metadata','-1',output]);
  }else if(purpose==='reels'||purpose==='threads_video'){
   const duration=await videoDuration(input,format,source,v);
   inputDuration=duration;
@@ -118,10 +119,11 @@ async function convert(input,output,purpose,onReuse=()=>{}){
    }catch{/* Any uncertainty falls through to the existing normalized encoder. */}
   }
   const audio=source.streams.some(s=>s.codec_type==='audio');
-  const audioKbps=purpose==='threads_video'?128:96;
-  const kbps=Math.min(1400,Math.max(350,Math.floor((3*1024*1024*8)/duration/1000)-128));
+  const audioKbps=128;
+  // Reserve headroom for AAC, MP4 headers and encoder variability under 12 MiB.
+  const kbps=Math.min(8000,Math.floor(10*1024*1024*8/duration/1000)-audioKbps);
   const args=[...common,...(!audio?['-f','lavfi','-i','anullsrc=channel_layout=stereo:sample_rate=48000']:[]),
-   '-map','0:v:0','-map',audio?'0:a:0':'1:a:0','-t',String(duration),'-vf',geometry(720,1280)+',fps=30',
+   '-map','0:v:0','-map',audio?'0:a:0':'1:a:0','-t',String(duration),'-vf',geometry(1080,1920)+',fps=30',
    '-c:v','libx264','-preset','fast','-profile:v','high','-pix_fmt','yuv420p','-bf','0','-g','60','-flags','+cgop','-b:v',kbps+'k','-maxrate',kbps+'k','-bufsize',2*kbps+'k','-threads','2',
    '-c:a','aac','-b:a',audioKbps+'k','-ar','48000','-ac','2','-movflags','+faststart','-use_editlist','0','-avoid_negative_ts','make_zero','-map_metadata','-1','-map_chapters','-1',output];
   await command('ffmpeg',args,180000);
@@ -138,6 +140,40 @@ async function token(){
  if(typeof value!=='string')throw problem('oidc_failed');
  return value;
 }
+const archiveEndpoint=endpoint.replace(/ootd-social-media$/, 'ootd-drive-archive');
+async function driveRequest(action,headers={}){
+ const auth=await token();
+ const response=await fetch(archiveEndpoint,{
+  method:'POST',redirect:'error',signal:AbortSignal.timeout(100000),
+  headers:{Authorization:'Bearer '+auth,'x-ootd-archive-action':action,...headers}
+ });
+ if(!response.ok)throw problem('source_unavailable');
+ return response;
+}
+
+async function originalMedia(headers){
+ const response=await driveRequest('social-master',headers);
+ if(response.status===204)return null;
+ const size=Number(response.headers.get('x-ootd-bytes'));
+ const hash=response.headers.get('x-ootd-sha256');
+ if(!Number.isSafeInteger(size)||size<1||size>maxSource)throw problem('media_limit');
+ const bytes=Buffer.from(await response.arrayBuffer());
+ if(bytes.length!==size||createHash('sha256').update(bytes).digest('hex')!==hash)
+  throw problem('source_invalid');
+ return bytes;
+}
+
+async function archiveRun(){
+ const deadline=Date.now()+150000;
+ for(let batch=0;batch<10&&Date.now()<deadline;batch++){
+  const response=await driveRequest('social-archive');
+  const result=await response.json();
+  console.log('Drive verified: '+result.saved+'; deferred: '+result.failed);
+  if(result.failed)throw problem('archive_deferred');
+  if(!result.pending)break;
+ }
+}
+
 async function call(action,headers={},body){
  const t=await token();
  const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+t,'x-ootd-media-action':action,...headers},body,redirect:'error',signal:AbortSignal.timeout(['journal-claim','journal-refresh-claim'].includes(action)?145000:60000)});
@@ -273,7 +309,7 @@ async function selfTest(){
   // A high-motion transcode can exceed its target average bitrate. It is
   // intentionally not guaranteed eligible for reuse; use a controlled fixture.
   const eligible=join(dir,'eligible.mp4');
-  await command('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i','color=c=blue:s=720x1280:r=30','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','4','-vf','setsar=1','-c:v','libx264','-profile:v','high','-pix_fmt','yuv420p','-bf','0','-g','60','-flags','+cgop','-b:v','350k','-maxrate','350k','-bufsize','700k','-threads','2','-c:a','aac','-profile:a','aac_low','-b:a','96k','-ac','2','-ar','48000','-movflags','+faststart','-use_editlist','0','-avoid_negative_ts','make_zero','-map_metadata','-1','-map_chapters','-1',eligible]);
+  await command('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i','color=c=blue:s=1080x1920:r=30','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','4','-vf','setsar=1','-c:v','libx264','-profile:v','high','-pix_fmt','yuv420p','-bf','0','-g','60','-flags','+cgop','-b:v','350k','-maxrate','350k','-bufsize','700k','-threads','2','-c:a','aac','-profile:a','aac_low','-b:a','96k','-ac','2','-ar','48000','-movflags','+faststart','-use_editlist','0','-avoid_negative_ts','make_zero','-map_metadata','-1','-map_chapters','-1',eligible]);
   const compatible=await probe(eligible,'mov'),video=compatible.streams.find(s=>s.codec_type==='video'),seconds=Number(compatible.format.duration);
   const compatibleBytes=await readFile(eligible);
   if(!canRemuxReel(compatible,video,seconds,compatibleBytes.length))throw problem('compatible_reel_fixture_regression');
@@ -282,7 +318,7 @@ async function selfTest(){
   await convert(eligible,remux,'reels',()=>{reused=true;});
   if(!reused)throw problem('compatible_reel_remux_regression');
   await verifyRendition(remux,'reels',seconds);
-  for(const altered of [{width:1080},{has_b_frames:2},{pix_fmt:'yuv444p'},{side_data_list:[{rotation:90}]}]){
+  for(const altered of [{width:720},{has_b_frames:2},{pix_fmt:'yuv444p'},{side_data_list:[{rotation:90}]}]){
    if(canRemuxReel(compatible,{...video,...altered},seconds,compatibleBytes.length))throw problem('unsafe_reuse_regression');
   }
   if(canRemuxReel(compatible,video,seconds,4*1024*1024)||canRemuxReel(compatible,video,91,compatibleBytes.length))throw problem('reuse_budget_regression');
@@ -336,8 +372,17 @@ async function renditionRun(){
   const dir=await mkdtemp(join(tmpdir(),'ootd-social-'));
   try{
    const input=join(dir,'source'),output=join(dir,job.purpose==='feed'?'output.jpg':'output.mp4');
-   await writeFile(input,await getSource(job.url));
-   await convert(input,output,job.purpose);
+   const master=await originalMedia(headers).catch(()=>null);
+   if(master)await writeFile(input,master);
+   try{
+    if(!master)throw problem('source_unavailable');
+    await convert(input,output,job.purpose);
+    console.log('Verified Drive master used.');
+   }catch{
+    console.log('Using catalog fallback.');
+    await writeFile(input,await getSource(job.url));
+    await convert(input,output,job.purpose);
+   }
    const data=await readFile(output);
    await call('upload',{...headers,'Content-Type':job.purpose==='feed'?'image/jpeg':'video/mp4','Content-Length':String(data.length)},data);
    ready++;
@@ -362,7 +407,7 @@ async function run(){
  const lane=selectLane(process.argv.slice(2));
  let failed=0;
  if(lane!=='journal')failed+=await runStages([
-  ['Cache cleanup',cleanupRun],['Social renditions',renditionRun],['Editorial artwork',editorialRun],['Replacement editorial',refreshEditorialRun]
+  ['Drive archive',archiveRun],['Cache cleanup',cleanupRun],['Social renditions',renditionRun],['Editorial artwork',editorialRun],['Replacement editorial',refreshEditorialRun]
  ]);
  if(lane!=='media')failed+=await runStages([
   ['Journal narration',()=>journalRun()],['Replacement narration',()=>journalRun(true)]
