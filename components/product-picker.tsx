@@ -7,21 +7,23 @@ type Props = {
   label: string;
   onPick: (id: string) => void;
   disabled?: boolean;
+  selected?: readonly string[];
+  alwaysSearch?: boolean;
 };
 
-export function ProductPicker({products,label,onPick,disabled}: Props) {
+export function ProductPicker({products,label,onPick,disabled,selected,alwaysSearch}: Props) {
   const [query,setQuery] = useState('');
   const term = query.trim().toLocaleLowerCase('id');
   const matches = products.filter(p => p.name.toLocaleLowerCase('id').includes(term));
 
   return <section className="visual-picker" aria-label={label}>
-    {(products.length > 4 || query) && <input type="search" placeholder="Cari produk"
+    {(alwaysSearch || products.length > 4 || query) && <input type="search" placeholder="Cari produk"
       aria-label={'Cari produk untuk ' + label} value={query}
       onChange={event => setQuery(event.target.value)} />}
     {matches.length ? <div className="picker-grid">
       {matches.map(p => <button key={p.id} type="button" disabled={disabled}
-        aria-label={label + ' ' + p.name} onClick={() => {setQuery(''); onPick(p.id);}}>
-        <span className="picker-image"><Photo p={p} small /></span>
+        aria-label={label + ' ' + p.name} aria-pressed={selected?selected.includes(p.id):undefined} onClick={() => {setQuery(''); onPick(p.id);}}>
+        <span className="picker-image"><Photo p={p} small />{selected?.includes(p.id)&&<span className="picker-selected" aria-hidden="true">✓</span>}</span>
         <span className="picker-name">{p.name}</span>
         <strong>{p.price > 0 ? currency(p.price) : 'Harga belum tersedia'}</strong>
         {p.status === 'soldout' && <small>Stok habis</small>}

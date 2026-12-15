@@ -55,10 +55,11 @@ export default function StylistPanel({products,categories,saved,initialId='',mod
  {ids.length>compared.length&&<button className="chip" onClick={()=>setIds(compared.map(p=>p.id))}>Bersihkan pilihan tidak tersedia</button>}
  {!viewing?<section className="compare-select">
  <h3>{compared.length?'Pilih pembanding':'Pilih produk pertama'}</h3><p>Pilih hingga tiga produk untuk melihat perbedaannya.</p>
+
+ {ids.length<3&&<><div className="choice-grid">{['Serupa','Termurah','Tersimpan','Semua'].filter(x=>x!=='Serupa'||compared.length).map(x=><button className="chip" key={x} aria-pressed={filter===x||(!compared.length&&filter==='Serupa'&&x==='Semua')} onClick={()=>setFilter(x)}>{x}</button>)}</div>
+ <ProductPicker label="Bandingkan" alwaysSearch selected={ids} products={[...compared,...comparisonChoices(products,compared,filter,saved)]} onPick={id=>{add(id);}}/></>}
  <div className="compare-tray">{compared.map(p=><button type="button" className="chosen-photo" key={p.id} aria-label={'Hapus '+p.name} onClick={()=>add(p.id)}><Photo p={p} small/><span>×</span></button>)}
  {compared.length>=2?<button className="btn" type="button" onClick={()=>{setShowResult(true);top();}}>Lihat perbandingan ({compared.length})</button>:<p role="status">{compared.length?'Pilih satu atau dua produk lagi.':'Pilih hingga tiga produk untuk dibandingkan.'}</p>}</div>
- {ids.length<3&&<><div className="choice-grid">{['Serupa','Termurah','Tersimpan','Semua'].filter(x=>x!=='Serupa'||compared.length).map(x=><button className="chip" key={x} aria-pressed={filter===x||(!compared.length&&filter==='Serupa'&&x==='Semua')} onClick={()=>setFilter(x)}>{x}</button>)}</div>
- <ProductPicker label="Bandingkan" products={comparisonChoices(products,compared,filter,saved)} onPick={id=>{add(id);setFilter('Serupa');if(compared.length===2)setShowResult(true);top();}}/></>}
  </section>:<section className="compare-results" aria-label="Hasil perbandingan produk"><h3>Bandingkan</h3>
  <div className="step-nav"><button className="chip" onClick={()=>{setShowResult(false);top();}}>Ubah pilihan</button>
  <button className="chip" aria-pressed={different} onClick={()=>setDifferent(!different)}>Hanya perbedaan</button></div>

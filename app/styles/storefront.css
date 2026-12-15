@@ -538,9 +538,8 @@ dialog.product-dialog{position:fixed;inset:0;margin:auto;width:min(94vw,860px);m
 .gallery-step{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:var(--bg);color:var(--ink);font-size:24px;line-height:1;padding:0;box-shadow:0 2px 8px #0001}
 .gallery-step:disabled{visibility:hidden}.gallery-prev{left:8px}.gallery-next{right:8px}
 
-/* Quick view: shared tablet and desktop editorial layout. Only the information and thumbnail
-   rails may scroll; the complete media frame and purchase actions stay visible.
-   Keep the storefront, standalone product route and mobile dialog untouched. */
+/* Quick view: editorial two-column layout. The media frame sits above its horizontal
+   controls. Only the information pane and horizontal thumbnails may scroll. */
 .detail-summary,.detail-information{display:contents}
 .detail-attributes,.detail-description-title{display:none}
 @media(min-width:621px) and (min-height:500px){.product-dialog .detail-attributes{display:grid;gap:8px}.product-dialog .detail-description-title{display:block}.product-dialog .detail-legacy-attributes{display:none}}
@@ -553,11 +552,12 @@ dialog.product-dialog{position:fixed;inset:0;margin:auto;width:min(94vw,860px);m
  .product-dialog>.detail-close{position:absolute;top:12px;right:12px;margin:0;z-index:5}
  .product-dialog>.product-details{display:grid;grid-template-columns:minmax(0,1.13fr) minmax(0,1fr);gap:clamp(16px,2vw,32px);height:100%;min-height:0;align-items:stretch}
  .product-dialog .detail-gallery{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px;min-height:0;min-width:0}
- .product-dialog .detail-gallery[data-has-thumbnails=true]{grid-template-columns:clamp(54px,6vw,90px) minmax(0,1fr)}
- .product-dialog .detail-media{grid-column:-2/-1;grid-row:1;width:100%;height:100%;min-height:0;max-height:none;aspect-ratio:auto;border-radius:14px}
+ .product-dialog .detail-gallery[data-has-thumbnails=true]{grid-template-rows:minmax(0,1fr) auto}
+ .product-dialog .detail-media{grid-column:1;grid-row:1;width:100%;height:100%;min-height:0;max-height:none;aspect-ratio:auto;border-radius:14px}
  .product-dialog .detail-media .product-photo,.product-dialog .detail-media .missing-photo,.product-dialog .detail-media .product-video{height:100%;width:100%;max-height:none;object-fit:contain;aspect-ratio:auto}
- .product-dialog .media-sequence{grid-column:1;grid-row:1;display:flex;flex-direction:column;align-items:stretch;gap:10px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;margin:0;padding:3px}
- .product-dialog .media-sequence .gallery-thumbnail{box-sizing:border-box;width:100%;height:auto;aspect-ratio:1;padding:3px;border-radius:11px;flex:0 0 auto;min-width:0}
+ .product-dialog .gallery-footer{grid-column:1;grid-row:2;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0}
+ .product-dialog .media-sequence{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:8px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;min-width:0;margin:0;padding:3px}
+ .product-dialog .media-sequence .gallery-thumbnail{box-sizing:border-box;width:52px;height:52px;aspect-ratio:1;padding:3px;border-radius:10px;flex:0 0 auto;min-width:44px}
  .product-dialog .media-sequence .gallery-thumbnail .catalog-image-frame{width:100%;height:100%}
  .product-dialog .media-sequence .gallery-thumbnail :is(.product-photo,.missing-photo){width:100%;height:100%;aspect-ratio:1;max-height:none;border-radius:7px;object-fit:cover}
  .product-dialog .media-sequence .gallery-thumbnail[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:-2px}
@@ -565,10 +565,10 @@ dialog.product-dialog{position:fixed;inset:0;margin:auto;width:min(94vw,860px);m
  .product-dialog .detail-photo-expand{top:10px;right:10px;bottom:auto;border-radius:50%;box-shadow:0 2px 8px #0001}
  .product-dialog .detail-copy{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"summary" "info" "buy";gap:12px;min-height:0;min-width:0}
  .product-dialog .detail-summary{display:block;grid-area:summary;padding-right:44px}
- .product-dialog .detail-summary h2{font:650 clamp(19px,1.8vw,28px)/1.25 var(--font-body),system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 10px;overflow-wrap:anywhere}
+ .product-dialog .detail-summary h2{font:500 clamp(22px,2.4vw,36px)/1.2 Georgia,serif;letter-spacing:-.02em;margin:0 0 10px;overflow-wrap:anywhere}
  .product-dialog .detail-price-row{justify-content:space-between;gap:8px}
  .product-dialog .detail-copy .price{font-size:clamp(23px,2vw,30px);margin:0}
- .product-dialog .detail-information{display:block;grid-area:info;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;padding:2px 8px 4px 0}
+ .product-dialog .detail-information{display:block;grid-area:info;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;padding:2px 8px 4px 0}
  .product-dialog .product-description p{font-size:14px;line-height:1.65;margin:5px 0 12px}
  .product-dialog .detail-purchase{grid-area:buy;position:static;padding:12px 0 0;border-top:1px solid var(--line);min-width:0}
  .product-dialog .marketplace-purchase{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -582,16 +582,16 @@ dialog.product-dialog{position:fixed;inset:0;margin:auto;width:min(94vw,860px);m
 }
 
 /* Keep the same two-panel quick view on tablets, including portrait.
-   Compact the rail and action grid rather than stacking the product detail. */
+   Stack the horizontal thumbnail and media controls when space is limited. */
 @media(min-width:621px) and (max-width:899px) and (min-height:500px){
  dialog.product-dialog{width:calc(100vw - 24px);height:min(88dvh,640px);padding:14px;border-radius:20px}
  .product-dialog>.product-details{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
  .product-dialog .detail-gallery{gap:8px}
- .product-dialog .detail-gallery[data-has-thumbnails=true]{grid-template-columns:48px minmax(0,1fr)}
+ .product-dialog .gallery-footer{grid-template-columns:minmax(0,1fr)}
  .product-dialog .media-sequence{gap:7px;padding:2px}
  .product-dialog .media-sequence .gallery-thumbnail{min-height:44px}
  .product-dialog .detail-copy{gap:8px}
- .product-dialog .detail-summary h2{font-size:19px;margin-bottom:6px}
+ .product-dialog .detail-summary h2{font-size:23px;margin-bottom:6px}
  .product-dialog .detail-copy .price{font-size:22px}
  .product-dialog .detail-information{padding-right:4px}
  .product-dialog .detail-purchase{padding-top:8px}
@@ -625,7 +625,7 @@ dialog.product-dialog{position:fixed;inset:0;margin:auto;width:min(94vw,860px);m
 .detail-skeleton-line.short{width:65%}
 .detail-skeleton-action{height:46px}
 .detail-skeleton-thumb{display:block;width:44px;aspect-ratio:1;flex:none}
-@media(min-width:621px) and (min-height:500px){.product-dialog .detail-skeleton-thumb{width:100%}}
+@media(min-width:621px) and (min-height:500px){.product-dialog .detail-skeleton-thumb{width:52px}}
 
 /* P1 preview: contextual, lazy-loaded discovery. No additional public grid or header. */
 html:has(.stylist-dialog[open]){overflow:hidden}
@@ -751,10 +751,11 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
   color:var(--ink);font:inherit;background:transparent;border:0;padding:0 0 6px;
   min-width:0;cursor:pointer;border-radius:14px;
 }
-.picker-image {display:block;aspect-ratio:1;overflow:hidden;background:var(--surface);border-radius:14px}
+.picker-image {position:relative;display:block;aspect-ratio:1;overflow:hidden;background:var(--surface);border-radius:14px}
 .picker-grid .picker-image {width:100%;flex:none}
 .picker-image :is(img,.product-photo,.missing-photo) {display:block;width:100%;height:100%;object-fit:cover}
-.picker-grid button:is(:hover,:focus-visible) .picker-image {outline:2px solid var(--accent);outline-offset:-2px}
+.picker-grid button:is(:hover,:focus-visible,[aria-pressed=true]) .picker-image {outline:2px solid var(--accent);outline-offset:-2px}
+.picker-selected{position:absolute;right:8px;top:8px;display:grid;place-items:center;background:var(--accent);color:var(--on-accent);border-radius:50%;width:26px;height:26px;font-size:15px}
 .picker-name {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-size:13px;line-height:1.4}
 .picker-grid strong {font-size:14px;color:var(--accent);margin-top:auto;overflow-wrap:anywhere}
 .stylist-table-scroll {border:1px solid var(--line);border-radius:16px}
@@ -792,6 +793,9 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
 
 /* Product sheets and visual discovery */
 .sheet-grip,.media-jump{display:none}
+.product-details .detail-category{margin:0 0 6px;color:var(--mute);font-size:11px;line-height:1.4;letter-spacing:.04em;text-transform:uppercase}
+.product-dialog .gallery-footer{min-width:0}
+@media(min-width:621px){.product-dialog .media-jump{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}}
 .product-details .detail-attributes{display:grid;gap:12px}
 .product-details .detail-description-title{display:block;font:600 16px/1.4 system-ui;margin:18px 0 6px}
 .detail-actions,.choice-grid,.step-nav,.compare-tray{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -815,7 +819,7 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
 .step-nav>*{flex:1;min-width:0;white-space:normal}
 .stylist-dialog>header button.chip{padding:0;width:44px;height:44px;border-radius:50%}
 .stylist-panel .picker-grid{max-height:none;overflow:visible}
-.compare-tray{position:sticky;top:58px;background:var(--bg);z-index:1;padding:8px 0;border-bottom:1px solid var(--line)}
+.compare-tray{position:sticky;bottom:0;background:var(--bg);z-index:2;padding:12px 0 max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
 .compare-tray>:last-child{flex:1;min-width:0;white-space:normal;font-size:13px}
 .chosen-photo{position:relative;border:none;background:none;width:48px;height:48px;padding:0;cursor:pointer}
 .chosen-photo :is(.catalog-image-frame,img,.product-photo){display:block;width:100%;height:100%;object-fit:cover;border-radius:12px}
@@ -862,11 +866,12 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
  .product-dialog .detail-gallery{min-width:0}
  .product-dialog .detail-media .product-photo{max-height:none;object-fit:contain}
  .product-dialog .media-sequence,.product-dialog .related-grid,.media-jump{scrollbar-width:none}
- .product-dialog .media-jump{display:flex;gap:6px;margin:8px 0}
+ .product-dialog .gallery-footer{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+ .product-dialog .media-jump{display:flex;justify-content:flex-end;gap:6px;margin:0 0 8px}
  .product-dialog .media-sequence .video-thumbnail{order:-1}
  .product-dialog .detail-copy{display:contents}
  .product-dialog .detail-information{display:block;min-width:0}
- .product-dialog .detail-summary h2{font:650 19px/1.3 system-ui;margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+ .product-dialog .detail-summary h2{font:500 23px/1.2 Georgia,serif;margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
  .product-dialog .detail-price-row{justify-content:space-between}
  .product-dialog .detail-purchase{order:10;position:sticky;bottom:0;z-index:3;background:var(--bg);padding:10px 0 max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
  .product-dialog .product-description p{font-size:15px;line-height:1.65}
