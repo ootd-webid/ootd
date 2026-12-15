@@ -1,24 +1,22 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {edgeConfigured,resolvePhoto} from '../lib/public-edge';
+import {createDecodedPhotoPool} from '../lib/decoded-photo-pool';
 export function catalogCdnPhoto(path:string){
  return process.env.NEXT_PUBLIC_OOTD_CLOUDFLARE==='1'&&typeof location!=='undefined'&&location.origin==='https://ootd.web.id'&&/^\/foto\/[0-9a-f-]{36}(?:\?size=small)?$/i.test(path)?'/thumb/'+path.slice(6,42)+(path.endsWith('?size=small')?'':'?size=full'):'';
 }
-const warmed=new Map<string,{img:HTMLImageElement;until:number}>();
-function rememberDecoded(path:string,img:HTMLImageElement){
- warmed.delete(path);warmed.set(path,{img,until:Date.now()+60000});
- if(warmed.size>8)warmed.delete(warmed.keys().next().value!);
-}
+const decoded=createDecodedPhotoPool<HTMLImageElement>(async(url,lowPriority)=>{
+ const img=new Image();img.decoding='async';img.fetchPriority=lowPriority?'low':'auto';img.src=url;
+ await img.decode();return img;
+});
 const warming=new Map<string,Promise<void>>();
 export async function warmCatalogPhoto(path:string){
- const old=warmed.get(path);if(old&&old.until>Date.now())return;
  const active=warming.get(path);if(active)return active;
+ // Bound signing/prefetch work too, not only decoded image retention.
+ if(warming.size>=2)return;
  const task=(async()=>{
   const url=catalogCdnPhoto(path)||await resolvePhoto(path);
-  const img=new Image();img.decoding='async';img.fetchPriority='low';img.src=url;
-  const entry={img,until:Date.now()+60000};warmed.set(path,entry);
-  if(warmed.size>8)warmed.delete(warmed.keys().next().value!);
-  try{await img.decode();}catch{if(warmed.get(path)===entry)warmed.delete(path);}
+  await decoded.decode(new URL(url,location.href).href,true);
  })().finally(()=>warming.delete(path));
  warming.set(path,task);return task;
 }
@@ -46,11 +44,7 @@ export function CatalogImage({path,alt,priority=false,lazy=true,sizes,smooth=fal
  const previewPath=preview&&smooth&&!shown.url&&/^\/foto\/[0-9a-f-]{36}$/i.test(cardPath)?cardPath+'?size=small':'';
  const small=useCatalogImage(previewPath,true);
  useEffect(()=>{if(!smooth||!src)return;let active=true;
-  const cached=warmed.get(cardPath);
-  const same=cached&&cached.until>Date.now()&&cached.img.src===new URL(src,location.href).href;
-  const img=same?cached.img:new Image();
-  if(!same){img.decoding='async';img.src=src;}
-  void img.decode().then(()=>{if(active){rememberDecoded(cardPath,img);setShown({url:src,alt,path:cardPath});}}).catch(()=>{if(active){fail();}});
+  void decoded.decode(new URL(src,location.href).href).then(()=>{if(active)setShown({url:src,alt,path:cardPath});}).catch(()=>{if(active)fail();});
   return()=>{active=false;};
  },[src,alt,smooth,cardPath]);
  const initialPreview=!!previewPath&&!!small.src&&!shown.url;
