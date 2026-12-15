@@ -342,7 +342,7 @@ jobs:
           } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
           {
             echo 'begin;'
-            cat supabase/changes/threads_performance_evidence.sql
+            cat supabase/migrations/20261215182510_ootd_threads_performance_evidence.sql
             cat tests/threads-performance-evidence-verify.sql
             echo 'rollback;'
           } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
