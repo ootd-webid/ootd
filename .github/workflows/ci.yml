@@ -323,7 +323,7 @@ jobs:
           {
             echo 'begin;'
             cat tests/threads-local-provider-fixture.sql
-            cat supabase/changes/threads_local_provider.sql
+            cat supabase/migrations/20261215173143_ootd_threads_local_provider.sql
             cat tests/threads-local-provider-verify.sql
             echo 'rollback;'
           } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
