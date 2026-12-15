@@ -204,3 +204,33 @@ test('noncanonical route variants keep the actual page and noindex without chang
  const outage=await publicMetadata(shell(),url('?produk=baju-koko&q=koko'),'HEAD',undefined,async()=>{throw Error('offline');});
  assert.equal(outage.status,503);assert.equal(outage.headers.get('x-robots-tag'),null);
 });
+
+test('product graph uses full public images and an actual category breadcrumb',async()=>{
+ const r=await publicMetadata(shell(),url('?produk=baju-koko'),'GET',undefined,async()=>({...data,products:[{...item,marketplace:'lazada',product_images:[...item.product_images,{id,position:1,alt:'Foto 2'}]}]}));
+ const html=await r.text(),graph=JSON.parse(html.match(/<script type="application\/ld\+json">([^]*?)<\/script>/)![1])['@graph'];
+ const product=graph.find((x:{'@type':string})=>x['@type']==='Product');
+ assert.deepEqual(product.image,['https://ootd.web.id/thumb/'+id+'?size=full']);
+ assert.match(html,/property="og:image" content="https:\/\/ootd.web.id\/thumb\/[^"]+\?size=full"/);
+ assert.match(html,/Transaksi berlangsung di Lazada/);
+ const crumbs=graph.find((x:{'@type':string})=>x['@type']==='BreadcrumbList').itemListElement;
+ assert.deepEqual(crumbs.map((x:{position:number;item:string})=>[x.position,x.item]),[[1,'https://ootd.web.id/'],[2,'https://ootd.web.id/?kategori=busana-muslim'],[3,'https://ootd.web.id/?produk=baju-koko']]);
+});
+test('category schema describes the actual category and only lists the rendered cards',async()=>{
+ const products=Array.from({length:24},(_,i)=>({...item,id:'p'+i,slug:'koko-'+i}));
+ const r=await publicMetadata(shell(),url('?kategori=busana-muslim'),'GET',undefined,async()=>({...data,products,received:24}));
+ const html=await r.text(),graph=JSON.parse(html.match(/<script type="application\/ld\+json">([^]*?)<\/script>/)![1])['@graph'];
+ const page=graph.find((x:{'@type':string})=>x['@type']==='CollectionPage');
+ assert.match(page.description,/busana Muslim dan Muslimah/);
+ assert.equal(page.inLanguage,'id');
+ assert.equal(page.mainEntity.itemListElement.length,(html.match(/class="catalog-product-name"/g)||[]).length);
+ assert.ok(page.mainEntity.itemListElement.every((x:{url:string})=>html.includes('href="'+x.url+'"')));
+ assert.match(html,/<meta name="description" content="Jelajahi pilihan busana Muslim dan Muslimah/);
+});
+test('category metadata is distinct, bounded and safe for unknown categories',async()=>{
+ const {categoryDescription}=await import('../lib/seo-content');
+ const slugs=['busana-muslim','hijab','atasan','bawahan','dress','setelan','outer','tas','sepatu','aksesoris','lainnya'];
+ const descriptions=slugs.map(slug=>categoryDescription({slug,name:slug}));
+ assert.equal(new Set(descriptions).size,slugs.length);
+ assert.ok(descriptions.every(x=>x.length>=50&&x.length<=160));
+ assert.match(categoryDescription({slug:'constructor',name:'Koleksi Baru'}),/Koleksi Baru/);
+});

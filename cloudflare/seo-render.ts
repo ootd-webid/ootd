@@ -5,7 +5,7 @@ import {catalogImageSizes} from '../lib/catalog-image-sizes';
 import {cardTitle,shelfTitle} from '../lib/storefront-labels';
 import type {Product} from '../lib/catalog-types';
 import {parseStorefrontSettings} from '../lib/storefront-config';
-import {site,validSlug,htmlEscape as esc,productUrl,photoUrl,photoAlt,productDescription,productDetailParagraphs,jsonScript} from '../lib/seo-content';
+import {site,validSlug,htmlEscape as esc,productUrl,photoUrl,photoAlt,productDescription,categoryDescription,productDetailParagraphs,jsonScript} from '../lib/seo-content';
 export type SeoCatalog={categories:{id:string;name:string;slug:string}[];products:Omit<Product,'popularity'>[];settings:{key:string;value:unknown}[];received:number};
 const brand=brandSiteName;
 const logo=site+'/brand-logo.png';
@@ -41,22 +41,22 @@ export function renderSeoCatalog(data:SeoCatalog,slug:string|null,categorySlug:s
   const category=data.categories.find(c=>c.id===p.category_id);
   const photos=images(p);
   const desc=productDescription(p),paragraphs=productDetailParagraphs(p.name,p.note);
-  const node:Record<string,unknown>={'@type':'Product','@id':productUrl(p.slug)+'#product',name:p.name,url:productUrl(p.slug),description:paragraphs.join('\n\n')||p.name,image:photos.map(i=>i.url)};
+  const node:Record<string,unknown>={'@type':'Product','@id':productUrl(p.slug)+'#product',name:p.name,url:productUrl(p.slug),description:paragraphs.join('\n\n')||p.name,...(photos.length?{image:[...new Set(photos.map(i=>i.url+'?size=full'))]}:{})};
   if(Number.isFinite(p.price)&&p.price>0)node.offers={'@type':'Offer',price:p.price,priceCurrency:'IDR',...(p.status==='soldout'?{availability:'https://schema.org/OutOfStock'}:{})};
   if(category)node.category=category.name;
   // Selected marketplace excerpts are not an aggregate rating. Never claim OOTD is the seller or that stock is verified live.
   const canonical=productUrl(p.slug);
   const breadcrumbs={'@id':canonical+'#breadcrumb'};
-  graph.push({'@type':'ItemPage','@id':canonical+'#webpage',url:canonical,name:p.name,inLanguage:'id',isPartOf:{'@id':website['@id']},mainEntity:{'@id':node['@id']},breadcrumb:breadcrumbs},node,{'@type':'BreadcrumbList',...breadcrumbs,itemListElement:[{'@type':'ListItem',position:1,name:'OOTD',item:site+'/'},{'@type':'ListItem',position:2,name:p.name,item:productUrl(p.slug)}]});
-  const market=({shopee:'Shopee',tokopedia:'Tokopedia',tiktok_shop:'TikTok Shop'} as Record<string,string>)[p.marketplace]||'marketplace';
+  graph.push({'@type':'ItemPage','@id':canonical+'#webpage',url:canonical,name:p.name,inLanguage:'id',isPartOf:{'@id':website['@id']},mainEntity:{'@id':node['@id']},breadcrumb:breadcrumbs},node,{'@type':'BreadcrumbList',...breadcrumbs,itemListElement:[{'@type':'ListItem',position:1,name:'OOTD',item:site+'/'},...(category&&validSlug(category.slug)?[{'@type':'ListItem',position:2,name:category.name,item:site+'/?kategori='+encodeURIComponent(category.slug)}]:[]),{'@type':'ListItem',...(category&&validSlug(category.slug)?{position:3}:{position:2}),name:p.name,item:productUrl(p.slug)}]});
+  const market=({shopee:'Shopee',tokopedia:'Tokopedia',tiktok_shop:'TikTok Shop',lazada:'Lazada'} as Record<string,string>)[p.marketplace]||'marketplace';
   const body=shell(back+'<article class="details-grid product-details"><div class="detail-gallery">'+photo(p,true)+'</div><div class="detail-copy"><h1>'+esc(p.name)+'</h1><p class="price">'+esc(price(p.price))+'</p>'+ (p.status==='soldout'?'<p>Stok habis</p>':'')+'<div class="product-description">'+paragraphs.map(text=>'<p>'+esc(text)+'</p>').join('')+'</div>'+ (p.sizes.length?'<p>Ukuran · '+esc(p.sizes.join(', '))+'</p>':'')+(p.colors.length?'<p>Warna · '+esc(p.colors.join(', '))+'</p>':'')+'<p>Transaksi berlangsung di '+esc(market)+'. Harga dapat berubah.</p>'+(category?'<p><a href="/?kategori='+encodeURIComponent(category.slug)+'">Lihat '+esc(category.name)+' lainnya</a></p>':'')+'</div></article>')+footer;
-  return {status:200,title:p.name+' | OOTD',description:desc,image:photos[0]?.url||logo,body,schema:jsonScript({'@context':'https://schema.org','@graph':graph}),seed:{...data,products:[p]}};
+  return {status:200,title:p.name+' | OOTD',description:desc,image:photos[0]?photos[0].url+'?size=full':logo,body,schema:jsonScript({'@context':'https://schema.org','@graph':graph}),seed:{...data,products:[p]}};
  }
  const categories=data.categories.filter(c=>validSlug(c.slug));
  const cards=products.slice(0,firstCatalogSize).map((item,i)=>'<article><div class="card-media"><a class="card-photo-link" aria-label="'+esc(cardTitle(item.name))+'" href="'+esc(productUrl(item.slug))+'">'+photo(item,i===0,true,i<4)+'</a></div><div class="fashion-card-copy"><h3 class="catalog-product-name">'+link(item)+'</h3><div class="fashion-card-price"><b>'+esc(price(item.price))+'</b><span class="save" aria-hidden="true">'+brandIcon('heart')+'</span></div>'+(item.status==='soldout'?'<span class="stock">Stok habis</span>':'')+'</div></article>').join('');
  const heading=selectedCategory?'Rekomendasi '+selectedCategory.name:shelfTitle(settings.title);
- const desc=selectedCategory?'Jelajahi rekomendasi '+selectedCategory.name+' di OOTD. Bandingkan foto, detail dan harga produk dari marketplace.':brandDescription;
- if(selectedCategory&&products.length)graph.push({'@type':'CollectionPage',name:heading,url:site+'/?kategori='+encodeURIComponent(selectedCategory.slug),mainEntity:{'@type':'ItemList',itemListElement:products.map((item,i)=>({'@type':'ListItem',position:i+1,url:productUrl(item.slug)}))}});
+ const desc=selectedCategory?categoryDescription(selectedCategory):brandDescription;
+ if(selectedCategory&&products.length)graph.push({'@type':'CollectionPage',name:heading,description:desc,inLanguage:'id',url:site+'/?kategori='+encodeURIComponent(selectedCategory.slug),isPartOf:{'@id':website['@id']},mainEntity:{'@type':'ItemList',itemListElement:products.slice(0,firstCatalogSize).map((item,i)=>({'@type':'ListItem',position:i+1,url:productUrl(item.slug)}))}});
  const headingHtml=selectedCategory?'<div class="category-heading"><h1>'+esc(heading)+'</h1></div>':'<div class="shelf-heading visually-hidden"><h1>'+esc(heading)+'</h1></div>';
  const chips=[{name:'Semua',slug:''},...categories.filter(c=>data.received>=firstCatalogSize||categorySlug||products.some(p=>p.category_id===c.id))];
  const categoryNav='<div class="catalog-controls"><nav class="fashion-categories" aria-label="Filter kategori">'+chips.map(c=>'<a class="chip"'+(c.slug===(categorySlug??'')?' aria-current="page"':'')+' href="'+(c.slug?'/?kategori='+encodeURIComponent(c.slug):'/#etalase')+'">'+esc(c.name)+'</a>').join('')+'</nav></div>';
