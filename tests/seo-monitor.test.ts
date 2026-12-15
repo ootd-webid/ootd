@@ -40,3 +40,10 @@ test('Search Console OAuth requires only readonly scope and rejects redirects',a
  await assert.rejects(refreshSearchToken('{}',mock(scope)),/google_config/);
  await assert.rejects(refreshSearchToken(config,async()=>new Response(null,{status:403})),/google_auth/);
 });
+
+import {coverageByKind} from '../lib/seo-coverage';
+test('coverage distinguishes inspection verdicts, technical errors and unmeasured URLs',()=>{
+ const urls=[site+'/?produk=gamis',site+'/?produk=koko',site+'/?kategori=hijab',site+'/journal/panduan',site+'/'];
+ const report:SeoReport={version:1,checked_at:'2026-12-15T00:00:00Z',sitemaps:[],discovered:10,pages:urls.map((url,i)=>({url,status:i===2?503:200,issues:i===2?['http_error']:[]})),google:{state:'partial',start:'2026-11-12',end:'2026-12-11',totals:null,queries:[],daily:[],inspection:[{url:urls[0],verdict:'PASS',coverage:''},{url:urls[1],verdict:'NEUTRAL',coverage:''},{url:urls[2],verdict:'VERDICT_UNSPECIFIED',coverage:''},{url:urls[3],verdict:'PASS',coverage:''},{url:urls[3],verdict:'FAIL',coverage:''}]}};
+ assert.deepEqual(coverageByKind(report),[{kind:'product',checked:2,technicalIssues:0,indexed:1,review:1,unknown:0},{kind:'category',checked:1,technicalIssues:1,indexed:0,review:0,unknown:1},{kind:'journal',checked:1,technicalIssues:0,indexed:0,review:0,unknown:1},{kind:'other',checked:1,technicalIssues:0,indexed:0,review:0,unknown:1}]);
+});

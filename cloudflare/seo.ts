@@ -67,7 +67,10 @@ export async function publicMetadata(response:Response,u:URL,method:string,fetch
  const selectedRouteCount=routeKeys.reduce((count,key)=>count+u.searchParams.getAll(key).length,0);
  let rendered:ReturnType<typeof renderSeoCatalog>|undefined;
  let infoHtml:string|null=null;
- const attribution=['src','utm_source','utm_medium','utm_campaign','utm_content','utm_term'];
+ // Recognized attribution parameters must preserve the landing content and its clean canonical.
+ const attribution=['src','utm_source','utm_medium','utm_campaign','utm_content','utm_term','utm_id','gclid','gbraid','wbraid','fbclid','msclkid','ttclid'];
+ const routeKey=page?'halaman':slug!==null?'produk':category!==null?'kategori':null;
+ const plainRoute=[...u.searchParams.keys()].every(k=>k===routeKey||attribution.includes(k))&&(!routeKey||u.searchParams.getAll(routeKey).length===1);
  const plainHome=slug===null&&page===null&&[...u.searchParams.keys()].every(k=>attribution.includes(k));
  const plainCategory=slug===null&&page===null&&category!==null&&category!=='tersimpan'&&validSlug(category)&&u.searchParams.getAll('kategori').length===1&&[...u.searchParams.keys()].every(k=>k==='kategori'||attribution.includes(k));
  // The same prerender is served to every visitor; no user-agent specific content.
@@ -91,7 +94,9 @@ export async function publicMetadata(response:Response,u:URL,method:string,fetch
  }
  else if([...u.searchParams.keys()].some(k=>!attribution.includes(k)))index=false;
  // Match the UI route on mixed URLs while keeping them out of the index.
- if(status!==503&&selectedRouteCount>1)index=false;
+ if(status!==503&&(selectedRouteCount>1||!plainRoute))index=false;
+ // On transient failures do not attach a persistent exclusion directive.
+ if(status===503)index=true;
  const headers=new Headers(response.headers);headers.delete('Content-Length');headers.delete('Content-Encoding');headers.delete('ETag');if(!index)headers.set('X-Robots-Tag','noindex, follow');else headers.delete('X-Robots-Tag');if(status===503){headers.set('X-OOTD-Metadata-Status','unavailable');headers.set('Retry-After','300');}
  if(method==='HEAD')return new Response(null,{status,headers});
  const markup='<title>'+esc(t)+'</title><meta name="description" content="'+esc(d)+'"><meta name="robots" content="'+(index?'index,follow':'noindex,follow')+'"><link rel="canonical" href="'+esc(canonical)+'"><meta property="og:type" content="website"><meta property="og:site_name" content="'+esc(brandSiteName)+'"><meta property="og:title" content="'+esc(t)+'"><meta property="og:description" content="'+esc(d)+'"><meta property="og:url" content="'+esc(canonical)+'"><meta property="og:image" content="'+esc(image)+'"><meta name="twitter:card" content="'+(image.endsWith('/brand-social.png')||(rendered&&slug&&rendered.status===200)?'summary_large_image':'summary')+'">'+(rendered?.schema?'<script type="application/ld+json">'+rendered.schema+'</script>':plainHome&&index?'<script type="application/ld+json">'+brandIdentitySchema()+'</script>':'');
