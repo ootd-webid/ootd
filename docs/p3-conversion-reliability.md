@@ -1,0 +1,9 @@
+# P3.4 — Conversion reliability
+
+P3.3 production verified: main and live homepage revision 3823e11c473aa6cfe79e0904c340884254ecded8, Cloudflare and GitHub checks passed. The previously isolated Journal article now has three related reading links in live HTML; ootd-public v31 was deployed with matching source.
+
+Read-only 30-day OOTD aggregate baseline (including current partial WIB day): 106 product views, 13 purchase clicks; 10 Journal views and one Journal product-link click. Independent events, not unique visitors, sales or matched funnel journeys. Sample size does not justify automatic promotion or product rewrites. Existing business-priority thresholds remain intact.
+
+Improve existing purchase button resolution: up to two attempts, each capped at five seconds; retry transient network or 502/503/504 errors once, not 404, 429 or an invalid returned destination. Retain the exact selected marketplace and HTTPS host allowlist. Abort obsolete requests when the button unmounts or the destination changes; do not navigate after cancellation. Record the existing click event only when a validated destination is ready, not on failed resolution. No speculative purchase-link prefetch, no automatic purchase clicks, no storage of external purchase URLs, no new API permissions. Distinguish unavailable, invalid and transient errors without redesign. Existing analytics record product and coarse source, not selected marketplace; label breakdown and export as primary marketplace instead of implying actual destination, including Lazada. No change to historical counts or event schema.
+
+Release gate: test bounded retry and cancellation, full CI and preview, merge and verify production revision. Test actual read-only link resolution without triggering analytics or external purchases; visual button behavior should be verified separately. Actual click improvement is not established by code or this baseline. No paid services or schema changes.
