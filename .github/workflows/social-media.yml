@@ -1,7 +1,8 @@
 name: Social media renditions
 on:
+  # UTC schedule for 01:00, 06:00, 12:00 and 22:00 WIB.
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '0 5,15,18,23 * * *'
   workflow_dispatch:
     inputs:
       legacy_dry_run:
@@ -46,13 +47,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    # Failure or a long archive conversion must never cancel another lane.
-    strategy:
-      fail-fast: false
-      matrix:
-        lane: [media, journal, archive, story]
-    name: Media / ${{ matrix.lane }}
-    timeout-minutes: 20
+    name: Prepare scheduled media
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,31 +57,33 @@ jobs:
         with:
           node-version: '22'
       - name: Check FFmpeg
-        if: matrix.lane != 'story'
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
       - name: Ensure typography fonts
-        if: matrix.lane == 'media'
         run: |
           if [ ! -r /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf ] || [ ! -r /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf ]; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends fonts-dejavu-core
           fi
-      - name: Normalize Google Drive video archives
-        if: matrix.lane == 'archive'
-        run: node scripts/drive-video-mp4.mjs
       - name: Prepare compatible media
-        if: matrix.lane == 'media'
+        if: ${{ !cancelled() }}
+        timeout-minutes: 14
         run: node scripts/social-media.mjs --lane=media
-      - name: Prepare Journal audio
-        if: matrix.lane == 'journal'
-        run: node scripts/social-media.mjs --lane=journal
       - name: Copy published media for Stories
-        if: matrix.lane == 'story'
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
         run: node scripts/story-artwork.mjs
+      - name: Prepare Journal audio
+        if: ${{ !cancelled() }}
+        timeout-minutes: 7
+        run: node scripts/social-media.mjs --lane=journal
+      - name: Normalize Google Drive video archives
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: node scripts/drive-video-mp4.mjs
   legacy-audit:
     if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.legacy_dry_run == true || inputs.legacy_stage == true || inputs.legacy_promote == true || inputs.legacy_rollback == true)
     runs-on: ubuntu-24.04
