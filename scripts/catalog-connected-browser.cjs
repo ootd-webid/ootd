@@ -411,6 +411,7 @@ async function verifyFirstPaint(browser){
  await page.getByRole('button',{name:'OOTD Stylist',exact:true}).click();
  const stylist=page.getByRole('dialog',{name:'Eksplorasi OOTD'});
  await stylist.getByRole('heading',{name:"Today's Edit",exact:true}).waitFor();
+ await stylist.getByRole('progressbar',{name:'Langkah Stylist'}).waitFor();
  await stylist.getByRole('button',{name:'Lewati',exact:true}).click();
  await stylist.getByRole('heading',{name:'Gaya favoritmu?'}).waitFor();
  await stylist.getByRole('button',{name:'Lewati',exact:true}).click();
@@ -492,9 +493,10 @@ async function verifyFirstPaint(browser){
  await stylist.getByRole('button',{name:'Lihat perbandingan (2)',exact:true}).click();
  const deck=stylist.locator('.compare-deck');
  for(const product of ['Baju Uji','Celana Uji'])await deck.getByRole('link',{name:product,exact:true}).waitFor();
- for(const width of [320,360,390]){
-  await page.setViewportSize({width,height:740});
+ for(const width of [320,360,375,390,414,430,768,820,1024,1280,1440,1920]){
+  await page.setViewportSize({width,height:width===820?1100:width>=1024?900:844});
   assert.ok(await deck.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'comparison fits two products at '+width);
+  if(width>=1024)assert.equal(await stylist.locator('.compare-summary').isVisible(),true);
   await page.screenshot({path:'browser-evidence/comparison-'+width+'.png'});
  }
  await stylist.getByRole('button',{name:'Tutup eksplorasi'}).click();

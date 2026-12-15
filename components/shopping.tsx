@@ -122,9 +122,9 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   const [discoveryOff]=useState(()=>typeof location!=='undefined'&&new URLSearchParams(location.search).get('discovery')==='off');
   const discoveryEnabled=home&&recommendations&&!discoveryOff&&!failed;
   const discoveryReady=discoveryEnabled&&!partial;
-  const [discovery,setDiscovery]=useState<{id:string;mode:'stylist'|'compare'}|null>(null);
+  const [discovery,setDiscovery]=useState<{id:string;mode:'stylist'|'compare'|'photo'|'outfit'}|null>(null);
   const discoveryDialog=useRef<HTMLDialogElement>(null),discoveryTrigger=useRef<HTMLElement|null>(null);
-  function openDiscovery(id='',mode:'stylist'|'compare'='stylist'){discoveryTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setDiscovery({id,mode});}
+  function openDiscovery(id='',mode:'stylist'|'compare'|'photo'|'outfit'='stylist'){discoveryTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setDiscovery({id,mode});}
   useLayoutEffect(()=>{if(discovery&&discoveryEnabled&&!discoveryDialog.current?.open)discoveryDialog.current?.showModal();else if(!discoveryEnabled&&discoveryDialog.current?.open)discoveryDialog.current.close();},[discovery,discoveryEnabled]);
   useEffect(()=>{const close=()=>discoveryDialog.current?.close();window.addEventListener('popstate',close);return()=>window.removeEventListener('popstate',close);},[]);
   useEffect(()=>{clearLegacyDiscovery();},[]);
@@ -222,7 +222,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
         apply({kategori:c.slug});
       }}>{c.name}</a>)}
   </nav>
-  </div><h2 className="visually-hidden">Daftar produk</h2><p className="catalog-feedback" role="status">{failed?'Etalase belum dapat dimuat.':partial?'Memuat produk lainnya…':[matches.length+' produk',quickLabel].filter(Boolean).join(' · ')}</p>
+  </div>{discoveryReady&&<div className="catalog-discovery-links"><h2>Pilihan hari ini</h2><div role="group" aria-label="Jelajahi gaya"><button type="button" className="text-link" onClick={()=>openDiscovery('','photo')}>Find My Match <span aria-hidden="true">→</span></button><button type="button" className="text-link" onClick={()=>openDiscovery()}>Stylist</button><button type="button" className="text-link" onClick={()=>openDiscovery('','outfit')}>Outfit</button></div></div>}<h2 className="visually-hidden">Daftar produk</h2><p className="catalog-feedback" role="status">{failed?'Etalase belum dapat dimuat.':partial?'Memuat produk lainnya…':[matches.length+' produk',quickLabel].filter(Boolean).join(' · ')}</p>
   {matches.length===0&&partial?<p role="status">Memuat produk lainnya…</p>:matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':savedEmpty?'Belum ada produk tersimpan':ranked?'Belum ada produk yang cocok':filters.q?'Tidak ada hasil untuk “'+filters.q+'”':products.length?'Tidak ada produk yang cocok dengan filter ini':'Belum ada produk'}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setRanked(null);window.dispatchEvent(new Event('ootd-search-dismiss'));setQuery('');apply({q:'',kategori:'',segmen:'',cepat:'',urut:'baru'});}}>{savedEmpty?'Jelajahi etalase':'Hapus filter'}</button>}</div>:
   <div className="product-grid">{matches.slice(0,limit).map((p,i)=><CatalogCard key={p.id} p={p} saved={favorites.has(p.id)} priority={i===0} eager={i<4} appended={i>=initialCatalogLimit} columns={tabletColumns} openDetail={openDetail} openVideo={openVideo} toggle={f.toggle}/>)}</div>}
   {matches.length>0&&<CatalogMore key={JSON.stringify([filters,ranked?.ids,limit,matches.length>limit])} hasMore={matches.length>limit} partial={partial} failed={failed} onMore={loadNext}/>}
