@@ -1,4 +1,5 @@
 import {storyBucket} from './story-source.ts';
+import {persistAcknowledgedReceipt} from './receipt-reliability.ts';
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {inspectMedia,PublishProblem} from './meta-publisher.ts';
 import {transport} from './scheduled-publisher.ts';
@@ -33,11 +34,17 @@ export async function storyWorker(db:SupabaseClient,ticket:string,ig:string,grap
   sending=true;
   const remote=await send();
   if(facebook&&page){
-   const recorded=await db.rpc('ootd_story_record_provider_receipt',{run_ticket:ticket,post_id:remote});
-   if(recorded.error||recorded.data!==true)return await finish('uncertain',null,'story_receipt_not_recorded');
+   const recorded=await persistAcknowledgedReceipt(
+    async()=>{const r=await db.rpc('ootd_story_record_provider_receipt',{run_ticket:ticket,post_id:remote});return !r.error&&r.data===true;},
+    async()=>{const r=await db.from('ootd_story_jobs').select('provider_post_id').eq('queue_id',q.id).eq('ticket',ticket).eq('provider_post_id',remote).maybeSingle();return !r.error&&r.data?.provider_post_id===remote;});
+   if(!recorded)return await finish('uncertain',null,'story_receipt_not_recorded');
    if(!await confirmFacebookStory(t,page,remote))return await finish('uncertain',null,'story_receipt_pending');
   }
-  return await finish('published',remote);
+  const confirmed=await persistAcknowledgedReceipt(
+   ()=>finish('published',remote),
+   async()=>{const r=await db.from('ootd_story_jobs').select('state,remote_id').eq('queue_id',q.id).eq('ticket',ticket).eq('state','published').eq('remote_id',remote).maybeSingle();return !r.error&&r.data?.remote_id===remote;});
+  if(confirmed)return true;
+  return await finish('uncertain',null,'story_receipt_not_recorded');
  }catch(e){
   const reason=e instanceof PublishProblem&&/^[a-z0-9_]{1,80}$/.test(e.code)?e.code:'story_worker_error';
   return await finish(sending?'uncertain':reason==='story_container_rejected'?'failed':'retry',null,reason);
