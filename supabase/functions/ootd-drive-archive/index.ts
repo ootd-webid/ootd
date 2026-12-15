@@ -348,11 +348,83 @@ async function normalizeArchive(req:Request,action:string){
   if(released.error)console.warn('ootd-drive: conversion_lease_release');
  }
 }
+// Only the authenticated production workflow can request an active worker lease.
+async function socialMaster(req:Request) {
+ const id=req.headers.get('x-ootd-media-job');
+ const lease=req.headers.get('x-ootd-media-lease');
+ if(!uuid(id)||!uuid(lease))return response({error:'job'},400);
+ const job=await db.from('ootd_social_media_jobs').select('source_bucket,source_path')
+  .eq('id',id).eq('lease',lease).eq('state','working').gt('lease_until',new Date().toISOString()).maybeSingle();
+ if(job.error||!job.data)return response({error:'lease'},409);
+ const [product,file]=job.data.source_path.split('/');
+ const video=job.data.source_bucket==='product-videos';
+ const asset=video?file?.replace(/\.(mp4|webm|mov)$/i,''):file?.replace(/-1080\.webp$/,'');
+ if(!uuid(product)||!uuid(asset))return new Response(null,{status:204});
+ const aliases=video?await archiveAliases(product):new Map<string,string>();
+ const key=resolvedArchiveKey(product,{kind:video?'video':'photo',asset_id:asset},aliases);
+ const result=await db.from('ootd_drive_objects').select('drive_id,sha256,bytes,mime,quality,verified_at')
+  .eq('archive_key',key).eq('product_id',product).maybeSingle();
+ if(result.error)throw Error('ledger_read');
+ const row=result.data;
+ if(!row?.verified_at||!['original','converted_original'].includes(row.quality)||
+    !row.sha256||row.bytes>25*1024*1024||!row.mime?.startsWith(video?'video/':'image/'))
+  return new Response(null,{status:204});
+ const drive=new Drive(await token());
+ const meta=await drive.get(row.drive_id);
+ if(!meta||meta.trashed||meta.appProperties?.ootdKey!==key||meta.sha256Checksum!==row.sha256||
+    Number(meta.size)!==Number(row.bytes))throw Error('master_mismatch');
+ const source=await drive.call(API+'/files/'+encodeURIComponent(row.drive_id)+'?alt=media');
+ if(!source)throw Error('master_missing');
+ return new Response(source.body,{headers:{'Content-Type':row.mime,'Cache-Control':'no-store',
+  'x-ootd-sha256':row.sha256,'x-ootd-bytes':String(row.bytes)}});
+}
+
+type RetiredFile={id:string;bucket_id:string;name:string;bytes:number};
+async function archiveSocialBatch(){
+ const batch=await db.rpc('ootd_social_archive_batch',{verified:false});
+ if(batch.error)throw Error('archive_candidates');
+ let saved=0,failed=0;
+ const files:RetiredFile[]=batch.data;
+ if(files.length){
+  const drive=new Drive(await token());
+  const root=await drive.folder('root','OOTD MASTER DATABASE','root');
+  const folder=await drive.folder('social:folder','Arsip Media Sosial',root);
+  for(const file of files){
+   try{
+    if(!uuid(file.id)||file.bytes>12*1024*1024||file.bytes<1)throw Error('archive_size');
+    const source=await db.storage.from(file.bucket_id).download(file.name);
+    if(source.error||source.data.size!==Number(file.bytes))throw Error('archive_source');
+    const name=file.bucket_id+'-'+file.id+(file.name.endsWith('.mp4')?'.mp4':'.jpg');
+    await drive.file('social:'+file.id,name,folder,source.data,null,{
+     source_bucket:file.bucket_id,source_path:file.name,source_object_id:file.id
+    });
+    saved++;
+   }catch{failed++;}
+  }
+ }
+ // Recheck references and verify the object identity after the Drive transfer.
+ const check=await db.rpc('ootd_social_archive_batch',{verified:true});
+ if(check.error)throw Error('archive_recheck');
+ for(const bucket of ['ootd-story-media','ootd-instagram-editorial']){
+  const paths=(check.data as RetiredFile[]).filter(f=>f.bucket_id===bucket).map(f=>f.name);
+  if(paths.length){
+   const removed=await db.storage.from(bucket).remove(paths);
+   if(removed.error)throw Error('archive_cleanup');
+  }
+ }
+ return response({saved,failed,pending:files.length===12||check.data.length===12});
+}
+
 Deno.serve(async req=>{
  const studio=req.headers.get('origin')===origin;
  if(req.method==='OPTIONS'&&studio)return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization, apikey, content-type','Vary':'Origin'}});
  if(req.method!=='POST')return response({error:'method'},405);
  const normalize=req.headers.get('x-ootd-archive-action');
+ if(normalize==='social-master'||normalize==='social-archive'){
+  if(!await authorizedWorkflow(req))return response({error:'workflow'},403);
+  try{return normalize==='social-master'?await socialMaster(req):await archiveSocialBatch();}
+  catch(e){return response({error:safeError(e)},503);}
+ }
  if(normalize){try{return await normalizeArchive(req,normalize);}catch(e){return response({error:safeError(e)},503);}}
  const backupTicket=req.headers.get('x-ootd-backup-ticket');
  if(backupTicket!==null){
