@@ -381,11 +381,11 @@ async function verifyFirstPaint(browser){
   const geometry=await quick.evaluate(d=>{
    const box=d.getBoundingClientRect(),media=d.querySelector('.detail-media').getBoundingClientRect(),photo=d.querySelector('.detail-media .product-photo'),img=photo.getBoundingClientRect(),copy=d.querySelector('.detail-copy').getBoundingClientRect(),rail=d.querySelector('.media-sequence').getBoundingClientRect(),info=d.querySelector('.detail-information'),title=d.querySelector('.detail-summary h2').getBoundingClientRect(),price=d.querySelector('.detail-price-row').getBoundingClientRect(),buttons=[...d.querySelectorAll('.detail-purchase button')].map(b=>b.getBoundingClientRect());
    const inside=r=>r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1;
-   return {noOuterScroll:d.scrollHeight<=d.clientHeight+1&&d.scrollWidth<=d.clientWidth+1,fullMedia:inside(media)&&inside(img)&&Math.abs(img.height-media.height)<=2&&getComputedStyle(photo).objectFit==='contain',sideBySide:media.right<=copy.left,verticalRail:rail.right<=media.left&&getComputedStyle(d.querySelector('.media-sequence')).flexDirection==='column',summary:inside(title)&&inside(price),actions:buttons.length===4&&buttons.every(inside),infoScroll:getComputedStyle(info).overflowY==='auto',oneRow:buttons.every(r=>Math.abs(r.top-buttons[0].top)<=1)};
+   return {noOuterScroll:d.scrollHeight<=d.clientHeight+1&&d.scrollWidth<=d.clientWidth+1,fullMedia:inside(media)&&inside(img)&&Math.abs(img.height-media.height)<=2&&getComputedStyle(photo).objectFit==='contain',sideBySide:media.right<=copy.left,horizontalRail:rail.top>=media.bottom-1&&getComputedStyle(d.querySelector('.media-sequence')).flexDirection==='row',summary:inside(title)&&inside(price),actions:buttons.length===4&&buttons.every(inside),infoScroll:getComputedStyle(info).overflowY==='auto',oneRow:buttons.every(r=>Math.abs(r.top-buttons[0].top)<=1)};
   });
   assert.equal(geometry.noOuterScroll,true,'tablet/desktop dialog does not scroll at '+width);
   assert.equal(geometry.fullMedia,true,'full photo visible at '+width);
-  assert.equal(geometry.sideBySide,true);assert.equal(geometry.verticalRail,true);assert.equal(geometry.summary,true);assert.equal(geometry.actions,true);assert.equal(geometry.infoScroll,true);
+  assert.equal(geometry.sideBySide,true);assert.equal(geometry.horizontalRail,true);assert.equal(geometry.summary,true);assert.equal(geometry.actions,true);assert.equal(geometry.infoScroll,true);
   if(width>=1280)assert.equal(geometry.oneRow,true,'marketplaces are aligned on wide desktop');
   await verifyMarketplaceButtons(quick,width>=1280?4:2);
   await page.screenshot({path:'browser-evidence/quick-view-'+width+'x'+height+'.png'});
@@ -490,6 +490,9 @@ async function verifyFirstPaint(browser){
  const option=stylist.getByRole('button',{name:'Bandingkan Celana Uji',exact:true});
  await option.locator('.picker-image').waitFor();
  await option.click();
+ assert.equal(await option.getAttribute('aria-pressed'),'true');
+ await stylist.getByRole('searchbox',{name:'Cari produk untuk Bandingkan'}).waitFor();
+ assert.equal(await stylist.locator('.compare-tray').evaluate(el=>getComputedStyle(el).bottom),'0px');
  await stylist.getByRole('button',{name:'Lihat perbandingan (2)',exact:true}).click();
  const deck=stylist.locator('.compare-deck');
  for(const product of ['Baju Uji','Celana Uji'])await deck.getByRole('link',{name:product,exact:true}).waitFor();
