@@ -16,7 +16,7 @@ import {affiliateMarketplace,safeTitle,type LinkStatus} from './product-seo.ts';
 import {marketData,emptyMarketData} from './market-data.ts';
 import {facebookEditorialPrompt,parseFacebookEditorial,editorialFallback} from './facebook-editorial.ts';
 import {threadsPrompt,hasBureaucraticThreadsVoice,formatThreadsDraft,type Style} from './threads-strategy.ts';
-import {eligibleInsightEvidence} from './threads-insights-evidence.ts';
+import {matchedInsightEvidence} from './threads-insights-evidence.ts';
 import {threadsLocalFallback} from './threads-local-fallback.ts';
 import {routeGroq} from './free-provider.ts';
 import {resolveShopeeProduct} from './market-web.ts';
@@ -179,7 +179,7 @@ async function generateThreads(ticket:string,refresh=false){
  try{
   const selected=await model(),thinkingConfig=fastThinking(selected);
   const analytics=await admin.rpc('ootd_threads_insights_groups');
-  const evidence=analytics.error?[]:eligibleInsightEvidence(analytics.data);
+  const evidence=analytics.error?[]:matchedInsightEvidence(analytics.data,q.style,q.product!=null);
   const seasonal=await contentContext(q.slot);
   const commercial=q.style==='soft'||q.style==='direct',plan=readContentPlan(q.content_plan,commercial,q.style==='direct'?'bofu':commercial?'mofu':'tofu');
   const prompt=threadsPrompt(q.style as Style,q.product,q.recent,q.slot,evidence,seasonalHint(seasonal))+funnelPrompt(plan,commercial,commercial?fallbackCategory(String(q.product?.name??''),''):undefined);

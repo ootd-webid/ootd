@@ -1,7 +1,7 @@
 export const insightNames=['views','likes','replies','reposts','quotes','shares'] as const;
 export type InsightName=typeof insightNames[number];
 export type Insights=Record<InsightName,number|null>;
-export type InsightGroup={dimension:'style'|'hour'|'topic';label:string;samples:number;avg_views:number;avg_interactions:number;interactions_per_100_views:number|null};
+export type InsightGroup={dimension:'style'|'hour'|'topic'|'style_format';label:string;samples:number;avg_views:number;avg_interactions:number;median_views?:number;median_interactions?:number;max_views?:number;interactions_per_100_views:number|null};
 export function parseThreadInsights(payload:unknown):Insights{
  const result=Object.fromEntries(insightNames.map(n=>[n,null])) as Insights;
  if(!payload||typeof payload!=='object'||!Array.isArray((payload as {data?:unknown}).data))throw Error('threads_insights_invalid');
