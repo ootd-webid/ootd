@@ -6,6 +6,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 concurrency:
   group: ootd-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -24,8 +26,27 @@ jobs:
         id: scope
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
+          # Reuse only a successful check of the same PR head on the same base.
+          # Direct pushes, stale bases and API errors fall back to full verification.
+          if [ "$EVENT_NAME" = push ]; then
+            api="repos/$GITHUB_REPOSITORY"
+            parent=$(git rev-parse HEAD^1)
+            if pr=$(gh api "$api/commits/$GITHUB_SHA/pulls" | jq -r --arg sha "$GITHUB_SHA" '.[] | select(.merged_at and .merge_commit_sha == $sha and .base.ref == "main") | [.number,.head.sha] | @tsv') &&
+               [[ "$pr" =~ ^([0-9]+)[[:space:]]([a-f0-9]{40})$ ]]; then
+              number=${BASH_REMATCH[1]}
+              head=${BASH_REMATCH[2]}
+              if gh api "$api/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$head&status=success" |
+                jq -e --arg base "$parent" --arg head "$head" --argjson number "$number" \
+                  'any(.workflow_runs[].pull_requests[]; .number==$number and .head.sha==$head and .base.sha==$base)' >/dev/null; then
+                echo "Verified PR #$number on the same parent, skipping duplicate build."
+                echo "skip_build=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            fi
+          fi
           docs_only=false
           if [ "$EVENT_NAME" = pull_request ] && git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/ootd-changed-paths"; then
             if [ -s "$RUNNER_TEMP/ootd-changed-paths" ]; then
@@ -38,40 +59,40 @@ jobs:
               done < "$RUNNER_TEMP/ootd-changed-paths"
             fi
           fi
-          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "skip_build=$docs_only" >> "$GITHUB_OUTPUT"
           echo "Documentation-only PR: $docs_only"
       - uses: actions/setup-node@v4
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         with:
           node-version: '22'
           cache: npm
       - name: Reproducible install
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm ci
       - name: Dependency audit
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm run audit
       - name: Typecheck
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm run typecheck:production
       - name: Unit tests
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm test
       - uses: denoland/setup-deno@v2
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         with:
           deno-version: v2.x
       - name: Scheduled publisher Edge typecheck
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-social/scheduled-publisher.ts supabase/functions/ootd-social/threads.ts supabase/functions/ootd-social/threads-oauth.ts supabase/functions/ootd-social/social-oauth.ts supabase/functions/ootd-social/comment-worker.ts supabase/functions/ootd-social/message-worker.ts supabase/functions/ootd-social/message-webhook.ts supabase/functions/ootd-social/index.ts supabase/functions/ootd-drive-archive/index.ts
       - name: Cover, team and media worker Edge typecheck
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-cover/index.ts supabase/functions/ootd-team/index.ts supabase/functions/ootd-social-media/index.ts supabase/functions/ootd-cloudflare-lookbook/index.ts supabase/functions/ootd-seo-monitor/index.ts
       - name: Catalog search Edge typecheck
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-search/index.ts
       - name: Isolated catalog search index tests
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: |
           set -euo pipefail
           docker run -d --rm --name ootd-search-test -e POSTGRES_PASSWORD=fixture-only pgvector/pgvector:0.8.2-pg17
@@ -82,7 +103,7 @@ jobs:
           docker cp supabase ootd-search-test:/tmp/supabase
           docker exec ootd-search-test psql -U postgres -v ON_ERROR_STOP=1 -f /tmp/tests/catalog-search-db.sql
       - name: Isolated PostgreSQL Studio authorization tests
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: |
           set -euo pipefail
           docker run -d --rm --name ootd-studio-test -e POSTGRES_PASSWORD=fixture-only postgres:17-alpine
@@ -296,34 +317,34 @@ jobs:
             echo 'rollback;'
           } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
       - name: Journal Edge typecheck
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-public/index.ts supabase/functions/ootd-caption/journal-editorial.ts supabase/functions/ootd-caption/index.ts
       - name: Public edge live smoke test
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: node scripts/edge-live.cjs
       - name: SEO live catalog smoke test
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: npx --no-install tsx scripts/seo-live.ts
       - name: Static migration preview build
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm run build:static
       - name: Connected catalog build
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm run build:catalog
       - name: Private admin build
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm run build:admin
       - name: Cloudflare Worker assets build
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm run build:cloudflare
       - uses: actions/cache@v6
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         id: chromium
         with:
           path: ~/.cache/ms-playwright
           key: ootd-chromium-${{ runner.os }}-${{ runner.arch }}-playwright-1.56.1
       - name: Install isolated browser test tools
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: |
           command -v ffmpeg && command -v ffprobe || (sudo apt-get update && sudo apt-get install -y ffmpeg)
           npm install --prefix /tmp/ootd-browser --no-save playwright@1.56.1 axe-core@4.10.3
@@ -332,7 +353,7 @@ jobs:
           fi
           /tmp/ootd-browser/node_modules/.bin/playwright install-deps chromium
       - name: Production and preview browser regression tests
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         run: |
           mkdir -p browser-evidence
           node scripts/static-browser.cjs
@@ -343,37 +364,37 @@ jobs:
           node scripts/video-audio-browser.cjs
           node scripts/cloudflare-browser.cjs
       - name: Live Lookbook network audit (read-only)
-        if: steps.scope.outputs.docs_only != 'true'
+        if: steps.scope.outputs.skip_build != 'true'
         continue-on-error: true
         run: node scripts/lookbook-live-browser.cjs
       - uses: actions/upload-artifact@v7
-        if: github.event.repository.private == true && steps.scope.outputs.docs_only != 'true'
+        if: github.event.repository.private == true && steps.scope.outputs.skip_build != 'true'
         with:
           name: ootd-cloudflare-assets
           retention-days: 3
           path: out/cloudflare/
       - uses: actions/upload-artifact@v7
-        if: github.event.repository.private == true && steps.scope.outputs.docs_only != 'true'
+        if: github.event.repository.private == true && steps.scope.outputs.skip_build != 'true'
         with:
           name: ootd-admin-private
           retention-days: 3
           path: out/admin-private/
       - uses: actions/upload-artifact@v7
-        if: github.event.repository.private == true && steps.scope.outputs.docs_only != 'true'
+        if: github.event.repository.private == true && steps.scope.outputs.skip_build != 'true'
         with:
           name: catalog-connected-preview
           retention-days: 3
           path: out/catalog-preview/
           include-hidden-files: true
       - uses: actions/upload-artifact@v7
-        if: github.event.repository.private == true && steps.scope.outputs.docs_only != 'true'
+        if: github.event.repository.private == true && steps.scope.outputs.skip_build != 'true'
         with:
           name: static-migration-preview
           retention-days: 3
           path: out/static-preview/
           include-hidden-files: true
       - uses: actions/upload-artifact@v7
-        if: ${{ always() && github.event.repository.private == true && steps.scope.outputs.docs_only != 'true' }}
+        if: ${{ always() && github.event.repository.private == true && steps.scope.outputs.skip_build != 'true' }}
         with:
           name: ootd-browser-and-performance-evidence
           retention-days: 3
