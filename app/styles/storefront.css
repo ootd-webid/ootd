@@ -819,9 +819,9 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
 .compare-deck article{display:flex;flex-direction:column;gap:8px;min-width:0;scroll-snap-align:start;overflow-wrap:anywhere}
 .compare-deck .picker-name,.photo-match-panel li a{margin-top:6px;line-height:1.4;min-height:2.8em}
 .compare-deck strong{font-size:16px;color:var(--accent)}
-.compare-deck .marketplace-purchase{grid-template-columns:1fr;gap:5px}
+.stylist-dialog .compare-deck .marketplace-purchase[data-count]{grid-template-columns:minmax(0,1fr);gap:5px}
 .compare-deck .marketplace-purchase-item{grid-column:1!important}
-.compare-deck .btn{min-height:44px;font-size:12px;padding:6px;white-space:normal;justify-content:center;width:100%}
+.stylist-dialog .compare-deck .marketplace-purchase-item>.btn,.compare-deck .btn{box-sizing:border-box;min-width:0;min-height:44px;font-size:12px;padding:6px;white-space:normal;justify-content:center;width:100%}
 .compare-value{border-top:1px solid var(--line);padding:10px 0;min-height:72px;font-size:14px}
 .compare-value b{display:block;color:var(--mute);font-weight:500;margin-bottom:4px}
 .compare-value summary{padding:2px 0 10px}
