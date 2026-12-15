@@ -85,7 +85,12 @@ Deno.serve(async req=>{
    }
    const eligible=[...safeStoryCleanup(oldPaths,jobs),...confirmedStoryCleanup(earlyPaths,jobs),...orphanEligible];
    if(!eligible.length)return reply(200,{removed:0});
-   const deleted=await db.storage.from('ootd-story-media').remove(eligible);
+   const verified=await db.rpc('ootd_social_archive_batch',{verified:true});
+   if(verified.error||!Array.isArray(verified.data))return reply(503,{error:'archive_recheck'});
+   const archived=new Set(verified.data.filter((f:{bucket_id:string})=>f.bucket_id==='ootd-story-media').map((f:{name:string})=>f.name));
+   const safe=eligible.filter(path=>archived.has(path));
+   if(!safe.length)return reply(200,{removed:0});
+   const deleted=await db.storage.from('ootd-story-media').remove(safe);
    return deleted.error?reply(503,{error:'story_cleanup_failed'}):reply(200,{removed:deleted.data?.length??0});
   }
   if(action==='story-claim'){
