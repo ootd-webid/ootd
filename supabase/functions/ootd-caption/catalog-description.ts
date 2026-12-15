@@ -26,8 +26,16 @@ export function stripLegacyDescription(note:string):string{
 const normalize=(v:string)=>v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 // Only reconstruct terse, title-like inputs when the listed attributes can be preserved.
 // Never append definitions or replace an existing substantive description.
+const editorText=/\b(?:sedang anda kelola|ootd studio|form edit produk|tautan afiliasi|kunjungi toko|harga & status)\b/i;
+function publicCopy(note:string){
+ return stripLegacyDescription(note).split('\n').map(line=>{
+  const cleaned=line.replace(/\[([^\]]+)\]\(https?:\/\/[^)]*\)/gi,'$1')
+   .replace(/^\s*[*#-]+\s+/,'').replace(/\*{1,2}([^*\n]+)\*{1,2}/g,'$1').replace(/`/g,'');
+  return cleaned.split(/(?<=[.!?])\s+/).filter(s=>!editorText.test(s)&&!/\]\(/.test(s)).join(' ').trim();
+ }).filter(Boolean).join('\n\n');
+}
 export function productDetailParagraphs(name:string,note:string):string[]{
- const base=stripLegacyDescription(note);
+ const base=publicCopy(note);
  const raw=base||name.trim();
  const source=normalize(raw);
  const title=normalize(name);
@@ -46,7 +54,7 @@ export function productDetailParagraphs(name:string,note:string):string[]{
 export function expandProductDescription(name:string,note:string){return productDetailParagraphs(name,note).join('\n\n');}
 // Drafts are reviewed in Studio before saving. Keep factual input available to the reviewer.
 export function contextualDraft(value:unknown,source:string):string|null{
- if(typeof value!=='string')return null;
+ if(typeof value!=='string'||editorText.test(value)||/\]\(|\*\*/.test(value))return null;
  const text=stripLegacyDescription(value);
  if(text.length<10||text.length>2400||/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)||/(https?:\/\/|www\.|#[\p{L}\p{N}])/iu.test(text))return null;
  if(/\b(?:berdasarkan (?:informasi|data|deskripsi|judul|keterangan)(?: produk)?|(?:informasi|data|detail|deskripsi|keterangan) (?:yang |produk )?(?:tersedia|tertera|diberikan|tercantum|disebutkan)|tidak (?:ada informasi|disebutkan|tercantum)|tidak dapat dipastikan|sesuai (?:informasi|data) (?:produk|yang tersedia)|sebagai AI)\b/i.test(text))return null;
