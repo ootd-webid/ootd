@@ -1,9 +1,9 @@
 export const colorFamilies={
- hitam:['hitam','black'],putih:['putih','white','ivory'],abu:['abu','abu abu','grey','gray','silver'],
- cokelat:['cokelat','coklat','brown','tan','khaki','beige','cream','krem'],
- merah:['merah','red','maroon','burgundy','pink','dusty pink'],
- kuning:['kuning','yellow','mustard'],hijau:['hijau','green','olive','zaitun','sage','mint'],
- biru:['biru','blue','navy','baby blue','denim'],ungu:['ungu','purple','lavender','lilac'],oranye:['oranye','orange','jingga','terracotta']
+ hitam:['hitam','black','jet black','hitam pekat'],putih:['putih','white','ivory','off white','broken white','putih tulang'],abu:['abu','abu abu','grey','gray','silver','charcoal','abu tua','abu muda','dark grey','light grey'],
+ cokelat:['cokelat','coklat','brown','tan','khaki','beige','cream','krem','coklat tua','cokelat tua','coklat muda','cokelat muda','dark brown','light brown','mocca','mocha','coffee','taupe','camel','sand'],
+ merah:['merah','red','maroon','marun','burgundy','pink','dusty pink','rose','mauve pink','merah muda','merah tua'],
+ kuning:['kuning','yellow','mustard'],hijau:['hijau','green','olive','zaitun','sage','sage green','mint','army','army green','hijau tua','hijau muda','emerald'],
+ biru:['biru','blue','navy','navy blue','biru dongker','dongker','baby blue','denim','biru muda','biru tua','dusty blue','royal blue'],ungu:['ungu','purple','lavender','lilac','mauve'],oranye:['oranye','orange','jingga','terracotta','rust']
 } as const;
 export type ColorFamily=keyof typeof colorFamilies;
 export const colorNames:Record<ColorFamily,string>={hitam:'Hitam',putih:'Putih',abu:'Abu-abu',cokelat:'Cokelat / krem',merah:'Merah / pink',kuning:'Kuning',hijau:'Hijau',biru:'Biru',ungu:'Ungu',oranye:'Oranye'};
@@ -11,6 +11,13 @@ const normalize=(s:string)=>s.trim().toLowerCase().replace(/[-_]+/g,' ').replace
 export function matchesPhotoColor(colors:string[],family:ColorFamily){
  const values:readonly string[]=colorFamilies[family]??[];
  return colors.some(c=>values.includes(normalize(c)));
+}
+/** Only exact catalog labels are evidence that a photo represents a variant. */
+export function recordedColorPhotoIndex(colors:string[],images:{alt:string}[],family:ColorFamily):number|null{
+ const labels=new Set(colors.filter(c=>matchesPhotoColor([c],family)).map(normalize));
+ if(!labels.size)return null;
+ const hits=images.map((image,index)=>({index,alt:normalize(image.alt??'')})).filter(image=>labels.has(image.alt));
+ return hits.length===1?hits[0].index:null;
 }
 export function pixelFamily(r:number,g:number,b:number):ColorFamily{
  const max=Math.max(r,g,b),min=Math.min(r,g,b),delta=max-min;

@@ -917,3 +917,25 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
  dialog.product-dialog[open],dialog.stylist-dialog[open]{animation:sheet-rise .23s ease-out}
  @keyframes sheet-rise{from{transform:translateY(32px);opacity:.5}to{transform:translateY(0);opacity:1}}
 }
+
+/* Final refinement: preserve approved catalogue geometry and theme. */
+.catalog-discovery-links{min-height:44px}
+.catalog-discovery-links h2{overflow-wrap:normal}
+.discovery-shortcut:disabled{opacity:.55;cursor:default}
+.stylist-panel :is(button,select,input):focus-visible,.product-details :is(button,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.stylist-panel :is(button,input,select){-webkit-tap-highlight-color:transparent}
+.stylist-panel .choice-grid .chip:disabled,.outfit-panel .chip:disabled{cursor:default}
+.stylist-panel .step-nav .btn,.stylist-panel .compare-tray .btn{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.stylist-panel .step-nav .btn:disabled,.stylist-panel .compare-tray .btn:disabled{opacity:.55}
+.stylist-panel .outfit-tabs{gap:6px}
+.stylist-panel .outfit-tabs .chip{flex:1;min-width:0;white-space:normal}
+.stylist-panel .match-controls summary,.stylist-questionnaire summary,.outfit-panel summary{min-height:44px;display:list-item}
+.detail-read-more{align-self:start}
+.product-details .detail-summary h2{overflow-wrap:anywhere}
+.stylist-panel .compare-deck article{padding-bottom:4px}
+.stylist-panel .compare-deck .picker-image{border-radius:12px}
+@media(min-width:1024px){
+ .stylist-panel section.photo-match-panel{grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px}
+ .stylist-panel section.photo-match-panel:not(:has(.match-results)){grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:620px){.stylist-panel .outfit-tabs .chip{font-size:12px;padding-inline:6px}.catalog-discovery-links{min-height:44px}}

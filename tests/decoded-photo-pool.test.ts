@@ -34,3 +34,8 @@ test('failed loads can retry and speculative work cannot block foreground',async
  pending.get('a')!('a');pending.get('b')!('b');pending.get('c')!('c');
  assert.deepEqual(await Promise.all([a,b,visible]),['a','b','c']);
 });
+
+test('decoded entries retain full TTL after a slow load',async()=>{
+ let clock=1000,calls=0;const pool=createDecodedPhotoPool(async()=>{calls++;clock+=100;return 'photo';},()=>clock,2,60);
+ await pool.decode('a');clock+=30;await pool.decode('a');assert.equal(calls,1);
+});

@@ -35,3 +35,9 @@ test('changing segment invalidates an existing outfit until compatible items are
  assert.equal(checkOutfit({core:'top'},products,[],'150000','women').error,'');
  assert.deepEqual(outfitOptions('bag',{core:'top'},products,[],'150000','men'),[]);
 });
+
+test('when budget permits, a viable top and bottom take priority over an incomplete top',()=>{
+ const list=[p('a','Baju A',{price:90000}),p('b','Baju B',{price:40000}),p('c','Celana C',{price:40000})];
+ for(let seed=0;seed<5;seed++){const result=buildOutfit(list,[],'100000',{},[],seed,'women');
+ assert.equal(result.outfit.core,'b');assert.equal(result.outfit.bottom,'c');}
+});
