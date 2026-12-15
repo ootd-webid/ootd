@@ -2,6 +2,7 @@ import type {Product,Look} from '../lib/catalog-types';
 import {cardTitle} from '../lib/storefront-labels';
 import {visibleLooks,purchasableLooks} from '../lib/catalog-integrity';
 import {rankRelated} from '../lib/recommendations';
+import {createSingleFlight} from '../lib/single-flight';
 import {parseStorefrontSettings,storefrontDefaults} from '../lib/storefront-config';
 import {categoryParams,settingParams,productParams,firstCatalogSize} from '../lib/public-catalog-fields';
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -21,15 +22,19 @@ export function readCatalogCache():PublicCatalog|null{
 function writeCatalogCache(data:PublicCatalog){
  try{const value=JSON.stringify({project:url,saved:Date.now(),products:data.products,categories:data.categories,title:data.title,description:data.description,disclosure:data.disclosure,quickFilters:data.quickFilters});if(value.length<=1_000_000)localStorage.setItem(cacheKey,value);else localStorage.removeItem(cacheKey);}catch{}
 }
+const publicReads=createSingleFlight<unknown[]>();
 async function rows<T>(table:string,params:Record<string,string>){
  if(!url||!key)throw Error('Katalog belum dikonfigurasi.');
  const endpoint=new URL(url+'/rest/v1/'+table);
  endpoint.search=new URLSearchParams(params).toString();
- const response=await fetch(endpoint,{headers:{apikey:key},credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)});
- if(!response.ok)throw Error('Katalog gagal dimuat.');
- const data:unknown=await response.json();
- if(!Array.isArray(data))throw Error('Data katalog tidak valid.');
- return data as T[];
+ endpoint.searchParams.sort();
+ return publicReads(endpoint.href,async()=>{
+  const response=await fetch(endpoint,{headers:{apikey:key},credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw Error('Katalog gagal dimuat.');
+  const data:unknown=await response.json();
+  if(!Array.isArray(data))throw Error('Data katalog tidak valid.');
+  return data;
+ }) as Promise<T[]>;
 }
 type ProductRow=Omit<Product,'popularity'>;
 type SettingsRow={key:string;value:unknown};
