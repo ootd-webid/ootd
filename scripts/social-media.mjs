@@ -414,5 +414,18 @@ async function run(){
  ]);
  if(failed){console.error('Media stages deferred: '+failed);process.exitCode=1;}
 }
-try{if(process.argv.includes('--self-test'))await selfTest();else await run();}
+async function checkRecovery(){
+ // A failed probe must never suppress a recovery run.
+ try{
+  const result=await call('recovery-needed');
+  console.log('needed='+(result.needed!==false));
+ }catch{
+  console.log('needed=true');
+ }
+}
+try{
+ if(process.argv.includes('--self-test'))await selfTest();
+ else if(process.argv.includes('--check-recovery'))await checkRecovery();
+ else await run();
+}
 catch(e){if(process.argv.includes('--self-test')&&/^[a-z_]+_regression$/.test(String(e?.message)))console.error('Synthetic media assertion: '+e.message);console.error('Media worker stopped: '+(String(e?.message).match(/^(oidc_[a-z]+|worker_http_[0-9]+|invalid_lane)$/)?.[0]??safeCode(e)));process.exitCode=1;}

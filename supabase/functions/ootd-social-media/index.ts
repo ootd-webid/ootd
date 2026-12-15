@@ -24,6 +24,10 @@ Deno.serve(async req=>{
  }catch{return reply(401,{error:'auth'});}
  try{
   const action=req.headers.get('x-ootd-media-action');
+  if(action==='recovery-needed'){
+   const result=await db.rpc('ootd_media_recovery_needed');
+   return reply(200,{needed:!!result.error||result.data!==false});
+  }
   if(action?.startsWith('journal-'))return await journalAudio(req,db,action);
   if(action==='refresh-editorial-claim'){
    const r=await db.rpc('ootd_refresh_media_claim',{kind_value:'editorial'});

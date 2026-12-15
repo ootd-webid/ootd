@@ -3,6 +3,8 @@ on:
   # UTC schedule for 01:00, 06:00, 12:00 and 22:00 WIB.
   schedule:
     - cron: '0 5,15,18,23 * * *'
+    # Recovery probes at 03:37, 09:37, 15:37 and 19:37 WIB.
+    - cron: '37 2,8,12,20 * * *'
   workflow_dispatch:
     inputs:
       legacy_dry_run:
@@ -56,32 +58,38 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check recovery queue
+        id: recovery
+        if: github.event.schedule == '37 2,8,12,20 * * *'
+        run: node scripts/social-media.mjs --check-recovery >> "$GITHUB_OUTPUT"
       - name: Check FFmpeg
+        if: steps.recovery.outputs.needed != 'false'
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
       - name: Ensure typography fonts
+        if: steps.recovery.outputs.needed != 'false'
         run: |
           if [ ! -r /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf ] || [ ! -r /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf ]; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends fonts-dejavu-core
           fi
       - name: Prepare compatible media
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.recovery.outputs.needed != 'false' }}
         timeout-minutes: 14
         run: node scripts/social-media.mjs --lane=media
       - name: Copy published media for Stories
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.recovery.outputs.needed != 'false' }}
         timeout-minutes: 6
         run: node scripts/story-artwork.mjs
       - name: Prepare Journal audio
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.recovery.outputs.needed != 'false' }}
         timeout-minutes: 7
         run: node scripts/social-media.mjs --lane=journal
       - name: Normalize Google Drive video archives
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.recovery.outputs.needed != 'false' }}
         timeout-minutes: 5
         run: node scripts/drive-video-mp4.mjs
   legacy-audit:
