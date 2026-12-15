@@ -68,7 +68,8 @@ const fixture=makeFixture();
    assert.equal(await videoTile.count(),1,'video uses an accessible thumbnail');
    assert.equal(await videoTile.innerText(),'','video has no numbered text label');
    assert.equal(await gallery.getByText(/Jeda foto|Lanjutkan foto/).count(),0,'slideshow controls removed');
-   const tileSize=el=>{const r=el.getBoundingClientRect();return [r.width,r.height];};
+   // Compare layout dimensions independently of the dialog's opening transform.
+   const tileSize=el=>[el.offsetWidth,el.offsetHeight];
    assert.deepEqual(await videoTile.evaluate(tileSize),await gallery.getByRole('button',{name:'Lihat foto 1',exact:true}).evaluate(tileSize),'video and photo tiles have equal size');
    if(width===390){
     await page.waitForTimeout(4800);
