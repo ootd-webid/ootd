@@ -123,6 +123,22 @@ async function verifyFirstPaint(browser){
  await page.reload();
  await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v3'));
  assert.equal(await page.locator('.shelf-heading').evaluate(el=>el.getBoundingClientRect().height<=1),true,'mobile opens directly on catalog');
+ // Verify the deployed HTML can identify its exact build without an extra request.
+ const revision=require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+ assert.equal(await page.locator('meta[name="ootd-build-revision"]').getAttribute('content'),revision);
+ // Exercise the actual sentinel with reduced motion and a catalog beyond page one.
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.locator('[data-catalog-sentinel="true"]').scrollIntoViewIfNeeded();
+ await page.waitForFunction(()=>document.querySelectorAll('.product-grid article').length===13);
+ assert.equal(await page.locator('[data-catalog-sentinel="true"]').count(),0,'final page removes the sentinel');
+ assert.equal(await page.locator('.catalog-appended').first().evaluate(el=>getComputedStyle(el).animationName),'none');
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.evaluate(()=>window.scrollTo(0,0));
+ // Restore the original initial window for the remaining regression checks.
+ await page.evaluate(()=>localStorage.removeItem('ootd-public-catalog-v3'));
+ await page.reload();
+ await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v3'));
+
 
  
  await page.setViewportSize({width:1440,height:900});
@@ -316,6 +332,15 @@ async function verifyFirstPaint(browser){
  }finally{fullPhotoGate=null;releaseFullPhoto();}
 
  await quick.getByRole('button',{name:'Tutup',exact:true}).click();
+ // Open an image link using the keyboard and restore focus when closing.
+ const keyboardPhoto=page.locator('.product-grid').getByRole('link',{name:'Baju Uji',exact:true}).filter({has:page.locator('.catalog-image-frame')});
+ await page.waitForFunction(()=>document.querySelector('.product-dialog')?.getAttribute('aria-label')==='Detail produk');
+ await keyboardPhoto.press('Enter');
+ await page.locator('.product-dialog[open]').waitFor();
+ await page.keyboard.press('Escape');
+ await page.locator('.product-dialog[open]').waitFor({state:'hidden'});
+ await page.waitForFunction(()=>document.activeElement?.matches('.card-photo-link'));
+ assert.equal(await keyboardPhoto.evaluate(el=>document.activeElement===el),true,'focus returns to the exact keyboard trigger');
  const verifyMarketplaceButtons=async(scope,columns)=>{
   const purchase=scope.locator('.marketplace-purchase');
   await purchase.getByRole('button',{name:'Beli di Shopee',exact:true}).waitFor();
