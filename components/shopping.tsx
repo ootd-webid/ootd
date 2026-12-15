@@ -8,7 +8,7 @@ export {currency} from './product-photo';
 import {catalogImageSizes} from '../lib/catalog-image-sizes';
 import {parseLocalCatalogQuery,matchLocalCatalog,requiresLocalCatalogMatch} from '../lib/contextual-catalog-search';
 import {shareProduct} from '../lib/attribution';
-import {lazy,Suspense,useState,useEffect,useLayoutEffect,useRef,useMemo,useCallback,type CSSProperties} from 'react';
+import {memo,lazy,Suspense,useState,useEffect,useLayoutEffect,useRef,useMemo,useCallback,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
 import type {Product,Look} from '../lib/catalog-types';
 import {cardTitle, shelfTitle} from '../lib/storefront-labels';
@@ -31,8 +31,9 @@ function savedIds():string[]{
 }
 function useFavorites(){
   const [ids,setIds]=useState(savedIds);
-  useEffect(()=>{const read=()=>setIds(savedIds());read();window.addEventListener('storage',read);window.addEventListener('ootd-favorites',read);return()=>{window.removeEventListener('storage',read);window.removeEventListener('ootd-favorites',read);};},[]);
-  function toggle(id:string){const current=ids;const next=current.includes(id)?current.filter(item=>item!==id):[...current,id];setIds(next);try{localStorage.setItem('ootd-saved',JSON.stringify(next));window.dispatchEvent(new Event('ootd-favorites'));}catch{}}
+  const latest=useRef(ids);
+  useEffect(()=>{const read=()=>{const next=savedIds(),current=latest.current;if(next.length===current.length&&next.every((id,i)=>id===current[i]))return;latest.current=next;setIds(next);};read();window.addEventListener('storage',read);window.addEventListener('ootd-favorites',read);return()=>{window.removeEventListener('storage',read);window.removeEventListener('ootd-favorites',read);};},[]);
+  const toggle=useCallback((id:string)=>{const current=latest.current;const next=current.includes(id)?current.filter(item=>item!==id):[...current,id];latest.current=next;setIds(next);try{localStorage.setItem('ootd-saved',JSON.stringify(next));window.dispatchEvent(new Event('ootd-favorites'));}catch{}},[]);
   return {ids,toggle};
 }
 export function SavedNav(){
@@ -63,6 +64,11 @@ function CardPhoto({p,open,priority=false,eager=false,columns=2}:{p:Product;open
   const [second,setSecond]=useState(false);const start=useRef<number|null>(null);const swiped=useRef(false);
   return <a className="card-photo-link" href={productHref(p.slug)} onPointerEnter={e=>{if(e.pointerType==='mouse'&&p.product_images.length>1)setSecond(true);}} onPointerLeave={e=>{if(e.pointerType==='mouse')setSecond(false);}} onTouchStart={e=>{start.current=e.touches[0].clientX;swiped.current=false;}} onTouchEnd={e=>{if(start.current===null)return;const delta=e.changedTouches[0].clientX-start.current;start.current=null;if(Math.abs(delta)>40&&p.product_images.length>1){swiped.current=true;setSecond(delta<0);}}} onTouchCancel={()=>{start.current=null;swiped.current=false;}} onClick={e=>{if(swiped.current){swiped.current=false;e.preventDefault();return;}if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();open();}}}><Photo p={p} index={second?1:0} sizes={catalogImageSizes(columns)} lazy={!eager} priority={priority}/></a>;
 }
+// Stable props keep already-mounted cards out of unrelated modal/filter renders.
+const CatalogCard=memo(function CatalogCard({p,saved,priority,eager,appended,columns,openDetail,openVideo,toggle}:{p:Product;saved:boolean;priority:boolean;eager:boolean;appended:boolean;columns:TabletColumns;openDetail:(p:Product)=>void;openVideo:(p:Product,path:string,trigger:HTMLButtonElement)=>void;toggle:(id:string)=>void}){
+ const video=productVideos(p)[0];
+ return <article className={[p.status==='soldout'?'soldout':'',appended?'catalog-appended':''].filter(Boolean).join(' ')||undefined}><div className="card-media"><CardPhoto p={p} open={()=>openDetail(p)} priority={priority} eager={eager} columns={columns}/>{video&&<button type="button" className="chip card-video" aria-label={'Putar video '+p.name} title="Putar video" onPointerEnter={()=>{void loadProductVideo().catch(()=>{});}} onClick={e=>openVideo(p,video,e.currentTarget)}><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>}</div><div className="fashion-card-copy"><h3 className="catalog-product-name"><a href={productHref(p.slug)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();openDetail(p);}}}>{cardTitle(p.name)}</a></h3><div className="fashion-card-price"><b>{currency(p.price)}</b><button type="button" className="save" aria-label={(saved?'Hapus dari tersimpan ':'Simpan ')+p.name} aria-pressed={saved} onClick={()=>toggle(p.id)}><Bookmark active={saved}/></button></div>{p.status==='soldout'&&<span className="stock">Stok habis</span>}</div></article>;
+});
 export function ProductDetails({p,related=[]}:{p:Product;related?:Product[]}){const f=useFavorites();const FullDetails=loadedDetails??Details;return <DeferredContent><Suspense fallback={<p role="status">Memuat detail produk…</p>}><FullDetails full p={p} related={related} saved={f.ids.includes(p.id)} toggle={()=>f.toggle(p.id)}/></Suspense></DeferredContent>;}
 // Keep the actual product identity and final dialog geometry while the optional detail chunk loads.
 function DetailLoading({p}:{p:Product}){
@@ -140,7 +146,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
 
   useEffect(()=>{const sync=(event:Event)=>{const value=(event as CustomEvent).detail;if(typeof value==='string')setQuery(value.slice(0,catalogQueryLimit));};window.addEventListener('ootd-header-search',sync);return()=>window.removeEventListener('ootd-header-search',sync);},[]);
   const [selected,select]=useState<Product|null>(null);const dialog=useRef<HTMLDialogElement>(null);const detailTrigger=useRef<HTMLElement|null>(null),detailBackdrop=useRef(false);
-  function openDetail(p:Product){detailTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;void preloadProductDetails().catch(()=>{});select(p);}
+  const openDetail=useCallback((p:Product)=>{detailTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;void preloadProductDetails().catch(()=>{});select(p);},[]);
   useEffect(()=>{const close=()=>dialog.current?.open&&dialog.current.close();window.addEventListener('popstate',close);return()=>window.removeEventListener('popstate',close);},[]);
   const categoryKey=JSON.stringify(categories.map(c=>c.slug));
   useEffect(()=>{const sync=()=>{const u=new URL(location.href).searchParams;const state=readCatalogFilters(u,JSON.parse(categoryKey) as string[]);setFilters(state);setQuery(state.q);setLimit(initialCatalogLimit);};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync);},[categoryKey]);
@@ -168,6 +174,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   const [videoRatio,setVideoRatio]=useState(9/16);
   const videoDialog=useRef<HTMLDialogElement>(null),videoTrigger=useRef<HTMLButtonElement|null>(null);
   const backdropPress=useRef(false);
+  const openVideo=useCallback((p:Product,path:string,trigger:HTMLButtonElement)=>{videoTrigger.current=trigger;setVideoRatio(9/16);setPlayingCard({id:p.id,name:p.name,path});},[]);
   function closeVideo(){
     const modal=videoDialog.current;
     modal?.querySelector('video')?.pause();
@@ -215,7 +222,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   </nav>
   </div><h2 className="visually-hidden">Daftar produk</h2><p className="catalog-feedback" role="status">{failed?'Etalase belum dapat dimuat.':partial?'Memuat produk lainnya…':[matches.length+' produk',quickLabel].filter(Boolean).join(' · ')}</p>
   {matches.length===0&&partial?<p role="status">Memuat produk lainnya…</p>:matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':savedEmpty?'Belum ada produk tersimpan':ranked?'Belum ada produk yang cocok':filters.q?'Tidak ada hasil untuk “'+filters.q+'”':products.length?'Tidak ada produk yang cocok dengan filter ini':'Belum ada produk'}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setRanked(null);window.dispatchEvent(new Event('ootd-search-dismiss'));setQuery('');apply({q:'',kategori:'',segmen:'',cepat:'',urut:'baru'});}}>{savedEmpty?'Jelajahi etalase':'Hapus filter'}</button>}</div>:
-  <div className="product-grid">{matches.slice(0,limit).map((p,i)=><article key={p.id} className={[p.status==='soldout'?'soldout':'',i>=initialCatalogLimit?'catalog-appended':''].filter(Boolean).join(' ')||undefined}><div className="card-media"><CardPhoto p={p} open={()=>openDetail(p)} priority={i===0} eager={i<4} columns={tabletColumns}/>{productVideos(p).length>0&&<button type="button" className="chip card-video" aria-label={'Putar video '+p.name} title="Putar video" onPointerEnter={()=>{void loadProductVideo().catch(()=>{});}} onClick={e=>{videoTrigger.current=e.currentTarget;setVideoRatio(9/16);setPlayingCard({id:p.id,name:p.name,path:productVideos(p)[0]});}}><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>}</div><div className="fashion-card-copy"><h3 className="catalog-product-name"><a href={productHref(p.slug)} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();openDetail(p);}}}>{cardTitle(p.name)}</a></h3><div className="fashion-card-price"><b>{currency(p.price)}</b><button type="button" className="save" aria-label={(f.ids.includes(p.id)?'Hapus dari tersimpan ':'Simpan ')+p.name} aria-pressed={f.ids.includes(p.id)} onClick={()=>f.toggle(p.id)}><Bookmark active={f.ids.includes(p.id)}/></button></div>{p.status==='soldout'&&<span className="stock">Stok habis</span>}</div></article>)}</div>}
+  <div className="product-grid">{matches.slice(0,limit).map((p,i)=><CatalogCard key={p.id} p={p} saved={favorites.has(p.id)} priority={i===0} eager={i<4} appended={i>=initialCatalogLimit} columns={tabletColumns} openDetail={openDetail} openVideo={openVideo} toggle={f.toggle}/>)}</div>}
   {matches.length>0&&<CatalogMore key={JSON.stringify([filters,ranked?.ids,limit,matches.length>limit])} hasMore={matches.length>limit} partial={partial} failed={failed} onMore={loadNext}/>}
 
   {filters.kategori==='tersimpan'&&matches.length>0&&<a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(matches.map(p=>p.name+' '+shareProduct(p.slug)).join('\n'))}>Bagikan daftar ke WhatsApp</a>}
