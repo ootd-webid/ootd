@@ -360,13 +360,26 @@ jobs:
         if: steps.scope.outputs.skip_build != 'true'
         run: |
           mkdir -p browser-evidence
-          node scripts/static-browser.cjs
-          node scripts/browser-smoke.cjs
-          node scripts/catalog-browser.cjs
-          node scripts/catalog-connected-browser.cjs
-          node scripts/admin-local-browser.cjs
-          node scripts/video-audio-browser.cjs
-          node scripts/cloudflare-browser.cjs
+          # Two independent suites share one runner. Wait for both and propagate either failure.
+          (
+            set -e
+            node scripts/static-browser.cjs
+            node scripts/browser-smoke.cjs
+            node scripts/catalog-browser.cjs
+            node scripts/catalog-connected-browser.cjs
+          ) &
+          catalog=$!
+          (
+            set -e
+            node scripts/admin-local-browser.cjs
+            node scripts/video-audio-browser.cjs
+            node scripts/cloudflare-browser.cjs
+          ) &
+          studio=$!
+          result=0
+          wait "$catalog" || result=1
+          wait "$studio" || result=1
+          exit "$result"
       - name: Live Lookbook network audit (read-only)
         if: steps.scope.outputs.skip_build != 'true'
         continue-on-error: true
