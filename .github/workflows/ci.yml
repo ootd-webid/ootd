@@ -15,8 +15,6 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,28 +71,6 @@ jobs:
       - name: Reproducible install
         if: steps.scope.outputs.skip_build != 'true'
         run: npm ci
-      - name: One-time tracked source inventory
-        run: |
-          node <<'NODE'
-          const ts=require('typescript'),fs=require('fs'),p=require('path').posix;
-          const files=require('child_process').execFileSync('git',['ls-files','-z'],{encoding:'utf8'}).split('\0').filter(x=>/\.(?:tsx?|[cm]?js|md|yml|jsonc?|html|css|sql)$/.test(x))
-          const code=files.filter(x=>/\.(?:tsx?|[cm]?js)$/.test(x)), seen=new Set(), sources={};
-          const names=new Map(code.map(x=>[x.replace(/\.(tsx?|js)$/,''),x]));
-          for(const f of files) sources[f]=fs.readFileSync(f,'utf8');
-          for(const f of code.filter(x=>!x.startsWith('tests/'))){
-            const deps=ts.preProcessFile(sources[f],true,true).importedFiles;
-            for(const {fileName:n} of deps)if(n.startsWith('.')){
-              let a=p.join(p.dirname(f),n).replace(/\.(tsx?|js)$/,'');seen.add(names.get(a)||names.get(a+'/index'))
-            }
-          }
-          console.log('Inventory',files.length,code.length);
-          for(const f of code.filter(f=>!seen.has(f)&&!f.startsWith('tests/')&&!/functions\/[^/]+\/index.ts$/.test(f))){
-           const stem=p.basename(f).replace(/\.(tsx?|[cm]?js)$/,'');
-           console.log('ROOT',f,Object.keys(sources).filter(k=>k!==f&&sources[k].includes(stem)).slice(0,4).join(','))
-          }
-          for(const f of files.filter(x=>/\.md$/.test(x)||x.startsWith('.github/workflows/'))) console.log('DOC',f);
-          NODE
-          ./node_modules/.bin/tsc --noEmit --noUnusedLocals --noUnusedParameters --pretty false | grep -E 'TS(6133|6192|6196|6198)' | head -150 || true
       - name: Dependency audit
         if: steps.scope.outputs.skip_build != 'true'
         run: npm run audit

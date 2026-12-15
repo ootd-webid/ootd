@@ -125,7 +125,7 @@ export function Overview({open,content,analytics,calendar}:{analytics:()=>void;c
    </div>
    <details className="overview-card studio-activity studio-finished"><summary>Aktivitas terbaru</summary>{summary.events.length?<ul className="overview-events">{summary.events.filter((event,index,rows)=>rows.findIndex(other=>other.action===event.action&&other.actor_email===event.actor_email&&other.product_name===event.product_name)===index).map((event,index)=><li key={index}><span><b title={event.actor_email??undefined}>{event.actor_email?.split('@')[0]??'Akun tidak tercatat'}</b> {actions[event.action]??'mengubah produk'} {event.product_name??''}</span><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Jakarta'})}</time></li>)}</ul>:<p>Belum ada aktivitas tercatat.</p>}</details>
   </>}
-  <Intelligence analytics={analytics} open={id=>open({id})} content={()=>content()}/>
+  <Intelligence analytics={analytics} content={()=>content()}/>
  </div>;
 }
 
