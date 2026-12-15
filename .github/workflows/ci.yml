@@ -333,6 +333,13 @@ jobs:
             cat tests/funnel-capacity-verify.sql
             echo 'rollback;'
           } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
+          {
+            echo 'begin;'
+            sed '/^CREATE OR REPLACE FUNCTION public.ootd_threads_plan_tick()/,$d' supabase/migrations/20261211164000_ootd_threads_link_ai_photo.sql
+            cat supabase/changes/threads_product_rotation.sql
+            cat tests/threads-product-rotation-verify.sql
+            echo 'rollback;'
+          } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
       - name: Journal Edge typecheck
         if: steps.scope.outputs.skip_build != 'true'
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-public/index.ts supabase/functions/ootd-caption/journal-editorial.ts supabase/functions/ootd-caption/index.ts
