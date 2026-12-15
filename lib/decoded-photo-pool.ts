@@ -20,7 +20,7 @@ export function createDecodedPhotoPool<T>(
   if(lowPriority&&speculative>=2)return Promise.reject(Error('prefetch_busy'));
   if(lowPriority)speculative++;
   const task=Promise.resolve().then(()=>load(url,lowPriority)).then(value=>{
-   ready.delete(url);ready.set(url,{value,until:time+ttl});
+   ready.delete(url);ready.set(url,{value,until:now()+ttl});
    while(ready.size>capacity)ready.delete(ready.keys().next().value!);
    return value;
   }).finally(()=>{pending.delete(url);if(lowPriority)speculative--;});

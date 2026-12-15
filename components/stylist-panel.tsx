@@ -70,7 +70,8 @@ export default function StylistPanel({products,categories,saved,initialId='',mod
  <strong>{price(p)}</strong>
  {i===0?<small>Pilihan awal</small>:Number.isSafeInteger(compared[0].price)&&compared[0].price>0&&Number.isSafeInteger(p.price)&&p.price>0?<small>{p.price<compared[0].price?'Lebih hemat '+currency(compared[0].price-p.price):p.price>compared[0].price?'Lebih mahal '+currency(p.price-compared[0].price):'Harga sama'}</small>:<small>Harga belum dapat dibandingkan</small>}
  {features[i].map(([label,values],j)=>{
- const same=features.every(row=>row[j][1].join('|')===values.join('|'));
+ const normalized=(items:string[])=>[...new Set(items.map(v=>v.trim().toLocaleLowerCase('id')))].sort().join('|');
+ const same=features.every(row=>normalized(row[j][1])===normalized(values));
  if(same&&(different||(label==='Stok'&&values[0]==='Tersedia')||!values.length))return null;
  return <div className="compare-value" key={label}><b>{label}</b>{values.length>2?<details><summary>{values.length} pilihan</summary>{values.join(', ')}</details>:values.join(', ')||unknown}</div>;
  })}

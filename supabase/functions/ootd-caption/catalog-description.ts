@@ -30,8 +30,8 @@ const editorText=/\b(?:sedang anda kelola|ootd studio|form edit produk|tautan af
 function publicCopy(note:string){
  return stripLegacyDescription(note).split('\n').map(line=>{
   const cleaned=line.replace(/\[([^\]]+)\]\(https?:\/\/[^)]*\)/gi,'$1')
-   .replace(/^\s*[*#-]+\s+/,'').replace(/\*{1,2}([^*\n]+)\*{1,2}/g,'$1').replace(/`/g,'');
-  return cleaned.split(/(?<=[.!?])\s+/).filter(s=>!editorText.test(s)&&!/\]\(/.test(s)).join(' ').trim();
+   .replace(/^\s*[*#-]+\s+/,'').replace(/\*{1,2}([^*\n]+)\*{1,2}/g,'$1').replace(/`/g,'').replace(/\*{2,}/g,'').trim();
+  return cleaned.split(/(?<=[.!?])\s+/).filter(s=>!editorText.test(s)&&!/\]\(|\bsebagai AI\b/i.test(s)).join(' ').trim();
  }).filter(Boolean).join('\n\n');
 }
 export function productDetailParagraphs(name:string,note:string):string[]{

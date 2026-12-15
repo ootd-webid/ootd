@@ -428,6 +428,8 @@ async function verifyFirstPaint(browser){
  const stylist=page.getByRole('dialog',{name:'Eksplorasi OOTD'});
  await stylist.getByRole('heading',{name:"Today's Edit",exact:true}).waitFor();
  await stylist.getByRole('progressbar',{name:'Langkah Stylist'}).waitFor();
+ const captureSurface=async(label,scope)=>{for(const theme of ['light','dark']){await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);for(const [width,height] of [[390,844],[820,1100],[1440,900]]){await page.setViewportSize({width,height});assert.ok(await scope.evaluate(el=>el.scrollWidth<=el.clientWidth+1),label+' fits '+width+' '+theme);await page.screenshot({path:'browser-evidence/final-'+label+'-'+theme+'-'+width+'.png'});}}await page.evaluate(()=>{document.documentElement.dataset.theme='light';});await page.setViewportSize({width:390,height:844});};
+ await captureSurface('stylist',stylist);
  await stylist.getByRole('button',{name:'Lewati',exact:true}).click();
  await stylist.getByRole('heading',{name:'Gaya favoritmu?'}).waitFor();
  await stylist.getByRole('button',{name:'Lewati',exact:true}).click();
@@ -449,6 +451,7 @@ async function verifyFirstPaint(browser){
  const core=stylist.locator('.outfit-slot').filter({has:page.getByRole('heading',{name:'Pakaian inti',exact:true})});
  await core.getByRole('heading',{name:'Pakaian inti',exact:true}).waitFor();
  await core.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
+ await captureSurface('outfit',stylist);
  await core.getByRole('button',{name:'Kunci Pakaian inti',exact:true}).click();
  await stylist.getByRole('button',{name:'Acak ulang',exact:true}).click();
  await core.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
@@ -483,6 +486,7 @@ async function verifyFirstPaint(browser){
  await stylist.getByRole('img',{name:'Pratinjau foto referensi'}).waitFor();
  const colorResults=stylist.getByRole('region',{name:'Hasil pencocokan warna'});
  await colorResults.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
+ await captureSurface('find-my-match',stylist);
  assert.equal(await colorResults.getByRole('link',{name:'Celana Uji',exact:true}).count(),0);
  await stylist.getByText('Filter kategori dan anggaran',{exact:true}).click();
  await stylist.getByLabel('Anggaran pencocokan',{exact:true}).fill('90000');
@@ -508,9 +512,12 @@ async function verifyFirstPaint(browser){
  await option.click();
  assert.equal(await option.getAttribute('aria-pressed'),'true');
  await stylist.getByRole('searchbox',{name:'Cari produk untuk Bandingkan'}).waitFor();
+ await captureSurface('compare-picker',stylist);
  assert.equal(await stylist.locator('.compare-tray').evaluate(el=>getComputedStyle(el).bottom),'0px');
  await stylist.getByRole('button',{name:'Lihat perbandingan (2)',exact:true}).click();
  const deck=stylist.locator('.compare-deck');
+ await deck.waitFor();
+ await captureSurface('compare-result',stylist);
  for(const product of ['Baju Uji','Celana Uji'])await deck.getByRole('link',{name:product,exact:true}).waitFor();
  for(const width of [320,360,375,390,414,430,768,820,1024,1280,1440,1920]){
   await page.setViewportSize({width,height:width===820?1100:width>=1024?900:844});

@@ -23,9 +23,11 @@ const matchText=(p:Product,word:string)=>!word||matchLocalCatalog(p,'',parseLoca
 export function stylistMatches(products:Product[],prefs:StylistPrefs,saved:readonly string[]=[]){
  if(parseFinderBudget(prefs.budget)===undefined)return {exact:[],alternatives:[]};
  const base=findFashion(products.filter(eligible),prefs);
- const exact=base.filter(p=>matchText(p,prefs.occasion)&&matchText(p,prefs.style));
- const excluded=new Set(exact.map(p=>p.id));
- return {exact:discoveryRank(exact,products,saved).slice(0,12),alternatives:discoveryRank(base.filter(p=>!excluded.has(p.id)),products,saved).slice(0,6)};
+ const scores=new Map(base.map(p=>[p.id,Number(Boolean(prefs.occasion)&&matchText(p,prefs.occasion))+Number(Boolean(prefs.style)&&matchText(p,prefs.style))]));
+ const wanted=Number(Boolean(prefs.occasion))+Number(Boolean(prefs.style));
+ const exact=base.filter(p=>scores.get(p.id)===wanted);
+ const alternatives=discoveryRank(base.filter(p=>scores.get(p.id)!<wanted),products,saved).sort((a,b)=>scores.get(b.id)!-scores.get(a.id)!);
+ return {exact:discoveryRank(exact,products,saved).slice(0,12),alternatives:alternatives.slice(0,6)};
 }
 const themes=[{title:'Nuansa netral',palette:'netral'},{title:'Warna bumi',palette:'bumi'},{title:'Sentuhan lembut',palette:'lembut'}] as const;
 export function jakartaDay(date:Date){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);}

@@ -45,6 +45,13 @@
 - Comparison uses actual positive prices and recorded variants, never guessed benefits. Show a desktop summary only when there is space. Occasion imagery requires a catalog match; absent imagery falls back to text. Outfit collage uses actual selected products; keep editing, locks and saved sets. Reference uploads remain local.
 - Release gate: visually compare all seven surfaces at all three reference sizes; test narrow phones 320–430, tablet 768–1024 and desktop 1280–1920 in both themes. Capture screenshots and verify interactions; do not declare 95% similarity or production deployment from green compile alone. No paid API, schema or publishing changes.
 
+## Final refinement release gates
+
+- Keep the established shortcut row, 2-column smartphone grid, tablet density setting, catalog search, existing dark theme, product sheet, and marketplace controls. No further visual redesign without an explicit request.
+- Render the discovery title during initial catalog load and server rendering; only expose interactive controls when data is ready. Catalog color matches use exact recorded variant labels and only explicit unambiguous photo labels for photo-to-color association. Never infer from photo position or generic alt text. User-selected color overrides asynchronous detection.
+- Prefer a viable top/bottom combination within budget; maintain lock, availability and audience constraints. Rank partial Stylist preference matches above unrelated alternatives without relaxing hard filters. Reuse bounded decoded photos; no new persistent private cache.
+- Audit public data read-only, keep factual description text and remove editor residue at render time. No mass rewrite or schema changes without separately verified data. Preserve Journal, Studio, SEO, access and scheduled content. Require full CI and production revision check; screenshots are evidence, not a quantified visual similarity guarantee.
+
 ## OOTD Studio
 
 - Use Studio's shared warm rose palette, theme tokens, labeled status indicators, and reusable controls across admin pages.

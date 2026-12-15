@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {pixelFamily,photoColorCandidates,matchesPhotoColor} from '../lib/photo-color-discovery';
+import {pixelFamily,photoColorCandidates,matchesPhotoColor,recordedColorPhotoIndex} from '../lib/photo-color-discovery';
 test('photo color estimates ignore transparent pixels and insignificant accents',()=>{
  assert.equal(pixelFamily(12,12,12),'hitam');
  assert.equal(pixelFamily(250,250,250),'putih');
@@ -15,4 +15,13 @@ test('color filter uses recorded variant names, not guesses from product images'
  assert.equal(matchesPhotoColor(['Abu-abu'],'abu'),true);
  assert.equal(matchesPhotoColor(['Mixed navy pattern'],'biru'),false);
  assert.equal(matchesPhotoColor([],'biru'),false);
+});
+
+test('explicit variant labels support common Indonesian colors without guessing',()=>{
+ assert.equal(matchesPhotoColor(['Coklat Tua'],'cokelat'),true);
+ assert.equal(matchesPhotoColor(['Biru Dongker'],'biru'),true);
+ assert.equal(matchesPhotoColor(['Mixed navy pattern'],'biru'),false);
+ assert.equal(recordedColorPhotoIndex(['Navy'],[{alt:'Foto 1'},{alt:'Navy'}],'biru'),1);
+ assert.equal(recordedColorPhotoIndex(['Navy'],[{alt:'Foto 1'},{alt:'Foto 2'}],'biru'),null);
+ assert.equal(recordedColorPhotoIndex(['Navy'],[{alt:'Navy'},{alt:'Navy'}],'biru'),null);
 });

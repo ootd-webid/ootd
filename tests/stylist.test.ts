@@ -39,3 +39,12 @@ test('public copy strips editor residue and keeps useful measurements',()=>{
  assert.deepEqual(productDetailParagraphs('Gamis',note),['Gamis rayon premium.','Panjang 120 cm.']);
  assert.equal(contextualDraft(note,note),null);
 });
+
+test('stylist ranks partial preference matches before unrelated alternatives',()=>{
+ const rows=[p('unrelated',{note:'Gamis polos',created_at:'2026-12-15'}),p('partial',{note:'Gamis elegan',created_at:'2026-12-01'})];
+ const result=stylistMatches(rows,{...emptyStylist,occasion:'Kondangan',style:'Elegan'});
+ assert.deepEqual(result.alternatives.map(x=>x.id),['partial','unrelated']);
+});
+test('public text removes editor residue without removing useful factual sentences',()=>{
+ assert.deepEqual(productDetailParagraphs('Gamis','**Gamis rayon.** Sedang Anda kelola di OOTD Studio.\n* **Bahan:** Rayon.\nSebagai AI, saya menyarankan.'),['Gamis rayon.','Bahan: Rayon.']);
+});

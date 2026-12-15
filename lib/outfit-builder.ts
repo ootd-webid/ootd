@@ -62,7 +62,8 @@ export function outfitOptions(slot:Slot,outfit:Outfit,products:Product[],categor
  }),products,saved);
  const query=occasion?parseLocalCatalogQuery(occasion):null;
  const score=(p:Product)=>(query&&matchLocalCatalog(p,'',query)?5:0)+colorScore(p,others);
- return candidates.sort((a,b)=>score(b)-score(a)).slice(0,60);
+ const scores=new Map(candidates.map(p=>[p.id,score(p)]));
+ return candidates.sort((a,b)=>scores.get(b.id)!-scores.get(a.id)!).slice(0,60);
 }
 export function buildOutfit(products:Product[],categories:Category[],budget:string,current:Outfit={},locked:readonly Slot[]=[],seed=0,audience='',occasion='',saved:readonly string[]=[]){
  const fixed:Outfit={};for(const slot of locked)if(current[slot])fixed[slot]=current[slot];
@@ -75,7 +76,14 @@ export function buildOutfit(products:Product[],categories:Category[],budget:stri
   if(slot==='bottom'&&result.core&&outfitKind(products.find(p=>p.id===result.core)!,categories)==='onepiece')continue;
   if(slot!=='core'&&!result.core)continue;
   const options=outfitOptions(slot,result,products,categories,budget,audience,occasion,saved);
-  if(options.length)result[slot]=options[((seed%Math.min(5,options.length))+Math.min(5,options.length))%Math.min(5,options.length)].id;
+  if(options.length){
+   // For a two-piece outfit, prioritize a core with at least one viable bottom.
+   // Preserve single-piece garments and incomplete sets where no match exists.
+   const viable=slot==='core'&&!result.bottom?options.filter(p=>outfitKind(p,categories)==='onepiece'||outfitOptions('bottom',{...result,core:p.id},products,categories,budget,audience,occasion,saved).length>0):options;
+   const choices=viable.length?viable:options;
+   const limit=Math.min(3,choices.length);
+   result[slot]=choices[((seed%limit)+limit)%limit].id;
+  }
  }
  if(!result.core)return {outfit:fixed,error:'Belum ada pakaian inti sesuai pilihan.'};
  return {outfit:result,error:''};
