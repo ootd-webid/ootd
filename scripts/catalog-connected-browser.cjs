@@ -148,7 +148,7 @@ async function verifyFirstPaint(browser){
  assert.equal(await page.locator('.shelf-heading img').count(),0,'catalog title does not download a banner photo');
  // The approved v2 identity deliberately uses solid brand surfaces, not the old rose gradient.
  const surface=await page.evaluate(()=>{const body=getComputedStyle(document.body),header=getComputedStyle(document.querySelector('.site-header'));return {image:body.backgroundImage,body:body.backgroundColor,header:header.backgroundColor};});
- assert.deepEqual(surface,{image:'none',body:'rgb(247, 245, 240)',header:'rgb(247, 245, 240)'},'continuous cream surface without gradient or header seam');
+ assert.deepEqual(surface,{image:'none',body:'rgb(249, 248, 244)',header:'rgb(249, 248, 244)'},'continuous cream surface without gradient or header seam');
  assert.equal(await page.getByRole('navigation',{name:'Navigasi utama'}).getByRole('link',{name:'Journal',exact:true}).getAttribute('href'),'/journal');
  assert.ok(await page.locator('.product-grid article').first().evaluate(el=>{const s=getComputedStyle(el);return s.borderTopWidth==='0px'&&s.boxShadow==='none';}),'editorial cards are borderless');
  assert.ok(await page.locator('.shelf-heading').evaluate(el=>['::before','::after'].every(p=>{const s=getComputedStyle(el,p);return s.content==='none'||s.content==='normal';})),'no background panel or decorative overlay can create a horizontal seam');
@@ -407,6 +407,22 @@ async function verifyFirstPaint(browser){
  // Public release exercises the entire discovery suite without preview parameters.
  await page.goto(origin+'/');
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
+ const shortcuts=page.locator('.catalog-discovery-links');
+ await shortcuts.waitFor();
+ for(const [width,height] of [[320,844],[360,844],[390,844],[430,844],[820,1100],[1440,900]]){
+  await page.setViewportSize({width,height});
+  const controls=await shortcuts.evaluate(el=>{
+   const h=el.querySelector('h2').getBoundingClientRect(),b=el.querySelector('.discovery-primary'),r=b.getBoundingClientRect(),s=getComputedStyle(b);
+   return {sameRow:Math.abs((h.top+h.bottom-r.top-r.bottom)/2)<2,within:el.scrollWidth<=el.clientWidth+1,clean:s.textDecorationLine==='none'&&s.borderTopWidth==='0px'&&s.borderRadius!=='0px',height:r.height,secondary:[...el.querySelectorAll('.discovery-secondary')].every(x=>getComputedStyle(x).display==='none')};
+  });
+  assert.ok(controls.sameRow&&controls.within&&controls.clean&&controls.height>=44,'polished single-row discovery at '+width);
+  assert.equal(controls.secondary,width<=620);
+  await page.screenshot({path:'browser-evidence/discovery-shortcuts-'+width+'.png'});
+ }
+ await page.setViewportSize({width:390,height:844});
+ await shortcuts.getByRole('button',{name:'Find My Match',exact:true}).click();
+ await page.getByRole('region',{name:'Find My Match',exact:true}).waitFor();
+ await page.getByRole('dialog',{name:'Eksplorasi OOTD'}).getByRole('button',{name:'Tutup eksplorasi'}).click();
  await page.locator('.catalog-filter summary').click();
  await page.getByRole('button',{name:'OOTD Stylist',exact:true}).click();
  const stylist=page.getByRole('dialog',{name:'Eksplorasi OOTD'});

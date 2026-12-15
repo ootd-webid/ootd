@@ -5,6 +5,12 @@
   --t1:#E8DFC9;--t2:#D9E2D9;--t3:#E9D5CE;--t4:#DDE4D8;
   color-scheme:light;
 }
+/* Approved editorial palette for the public catalog only. Studio and other
+   routes retain their existing theme contracts. */
+:root:not([data-theme="dark"]):has(.site-header-home):has(#etalase.catalog-editorial) {
+  --bg:#F9F8F4;--surface:#E4ECE4;--ink:#182E26;--mute:#596A63;
+  --line:#DADFD8;--accent:#214538;--on-accent:#FFFFFF;
+}
 :root[data-theme="dark"] {
   --bg:var(--ootd-ink);--surface:#29332E;--ink:var(--ootd-cream);--mute:#BECBC1;
   --line:#46554C;--accent:var(--ootd-gold);--on-accent:var(--ootd-ink);
