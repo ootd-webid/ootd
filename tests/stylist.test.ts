@@ -24,3 +24,18 @@ test('Cheaper alternatives preserve garment type and active status; comparison c
  assert.deepEqual(comparisonItems(['same','same','missing','sold','expensive'],a).map(x=>x.id),['same','sold']);
  assert.equal(sanitizeStylist({occasion:'invalid',budget:'abc'}).occasion,'');
 });
+
+import {comparisonChoices,comparisonGap} from '../lib/stylist';
+import {productDetailParagraphs,contextualDraft} from '../supabase/functions/ootd-caption/catalog-description';
+test('mobile comparison prioritizes matching garments, excludes selected and handles unknown prices',()=>{
+ const base=p('base',{price:101550}),match=p('match',{price:110000}),other=p('other',{category_id:'pants'}),items=[base,other,match];
+ assert.deepEqual(comparisonChoices(items,[base],'Serupa',[]),[match]);
+ assert.deepEqual(comparisonChoices(items,[base],'Tersimpan',['other']),[other]);
+ assert.equal(comparisonGap([base,match]),8450);
+ assert.equal(comparisonGap([base,p('zero',{price:0})]),null);
+});
+test('public copy strips editor residue and keeps useful measurements',()=>{
+ const note='Gamis *rayon premium*. Sedang Anda kelola di [OOTD Studio](\n* **Harga & Status:** di form edit produk berstatus Tayang\nPanjang 120 cm.';
+ assert.deepEqual(productDetailParagraphs('Gamis',note),['Gamis rayon premium.','Panjang 120 cm.']);
+ assert.equal(contextualDraft(note,note),null);
+});

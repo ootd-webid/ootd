@@ -29,6 +29,12 @@
 - If a visual improvement is recommended, explain the user-facing benefit and scope, and wait for the user's approval before changing the canonical design.
 - An explicit redesign request authorizes updating the relevant standards here alongside the implementation and regression coverage.
 
+## Product discovery on phones
+
+- Use bottom sheets up to 620px, one vertical scroll area, a reachable purchase bar, and direct access to video. Keep the full description accessible.
+- Separate photo selection from comparison results. Show two cards at a time and allow a third by horizontal swipe. Never infer a photo-to-variant mapping from image order.
+- Keep recent views in component memory only. Process reference photos locally.
+
 ## OOTD Studio
 
 - Use Studio's shared warm rose palette, theme tokens, labeled status indicators, and reusable controls across admin pages.

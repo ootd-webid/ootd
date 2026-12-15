@@ -411,6 +411,9 @@ async function verifyFirstPaint(browser){
  await page.getByRole('button',{name:'OOTD Stylist',exact:true}).click();
  const stylist=page.getByRole('dialog',{name:'Eksplorasi OOTD'});
  await stylist.getByRole('heading',{name:"Today's Edit",exact:true}).waitFor();
+ await stylist.getByRole('button',{name:'Lewati',exact:true}).click();
+ await stylist.getByRole('heading',{name:'Gaya favoritmu?'}).waitFor();
+ await stylist.getByRole('button',{name:'Lewati',exact:true}).click();
  await stylist.getByLabel('Anggaran maksimal (Rp)').fill('100000');
  await stylist.getByRole('button',{name:'Temukan pilihan',exact:true}).click();
  const result=stylist.getByRole('region',{name:'Hasil Stylist'});
@@ -422,6 +425,7 @@ async function verifyFirstPaint(browser){
  assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-stylist-preferences-v1')),null);
  await stylist.getByRole('button',{name:'Outfit',exact:true}).click();
  await stylist.getByRole('button',{name:'Mix & Match',exact:true}).waitFor();
+ await stylist.getByText('Anggaran, segmen dan acara',{exact:true}).click();
  await stylist.getByLabel('Anggaran set (Rp)',{exact:true}).fill('100000');
  await stylist.getByRole('button',{name:'Acak ulang',exact:true}).click();
  // Playwright's inner "has" locator is evaluated relative to each slot, not the dialog.
@@ -463,6 +467,7 @@ async function verifyFirstPaint(browser){
  const colorResults=stylist.getByRole('region',{name:'Hasil pencocokan warna'});
  await colorResults.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
  assert.equal(await colorResults.getByRole('link',{name:'Celana Uji',exact:true}).count(),0);
+ await stylist.getByText('Filter kategori dan anggaran',{exact:true}).click();
  await stylist.getByLabel('Anggaran pencocokan',{exact:true}).fill('90000');
  await colorResults.getByText('Belum ada produk sesuai warna dan filter ini.').waitFor();
  await stylist.getByRole('button',{name:'Hapus referensi',exact:true}).click();
@@ -479,11 +484,19 @@ async function verifyFirstPaint(browser){
  await page.locator('.product-grid article').filter({has:page.getByRole('heading',{name:'Baju Uji',exact:true})}).locator('.card-photo-link').click();
  await quick.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
  await quick.getByRole('button',{name:'Bandingkan',exact:true}).click();
- await stylist.getByRole('table').getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
+ await stylist.getByRole('button',{name:'Hapus Baju Uji',exact:true}).waitFor();
+ await stylist.getByRole('button',{name:'Semua',exact:true}).click();
  const option=stylist.getByRole('button',{name:'Bandingkan Celana Uji',exact:true});
  await option.locator('.picker-image').waitFor();
  await option.click();
- await stylist.getByRole('table').getByRole('link',{name:'Celana Uji',exact:true}).waitFor();
+ await stylist.getByRole('button',{name:'Lihat perbandingan (2)',exact:true}).click();
+ const deck=stylist.locator('.compare-deck');
+ for(const product of ['Baju Uji','Celana Uji'])await deck.getByRole('link',{name:product,exact:true}).waitFor();
+ for(const width of [320,360,390]){
+  await page.setViewportSize({width,height:740});
+  assert.ok(await deck.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'comparison fits two products at '+width);
+  await page.screenshot({path:'browser-evidence/comparison-'+width+'.png'});
+ }
  await stylist.getByRole('button',{name:'Tutup eksplorasi'}).click();
  assert.equal(await quick.isVisible(),true,'comparison preserves product modal');
  await quick.getByRole('button',{name:'Tutup',exact:true}).click();

@@ -3,7 +3,7 @@ import {useState,useRef,useEffect} from 'react';
 import type {Product} from '../lib/catalog-types';
 import {Photo,currency} from './product-photo';
 import {productHref} from '../lib/site-paths';
-import {colorNames,inspectPhotoColors,type ColorFamily} from '../lib/photo-color-discovery';
+import {matchesPhotoColor,colorNames,inspectPhotoColors,type ColorFamily} from '../lib/photo-color-discovery';
 import {colorMatches} from '../lib/visual-discovery';
 import {readStylist} from '../lib/stylist';
 const swatches: Record<ColorFamily,string> = {
@@ -17,7 +17,7 @@ export default function PhotoMatchPanel({products,saved,categories}:{products:Pr
  const version=useRef(0),fileInput=useRef<HTMLInputElement>(null);
  useEffect(()=>()=>{version.current++;},[]);
  const reset=()=>{version.current++;setPreview('');setBusy(false);setChosen(null);setSuggestions([]);setNotice('');if(fileInput.current)fileInput.current.value='';};
- const inspect=async(file:File)=>{const n=++version.current;setPreview('');setBusy(true);setChosen(null);setSuggestions([]);setNotice('');try{const colors=await inspectPhotoColors(file);if(version.current!==n)return;setPreview(URL.createObjectURL(file));setSuggestions(colors);if(!colors.length)setNotice('Warna dominan belum terdeteksi. Pilih warna secara manual.');}catch{if(version.current===n)setNotice('Foto tidak dapat dibaca. Gunakan JPEG, PNG atau WebP maksimal 8 MB, atau pilih warna manual.');}finally{if(version.current===n)setBusy(false);}};
+ const inspect=async(file:File)=>{const n=++version.current;setPreview('');setBusy(true);setChosen(null);setSuggestions([]);setNotice('');try{const colors=await inspectPhotoColors(file);if(version.current!==n)return;setPreview(URL.createObjectURL(file));setSuggestions(colors);setChosen(colors[0]??null);if(!colors.length)setNotice('Warna dominan belum terdeteksi. Pilih warna secara manual.');}catch{if(version.current===n)setNotice('Foto tidak dapat dibaca. Gunakan JPEG, PNG atau WebP maksimal 8 MB, atau pilih warna manual.');}finally{if(version.current===n)setBusy(false);}};
  const results=chosen?colorMatches(products,chosen,{audience:prefs.audience,category:prefs.category,budget:prefs.budget,color:''},saved):[];
  return <section className="photo-match-panel" aria-label="Find My Match">
  <p>Temukan produk berdasarkan warna foto. Foto diproses hanya di perangkat ini.</p>
@@ -28,15 +28,16 @@ export default function PhotoMatchPanel({products,saved,categories}:{products:Pr
    <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Foto referensi" onChange={e=>{const f=e.currentTarget.files?.[0];if(f)void inspect(f);}}/></label>
  {busy&&<p role="status">Membaca warna…</p>}{notice&&<p role="status">{notice}</p>}
  {suggestions.length>0 && <p>Warna dominan · {suggestions.map(key=>colorNames[key]).join(', ')}</p>}
+ <h3>{suggestions.length?'Pilih warna dari foto':'Atau pilih warna'}</h3>
  <div className="match-palette" role="group" aria-label="Warna yang dicari">
-   {(Object.keys(colorNames) as ColorFamily[]).map(key =>
+   {[...suggestions,...(Object.keys(colorNames) as ColorFamily[]).filter(k=>!suggestions.includes(k))].map(key =>
      <button type="button" key={key} aria-pressed={chosen===key} onClick={()=>setChosen(key)}>
        <span aria-hidden="true" style={{backgroundColor:swatches[key]}}/>
        {colorNames[key]}
      </button>)}
  </div>
- <div className="stylist-form"><label>Segmen<select aria-label="Segmen pencocokan" value={prefs.audience} onChange={e=>setPrefs(p=>({...p,audience:e.target.value}))}><option value="">Semua</option><option value="women">Wanita</option><option value="men">Pria</option><option value="kids">Anak</option><option value="unisex">Unisex</option></select></label><label>Kategori<select aria-label="Kategori pencocokan" value={prefs.category} onChange={e=>setPrefs(p=>({...p,category:e.target.value}))}><option value="">Semua</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Anggaran maksimal (Rp)<input aria-label="Anggaran pencocokan" inputMode="numeric" maxLength={9} value={prefs.budget} onChange={e=>setPrefs(p=>({...p,budget:e.target.value}))}/></label></div>
+ <details><summary>Filter kategori dan anggaran</summary><div className="stylist-form"><label>Segmen<select aria-label="Segmen pencocokan" value={prefs.audience} onChange={e=>setPrefs(p=>({...p,audience:e.target.value}))}><option value="">Semua</option><option value="women">Wanita</option><option value="men">Pria</option><option value="kids">Anak</option><option value="unisex">Unisex</option></select></label><label>Kategori<select aria-label="Kategori pencocokan" value={prefs.category} onChange={e=>setPrefs(p=>({...p,category:e.target.value}))}><option value="">Semua</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Anggaran maksimal (Rp)<input aria-label="Anggaran pencocokan" inputMode="numeric" maxLength={9} value={prefs.budget} onChange={e=>setPrefs(p=>({...p,budget:e.target.value}))}/></label></div></details>
  {(chosen||preview||busy||notice)&&<button type="button" className="text-link" onClick={reset}>Hapus referensi</button>}
- {chosen&&<section aria-label="Hasil pencocokan warna"><h3>Pilihan warna {colorNames[chosen]}</h3><p>Hasil mengikuti data warna yang tersedia di katalog.</p>{results.length?<ul className="stylist-results">{results.map(p=><li key={p.id}><Photo p={p} small/><div><a href={productHref(p.slug)}>{p.name}</a><strong>{currency(p.price)}</strong><small>{p.colors.join(', ')}</small></div></li>)}</ul>:<p>Belum ada produk sesuai warna dan filter ini.</p>}</section>}
+ {chosen&&<section aria-label="Hasil pencocokan warna"><h3>Pilihan warna {colorNames[chosen]}</h3><p>Cocok berdasarkan varian. Foto utama bisa berbeda warna.</p>{results.length?<ul className="stylist-results">{results.map(p=><li key={p.id}><a href={productHref(p.slug)} aria-label={'Lihat foto '+p.name}><Photo p={p} small/></a><div><a href={productHref(p.slug)}>{p.name}</a><strong>{currency(p.price)}</strong><small>{'Varian · '+p.colors.filter(c=>matchesPhotoColor([c],chosen)).join(', ')}</small></div></li>)}</ul>:<p>Belum ada produk sesuai warna dan filter ini.</p>}</section>}
  </section>;
 }

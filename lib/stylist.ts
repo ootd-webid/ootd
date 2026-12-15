@@ -40,6 +40,19 @@ export function dailyEdit(products:Product[],prefs:StylistPrefs,saved:readonly s
 }
 const garmentTypes=['gamis','abaya','mukena','koko','sarung','peci','pashmina','bergo','hijab','jilbab','blouse','blus','celana','rok','polo','tas','dress'];
 function typeOf(p:Product){const name:string[]=p.name.toLocaleLowerCase('id').match(/[\p{L}\p{N}]+/gu)??[];return garmentTypes.find(t=>name.includes(t))??'';}
+export function comparisonChoices(products:Product[],selected:Product[],filter:string,saved:string[]){
+ const first=selected[0],kind=first&&typeOf(first);
+ const weight=(p:Product)=>first&&p.category_id===first.category_id?(kind&&typeOf(p)===kind?2:1):0;
+ const items=products.filter(p=>['active','soldout'].includes(p.status)&&validSlug(p.slug)&&!selected.some(x=>x.id===p.id));
+ if(filter==='Tersimpan')return items.filter(p=>saved.includes(p.id));
+ if(filter==='Termurah')return items.filter(p=>p.price>0).sort((a,b)=>a.price-b.price);
+ if(filter==='Serupa'&&first)return items.filter(p=>weight(p)>0).sort((a,b)=>weight(b)-weight(a));
+ return items;
+}
+export function comparisonGap(items:Product[]){
+ const prices=items.map(p=>p.price).filter(v=>Number.isSafeInteger(v)&&v>0);
+ return prices.length===items.length&&prices.length>1?Math.max(...prices)-Math.min(...prices):null;
+}
 export function cheaperAlternatives(current:Product,products:Product[]){
  if(!Number.isSafeInteger(current.price)||current.price<=0)return [];
  const kind=typeOf(current);
