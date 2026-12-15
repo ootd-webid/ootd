@@ -18,13 +18,15 @@ export function journalValidation(a:Pick<JournalArticle,'title'|'slug'|'excerpt'
 }
 
 export type JournalReference=Pick<JournalArticle,'slug'|'title'|'topic'|'product_ids'|'published_at'>;
-export function relatedJournal<T extends JournalReference>(current:JournalReference,items:T[],now=Date.now()):T[]{
+export function relatedJournal<T extends JournalReference>(current:JournalReference,items:T[],now=Date.now(),productCategories:ReadonlyMap<string,string>=new Map()):T[]{
  const seen=new Set<string>();const ids=new Set(current.product_ids);
+ const categories=new Set([...ids].map(id=>productCategories.get(id)).filter((v):v is string=>!!v));
  return items.flatMap(a=>{
   const date=Date.parse(a.published_at??'');
   if(a.slug===current.slug||seen.has(a.slug)||!journalSlugValid(a.slug)||!Number.isFinite(date)||date>now||!Array.isArray(a.product_ids))return [];
   const overlap=new Set(a.product_ids.filter(id=>ids.has(id))).size;
-  const score=overlap*10+Number(a.topic===current.topic);
+  const sharedCategories=new Set(a.product_ids.map(id=>productCategories.get(id)).filter((v):v is string=>!!v&&categories.has(v))).size;
+  const score=overlap*100+Number(a.topic===current.topic)*10+Math.min(sharedCategories,5);
   if(!score)return [];
   seen.add(a.slug);return [{a,score,date}];
  }).sort((x,y)=>y.score-x.score||y.date-x.date||x.a.slug.localeCompare(y.a.slug)).slice(0,3).map(r=>r.a);
