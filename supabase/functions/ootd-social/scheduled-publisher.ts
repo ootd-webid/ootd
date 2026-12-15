@@ -1,5 +1,6 @@
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {copyPublishedStory} from './story-copy.ts';
+import {persistAcknowledgedReceipt,metaRequestTimeout} from './receipt-reliability.ts';
 import {inspectMedia,publicationComments,prepareMeta,facebookReelState,PublishProblem,metaErrorDiagnostic,publicationFailureOutcome,type MetaTransport,type MediaAsset,type PublishDraft,type ContainerCheckpoint} from './meta-publisher.ts';
 
 type Credentials={token:string;appSecret:string};
@@ -7,13 +8,13 @@ type VerifiedCredentials=Credentials&{scopes:string[]};
 type Work=PublishDraft&{mode:'publish'|'poll';queue_id:string;remote_id?:string;product_id?:string;media_paths?:string[];video_rendition_profile?:'reels'|'threads_video'};
 const safeId=(v:unknown):v is string=>typeof v==='string'&&/^[0-9_]{1,100}$/.test(v);
 const safeCode=(e:unknown)=>e instanceof PublishProblem?e.code:'worker_error';
-export function transport(graphRoot:string,token:string):MetaTransport{
+export function transport(graphRoot:string,token:string,allowLongPublish=false):MetaTransport{
  async function call(method:string,path:string,params:Record<string,string>){
   if(!/^[0-9_]+(?:\/[a-z_]+)?$/.test(path))throw new PublishProblem('invalid_graph_path');
   const u=new URL(path,graphRoot);
   if(method==='GET')for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
   let r:Response;
-  try{r=await fetch(u,{method,headers:{Authorization:'Bearer '+token},body:method==='POST'?new URLSearchParams(params):undefined,signal:AbortSignal.timeout(12000),redirect:'error'});}
+  try{r=await fetch(u,{method,headers:{Authorization:'Bearer '+token},body:method==='POST'?new URLSearchParams(params):undefined,signal:AbortSignal.timeout(metaRequestTimeout(method,path,allowLongPublish)),redirect:'error'});}
   catch{throw new PublishProblem('meta_network_error',true);}
   if(!r.ok){
    let detail:any;try{detail=(await r.json()).error;}catch{/* non-JSON response */}
@@ -138,7 +139,7 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
   const saved=await db.rpc('ootd_social_read_secret');
   if(saved.error||!saved.data?.value)throw new PublishProblem('connection_unavailable');
   const credentials=await verify(JSON.parse(saved.data.value));
-  const t=transport(graphRoot,credentials.token);
+  const t=transport(graphRoot,credentials.token,q.mode==='publish'&&q.platform.startsWith('instagram_'));
   if(q.mode==='poll'){
    phase='poll';
    if(!safeId(q.remote_id))throw new PublishProblem('invalid_meta_id');
@@ -210,7 +211,13 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
   phase='send';
   const sent=await prepared.send();
   phase='finish';
-  await finish(sent.state,sent.id);
+  // Reconcile the exact acknowledged provider ID if the database response is lost.
+  // A second DB RPC is safe under the same ticket; prepared.send() is never replayed.
+  const recorded=await persistAcknowledgedReceipt(
+   async()=>{const r=await db.rpc('ootd_social_publish_finish',{run_ticket:ticket,outcome:sent.state,meta_id:sent.id,reason:null});return !r.error&&r.data===true;},
+   async()=>{const r=await db.from('ootd_social_publications').select('state,remote_id').eq('queue_id',q.queue_id).eq('ticket',ticket).eq('remote_id',sent.id).maybeSingle();
+    return !r.error&&!!r.data&&(r.data.state===sent.state||(sent.state==='submitted'&&r.data.state==='published'));});
+  if(!recorded)throw new PublishProblem('finish_not_recorded',true);
   completed=true;
   storyEligible=sent.state==='published'&&!editorial;
   if(sent.state==='published'&&canComment)
