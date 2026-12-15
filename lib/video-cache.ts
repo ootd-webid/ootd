@@ -55,6 +55,9 @@ export async function openProductVideo(path:string,sign:()=>Promise<string>){
 export function cacheProductVideo(path:string,src:string):Promise<void>{
  if(!globalThis.caches||!validSource(path,src)||!storageAllowed())return Promise.resolve();
  const active=inFlight.get(path);if(active)return active;
+ // Do not compete with playback or another complete-body cache fill when
+ // visitors rapidly browse several videos. A later replay can try again.
+ if(inFlight.size>0)return Promise.resolve();
  const task=(async()=>{
   const cache=await caches.open(cacheName),key=keyFor(path),cached=await cache.match(key);
   if(cached&&fresh(cached))return;
