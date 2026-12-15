@@ -34,7 +34,7 @@ jobs:
           if [ "$EVENT_NAME" = push ]; then
             api="repos/$GITHUB_REPOSITORY"
             parent=$(git rev-parse HEAD^1)
-            if pr=$(gh api "$api/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merged_at and .merge_commit_sha == env.GITHUB_SHA and .base.ref == "main") | [.number,.head.sha] | @tsv') &&
+            if pr=$(gh api "$api/commits/$GITHUB_SHA/pulls" | jq -r --arg sha "$GITHUB_SHA" '.[] | select(.merged_at and .merge_commit_sha == $sha and .base.ref == "main") | [.number,.head.sha] | @tsv') &&
                [[ "$pr" =~ ^([0-9]+)[[:space:]]([a-f0-9]{40})$ ]]; then
               number=${BASH_REMATCH[1]}
               head=${BASH_REMATCH[2]}
