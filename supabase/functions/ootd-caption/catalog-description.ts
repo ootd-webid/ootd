@@ -26,7 +26,7 @@ export function stripLegacyDescription(note:string):string{
 const normalize=(v:string)=>v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 // Only reconstruct terse, title-like inputs when the listed attributes can be preserved.
 // Never append definitions or replace an existing substantive description.
-export function productDetailParagraphs(name:string,note:string,maxLength=3000):string[]{
+export function productDetailParagraphs(name:string,note:string):string[]{
  const base=stripLegacyDescription(note);
  const raw=base||name.trim();
  const source=normalize(raw);

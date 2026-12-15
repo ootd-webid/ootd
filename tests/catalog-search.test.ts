@@ -9,7 +9,7 @@ function fixture(providerBusy=false){
  const handler=searchHandler('pub',{
   async features(){return {text:true};},
   async reserve(kind){calls.push(kind);return true;},
-  async embed(text){calls.push('embed-text');if(providerBusy)throw new BusyError();return [1,2];},
+  async embed(){calls.push('embed-text');if(providerBusy)throw new BusyError();return [1,2];},
   async matches(_,price){calls.push(String(price));return [id];},
   async claim(){return null;},async store(){},
  });
