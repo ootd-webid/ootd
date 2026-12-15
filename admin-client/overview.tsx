@@ -101,6 +101,7 @@ export function Overview({open,content,analytics,calendar}:{analytics:()=>void;c
     <div><Icon name="edit"/><strong>{summary.draft.toLocaleString('id-ID')}</strong><span>Draf produk</span></div>
     <div><Icon name="status"/><strong>{loadingSchedule||scheduleError?'—':finished.length}</strong><span>Konten sosial terbit hari ini</span></div>
    </section>
+   <SystemPulse calendar={calendar}/>
    <StudioOperations day={day} mode="overview" calendar={calendar}/>
    <div className="studio-dashboard-columns">
     <section className="overview-card studio-agenda">
@@ -126,4 +127,59 @@ export function Overview({open,content,analytics,calendar}:{analytics:()=>void;c
   </>}
   <Intelligence analytics={analytics} open={id=>open({id})} content={()=>content()}/>
  </div>;
+}
+
+type Pulse={
+ at:string;bytes:number;ready:number;total:number;urgent:number;failed:number;
+ unknown:number;retrying:number;waiting:number;reclaimable:number;late:string[];
+};
+function validPulse(input:unknown):input is Pulse{
+ if(!input||typeof input!=='object')return false;
+ const r=input as Record<string,unknown>;
+ return typeof r.at==='string'&&Number.isFinite(Date.parse(r.at))&&
+  ['bytes','ready','total','urgent','failed','unknown','retrying','waiting','reclaimable'].every(key=>{
+   const n=r[key];return typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
+  })&&Array.isArray(r.late)&&r.late.every(x=>typeof x==='string');
+}
+const mb=(bytes:number)=>(bytes/1e6).toLocaleString('id-ID',{maximumFractionDigits:1})+' MB';
+function SystemPulse({calendar}:{calendar:()=>void}){
+ const [report,setReport]=useState<Pulse|null>(null);
+ const [error,setError]=useState(false);
+ const [version,reload]=useState(0);
+ useEffect(()=>{
+  let alive=true;
+  const stop=pollReport(async()=>{
+   try{
+    const client=await requireAdmin();
+    const {data,error}=await client.rpc('ootd_studio_system_pulse');
+    if(error||!validPulse(data))throw Error();
+    if(alive){setReport(data);setError(false);}
+   }catch{if(alive){setReport(null);setError(true);}}
+  },300000);
+  return()=>{alive=false;stop();};
+ },[version]);
+ if(!report)return error?<p className="studio-feedback" role="status">Status sistem belum tersedia. <button className="btn alt" onClick={()=>{setError(false);reload(v=>v+1);}}>Coba lagi</button></p>:null;
+ const r=report,stale=Date.now()-Date.parse(r.at)>30*60000;
+ const pressure=r.bytes>=750000000;
+ const issue=stale||pressure||r.urgent||r.failed||r.unknown||r.late.length;
+ return <section className="panel studio-operations" aria-label="Kesehatan sistem">
+  <div className="studio-card-heading"><h2>Kesehatan sistem</h2>
+   <span className="studio-state" data-state={issue?'failed':'published'}>{stale?'Data terlambat':issue?'Perlu perhatian':'Normal'}</span>
+  </div>
+  <div className="ops-totals">
+   <div><small>Storage</small><strong>{(r.bytes/1e9).toLocaleString('id-ID',{style:'percent',maximumFractionDigits:1})}</strong><small>{mb(r.bytes)} dari 1 GB</small></div>
+   <div><small>Media siap</small><strong>{r.ready}/{r.total}</strong><small>72 jam ke depan</small></div>
+   <div><small>Gagal</small><strong>{r.failed}</strong><small>72 jam terakhir</small></div>
+  </div>
+  {pressure&&<div role="status"><strong>{r.bytes>=900000000?'Ruang hampir habis':'Pemakaian mencapai 75% atau lebih'}</strong> · Periksa arsip Drive sebelum mengunggah video besar.</div>}
+  {r.urgent>0&&<div role="status">{r.urgent} media belum siap untuk 12 jam ke depan.</div>}
+  {r.late.length>0&&<div role="status">Jadwal sistem terlambat · {r.late.join(', ')}</div>}
+  {r.unknown>0&&<div>{r.unknown} kiriman belum terkonfirmasi dalam 72 jam terakhir. Cek di platform sebelum mengirim ulang.</div>}
+  {(r.unknown+r.failed+r.urgent)>0&&<button type="button" className="btn alt" onClick={calendar}>Tinjau kalender</button>}
+  <details className="studio-finished"><summary>Arsip dan pemulihan</summary>
+   <p>Cache sosial yang sudah tidak dipakai · {r.waiting} file menunggu verifikasi Drive. {mb(r.reclaimable)} lolos pemeriksaan arsip untuk pembersihan.</p>
+   <p>{r.retrying} kiriman Meta menunggu percobaan ulang. Status publikasi mencakup Facebook, Instagram, Threads dan Story.</p>
+  </details>
+  <small>Diperiksa {new Date(r.at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})} WIB · Setiap 15 menit</small>
+ </section>;
 }
