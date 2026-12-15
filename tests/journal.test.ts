@@ -100,3 +100,30 @@ test('Shop the Journal preserves linked products, deduplicates and displays unkn
  const html=await (await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),fetcher)).text();
  assert.match(html,/aria-label="Shop the Journal"/);assert.match(html,/Harga belum tersedia/);assert.equal((html.match(/data-product-slug="hijab"/g)||[]).length,1);assert.ok(html.indexOf('data-product-slug="hijab"')<html.indexOf('data-product-slug="dress"'));
 });
+
+test('related reading uses verified category overlap only after product and editorial topic',()=>{
+ const current:JournalReference={slug:'current',title:'Current',topic:'Inspirasi',product_ids:['p'],published_at:'2026-12-01T00:00:00Z'};
+ const other=(slug:string,product_ids:string[],topic='Panduan'):JournalReference=>({...current,slug,product_ids,topic});
+ const categories=new Map([['p','c'],['q','c'],['r','different']]);
+ const items=[other('same-category',['q']),other('same-topic',['r'],'Inspirasi'),other('same-product',['p']),other('unrelated',['r']),other('unknown',['unknown'])];
+ assert.deepEqual(relatedJournal(current,items,Date.parse('2026-12-15T00:00:00Z'),categories).map(a=>a.slug),['same-product','same-topic','same-category']);
+ assert.deepEqual(relatedJournal(current,items,Date.parse('2026-12-15T00:00:00Z')).map(a=>a.slug),['same-product','same-topic']);
+});
+test('article uses bounded public product batch to find category-related links without adding other products to its picks',async()=>{
+ const p={id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',slug:'hijab',name:'Hijab',price:10000,status:'active',category_id:'cccccccc-cccc-cccc-cccc-cccccccccccc',product_images:[]};
+ const q={...p,id:'dddddddd-dddd-dddd-dddd-dddddddddddd',slug:'pashmina'};
+ const current={...article,product_ids:[p.id]};
+ const candidate={...article,slug:'inspirasi-pashmina',title:'Inspirasi pashmina',topic:'Inspirasi',product_ids:[q.id]};
+ let batches=0;
+ const fetcher:typeof fetch=async input=>{const u=new URL(String(input));if(u.pathname.endsWith('/products')){batches++;assert.equal(u.searchParams.get('id'),'in.('+p.id+','+q.id+')');return Response.json([p,q]);}return Response.json(u.searchParams.has('slug')?[current]:[current,candidate]);};
+ const r=await journalResponse(new Request('https://ootd.web.id/journal/panduan-hijab'),fetcher);
+ const html=await r.text();assert.equal(r.status,200);assert.equal(batches,1);assert.match(html,/href="\/journal\/inspirasi-pashmina"/);assert.doesNotMatch(html,/data-product-slug="pashmina"/);assert.match(html,/data-product-slug="hijab"/);
+});
+test('saved and search views are noindex while canonical Journal pagination remains discoverable',async()=>{
+ for(const q of ['?q=hijab','?disimpan=1']){
+  const r=await journalResponse(new Request('https://ootd.web.id/journal'+q),mock([article]));assert.equal(r.status,200);assert.equal(r.headers.get('x-robots-tag'),'noindex, follow');assert.ok((await r.text()).includes('rel="canonical" href="https://ootd.web.id/journal"'));
+ }
+ const page=await journalResponse(new Request('https://ootd.web.id/journal?page=2'),mock([article]));
+ assert.equal(page.headers.get('x-robots-tag'),null);assert.ok((await page.text()).includes('rel="canonical" href="https://ootd.web.id/journal?page=2"'));
+ const duplicate=await journalResponse(new Request('https://ootd.web.id/journal?page=1&page=2'),mock([]));assert.equal(duplicate.status,404);
+});

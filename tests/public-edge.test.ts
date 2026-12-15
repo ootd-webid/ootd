@@ -77,3 +77,11 @@ test('Journal metrics accept bounded anonymous events and respect privacy',async
  assert.equal((await read('go/item?marketplace=shopee&marketplace=lazada')).status,400);
  assert.equal((await get('go/item?marketplace=lazada')).status,404);
 });
+
+test('Journal fallback exposes public category IDs without leaking arbitrary fields',async()=>{
+ const category='cccccccc-cccc-cccc-cccc-cccccccccccc';
+ const p={id,slug:'hijab',name:'Hijab',price:10000,status:'active',category_id:category,product_images:[],private_note:'hidden'};
+ const f=handler('public',{...backend,async journalProducts(){return [p,{...p,category_id:'not-a-uuid'}];}});
+ const r=await f(new Request(base+'journal/products?ids='+id,{headers:{apikey:'public'}}));assert.equal(r.status,200);
+ const rows=await r.json();assert.equal(rows[0].category_id,category);assert.equal(rows[0].private_note,undefined);assert.equal(rows[1].category_id,undefined);
+});
