@@ -186,3 +186,21 @@ test('catalog sitemap fallback retains public category and image coverage',async
  let calls=0;const r=await sitemap(async()=>++calls===1?new Response(null,{status:503}):Response.json([{slug:'baju-koko',categories:{slug:'busana-muslim',is_visible:true},product_images:[{id,position:0}]}]));
  const xml=await r.text();assert.equal(r.status,200);assert.equal(calls,2);assert.match(xml,/kategori=busana-muslim/);assert.ok(xml.includes('/thumb/'+id));
 });
+
+test('campaign parameters preserve crawlable landing content and a clean canonical',async()=>{
+ for(const [route,canonical] of [['','/'],['produk=baju-koko','/?produk=baju-koko'],['kategori=busana-muslim','/?kategori=busana-muslim']]){
+  const query='?'+(route?route+'&':'')+'fbclid=example&gclid=example&utm_id=campaign&src=ig';
+  const r=await publicMetadata(shell(),url(query),'GET',undefined,async()=>data);
+  assert.equal(r.status,200);assert.equal(r.headers.get('x-robots-tag'),null);
+  const h=await r.text();assert.ok(h.includes('rel="canonical" href="https://ootd.web.id'+canonical+'"'));assert.match(h,/data-ootd-prerender="true"/);
+ }
+});
+test('noncanonical route variants keep the actual page and noindex without changing the canonical URL',async()=>{
+ for(const query of ['?produk=baju-koko&kategori=hijab','?produk=baju-koko&q=koko','?produk=baju-koko&unknown=1']){
+  const r=await publicMetadata(shell(),url(query),'GET',undefined,async()=>data);assert.equal(r.status,200);assert.equal(r.headers.get('x-robots-tag'),'noindex, follow');const h=await r.text();assert.match(h,/<h1>Kemeja koko &lt;embos&gt;<\/h1>/);assert.ok(h.includes('rel="canonical" href="https://ootd.web.id/?produk=baju-koko"'));
+ }
+ const info=await publicMetadata(shell(),url('?halaman=kontak&q=koko'),'GET',undefined,undefined,async()=>'<main><h1>Kontak</h1></main>');
+ assert.equal(info.headers.get('x-robots-tag'),'noindex, follow');
+ const outage=await publicMetadata(shell(),url('?produk=baju-koko&q=koko'),'HEAD',undefined,async()=>{throw Error('offline');});
+ assert.equal(outage.status,503);assert.equal(outage.headers.get('x-robots-tag'),null);
+});
