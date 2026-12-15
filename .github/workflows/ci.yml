@@ -340,6 +340,12 @@ jobs:
             cat tests/threads-product-rotation-verify.sql
             echo 'rollback;'
           } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
+          {
+            echo 'begin;'
+            cat supabase/changes/threads_performance_evidence.sql
+            cat tests/threads-performance-evidence-verify.sql
+            echo 'rollback;'
+          } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
       - name: Journal Edge typecheck
         if: steps.scope.outputs.skip_build != 'true'
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-public/index.ts supabase/functions/ootd-caption/journal-editorial.ts supabase/functions/ootd-caption/index.ts
