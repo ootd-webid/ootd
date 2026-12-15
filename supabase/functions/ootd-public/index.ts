@@ -31,7 +31,7 @@ const backend:Backend={
   const signed=await admin.storage.from('ootd-journal-audio').createSignedUrl(j.data,900);
   if(signed.error)throw Error('journal_audio_sign');return signed.data.signedUrl;
  },
- async journalProducts(ids){const {data,error}=await anon.from('products').select('id,slug,name,price,status,product_images(id,position)').in('id',ids).in('status',['active','soldout']).limit(ids.length);if(error)throw Error('journal_products');return data;},
+ async journalProducts(ids){const {data,error}=await anon.from('products').select('id,slug,name,price,status,category_id,product_images(id,position)').in('id',ids).in('status',['active','soldout']).limit(ids.length);if(error)throw Error('journal_products');return data;},
  async sign(path,seconds){const {data,error}=await admin.storage.from('fashion-images').createSignedUrl(path,seconds);if(error)return null;return data.signedUrl;}
 };
 Deno.serve(handler(key,backend));
