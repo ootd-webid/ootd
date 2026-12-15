@@ -1,4 +1,6 @@
 import {boundedIdentity,cleanCatalogIdentity,supportedCatalogClaims} from './catalog-facts.ts';
+import {fallbackCategory} from './categories.ts';
+import {commercialLocalCandidates,editorialOffset} from './threads-local-variation.ts';
 import {acceptableContent,repeatedOpening} from './content-quality.ts';
 import {respectsFunnel,type ContentPlan} from './content-intelligence.ts';
 import {formatThreadsDraft,hasBureaucraticThreadsVoice,type Style} from './threads-strategy.ts';
@@ -39,17 +41,16 @@ export function threadsLocalFallback(q:LocalInput){
   const product=q.product as Record<string,unknown>;
   const name=boundedIdentity(cleanCatalogIdentity(typeof product.name==='string'?product.name:''),72);
   if(name.length<3)return null;
-  const templates=q.plan.stage==='bofu'?
-   [`Lagi melirik ${name}? Ini modelnya buat kamu yang ingin lihat pilihannya lebih dekat.`,`Kalau ${name} masuk daftar incaranmu, lihat model dan pilihan yang tersedia di sini.`,`Simpan dulu ide outfit ini: ${name}. Modelnya bisa kamu lihat di tautan berikut.`,`Penasaran sama ${name}? Lihat pilihan modelnya, siapa tahu cocok dengan gayamu.`]:
-   [`Kebayang ${name} dipakai bareng koleksi warna netral yang sudah ada di lemari.`,`Kalau lagi ingin ganti suasana outfit, ${name} bisa jadi salah satu ide untuk dicoba.`,`Gimana kalau mulai dari ${name}, lalu pilih warna pelengkap dari koleksi sendiri?`,`Satu ide outfit hari ini: ${name}. Coba bayangkan dengan warna yang paling sering kamu pakai.`];
-  for(const caption of templates)candidates.push({topic:'Inspirasi produk',caption});
+  const category=fallbackCategory(name,'');
+  candidates.push(...commercialLocalCandidates(category,q.plan.stage,name,new Date(q.slot).toISOString()+'|'+q.plan.angle+'|'+name,q.recent));
  }else{
   if(q.product!=null||q.link!=='')return null;
   const bank=editorial[q.style as keyof typeof editorial];
   if(!bank)return null;
   for(const [topic,caption] of bank)candidates.push({topic,caption});
  }
- const offset=Math.floor(Date.parse(q.slot)/60000)%candidates.length;
+ if(!candidates.length)return null;
+ const offset=commercial?0:editorialOffset(new Date(q.slot).toISOString()+'|'+q.plan.angle+'|'+q.style,candidates.length);
  for(let i=0;i<candidates.length;i++){
   const candidate=candidates[(offset+i)%candidates.length];
   try{
