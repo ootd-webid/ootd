@@ -40,7 +40,7 @@ export type Backend={
  seo?(offset:number,slug?:string):Promise<{slug:string;name?:string;note?:string;categories?:{slug:string;is_visible:boolean}|null;product_images?:{id:string;position:number}[]}[]>;
  journal?(mode:'list'|'article'|'sitemap',offset:number,slug?:string):Promise<{id?:string;slug:string;title?:string;excerpt?:string;topic?:string;product_ids?:string[];published_at?:string;updated_at?:string;body?:string;ootd_journal_audio_jobs?:{state:string;duration_seconds:number;article_revision:number}[]}[]>;
  journalAudio?(slug:string,revision:number):Promise<string|null>;
- journalProducts?(ids:string[]):Promise<{id:string;slug:string;name:string;price:number;status:string;product_images:{id:string;position:number}[]}[]>;
+ journalProducts?(ids:string[]):Promise<{id:string;slug:string;name:string;price:number;status:string;category_id?:string;product_images:{id:string;position:number}[]}[]>;
 };
 export function handler(key:string,backend:Backend){
  return async(req:Request)=>{
@@ -102,7 +102,7 @@ export function handler(key:string,backend:Backend){
     if(id==='products'&&backend.journalProducts){
      const ids=(u.searchParams.get('ids')??'').split(',');
      if([...u.searchParams.keys()].some(k=>k!=='ids')||u.searchParams.getAll('ids').length!==1||ids.length<1||ids.length>95||ids.some(x=>!uuid.test(x))||new Set(ids).size!==ids.length)return json(400,{error:'Produk tidak valid'});
-     const rows=await backend.journalProducts(ids);return json(200,rows.map(p=>({id:p.id,slug:p.slug,name:p.name,price:p.price,status:p.status,product_images:p.product_images.map(i=>({id:i.id,position:i.position}))})));
+     const rows=await backend.journalProducts(ids);return json(200,rows.map(p=>({id:p.id,slug:p.slug,name:p.name,price:p.price,status:p.status,...(typeof p.category_id==='string'&&uuid.test(p.category_id)?{category_id:p.category_id}:{}),product_images:p.product_images.map(i=>({id:i.id,position:i.position}))})));
     }
     if(!backend.journal)return json(503,{error:'Journal belum tersedia'});
     if(id==='article'){
