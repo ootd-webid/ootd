@@ -329,7 +329,7 @@ jobs:
           } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
           {
             echo 'begin;'
-            cat supabase/changes/funnel_capacity.sql
+            cat supabase/migrations/20261215180506_ootd_funnel_capacity.sql
             cat tests/funnel-capacity-verify.sql
             echo 'rollback;'
           } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
