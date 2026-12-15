@@ -1,4 +1,5 @@
-Canonical tags: #OOTD #FashionIndonesia plus two catalog-specific tags; one #afiliasi for captions. One database mapping used by the draft trigger and caption/visual Edge responses. Comments can add up to four relevant AI tags. Shopee caption total limited to 150 characters. Existing unpublished drafts normalized without changing links, media or state; historical generated caption rows remain as recorded. Cached visual analyses reuse the original result without an AI request. No posting or quota increase.
-Production migration 20261202135203 applied after rollback verification. Four draft captions normalized and verified; exact links, media, state, time and edited_at preserved. 
-## Separate comment bank
-Instagram caption = canonical product tag + #afiliasi; automatic first comment = three distinct tags from the catalog bank (two consistent niche tags, one product-specific tag). Conservative combined five-tag limit. Standalone bank contains up to 20 distinct curated evergreen tags, excludes canonical caption tags, and uses no AI call. Copy only the platform-safe subset to Instagram. Existing published posts are never changed. Facebook caption behavior is unchanged; automatic Facebook comments are not enabled by this change.
+# Tagar produk
+
+Untuk salinan di Studio, ikuti [panduan bahasa](CONTENT_VOICE.md). Untuk draf Meta terjadwal, periksa fungsi database `normalize_social_hashtags`, `ootd_fashion_tags` dan `ootd_comment_tags`. Draf editorial diperlakukan terpisah.
+
+Pada Instagram, normalisasi produk membuang tautan dari caption, menambahkan arahan ke bio bila perlu, dan menyiapkan hingga tiga tagar komentar. Facebook memakai daftar tagar di caption. Pemeriksaan pengungkapan komersial berlaku juga pada validasi penerbitan dan Story. Perubahan kebijakan harus diuji bersama antara generator, normalisasi, draf dan validasi. Jangan memproses ulang bukti kiriman lama.
