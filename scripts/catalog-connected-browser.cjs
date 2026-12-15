@@ -134,16 +134,8 @@ async function verifyFirstPaint(browser){
  assert.equal(await page.locator('.catalog-appended').first().evaluate(el=>getComputedStyle(el).animationName),'none');
  await page.emulateMedia({reducedMotion:'no-preference'});
  await page.evaluate(()=>window.scrollTo(0,0));
- // Open an image link using the keyboard and restore focus when closing.
- const keyboardPhoto=page.locator('.product-grid').getByRole('link',{name:'Baju Uji',exact:true}).filter({has:page.locator('.catalog-image-frame')});
- await keyboardPhoto.focus();await page.keyboard.press('Enter');
- await page.locator('.product-dialog[open]').waitFor();
- await page.keyboard.press('Escape');
- await page.locator('.product-dialog[open]').waitFor({state:'hidden'});
- await page.waitForFunction(()=>document.activeElement?.matches('.card-photo-link'));
- // Reset before existing cold-image and layout tests.
- await page.evaluate(()=>{localStorage.removeItem('ootd-public-catalog-v3');sessionStorage.removeItem('ootd-signed-photos-v1');});
- fullPhotoRequests=0;
+ // Restore the original initial window for the remaining regression checks.
+ await page.evaluate(()=>localStorage.removeItem('ootd-public-catalog-v3'));
  await page.reload();
  await page.waitForFunction(()=>!!localStorage.getItem('ootd-public-catalog-v3'));
 
@@ -340,6 +332,13 @@ async function verifyFirstPaint(browser){
  }finally{fullPhotoGate=null;releaseFullPhoto();}
 
  await quick.getByRole('button',{name:'Tutup',exact:true}).click();
+ // Open an image link using the keyboard and restore focus when closing.
+ const keyboardPhoto=page.locator('.product-grid').getByRole('link',{name:'Baju Uji',exact:true}).filter({has:page.locator('.catalog-image-frame')});
+ await keyboardPhoto.focus();await page.keyboard.press('Enter');
+ await page.locator('.product-dialog[open]').waitFor();
+ await page.keyboard.press('Escape');
+ await page.locator('.product-dialog[open]').waitFor({state:'hidden'});
+ await page.waitForFunction(()=>document.activeElement?.matches('.card-photo-link'));
  const verifyMarketplaceButtons=async(scope,columns)=>{
   const purchase=scope.locator('.marketplace-purchase');
   await purchase.getByRole('button',{name:'Beli di Shopee',exact:true}).waitFor();
