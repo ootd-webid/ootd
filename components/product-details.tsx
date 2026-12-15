@@ -58,6 +58,7 @@ export default function Details({p,saved,toggle,related=[],recent=[],full=false,
       }}><Photo p={p} index={index} priority smooth preview={!full&&index===0}/></div>}
       {!showingVideo&&videoIndex>1&&<><button type="button" className="gallery-step gallery-prev" aria-label="Geser foto sebelumnya" disabled={index===0} onClick={()=>setIndex(i=>Math.max(0,i-1))}>‹</button><button type="button" className="gallery-step gallery-next" aria-label="Geser foto berikutnya" disabled={index>=videoIndex-1} onClick={()=>setIndex(i=>Math.min(videoIndex-1,i+1))}>›</button></>}
       {!showingVideo&&p.product_images[index]&&<button type="button" ref={expandButton} className="detail-photo-expand" aria-label="Lihat foto layar penuh" title="Lihat foto layar penuh" onClick={openPhotoViewer}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button>}
+      {!showingVideo&&videoIndex>0&&<span className="detail-photo-count" aria-live="polite">{index+1} / {videoIndex}</span>}
     </div>
     <dialog ref={photoViewer} className="photo-viewer" aria-label={'Galeri foto '+p.name} onCancel={e=>e.stopPropagation()} onClose={e=>{e.stopPropagation();setViewerOpen(false);expandButton.current?.focus({preventScroll:true});}} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();movePhoto(e.key==='ArrowLeft'?-1:1);}}}>
       <header className="photo-viewer-header"><span className="photo-viewer-title">{p.name}</span><button type="button" className="photo-viewer-button" aria-label="Tutup layar penuh" title="Tutup layar penuh" onClick={()=>photoViewer.current?.close()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
@@ -83,7 +84,7 @@ export default function Details({p,saved,toggle,related=[],recent=[],full=false,
     <div className="detail-purchase"><Buy p={p} detail/></div><div className="detail-information">
     <div className="detail-actions">{onCompare&&<button className="btn alt detail-compare" type="button" onClick={onCompare}>Bandingkan</button>}
     <a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(p.name+' '+shareProduct(p.slug))} target="_blank" rel="noopener noreferrer">WhatsApp</a>{related.length>0&&<button className="btn alt" type="button" onClick={e=>e.currentTarget.closest('.detail-information')?.querySelector('.related-products')?.scrollIntoView({block:'nearest'})}>Serupa</button>}</div>
-    <div className="detail-attributes">{variants('Ukuran',p.sizes)}{variants('Warna',p.colors)}</div>
+    <div className="detail-attributes">{variants('Warna',p.colors)}{variants('Ukuran',p.sizes)}</div>
     {lines.length>0&&<div className="product-description"><h3 className="detail-description-title">Deskripsi Produk</h3>
       {summary.length>185&&!expanded?<p>{summary.slice(0,185).replace(/\s+\S*$/,'')}…</p>:lines.map((paragraph,i)=><p key={i}>{paragraph}</p>)}
       {summary.length>185&&<button type="button" className="text-link" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?'Ringkas':'Baca selengkapnya'}</button>}

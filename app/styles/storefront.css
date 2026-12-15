@@ -629,15 +629,15 @@ dialog.product-dialog{position:fixed;inset:0;margin:auto;width:min(94vw,860px);m
 
 /* P1 preview: contextual, lazy-loaded discovery. No additional public grid or header. */
 html:has(.stylist-dialog[open]){overflow:hidden}
-dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(720px,calc(100vw - 24px));max-width:calc(100vw - 24px);height:min(86dvh,720px);max-height:90dvh;overflow:auto;overscroll-behavior:contain;padding:16px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(1320px,calc(100vw - 32px));max-width:calc(100vw - 24px);height:min(90dvh,920px);max-height:90dvh;overflow:auto;overscroll-behavior:contain;padding:16px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .stylist-dialog::backdrop{background:rgb(15 16 14 / .32);backdrop-filter:blur(5px)}
 .stylist-dialog>header{position:sticky;top:-16px;z-index:2;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
-.stylist-dialog>header h2{margin:0;font:650 20px/1.3 system-ui,sans-serif}
+.stylist-dialog>header h2{margin:0;font:500 clamp(20px,2.2vw,32px)/1.2 Georgia,serif}
 .stylist-dialog>header button{min-width:44px;min-height:44px;font-size:24px}
 .stylist-panel{display:grid;gap:14px;padding-top:12px}
 .stylist-panel p,.stylist-panel h3{margin:0;overflow-wrap:anywhere}
 .stylist-panel section{display:grid;gap:8px}
-.stylist-panel h3{font-size:16px}
+.stylist-panel h3{font:500 clamp(18px,2vw,28px)/1.2 Georgia,serif}
 .stylist-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .stylist-form label{display:grid;gap:4px;min-width:0;font-size:13px;font-weight:600}
 .stylist-panel select,.stylist-panel input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--surface);color:var(--ink);font:inherit}
@@ -662,8 +662,8 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
 .outfit-panel{display:grid;gap:12px;min-width:0}
 .outfit-panel .chips{flex-wrap:wrap}
 .outfit-panel .chip,.outfit-panel .btn,.outfit-panel .text-link{min-height:44px}
-.outfit-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.outfit-slot{min-width:0;padding:10px;border:1px solid var(--line);border-radius:14px}
+.outfit-slots{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.outfit-slot{min-width:0;padding:10px 0;border-bottom:1px solid var(--line)}
 .outfit-slot-row{display:grid;grid-template-columns:56px minmax(0,1fr);align-items:center;gap:8px;min-height:60px}
 .outfit-slot-row>p{grid-column:1/-1}
 .outfit-slot-row>div{min-width:0;overflow-wrap:anywhere}
@@ -807,6 +807,11 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
 .stylist-panel .chip[aria-pressed=true],.media-jump button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 .style-steps .choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .style-steps .choice-grid button{min-height:62px;font-size:15px}
+.style-steps .occasion-choice{justify-content:flex-start;gap:8px;text-align:left}
+.occasion-photo{display:block;flex:0 0 44px;width:44px;aspect-ratio:1;border-radius:8px;overflow:hidden}
+.occasion-photo :is(.catalog-image-frame,.product-photo,.missing-photo){width:100%;height:100%;object-fit:cover;display:block}
+.stylist-progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.stylist-progress span{height:3px;background:var(--line);border-radius:3px}.stylist-progress span[data-complete=true]{background:var(--accent)}
 .step-nav>*{flex:1;min-width:0;white-space:normal}
 .stylist-dialog>header button.chip{padding:0;width:44px;height:44px;border-radius:50%}
 .stylist-panel .picker-grid{max-height:none;overflow:visible}
@@ -815,6 +820,9 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
 .chosen-photo{position:relative;border:none;background:none;width:48px;height:48px;padding:0;cursor:pointer}
 .chosen-photo :is(.catalog-image-frame,img,.product-photo){display:block;width:100%;height:100%;object-fit:cover;border-radius:12px}
 .chosen-photo span{position:absolute;right:-3px;top:-4px;background:var(--ink);color:var(--bg);border-radius:50%;width:20px}
+.compare-layout{display:grid;gap:16px;min-width:0}
+.compare-summary{display:none;padding:20px;background:var(--surface);border-radius:16px;min-width:0;align-self:start}
+.compare-summary>div{border-top:1px solid var(--line);padding-block:12px;overflow-wrap:anywhere}
 .compare-deck{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;overflow-x:auto;scroll-snap-type:x mandatory}
 .compare-deck article{display:flex;flex-direction:column;gap:8px;min-width:0;scroll-snap-align:start;overflow-wrap:anywhere}
 .compare-deck .picker-name,.photo-match-panel li a{margin-top:6px;line-height:1.4;min-height:2.8em}
@@ -825,11 +833,24 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
 .compare-value{border-top:1px solid var(--line);padding:10px 0;min-height:72px;font-size:14px}
 .compare-value b{display:block;color:var(--mute);font-weight:500;margin-bottom:4px}
 .compare-value summary{padding:2px 0 10px}
+.match-controls{display:grid;gap:12px;min-width:0;align-content:start}
 .photo-match-panel .stylist-results{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.photo-match-panel .stylist-results li,.outfit-slot .outfit-slot-row{display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:6px}
-.photo-match-panel .stylist-results .catalog-image-frame,.outfit-slot-row .catalog-image-frame{display:block;width:100%;height:auto;aspect-ratio:1;border-radius:14px}
+.photo-match-panel .stylist-results li{display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:6px}
+.photo-match-panel .stylist-results .catalog-image-frame{display:block;width:100%;height:auto;aspect-ratio:1;border-radius:14px}
 .photo-match-panel li div a,.outfit-slot-row div a{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px}
 .outfit-panel .outfit-slot:has(.visual-picker){grid-column:1/-1}
+.outfit-lookbook{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start}
+.outfit-lookbook>a{display:block;min-width:0;overflow:hidden;border-radius:14px;aspect-ratio:1}
+.outfit-lookbook>a:first-child:not(:only-child){grid-row:span 2;aspect-ratio:1/2}
+.outfit-lookbook :is(.catalog-image-frame,.product-photo,.missing-photo){display:block;width:100%;height:100%;object-fit:cover}
+.catalog-discovery-links{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
+.catalog-discovery-links h2{font:500 clamp(18px,2vw,26px)/1.2 Georgia,serif;margin:0}
+.catalog-discovery-links>div{display:flex;gap:12px;flex-wrap:wrap}
+.catalog-discovery-links button{min-height:44px;font-size:13px}
+.detail-photo-count{position:absolute;bottom:10px;left:10px;background:var(--accent);color:var(--on-accent);border-radius:999px;padding:5px 10px;font-size:12px;pointer-events:none}
+@media(min-width:621px){.stylist-panel .picker-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.photo-match-panel .stylist-results{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1024px){.stylist-panel .picker-grid{grid-template-columns:repeat(5,minmax(0,1fr))}.compare-layout{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.compare-summary{display:grid;gap:12px}.photo-match-panel{grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:start}.daily-curation .stylist-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 @media(max-width:620px){
  dialog.product-dialog,dialog.stylist-dialog{box-sizing:border-box;inset:auto 0 0;margin:0;width:100%;max-width:100%;height:95dvh;max-height:95dvh;border:0;border-radius:24px 24px 0 0;padding:0 16px;scrollbar-width:none;scroll-padding-top:72px}
  dialog.stylist-dialog{padding-bottom:max(24px,env(safe-area-inset-bottom))}
@@ -852,7 +873,7 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
  .product-dialog .related-grid{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:46%;overflow-x:auto;scroll-snap-type:x proximity}
  .product-dialog .related-grid li{scroll-snap-align:start}
  .compare-deck{grid-auto-columns:calc(50% - 6px)}
- .stylist-panel .picker-grid,.outfit-panel .outfit-slots{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .stylist-panel .picker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .stylist-panel .choice-grid .chip,.outfit-panel .chips .chip{padding-inline:8px}
  .photo-match-panel .match-palette{display:flex;overflow-x:auto;scroll-snap-type:x proximity}
  .match-palette button{min-width:84px;scroll-snap-align:start}
