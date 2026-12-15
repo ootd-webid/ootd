@@ -148,7 +148,7 @@ async function verifyFirstPaint(browser){
  assert.equal(await page.locator('.shelf-heading img').count(),0,'catalog title does not download a banner photo');
  // The approved v2 identity deliberately uses solid brand surfaces, not the old rose gradient.
  const surface=await page.evaluate(()=>{const body=getComputedStyle(document.body),header=getComputedStyle(document.querySelector('.site-header'));return {image:body.backgroundImage,body:body.backgroundColor,header:header.backgroundColor};});
- assert.deepEqual(surface,{image:'none',body:'rgb(247, 245, 240)',header:'rgb(247, 245, 240)'},'continuous cream surface without gradient or header seam');
+ assert.deepEqual(surface,{image:'none',body:'rgb(249, 248, 244)',header:'rgb(249, 248, 244)'},'continuous cream surface without gradient or header seam');
  assert.equal(await page.getByRole('navigation',{name:'Navigasi utama'}).getByRole('link',{name:'Journal',exact:true}).getAttribute('href'),'/journal');
  assert.ok(await page.locator('.product-grid article').first().evaluate(el=>{const s=getComputedStyle(el);return s.borderTopWidth==='0px'&&s.boxShadow==='none';}),'editorial cards are borderless');
  assert.ok(await page.locator('.shelf-heading').evaluate(el=>['::before','::after'].every(p=>{const s=getComputedStyle(el,p);return s.content==='none'||s.content==='normal';})),'no background panel or decorative overlay can create a horizontal seam');

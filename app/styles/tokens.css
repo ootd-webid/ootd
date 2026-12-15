@@ -7,7 +7,7 @@
 }
 /* Approved editorial palette for the public catalog only. Studio and other
    routes retain their existing theme contracts. */
-:root:not([data-theme="dark"]):has(.site-header-home) {
+:root:not([data-theme="dark"]):has(.site-header-home):has(#etalase.catalog-editorial) {
   --bg:#F9F8F4;--surface:#E4ECE4;--ink:#182E26;--mute:#596A63;
   --line:#DADFD8;--accent:#214538;--on-accent:#FFFFFF;
 }
