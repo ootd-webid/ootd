@@ -336,7 +336,7 @@ jobs:
           {
             echo 'begin;'
             sed '/^CREATE OR REPLACE FUNCTION public.ootd_threads_plan_tick()/,$d' supabase/migrations/20261211164000_ootd_threads_link_ai_photo.sql
-            cat supabase/changes/threads_product_rotation.sql
+            cat supabase/migrations/20261215181523_ootd_threads_product_rotation.sql
             cat tests/threads-product-rotation-verify.sql
             echo 'rollback;'
           } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
