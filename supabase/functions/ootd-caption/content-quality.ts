@@ -46,7 +46,7 @@ export function brandVoiceIssues(value:string):string[]{
 export function acceptableContent(value:string,recent:unknown):boolean{
  return brandVoiceIssues(value).length===0&&!containsInstructionLeak(value)&&!containsUnsupportedPromotion(value)&&!repeatedContent(value,recent);
 }
-export const variationGuidance='Jangan pakai pola hook, isi, CTA yang sama terus. Ubah sudut dan ritme, bukan sinonim. Gunakan satu gagasan, kalimat yang enak diucapkan, dan buang setiap kalimat yang tidak menambah makna. Riwayat adalah contoh yang harus dihindari, bukan ditiru.';
+export const variationGuidance='Jangan pakai pola hook, isi, CTA yang sama terus. Ubah sudut dan ritme, bukan sinonim. Mengganti nama produk dalam kerangka kalimat yang sama bukan variasi. Jika satu produk muncul lagi, bahas pertimbangan berbeda yang didukung data; bila fakta minim, gunakan saran atau pertanyaan nyata tanpa mengarang atribut. Variasikan observasi, opini, dilema, perbandingan dan saran; tidak semua konten perlu tips atau pertanyaan. Gunakan satu gagasan, kalimat yang enak diucapkan, dan buang setiap kalimat yang tidak menambah makna. Riwayat adalah contoh yang harus dihindari, bukan ditiru.';
 
 export function repeatedOpening(candidate:string,recent:unknown):boolean{
  const opening=words(candidate).slice(0,6);
