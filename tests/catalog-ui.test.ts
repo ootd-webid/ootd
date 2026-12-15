@@ -34,3 +34,13 @@ test('full-screen photo navigation wraps and excludes video positions',()=>{asse
 
 import {catalogImageSizes} from '../lib/catalog-image-sizes';
 test('catalog image sizes follow phone, tablet preference and desktop breakpoints',()=>{assert.ok(catalogImageSizes().startsWith('(max-width: 359px) calc(50vw - 15px), (max-width: 620px) calc(50vw - 19px)'));assert.match(catalogImageSizes(4),/1199px\) 25vw/);assert.match(catalogImageSizes(3),/1366px\) and \(pointer: coarse\) 33\.34vw/);assert.match(catalogImageSizes(),/1440px\) 16\.67vw, 20vw$/);});
+
+test('related products use known color overlap without overriding audience or image availability',()=>{
+ const p=(id:string,patch:Partial<Product>={}):Product=>({id,slug:id,status:'active',category_id:'c',audience:'women',colors:[],created_at:'2026-12-01',product_images:[],...patch} as Product);
+ const current=p('current',{colors:['Navy']});
+ const overlap=p('overlap',{colors:['biru'],created_at:'2026-11-01'});
+ const newer=p('newer',{colors:['merah'],created_at:'2026-12-02'});
+ const photo=p('photo',{product_images:[{id:'x',alt:'',position:0}]});
+ const incompatible=p('incompatible',{audience:'men',colors:['navy']});
+ assert.deepEqual(rankRelated(current,[newer,overlap,photo,incompatible]).map(x=>x.id),['photo','overlap','newer']);
+});
