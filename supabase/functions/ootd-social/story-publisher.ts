@@ -1,3 +1,4 @@
+import {storyBucket} from './story-source.ts';
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {inspectMedia,PublishProblem} from './meta-publisher.ts';
 import {transport} from './scheduled-publisher.ts';
@@ -13,12 +14,12 @@ export async function storyWorker(db:SupabaseClient,ticket:string,ig:string,grap
   const facebook=q.platform==='facebook_feed'||q.platform==='facebook_reels'||q.platform==='facebook_text';
   if(q.platform&&!facebook&&!['instagram_feed','instagram_reels'].includes(q.platform))return await finish('failed',null,'story_platform_invalid');
   if(facebook&&!page)return await finish('failed',null,'story_platform_invalid');
-  const validPath=kind==='video'?/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.mp4$/:/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.jpg$/;
-  if(typeof q.id!=='string'||typeof q.asset_path!=='string'||!q.asset_path.startsWith(q.id+'/')||!validPath.test(q.asset_path))return await finish('failed',null,'story_asset_invalid');
+  const bucket=storyBucket(q);
+  if(!bucket)return await finish('failed',null,'story_asset_invalid');
   const saved=await db.rpc('ootd_social_read_secret');if(saved.error||!saved.data?.value)return await finish('retry',null,'story_connection_unavailable');
   const v=await verify(JSON.parse(saved.data.value));
   if(!(facebook?['pages_show_list','pages_manage_posts','pages_read_engagement']:['instagram_basic','instagram_content_publish']).every(s=>v.scopes.includes(s)))return await finish('failed',null,'story_permission_missing');
-  const signed=await db.storage.from('ootd-story-media').createSignedUrl(q.asset_path,900);
+  const signed=await db.storage.from(bucket).createSignedUrl(q.asset_path,900);
   if(signed.error||!signed.data?.signedUrl)return await finish('retry',null,'story_asset_unavailable');
   const {mime,size}=await inspectMedia(signed.data.signedUrl);
   if(mime!==(kind==='video'?'video/mp4':'image/jpeg')||size>(kind==='video'?12:2)*1024*1024)return await finish('failed',null,'story_asset_invalid');
