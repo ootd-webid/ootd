@@ -32,4 +32,27 @@ begin
   if observed is distinct from sample.expected then raise exception 'Unexpected result % for %',observed,sample;end if;
  end loop;
 end $test$;
+
+-- Verify the live snapshot definition inside this rollback-only test; no sends or queue edits.
+select ootd_private.refresh_system_pulse();
+do $slo$
+declare p jsonb; expected record;
+begin
+ select payload into strict p from ootd_private.system_pulse where singleton;
+ select count(*) filter(where state='published') as confirmed,
+        count(*) filter(where state is distinct from 'cancelled') as eligible,
+        count(*) filter(where state='cancelled') as cancelled
+ into expected
+ from (
+  select state,slot from public.ootd_social_publications
+  union all select state,slot from public.ootd_threads_queue
+  union all select state,slot from public.ootd_story_jobs
+  union all select state,slot from public.ootd_journal_jobs
+  union all select state,slot from public.ootd_pinterest_jobs
+ ) d where slot>=now()-interval '7 days' and slot<now()-interval '15 minutes';
+ if (p->>'confirmed7')::bigint is distinct from expected.confirmed
+ or (p->>'eligible7')::bigint is distinct from expected.eligible
+ or (p->>'cancelled7')::bigint is distinct from expected.cancelled
+ then raise exception 'publication SLO snapshot mismatch'; end if;
+end $slo$;
 rollback;
