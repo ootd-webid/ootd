@@ -278,6 +278,10 @@ async function verifyFirstPaint(browser){
  await page.setViewportSize({width:768,height:1180});assert.equal(await gridColumns(),4,'tablet preference survives phone viewport');
  await page.setViewportSize({width:390,height:900});assert.equal(await gridColumns(),2);
  assert.equal(await page.getByRole('button',{name:'Terlaris',exact:true}).count(),0);
+ // Multiple clicks in the same browser turn must preserve the last intended state.
+ await page.getByRole('button',{name:'Simpan Baju Uji'}).evaluate(button=>{button.click();button.click();});
+ await page.getByRole('button',{name:'Simpan Baju Uji',exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Simpan Baju Uji',exact:true}).getAttribute('aria-pressed'),'false');
  await page.getByRole('button',{name:'Simpan Baju Uji'}).click();
  await page.getByRole('button',{name:'Tersimpan (1)'}).click();assert.equal(await page.locator('.product-grid article').count(),1);
  const collection=page.locator('.personal-collections');
