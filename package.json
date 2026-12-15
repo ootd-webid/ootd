@@ -12,7 +12,8 @@
     "start:admin": "node scripts/serve-admin.cjs",
     "build:catalog": "node scripts/build-static.mjs --connected",
     "build:cloudflare": "node scripts/build-cloudflare.mjs",
-    "typecheck:production": "npm run typecheck"
+    "typecheck:production": "npm run typecheck",
+    "actions:budget": "tsx scripts/actions-budget.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.0",
