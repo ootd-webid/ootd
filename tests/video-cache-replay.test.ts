@@ -29,3 +29,29 @@ test('fresh replay avoids network and redundant full-body cache rewrites',async(
   }
  }
 });
+
+test('rapidly switching videos cannot start overlapping full-body cache downloads',async()=>{
+ const a='11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.mp4';
+ const b='11111111-1111-4111-8111-111111111111/33333333-3333-4333-8333-333333333333.mp4';
+ const signed=(p:string)=>config.url+'/storage/v1/object/sign/product-videos/'+p+'?token=fixture';
+ const original=new Map(['caches','location','navigator','fetch'].map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)]));
+ let calls=0;let release!:(response:Response)=>void;let started!:()=>void;
+ const fetching=new Promise<void>(resolve=>{started=resolve;});
+ const cache={match:async()=>undefined,keys:async()=>[],put:async()=>{},delete:async()=>true};
+ Object.defineProperty(globalThis,'caches',{configurable:true,value:{open:async()=>cache}});
+ Object.defineProperty(globalThis,'location',{configurable:true,value:{origin:'https://ootd.web.id'}});
+ Object.defineProperty(globalThis,'navigator',{configurable:true,value:{connection:{saveData:false}}});
+ Object.defineProperty(globalThis,'fetch',{configurable:true,value:async()=>{calls++;started();return new Promise<Response>(resolve=>{release=resolve;});}});
+ try{
+  const first=cacheProductVideo(a,signed(a));await fetching;
+  assert.equal(cacheProductVideo(a,signed(a)),first);
+  await cacheProductVideo(b,signed(b));assert.equal(calls,1);
+  release(new Response(null,{status:503}));await first;
+  const next=cacheProductVideo(b,signed(b));
+  // The new attempt must be possible after the previous one settles.
+  for(let i=0;i<10&&calls<2;i++)await Promise.resolve();
+  assert.equal(calls,2);release(new Response(null,{status:503}));await next;
+ }finally{
+  for(const [name,descriptor] of original){if(descriptor)Object.defineProperty(globalThis,name,descriptor);else Reflect.deleteProperty(globalThis,name);}
+ }
+});
