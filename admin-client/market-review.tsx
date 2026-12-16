@@ -1,14 +1,16 @@
 import {useEffect,useState} from 'react';
-import {inspectMarket,type MarketData} from './auto-category';
+import {inspectMarket,type MarketData,type ResearchFact} from './auto-category';
+import {ResearchEvidence} from './product-research-panel';
 import {requireAdmin} from './auth';
 import {requireVersion} from '../lib/product-write';
 import {cleanDescription} from '../supabase/functions/ootd-caption/clean-description';
 type Product={id:string;name:string;price:number;marketplace:string;affiliate_url:string;note:string;sizes:string[];colors:string[];updated_at?:string};
 export function MarketReview({product,initial,done}:{product:Product;initial?:MarketData;done:(updates:Record<string,unknown>)=>void}){
  const [data,setData]=useState<MarketData|undefined>(initial),[busy,setBusy]=useState(false),[error,setError]=useState(''),[unavailable,setUnavailable]=useState(false);
+ const [facts,setFacts]=useState<ResearchFact[]>([]);
  const [fields,setFields]=useState<string[]>([]);const [ready,setReady]=useState(false),[checkedAt,setCheckedAt]=useState<string>();
- function choose(d:MarketData){setData(d);setFields([...(d.price!==null?['price']:[]),...(d.sizes.length&&!product.sizes.length?['sizes']:[]),...(d.colors.length&&!product.colors.length?['colors']:[])]);}
- async function check(force=false){if(busy)return;setBusy(true);setError('');setUnavailable(false);setData(undefined);setFields([]);setCheckedAt(undefined);try{const r=await inspectMarket(product.id,force);if(r.link_status==='retrieved'){choose(r.market_data);setCheckedAt(r.checked_at);}else{setData(undefined);setUnavailable(true);}}catch(e){setError(e instanceof Error?e.message:'Pemeriksaan gagal.');}finally{setBusy(false);}}
+ function choose(d:MarketData){setData(d);setFields([]);}
+ async function check(force=false){if(busy)return;setBusy(true);setError('');setUnavailable(false);setData(undefined);setFields([]);setFacts([]);setCheckedAt(undefined);try{const r=await inspectMarket(product.id,force);if(r.link_status==='retrieved'){choose(r.market_data);setFacts(r.facts??[]);setCheckedAt(r.checked_at);}else{setData(undefined);setUnavailable(true);}}catch(e){setError(e instanceof Error?e.message:'Pemeriksaan gagal.');}finally{setBusy(false);}}
  useEffect(()=>{if(initial)choose(initial);else void check();setReady(true);},[]);
  async function apply(){if(!data||busy||!fields.length)return;setBusy(true);setError('');try{
  const v:Record<string,unknown>={};
@@ -26,7 +28,7 @@ export function MarketReview({product,initial,done}:{product:Product;initial?:Ma
  return <section className="market-review"><a href={product.affiliate_url} target="_blank" rel="noopener noreferrer sponsored">Buka sumber marketplace ↗</a>
  {busy&&<p role="status">Memeriksa atau menyimpan data marketplace…</p>}{error&&<p role="alert">{error}</p>}
  {unavailable&&<p role="status">URL atau data produk tidak terverifikasi. Data lama dipertahankan.</p>}
- {data&&<>{checkedAt&&<p className="muted">Rekomendasi otomatis · {new Date(checkedAt).toLocaleString('id-ID')}</p>}<p className="muted">Bandingkan rekomendasi dengan sumber sebelum menerapkan. Harga dan varian dapat berubah.</p>{data.title&&row('title','Judul produk',product.name+' → '+data.title)}{data.price!==null?row('price','Harga '+rupiah(data.price),rupiah(product.price)+' → '+rupiah(data.price)):<p>Harga tunggal tidak terbaca atau tidak pasti.</p>}{data.sizes.length?row('sizes','Ukuran',data.sizes.join(', ')):<p>Ukuran belum terbaca.</p>}{data.colors.length?row('colors','Warna',data.colors.join(', ')):<p>Warna belum terbaca.</p>}{data.description&&row('description','Deskripsi SEO',data.description)}
+ {data&&<>{checkedAt&&<p className="muted">Rekomendasi otomatis · {new Date(checkedAt).toLocaleString('id-ID')}</p>}<p className="muted">Bandingkan rekomendasi dengan sumber sebelum menerapkan. Harga dan varian dapat berubah.</p><ResearchEvidence facts={facts}/>{data.title&&row('title','Judul produk',product.name+' → '+data.title)}{data.price!==null?row('price','Harga '+rupiah(data.price),rupiah(product.price)+' → '+rupiah(data.price)):<p>Harga tunggal tidak terbaca atau tidak pasti.</p>}{data.sizes.length?row('sizes','Ukuran',data.sizes.join(', ')):<p>Ukuran belum terbaca.</p>}{data.colors.length?row('colors','Warna',data.colors.join(', ')):<p>Warna belum terbaca.</p>}{data.description&&row('description','Deskripsi SEO',data.description)}
  <button className="btn" disabled={busy||!fields.length} onClick={()=>void apply()}>Terapkan pilihan</button></>}
  {ready&&<button className="btn alt" disabled={busy} onClick={()=>void check(true)}>Periksa ulang data</button>}</section>;
 }

@@ -376,7 +376,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(overviewFixture&&url.pathname==='/rest/v1/products'&&req.method()==='HEAD'){
    return route.fulfill({status:200,headers:{...headers,'content-range':'0-0/1','access-control-expose-headers':'content-range'}});
   }
-  if(url.pathname==='/rest/v1/products'){if(req.method()==='PATCH'){const patch=req.postDataJSON();if(uploadFixture&&'video_paths' in patch){assert.equal(url.searchParams.get('updated_at'),'eq.'+item.updated_at);assert.equal(patch.video_paths.length,1);assert.ok(uploadedObjects.has('/storage/v1/object/product-videos/'+patch.video_paths[0]));assert.ok(confirmedObjects.has('/storage/v1/object/product-videos/'+patch.video_paths[0]),'web derivative must be confirmed before linking');assert.ok(confirmedObjects.has('/storage/v1/object/ootd-media-masters/'+patch.video_paths[0].replace(/\.(mp4|webm)$/,'-video-master')),'master must be confirmed before linking');uploadWrites++;Object.assign(item,{video_paths:patch.video_paths,video_path:patch.video_paths[0],updated_at:'2026-11-30T00:00:01Z'});return reply(200,{id:item.id,updated_at:item.updated_at});}if(url.searchParams.get('updated_at')!=='eq.'+item.updated_at)return reply(406,{code:'PGRST116',message:'Version conflict'});if('name' in patch){productWrites++;assert.equal(patch.category_id,item.category_id);Object.assign(item,patch,{updated_at:'2026-12-01T08:00:00Z'});return reply(200,{id:item.id,slug:item.slug,first_published_at:item.first_published_at,updated_at:item.updated_at});}marketWrites++;assert.equal(patch.price,90000);assert.deepEqual(patch.sizes,['M','L']);assert.deepEqual(patch.colors,['Hitam']);assert.equal('reviews' in patch,false);assert.ok(patch.price_checked_at);Object.assign(item,patch,{updated_at:'2026-11-30T00:00:00Z'});return reply(200,{updated_at:item.updated_at});}if((req.headers()['accept']||'').includes('vnd.pgrst.object'))return reply(200,item);return route.fulfill({status:200,headers:{...headers,'content-range':'0-0/1','access-control-expose-headers':'content-range'},body:JSON.stringify([item])});}
+  if(url.pathname==='/rest/v1/products'){if(req.method()==='PATCH'){const patch=req.postDataJSON();if(uploadFixture&&'video_paths' in patch){assert.equal(url.searchParams.get('updated_at'),'eq.'+item.updated_at);assert.equal(patch.video_paths.length,1);assert.ok(uploadedObjects.has('/storage/v1/object/product-videos/'+patch.video_paths[0]));assert.ok(confirmedObjects.has('/storage/v1/object/product-videos/'+patch.video_paths[0]),'web derivative must be confirmed before linking');assert.ok(confirmedObjects.has('/storage/v1/object/ootd-media-masters/'+patch.video_paths[0].replace(/\.(mp4|webm)$/,'-video-master')),'master must be confirmed before linking');uploadWrites++;Object.assign(item,{video_paths:patch.video_paths,video_path:patch.video_paths[0],updated_at:'2026-11-30T00:00:01Z'});return reply(200,{id:item.id,updated_at:item.updated_at});}if(url.searchParams.get('updated_at')!=='eq.'+item.updated_at)return reply(406,{code:'PGRST116',message:'Version conflict'});if('name' in patch){productWrites++;assert.equal(patch.category_id,item.category_id);Object.assign(item,patch,{updated_at:'2026-12-01T08:00:00Z'});return reply(200,{id:item.id,slug:item.slug,first_published_at:item.first_published_at,updated_at:item.updated_at});}marketWrites++;assert.equal(patch.price,90000);assert.equal('sizes' in patch,false,'unselected size must not be overwritten');assert.equal('colors' in patch,false,'unselected colors must not be overwritten');assert.equal('reviews' in patch,false);assert.ok(patch.price_checked_at);Object.assign(item,patch,{updated_at:'2026-11-30T00:00:00Z'});return reply(200,{updated_at:item.updated_at});}if((req.headers()['accept']||'').includes('vnd.pgrst.object'))return reply(200,item);return route.fulfill({status:200,headers:{...headers,'content-range':'0-0/1','access-control-expose-headers':'content-range'},body:JSON.stringify([item])});}
   if(url.pathname==='/rest/v1/rpc/ootd_media_usage')return reply(200,74947632);
   if(uploadFixture&&url.pathname.startsWith('/storage/v1/object/info/')&&req.method()==='GET'){
    assert.ok(req.headers()['authorization']?.startsWith('Bearer '));
@@ -399,7 +399,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   }
   if(downloadFixture&&url.pathname.includes('/storage/v1/object/')&&url.pathname.includes(photoId))return route.fulfill({status:200,headers:{...headers,'content-type':'image/webp'},body:Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA','base64')});
   if(url.pathname==='/rest/v1/categories'){const c={id:item.category_id,name:'Busana Muslim',slug:'busana-muslim',is_visible:true};return reply(200,url.searchParams.has('slug')?c:[c]);}
-  if(url.pathname==='/functions/v1/ootd-caption'){if(req.postDataJSON()?.action==='import_product')return reply(200,{title:'Gamis wanita fixture',description:'Gamis berpotongan longgar.',price:90000,link:item.affiliate_url,category:'Busana Muslim',audience:'women',source:'groq',description_source:'ai'});if(req.postDataJSON()?.action==='describe'){assert.equal(req.postDataJSON().affiliate_url,item.affiliate_url,'description expansion must use the current marketplace URL');return reply(200,{description:'Deskripsi rapi dari fakta admin',source:'gemini',link_status:'retrieved',expanded:true});}if(req.postDataJSON()?.action==='market_queue')return reply(200,{items:[]});if(req.postDataJSON()?.action==='inspect_market'){marketCount++;return reply(200,marketCount===1?{link_status:'unavailable',market_data:{price:null,sizes:[],colors:[],description:null}}:{link_status:'retrieved',market_data:{price:90000,sizes:['M','L'],colors:['Hitam'],description:'Deskripsi fixture'}});}if(req.postDataJSON()?.action==='classify')return reply(429,{error:'Kuota AI tercapai'});captionCount++;return reply(200,{text:'Caption fixture '+captionCount+' #afiliasi',grounded:false});}
+  if(url.pathname==='/functions/v1/ootd-caption'){if(req.postDataJSON()?.action==='import_product')return reply(200,{title:'Gamis wanita fixture',description:'Gamis berpotongan longgar.',price:90000,link:item.affiliate_url,category:'Busana Muslim',audience:'women',source:'groq',description_source:'ai'});if(req.postDataJSON()?.action==='research_product'){assert.equal(req.postDataJSON().affiliate_url,item.affiliate_url,'research must use the current marketplace URL');assert.equal(req.postDataJSON().product_id,item.id);assert.deepEqual(req.postDataJSON().assets,[]);return reply(200,{description:'Deskripsi rapi dari fakta admin',title:null,price:null,sizes:['M','L'],colors:['Hitam'],facts:[{kind:'material',value:'Rayon',quote:'Bahan Rayon',source:'url'}],link_status:'retrieved',photo_status:'not_requested',canonical_url:'https://shopee.co.id/product/123/456',cached:false});}if(req.postDataJSON()?.action==='market_queue')return reply(200,{items:[]});if(req.postDataJSON()?.action==='inspect_market'){marketCount++;return reply(200,marketCount===1?{link_status:'unavailable',market_data:{price:null,sizes:[],colors:[],description:null}}:{link_status:'retrieved',market_data:{price:90000,sizes:['M','L'],colors:['Hitam'],description:'Deskripsi fixture'}});}if(req.postDataJSON()?.action==='classify')return reply(429,{error:'Kuota AI tercapai'});captionCount++;return reply(200,{text:'Caption fixture '+captionCount+' #afiliasi',grounded:false});}
   return reply(200,[]);
  });
  await page.goto(studio+'/?halaman=produk');
@@ -494,6 +494,8 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('button',{name:'Periksa ulang data'}).click();
  await page.getByRole('button',{name:'Terapkan pilihan'}).waitFor();
  assert.equal(marketWrites,0,'AI must not overwrite price before approval');
+ assert.equal(await page.getByRole('button',{name:'Terapkan pilihan'}).isDisabled(),true,'market review requires explicit field selection');
+ await page.locator('.market-review-row').filter({hasText:'Harga Rp90.000'}).locator('input[type=checkbox]').check();
  await page.getByRole('button',{name:'Terapkan pilihan'}).click();
  await page.getByText('Data marketplace diperbarui.',{exact:true}).waitFor();
  assert.equal(marketWrites,1);assert.equal(item.price,90000);
@@ -572,12 +574,16 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.equal(await page.getByLabel('Deskripsi produk',{exact:true}).inputValue(),'Gamis berpotongan longgar.');
  assert.equal(productWrites,0);
  await page.getByLabel('Deskripsi produk',{exact:true}).fill('Contoh fakta admin');
- await page.getByRole('button',{name:'Perluas deskripsi',exact:true}).click();
- await page.getByRole('button',{name:'Terapkan deskripsi',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Riset Produk',exact:true}).click();
+ await page.getByRole('button',{name:'Terapkan pilihan',exact:true}).waitFor();
  assert.equal(await page.getByLabel('Deskripsi produk',{exact:true}).inputValue(),'Contoh fakta admin','suggestion must not overwrite form before approval');
- await page.getByText('Informasi halaman Shopee berhasil dibaca.',{exact:false}).waitFor();
+ await page.getByText(/Tautan: Bukti ditemukan/).waitFor();
+ await page.getByText('Bahan: Rayon',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Terapkan pilihan',exact:true}).isDisabled(),true,'no fields are selected by default');
+ await page.locator('section[aria-label="Hasil riset produk"] label.market-review-row').filter({hasText:'Deskripsi rapi dari fakta admin'}).locator('input[type=checkbox]').check();
+ await page.locator('section[aria-label="Hasil riset produk"] label.market-review-row').filter({hasText:'M, L'}).locator('input[type=checkbox]').check();
  await page.getByLabel('Tautan afiliasi',{exact:true}).fill('https://s.shopee.co.id/changed-fixture');
- assert.equal(await page.getByRole('button',{name:'Terapkan deskripsi',exact:true}).isDisabled(),true,'stale marketplace link must block applying researched facts');
+ assert.equal(await page.getByRole('button',{name:'Terapkan pilihan',exact:true}).isDisabled(),true,'stale marketplace link must block applying researched facts');
  await page.getByLabel('Tautan afiliasi',{exact:true}).fill(item.affiliate_url);
  await page.getByLabel('Deskripsi produk',{exact:true}).fill('Edit manual terbaru');
  membershipFail=true;await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
@@ -590,15 +596,16 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  for(let i=0;i<40&&refreshCount===beforeRefresh;i++)await page.waitForTimeout(250);
  assert.ok(refreshCount>beforeRefresh,'expired access token refreshed');
  await page.getByLabel('Deskripsi produk',{exact:true}).waitFor({state:'visible'});
- assert.equal(await page.getByRole('button',{name:'Terapkan deskripsi',exact:true}).isDisabled(),true,'stale suggestion cannot overwrite manual edits');
+ assert.equal(await page.getByRole('button',{name:'Terapkan pilihan',exact:true}).isDisabled(),true,'stale suggestion cannot overwrite manual edits');
  await page.getByLabel('Deskripsi produk',{exact:true}).fill('Contoh fakta admin');
- await page.getByRole('button',{name:'Terapkan deskripsi',exact:true}).click();
+ await page.getByRole('button',{name:'Terapkan pilihan',exact:true}).click();
  assert.equal(await page.getByLabel('Deskripsi produk',{exact:true}).inputValue(),'Deskripsi rapi dari fakta admin');
+  assert.equal(await page.locator('input[name=sizes]').inputValue(),'M, L');assert.equal(productWrites,0,'research applies only to the editor until saved');
  await page.getByLabel('Nama produk',{exact:true}).fill('Gamis wanita fixture');await page.getByRole('button',{name:'Simpan perubahan',exact:true}).click();
  await page.getByRole('status').filter({hasText:'Produk disimpan. Kategori ditentukan dari kata kunci produk.'}).waitFor();
  await page.getByRole('button',{name:'Tutup notifikasi',exact:true}).click();
  assert.equal(await page.getByText('Produk disimpan. Kategori ditentukan dari kata kunci produk.',{exact:true}).count(),0);
- assert.equal(productWrites,1);assert.equal(item.name,'Gamis wanita fixture');
+ assert.equal(productWrites,1);assert.equal(item.name,'Gamis wanita fixture');assert.deepEqual(item.sizes,['M','L']);assert.deepEqual(item.colors,[]);
  // Simulate another administrator updating the database after this editor read the row.
  item.updated_at='2026-12-01T08:01:00Z';await page.getByLabel('Harga (Rp)',{exact:true}).fill('95000');await page.getByRole('button',{name:'Simpan perubahan',exact:true}).click();await page.getByText('Produk berubah atau gagal disimpan. Muat ulang sebelum mencoba lagi.',{exact:true}).waitFor();assert.equal(productWrites,1);assert.equal(item.price,90000);
  await page.getByRole('button',{name:'Kembali',exact:true}).click();

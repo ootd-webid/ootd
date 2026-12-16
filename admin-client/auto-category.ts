@@ -3,6 +3,19 @@ import {z} from 'zod';
 import {classificationResponse,importProductResponse,descriptionResponse} from '../lib/product-generation-response';
 export const marketSchema=z.object({title:z.string().min(5).max(120).optional(),price:z.number().int().positive().max(2147483647).nullable(),sizes:z.array(z.string().max(48)).max(20),colors:z.array(z.string().max(48)).max(20),description:z.string().max(1600).nullable()});
 export type MarketData=z.infer<typeof marketSchema>;
+const factSchema=z.object({kind:z.enum(['title','brand','shop','category','material','texture','pattern','design','size','measurement','color','price','package','care']),value:z.string().max(180),quote:z.string().max(300),source:z.enum(['url','photo','metadata']),photo:z.number().int().min(1).max(3).optional()});
+export type ResearchFact=z.infer<typeof factSchema>;
+const researchStatus=z.enum(['not_requested','retrieved','unavailable','quota','not_configured','unresolved']);
+const researchSchema=z.object({facts:z.array(factSchema).max(80),link_status:researchStatus,photo_status:researchStatus,canonical_url:z.string().max(4096).nullable(),description:z.string().max(3000).nullable(),title:z.string().max(120).nullable(),sizes:z.array(z.string().max(48)).max(20),colors:z.array(z.string().max(48)).max(20),price:z.number().int().positive().max(2147483647).nullable(),cached:z.boolean().optional()});
+export type ResearchResult=z.infer<typeof researchSchema>;
+export async function researchProduct(input:{name:string;note:string;link:string;productId?:string;assets:string[];confirmed:boolean}){
+ const sb=await requireAdmin(),session=await sb.auth.getSession();
+ if(!session.data.session)throw Error('Sesi berakhir. Masuk kembali.');
+ const r=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption',{method:'POST',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+session.data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'research_product',name:input.name,note:input.note,affiliate_url:input.link,product_id:input.productId??null,assets:input.assets,original_confirmed:input.confirmed}),signal:AbortSignal.timeout(85000)});
+ const value=await r.json().catch(()=>null);
+ if(!r.ok)throw Error(typeof value?.error==='string'?value.error:'Riset belum tersedia. Data produk tetap utuh.');
+ const result=researchSchema.safeParse(value);if(!result.success)throw Error('Hasil riset belum lengkap. Data produk tetap utuh.');return result.data;
+}
 export async function autoCategory(name:string,note:string,affiliateUrl='',optimize=false){
  const sb=await requireAdmin();const {data}=await sb.auth.getSession();if(!data.session)throw Error('Sesi berakhir. Masuk kembali.');
  const endpoint=process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption';
@@ -12,7 +25,7 @@ export async function autoCategory(name:string,note:string,affiliateUrl='',optim
  return parsed.data;
 }
 
-export async function inspectMarket(product:string,force=false){const sb=await requireAdmin();const {data}=await sb.auth.getSession();if(!data.session)throw Error('Sesi berakhir. Masuk kembali.');const r=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption',{method:'POST',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'inspect_market',product_id:product,force}),signal:AbortSignal.timeout(60000)});const result=await r.json();if(!r.ok)throw Error(typeof result.error==='string'?result.error:'Gagal membaca marketplace.');return z.object({link_status:z.enum(['retrieved','unavailable']),market_data:marketSchema,checked_at:z.string().optional()}).parse(result);}
+export async function inspectMarket(product:string,force=false){const sb=await requireAdmin();const {data}=await sb.auth.getSession();if(!data.session)throw Error('Sesi berakhir. Masuk kembali.');const r=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption',{method:'POST',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'inspect_market',product_id:product,force}),signal:AbortSignal.timeout(60000)});const result=await r.json();if(!r.ok)throw Error(typeof result.error==='string'?result.error:'Gagal membaca marketplace.');return z.object({link_status:z.enum(['retrieved','unavailable']),market_data:marketSchema,facts:z.array(factSchema).optional(),checked_at:z.string().optional()}).parse(result);}
 
 export async function marketQueue(ids:string[]){if(!ids.length)return [];const sb=await requireAdmin();const {data}=await sb.auth.getSession();if(!data.session)return [];const r=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption',{method:'POST',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'market_queue',ids}),signal:AbortSignal.timeout(10000)});if(!r.ok)return [];const parsed=z.object({items:z.array(z.object({product_id:z.uuid(),checked_at:z.string(),market_data:marketSchema}))}).safeParse(await r.json());return parsed.success?parsed.data.items:[];}
 
