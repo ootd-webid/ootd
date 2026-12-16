@@ -494,6 +494,8 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('button',{name:'Periksa ulang data'}).click();
  await page.getByRole('button',{name:'Terapkan pilihan'}).waitFor();
  assert.equal(marketWrites,0,'AI must not overwrite price before approval');
+ assert.equal(await page.getByRole('button',{name:'Terapkan pilihan'}).isDisabled(),true,'market review requires explicit field selection');
+ await page.locator('.market-review-row').filter({hasText:'Harga Rp90.000'}).locator('input[type=checkbox]').check();
  await page.getByRole('button',{name:'Terapkan pilihan'}).click();
  await page.getByText('Data marketplace diperbarui.',{exact:true}).waitFor();
  assert.equal(marketWrites,1);assert.equal(item.price,90000);
@@ -575,7 +577,11 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('button',{name:'Riset Produk',exact:true}).click();
  await page.getByRole('button',{name:'Terapkan pilihan',exact:true}).waitFor();
  assert.equal(await page.getByLabel('Deskripsi produk',{exact:true}).inputValue(),'Contoh fakta admin','suggestion must not overwrite form before approval');
- await page.getByText('Informasi halaman Shopee berhasil dibaca.',{exact:false}).waitFor();
+ await page.getByText(/Tautan: Bukti ditemukan/).waitFor();
+ await page.getByText('Bahan: Rayon',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Terapkan pilihan',exact:true}).isDisabled(),true,'no fields are selected by default');
+ await page.locator('section[aria-label="Hasil riset produk"] label.market-review-row').filter({hasText:'Deskripsi rapi dari fakta admin'}).locator('input[type=checkbox]').check();
+ await page.locator('section[aria-label="Hasil riset produk"] label.market-review-row').filter({hasText:'M, L'}).locator('input[type=checkbox]').check();
  await page.getByLabel('Tautan afiliasi',{exact:true}).fill('https://s.shopee.co.id/changed-fixture');
  assert.equal(await page.getByRole('button',{name:'Terapkan pilihan',exact:true}).isDisabled(),true,'stale marketplace link must block applying researched facts');
  await page.getByLabel('Tautan afiliasi',{exact:true}).fill(item.affiliate_url);
