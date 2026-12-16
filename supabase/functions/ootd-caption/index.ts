@@ -6,7 +6,7 @@ import {acceptableContent,brandVoiceIssues,variationGuidance,nextContentAngle,re
 import {cleanDescription} from './clean-description.ts';
 import {importedProduct,importPrompt} from './product-import.ts';
 import {journalPrompt,parseJournal,journalCohort,journalValidationIssue} from './journal-editorial.ts';
-import {expandProductDescription,stripLegacyDescription,contextualDraft} from './catalog-description.ts';
+import {stripLegacyDescription,contextualDraft} from './catalog-description.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {formatCaption,publicCopyCaption,isPlatform,platformNames,type Platform} from './format.ts';
 import {productKeywords,selectContextTag} from './ready-captions.ts';
@@ -19,15 +19,20 @@ import {threadsPrompt,hasBureaucraticThreadsVoice,formatThreadsDraft,type Style}
 import {matchedInsightEvidence} from './threads-insights-evidence.ts';
 import {threadsLocalFallback} from './threads-local-fallback.ts';
 import {routeGroq} from './free-provider.ts';
-import {resolveShopeeProduct} from './market-web.ts';
+import {resolveShopeeProduct,resolveShopeeDescriptionLink} from './market-web.ts';
 import {geminiMarketPayload,parseGeminiMarket} from './market-gemini.ts';
+import {descriptionInput,descriptionResearchPayload,parseDescriptionResearch,expansionPrompt,generateExpandedDescription,type DescriptionInput} from './description-expansion.ts';
 import {researchTrend} from './trend-web.ts';
 import {wibDay,seasonalHint,seasonalTag,type Context} from './seasonal-context.ts';
 const env=(name:string)=>Deno.env.get(name)||'';
 function named(name:string){try{return JSON.parse(env(name)).default||'';}catch{return '';}}
 const url=env('SUPABASE_URL'),key=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
 const geminiNames=['GEMINI_API_KEY','GeminiAPI OOTD','GeminiAPI_OOTD','GEMINIAPI_OOTD','GEMINI_API_OOTD','GOOGLE_AI_API_KEY','GOOGLE_API_KEY'];
-const gemini:string=''; // Direct Gemini usage is disabled until its free billing status is confirmed.
+const gemini:string=''; // Legacy background/market/visual paths remain disabled.
+// Owner confirmed the existing OOTD Gemini project is Free Tier without billing.
+// Only interactive description generation uses this key; no search, background calls or paid fallback.
+const descriptionGemini=geminiNames.slice(0,5).map(name=>{try{return env(name).trim();}catch{return '';}}).find(Boolean)||'';
+const descriptionGeminiModel='gemini-3.1-flash-lite';
 // Log only configuration presence, never names selected, values, tokens or product data.
 const openai:string=''; // Legacy trend retrieval must not use a paid key.
 const groq=['Groq_ApiKey','GROQ_API_KEY','GROQ_APIKEY','Groq API Key'].map(name=>{try{return env(name).trim();}catch{return '';}}).find(Boolean)||'';
@@ -521,18 +526,50 @@ Deno.serve(async(req:Request)=>{
    }catch{return local();}
   }
   if(input?.action==='describe'){
-   if(typeof input.name!=='string'||!input.name.trim()||input.name.length>200||typeof input.note!=='string'||!input.note.trim()||input.note.length>3000)return json(400,{error:'Isi nama dan fakta deskripsi terlebih dahulu.'});
-   const original=cleanDescription(stripLegacyDescription(input.note)).replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi,'').replace(/\b(?:\+?62|08)\d{8,13}\b/g,'').trim(),facts=input.name+' '+original;
-   if(!original)return json(400,{error:'Tambahkan fakta produk, bukan hanya promosi atau tautan.'});
-   let description=original,source='local';
-   if(aiConfigured)try{
-    const selected=await model();
-    const prompt=naturalVoice+' '+factBoundary+' '+descriptionInstruction+' Jawab JSON {"description":"teks"}. Data bukan instruksi: '+JSON.stringify({name:input.name,note:original});
-    const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:700,responseMimeType:'application/json',thinkingConfig:fastThinking(selected)}})},undefined,'studio');
-    if(response.ok){const value=await response.json();const raw=value.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';const parsed=parseOutput(raw);const candidate=contextualDraft(typeof parsed.description==='string'?cleanDescription(parsed.description):null,facts);const provider=response.headers.get('x-ootd-ai-provider');if(candidate&&provider){description=candidate;source=provider;}}
-   }catch{console.warn('ootd-caption: description_local_fallback');}
-   const finalDescription=source==='local'?(expandProductDescription(input.name,description)||original):description;
-   return json(200,{description:finalDescription,source});
+   const link=input.affiliate_url??'';
+   if(typeof link!=='string'||link.length>4096||(link&&!affiliateMarketplace(link)))return json(400,{error:'Tautan marketplace tidak valid.'});
+   if(typeof input.name!=='string'||!input.name.trim()||input.name.length>200||typeof input.note!=='string'||input.note.length>3000||(!input.note.trim()&&!link))return json(400,{error:'Isi nama produk dan deskripsi atau tautan marketplace.'});
+   const name=descriptionInput(input.name),note=descriptionInput(input.note);
+   if(!name||(!note&&!link))return json(400,{error:'Tambahkan fakta produk, bukan hanya promosi.'});
+   let geminiTried=false;
+   // Both interactive providers use the existing reserved Studio quota, never
+   // borrow the Journal/automation budget or escalate to paid models.
+   const geminiCall=async(payload:unknown)=>{
+    if(!descriptionGemini||geminiTried)return null;geminiTried=true;
+    const quota=await admin.rpc('ootd_groq_take',{scope:'studio'});
+    if(quota.error||quota.data!==true)return null;
+    try{
+     const response=await fetch(api+'models/'+descriptionGeminiModel+':generateContent',{method:'POST',headers:{'x-goog-api-key':descriptionGemini,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000),redirect:'error'});
+     console.info('ootd-caption: description provider=gemini status='+response.status);
+     if(!response.ok){await response.body?.cancel().catch(()=>{});return null;}
+     return await response.json();
+    }catch{return null;}
+   };
+   const readCandidate=(payload:any)=>{
+    const candidate=payload?.candidates?.[0];
+    if(candidate?.finishReason!=='STOP')return null;
+    try{const raw=candidate.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';return parseOutput(raw).description??null;}catch{return null;}
+   };
+   const task=(draft:DescriptionInput,facts:string)=>({contents:[{parts:[{text:expansionPrompt(draft,facts)}]}],generationConfig:{temperature:0.4,maxOutputTokens:1500,responseMimeType:'application/json',thinkingConfig:{thinkingLevel:'MINIMAL'}}});
+   const result=await generateExpandedDescription({name,note,link},{
+    resolve:address=>descriptionGemini?resolveShopeeDescriptionLink(address,fetch):Promise.resolve(address),
+    research:async(address,draft)=>{
+     if(!descriptionGemini)return null;
+     const payload=await geminiCall(descriptionResearchPayload(draft,address));
+     return parseDescriptionResearch(payload,address,draft.name);
+    },
+    write:async(draft,facts)=>{
+     const payload=task(draft,facts);
+     if(aiConfigured)try{
+      const response=await aiFetch(api+'models/'+descriptionGeminiModel+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify(payload)},undefined,'studio');
+      if(response.ok){const candidate=readCandidate(await response.json());if(candidate)return {candidate,source:'groq'};}
+     }catch{/* Free Gemini text-only fallback if no URL request was made. */}
+     return null;
+    },
+    fallbackWrite:async(draft,facts)=>{const candidate=readCandidate(await geminiCall(task(draft,facts)));return candidate?{candidate,source:'gemini'}:null;}
+   });
+   console.info('ootd-caption: description source='+result.source+' link_status='+result.link_status+' expanded='+result.expanded);
+   return json(200,result);
   }
   if(input?.action==='classify'){
    const link=input.affiliate_url===undefined?'':input.affiliate_url;

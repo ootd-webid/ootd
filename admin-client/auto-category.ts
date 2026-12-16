@@ -16,11 +16,11 @@ export async function inspectMarket(product:string,force=false){const sb=await r
 
 export async function marketQueue(ids:string[]){if(!ids.length)return [];const sb=await requireAdmin();const {data}=await sb.auth.getSession();if(!data.session)return [];const r=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption',{method:'POST',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'market_queue',ids}),signal:AbortSignal.timeout(10000)});if(!r.ok)return [];const parsed=z.object({items:z.array(z.object({product_id:z.uuid(),checked_at:z.string(),market_data:marketSchema}))}).safeParse(await r.json());return parsed.success?parsed.data.items:[];}
 
-export async function describeProduct(name:string,note:string){
+export async function describeProduct(name:string,note:string,affiliateUrl=''){
  const sb=await requireAdmin(),session=await sb.auth.getSession();
  if(!session.data.session)throw Error('Sesi berakhir. Masuk kembali.');
- const r=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption',{method:'POST',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+session.data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'describe',name,note}),signal:AbortSignal.timeout(45000)});
- const result=await r.json().catch(()=>null);if(!r.ok)throw Error(typeof result?.error==='string'?result.error:'Deskripsi belum dapat dirapikan. Data di form tidak hilang.');
+ const r=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption',{method:'POST',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+session.data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'describe',name,note,affiliate_url:affiliateUrl}),signal:AbortSignal.timeout(70000)});
+ const result=await r.json().catch(()=>null);if(!r.ok)throw Error(typeof result?.error==='string'?result.error:'Deskripsi belum dapat diperluas. Data di form tidak hilang.');
  const parsed=descriptionResponse.safeParse(result);if(!parsed.success)throw Error('Respons deskripsi belum lengkap. Data produk tetap tersimpan di form.');return parsed.data;
 }
 
