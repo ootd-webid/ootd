@@ -1,4 +1,11 @@
 import {affiliateMarketplace} from './product-seo.ts';
+// Canonical identity is for research only; never rewrite the saved affiliate URL.
+export function canonicalShopeeURL(link:string):string|null{
+ if(affiliateMarketplace(link)!=='shopee')return null;
+ const u=new URL(link);if(u.hostname!=='shopee.co.id')return null;
+ const match=/^\/(?:product|opaanlp)\/(\d+)\/(\d+)\/?$/.exec(u.pathname)||/-i\.(\d+)\.(\d+)\/?$/.exec(u.pathname);
+ return match?'https://shopee.co.id/product/'+match[1]+'/'+match[2]:null;
+}
 export async function resolveShopeeProduct(link:string,fetcher:typeof fetch):Promise<string>{
  if(affiliateMarketplace(link)!=='shopee'||!['s.shopee.co.id','shope.ee'].includes(new URL(link).hostname))return link;
  const signal=AbortSignal.timeout(4000);
@@ -10,7 +17,7 @@ export async function resolveShopeeProduct(link:string,fetcher:typeof fetch):Pro
    if(![301,302,303,307,308].includes(r.status)||!location)return link;
    const next=new URL(location,current);
    if(affiliateMarketplace(next.href)!=='shopee')return link;
-   if(next.hostname==='shopee.co.id'&&(/^\/product\/\d+\/\d+\/?$/.test(next.pathname)||/-i\.\d+\.\d+\/?$/.test(next.pathname)))return next.href;
+   if(canonicalShopeeURL(next.href))return next.href;
    if(!['s.shopee.co.id','shope.ee'].includes(next.hostname))return link;
    current=next.href;
   }
@@ -23,6 +30,7 @@ export async function resolveShopeeProduct(link:string,fetcher:typeof fetch):Pro
 // hosts and never read marketplace response bodies or send cookies.
 export async function resolveShopeeDescriptionLink(link:string,fetcher:typeof fetch){
  const head=await resolveShopeeProduct(link,fetcher);
+ if(canonicalShopeeURL(head))return canonicalShopeeURL(head)!;
  if(head!==link||affiliateMarketplace(link)!=='shopee'||!['s.shopee.co.id','shope.ee'].includes(new URL(link).hostname))return head;
  const signal=AbortSignal.timeout(4000);let current=link;
  try{
@@ -32,7 +40,7 @@ export async function resolveShopeeDescriptionLink(link:string,fetcher:typeof fe
    if(![301,302,303,307,308].includes(r.status)||!location)return link;
    const next=new URL(location,current);
    if(affiliateMarketplace(next.href)!=='shopee')return link;
-   if(next.hostname==='shopee.co.id'&&(/^\/product\/\d+\/\d+\/?$/.test(next.pathname)||/-i\.\d+\.\d+\/?$/.test(next.pathname)))return next.href;
+   if(canonicalShopeeURL(next.href))return canonicalShopeeURL(next.href)!;
    if(!['s.shopee.co.id','shope.ee'].includes(next.hostname))return link;
    current=next.href;
   }

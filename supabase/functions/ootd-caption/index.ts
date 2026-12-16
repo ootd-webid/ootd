@@ -22,6 +22,8 @@ import {routeGroq} from './free-provider.ts';
 import {resolveShopeeProduct,resolveShopeeDescriptionLink} from './market-web.ts';
 import {geminiMarketPayload,parseGeminiMarket} from './market-gemini.ts';
 import {descriptionInput,descriptionResearchPayload,parseDescriptionResearch,expansionPrompt,generateExpandedDescription,readDescriptionGeminiKeys,descriptionGeminiKey,type DescriptionInput} from './description-expansion.ts';
+import {canonicalShopeeURL} from './market-web.ts';
+import {urlFactPayload,photoFactPayload,parseURLFacts,parsePhotoFacts,readPublicMetadata,researchResult,type ProductFact,type ResearchStatus,type ResearchResult} from './product-research.ts';
 import {researchTrend} from './trend-web.ts';
 import {wibDay,seasonalHint,seasonalTag,type Context} from './seasonal-context.ts';
 const env=(name:string)=>Deno.env.get(name)||'';
@@ -30,6 +32,7 @@ const url=env('SUPABASE_URL'),key=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPAB
 const geminiNames=['GEMINI_API_KEY','GeminiAPI OOTD','GeminiAPI_OOTD','GEMINIAPI_OOTD','GEMINI_API_OOTD','GOOGLE_AI_API_KEY','GOOGLE_API_KEY'];
 const gemini:string=''; // Legacy background/market/visual paths remain disabled.
 // Owner supplied a dedicated Free Tier secret for affiliate URL research; it is
+// used only for explicit affiliate URL research and selected seller-photo OCR;
 // never used for text-only drafts, background jobs or Google Search. Existing
 // owner-confirmed OOTD free keys are retained only for interactive text fallback.
 const descriptionGeminiKeys=readDescriptionGeminiKeys(env,geminiNames.slice(0,5));
@@ -146,6 +149,81 @@ async function generateScheduledCaption(ticket:string,refresh=false){
 }
 async function requiredTags(id:string){const r=await admin.rpc('ootd_fashion_tags',{target:id});if(r.error||!Array.isArray(r.data)||r.data.length!==4)throw Error('Aturan hashtag belum tersedia.');return r.data as string[];}
 async function digest(text:string){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');}
+
+async function productResearch(args:{name:string;note:string;link:string;scope:string;photos:{path:string;bytes:Uint8Array}[]}){
+ const {name,note,link,scope,photos}=args;
+ const day=new Date().toISOString().slice(0,10);
+ const hex=(b:ArrayBuffer)=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
+ const hashes=await Promise.all(photos.map(async p=>({path:p.path,hash:hex(await crypto.subtle.digest('SHA-256',p.bytes))})));
+ const fingerprint=await digest(JSON.stringify({engine:'research-v1',day,scope,name,note,link,hashes}));
+ const blockedKey=await digest('ootd:research:quota:'+day);
+ const cache=await admin.from('ootd_visual_cache').select('state,result').eq('fingerprint',fingerprint).maybeSingle();
+ if(cache.error)throw Error('Cache riset belum tersedia.');
+ if(cache.data?.state==='ready')return {...cache.data.result,cached:true} as ResearchResult;
+ const claim=crypto.randomUUID(),lock=await admin.rpc('ootd_visual_claim',{target:fingerprint,claim_id:claim});
+ if(lock.error||lock.data!==true)throw Error('Riset yang sama sedang berlangsung. Coba kembali.');
+ const finish=async(state:string,result:unknown)=>{
+  const out=await admin.from('ootd_visual_cache').update({state,result,retry_after:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('fingerprint',fingerprint).eq('attempt',claim).select('fingerprint').maybeSingle();
+  if(out.error||!out.data)throw Error('Cache riset gagal disimpan.');
+ };
+ try{
+  let stopped=false;
+  const call=async(payload:unknown):Promise<{status:ResearchStatus;data?:unknown}>=>{
+   if(!descriptionGeminiKeys.research)return {status:'not_configured'};
+   if(stopped)return {status:'quota'};
+   const block=await admin.from('ootd_visual_cache').select('state').eq('fingerprint',blockedKey).maybeSingle();
+   if(block.error)return {status:'unavailable'};
+   if(block.data?.state==='ready'){stopped=true;return {status:'quota'};}
+   const quota=await admin.rpc('ootd_groq_take',{scope:'studio'});
+   if(quota.error||quota.data!==true){stopped=true;return {status:'quota'};}
+   try{
+    const response=await fetch(api+'models/'+descriptionGeminiModel+':generateContent',{method:'POST',headers:{'x-goog-api-key':descriptionGeminiKeys.research,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000),redirect:'error'});
+    console.info('ootd-caption: research provider=gemini status='+response.status);
+    if(!response.ok){
+     await response.body?.cancel().catch(()=>{});
+     if(response.status===429){
+      stopped=true;
+      const stop=await admin.from('ootd_visual_cache').upsert({fingerprint:blockedKey,state:'ready',attempt:crypto.randomUUID(),retry_after:new Date().toISOString(),result:{blocked:true},updated_at:new Date().toISOString()});
+      if(stop.error)console.warn('ootd-caption: research quota marker unavailable');
+      return {status:'quota'};
+     }
+     return {status:'unavailable'};
+    }
+    return {status:'retrieved',data:await response.json()};
+   }catch{return {status:'unavailable'};}
+  };
+  let linkStatus:ResearchStatus=link?'unresolved':'not_requested',photoStatus:ResearchStatus=photos.length?'unavailable':'not_requested';
+  let canonical:string|null=null;const facts:ProductFact[]=[];
+  if(link&&affiliateMarketplace(link)==='shopee'){
+   canonical=canonicalShopeeURL(await resolveShopeeDescriptionLink(link,fetch));
+   if(canonical){
+    const result=await call(urlFactPayload(canonical,name));
+    const web=parseURLFacts(result.data,canonical,name);
+    facts.push(...web);linkStatus=web.length?'retrieved':result.status==='retrieved'?'unavailable':result.status;
+    if(!web.length&&linkStatus!=='quota'){
+     const meta=await readPublicMetadata(canonical,name,fetch);
+     if(meta.length){facts.push(...meta);linkStatus='retrieved';}
+    }
+   }
+  }
+  if(photos.length){
+   const parts:Record<string,unknown>[]=[];
+   for(let i=0;i<photos.length;i++){
+    let binary='';const bytes=photos[i].bytes;for(let j=0;j<bytes.length;j+=8192)binary+=String.fromCharCode(...bytes.subarray(j,j+8192));
+    parts.push({text:'Foto '+(i+1)},{inlineData:{mimeType:'image/webp',data:btoa(binary)}});
+   }
+   const result=await call(photoFactPayload(parts)),ocr=parsePhotoFacts(result.data,photos.length);
+   facts.push(...ocr);photoStatus=ocr.length?'retrieved':result.status==='retrieved'?'unavailable':result.status;
+  }
+  const result=researchResult(facts,note,canonical,linkStatus,photoStatus);
+  console.info('ootd-caption: research resolver='+Boolean(canonical)+' link='+linkStatus+' photo='+photoStatus+' facts='+facts.length);
+  // Cache complete results, including a blocked/empty result for the day, so
+  // repeated clicks cannot burn the free quota. Retry transient local quota errors.
+  await finish(linkStatus==='quota'||photoStatus==='quota'?'failed':'ready',result);
+  return {...result,cached:false};
+ }catch(e){await finish('failed',null).catch(()=>{});throw e;}
+}
+
 async function geminiResearch(link:string,prompt:string,selected:string){
  if(!gemini)return null;
  const resolved=await resolveShopeeProduct(link,fetch);
@@ -445,6 +523,36 @@ Deno.serve(async(req:Request)=>{
   }
   const raw=await req.text();if(raw.length>12000)return json(413,{error:'Permintaan terlalu besar.'});
   let input;try{input=JSON.parse(raw);}catch{return json(400,{error:'Permintaan tidak valid.'});}
+  if(input?.action==='research_product'){
+   const link=input.affiliate_url??'',assets=input.assets??[],productId=input.product_id??null;
+   if(typeof input.name!=='string'||!input.name.trim()||input.name.length>200||typeof input.note!=='string'||input.note.length>3000||typeof link!=='string'||link.length>4096||(link&&affiliateMarketplace(link)!=='shopee')||!Array.isArray(assets)||assets.length>3||assets.some((v:unknown)=>typeof v!=='string')||new Set(assets).size!==assets.length||(!link&&!assets.length))return json(400,{error:'Isi nama dan tautan Shopee atau pilih 1–3 foto asli.'});
+   if(assets.length&&(!productId||input.original_confirmed!==true))return json(400,{error:'Konfirmasi foto asli penjual diperlukan.'});
+   if(/[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:\+?62|08)\d{8,13}\b/.test(input.name+'\n'+input.note))return json(400,{error:'Hapus kontak pribadi dari data riset.'});
+   const photos:{path:string;bytes:Uint8Array}[]=[];
+   if(productId!==null){
+    if(typeof productId!=='string'||!/^[-a-f0-9]{36}$/i.test(productId))return json(400,{error:'Produk tidak valid.'});
+    const access=await client.rpc('ootd_can_edit_product',{target:productId});
+    if(access.error||access.data!==true)return json(403,{error:'Akses edit produk diperlukan.'});
+    if(assets.length){
+     const images=await client.from('product_images').select('id,url').eq('product_id',productId);
+     if(images.error)return json(503,{error:'Foto produk belum tersedia.'});
+     const permitted=new Set((images.data??[]).filter(p=>p.url===productId+'/'+p.id+'-1080.webp').map(p=>p.url));
+     if(assets.some((v:string)=>!permitted.has(v)))return json(400,{error:'Pilih foto yang masih terdaftar pada produk ini.'});
+     let total=0;
+     for(const path of assets){
+      const stored=await admin.storage.from('fashion-images').download(path);
+      if(stored.error||!stored.data)return json(404,{error:'Foto tidak dapat dibaca.'});
+      total+=stored.data.size;
+      if(stored.data.size>5*1024*1024||total>6*1024*1024)return json(413,{error:'Maksimal 5 MB per foto dan total 6 MB.'});
+      const bytes=new Uint8Array(await stored.data.arrayBuffer());
+      if(bytes.length<12||String.fromCharCode(...bytes.subarray(0,4))!=='RIFF'||String.fromCharCode(...bytes.subarray(8,12))!=='WEBP')return json(400,{error:'Format foto tidak sesuai.'});
+      photos.push({path,bytes});
+     }
+    }
+   }
+   try{return json(200,await productResearch({name:input.name,note:input.note,link,scope:productId??user.user.id,photos}));}
+   catch{console.warn('ootd-caption: research unavailable');return json(503,{error:'Riset belum tersedia. Data produk tidak berubah.'});}
+  }
   if(input?.action==='visual'){
    if(typeof input.product_id!=='string'||!/^[-a-f0-9]{36}$/i.test(input.product_id)||!Array.isArray(input.assets)||input.assets.length<1||input.assets.length>3||input.assets.some((a:unknown)=>typeof a!=='string')||new Set(input.assets).size!==input.assets.length)return json(400,{error:'Pilih 1–3 foto untuk analisis dalam kuota gratis.'});
    const permission=await client.rpc('ootd_can_edit_product',{target:input.product_id});
@@ -508,8 +616,9 @@ Deno.serve(async(req:Request)=>{
    const link=p.affiliate_url;
    if(!link||affiliateMarketplace(link)!==p.marketplace)return json(400,{error:'Tautan marketplace tidak valid.'});
    if(input.force!==true){const queued=await admin.from('ootd_market_recommendations').select('market_data,checked_at').eq('product_id',input.product_id).eq('product_updated_at',p.updated_at).eq('state','ready').gte('checked_at',new Date(Date.now()-2*86400000).toISOString()).maybeSingle();if(!queued.error&&queued.data)return json(200,{link_status:'retrieved',market_data:queued.data.market_data,checked_at:queued.data.checked_at});}
-   if(!aiConfigured)return json(200,{link_status:'unavailable',market_data:emptyMarketData()});
-   return json(200,await inspectProduct(p));
+   if(p.marketplace!=='shopee')return json(200,{link_status:'unavailable',market_data:emptyMarketData()});
+   const result=await productResearch({name:p.name,note:String(p.note??''),link,scope:input.product_id,photos:[]});
+   return json(200,{link_status:result.link_status==='retrieved'?'retrieved':'unavailable',market_data:{...(result.title?{title:result.title}:{}),price:result.price,sizes:result.sizes,colors:result.colors,description:result.description&&result.description.length<=1600?result.description:null},facts:result.facts,checked_at:new Date().toISOString()});
   }
   if(input?.action==='import_product'){
    if(typeof input.raw!=='string'||input.raw.trim().length<5||input.raw.length>6000)return json(400,{error:'Tempel info satu produk, maksimal 6000 karakter.'});

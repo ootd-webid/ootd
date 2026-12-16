@@ -33,7 +33,7 @@ export function safeTitle(value:unknown,original:string,facts?:string):string{
 function productIdentity(u:URL,market:string):string|null{
  const path=u.pathname.replace(/\/+$/,'');
  if(market==='shopee'&&u.hostname==='shopee.co.id'){
-  const m=/^\/product\/(\d+)\/(\d+)$/.exec(path)||/-i\.(\d+)\.(\d+)$/.exec(path);
+  const m=/^\/(?:product|opaanlp)\/(\d+)\/(\d+)$/.exec(path)||/-i\.(\d+)\.(\d+)$/.exec(path);
   return m?'shopee:'+m[1]+':'+m[2]:null;
  }
  if(market==='tokopedia'&&['tokopedia.com','www.tokopedia.com'].includes(u.hostname)&&/^\/[a-z0-9_-]+\/[a-z0-9_-]+$/i.test(path))return 'tokopedia:'+path.toLowerCase();
