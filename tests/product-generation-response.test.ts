@@ -10,3 +10,5 @@ test('Studio accepts real Groq import and category contracts',()=>{
  assert.equal(importProductResponse.safeParse({...input,source:'unknown'}).success,false);
  assert.equal(descriptionResponse.safeParse({description:'',source:'groq'}).success,false);
 });
+
+test('Studio accepts explicit expansion and marketplace status without breaking older replies',()=>{const a=descriptionResponse.parse({description:'Gamis rayon dengan motif malaman.',source:'gemini',link_status:'retrieved',expanded:true});assert.equal(a.link_status,'retrieved');assert.equal(a.expanded,true);assert.equal(descriptionResponse.parse({description:'Deskripsi lama.',source:'local',link_status:'unavailable',expanded:false}).expanded,false);assert.equal(descriptionResponse.safeParse({description:'Teks',source:'gemini',link_status:'invented',expanded:true}).success,false);});

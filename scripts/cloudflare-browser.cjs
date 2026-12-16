@@ -399,7 +399,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   }
   if(downloadFixture&&url.pathname.includes('/storage/v1/object/')&&url.pathname.includes(photoId))return route.fulfill({status:200,headers:{...headers,'content-type':'image/webp'},body:Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA','base64')});
   if(url.pathname==='/rest/v1/categories'){const c={id:item.category_id,name:'Busana Muslim',slug:'busana-muslim',is_visible:true};return reply(200,url.searchParams.has('slug')?c:[c]);}
-  if(url.pathname==='/functions/v1/ootd-caption'){if(req.postDataJSON()?.action==='import_product')return reply(200,{title:'Gamis wanita fixture',description:'Gamis berpotongan longgar.',price:90000,link:item.affiliate_url,category:'Busana Muslim',audience:'women',source:'groq',description_source:'ai'});if(req.postDataJSON()?.action==='describe')return reply(200,{description:'Deskripsi rapi dari fakta admin',source:'groq'});if(req.postDataJSON()?.action==='market_queue')return reply(200,{items:[]});if(req.postDataJSON()?.action==='inspect_market'){marketCount++;return reply(200,marketCount===1?{link_status:'unavailable',market_data:{price:null,sizes:[],colors:[],description:null}}:{link_status:'retrieved',market_data:{price:90000,sizes:['M','L'],colors:['Hitam'],description:'Deskripsi fixture'}});}if(req.postDataJSON()?.action==='classify')return reply(429,{error:'Kuota AI tercapai'});captionCount++;return reply(200,{text:'Caption fixture '+captionCount+' #afiliasi',grounded:false});}
+  if(url.pathname==='/functions/v1/ootd-caption'){if(req.postDataJSON()?.action==='import_product')return reply(200,{title:'Gamis wanita fixture',description:'Gamis berpotongan longgar.',price:90000,link:item.affiliate_url,category:'Busana Muslim',audience:'women',source:'groq',description_source:'ai'});if(req.postDataJSON()?.action==='describe'){assert.equal(req.postDataJSON().affiliate_url,item.affiliate_url,'description expansion must use the current marketplace URL');return reply(200,{description:'Deskripsi rapi dari fakta admin',source:'gemini',link_status:'retrieved',expanded:true});}if(req.postDataJSON()?.action==='market_queue')return reply(200,{items:[]});if(req.postDataJSON()?.action==='inspect_market'){marketCount++;return reply(200,marketCount===1?{link_status:'unavailable',market_data:{price:null,sizes:[],colors:[],description:null}}:{link_status:'retrieved',market_data:{price:90000,sizes:['M','L'],colors:['Hitam'],description:'Deskripsi fixture'}});}if(req.postDataJSON()?.action==='classify')return reply(429,{error:'Kuota AI tercapai'});captionCount++;return reply(200,{text:'Caption fixture '+captionCount+' #afiliasi',grounded:false});}
   return reply(200,[]);
  });
  await page.goto(studio+'/?halaman=produk');
@@ -572,9 +572,13 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.equal(await page.getByLabel('Deskripsi produk',{exact:true}).inputValue(),'Gamis berpotongan longgar.');
  assert.equal(productWrites,0);
  await page.getByLabel('Deskripsi produk',{exact:true}).fill('Contoh fakta admin');
- await page.getByRole('button',{name:'Rapikan deskripsi',exact:true}).click();
+ await page.getByRole('button',{name:'Perluas deskripsi',exact:true}).click();
  await page.getByRole('button',{name:'Terapkan deskripsi',exact:true}).waitFor();
  assert.equal(await page.getByLabel('Deskripsi produk',{exact:true}).inputValue(),'Contoh fakta admin','suggestion must not overwrite form before approval');
+ await page.getByText('Informasi halaman Shopee berhasil dibaca.',{exact:false}).waitFor();
+ await page.getByLabel('Tautan afiliasi',{exact:true}).fill('https://s.shopee.co.id/changed-fixture');
+ assert.equal(await page.getByRole('button',{name:'Terapkan deskripsi',exact:true}).isDisabled(),true,'stale marketplace link must block applying researched facts');
+ await page.getByLabel('Tautan afiliasi',{exact:true}).fill(item.affiliate_url);
  await page.getByLabel('Deskripsi produk',{exact:true}).fill('Edit manual terbaru');
  membershipFail=true;await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
  await page.getByRole('heading',{name:'Memulihkan koneksi Studio'}).waitFor({timeout:20000});
