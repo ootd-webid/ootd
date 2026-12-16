@@ -53,10 +53,10 @@ export function productDetailParagraphs(name:string,note:string):string[]{
 }
 export function expandProductDescription(name:string,note:string){return productDetailParagraphs(name,note).join('\n\n');}
 // Drafts are reviewed in Studio before saving. Keep factual input available to the reviewer.
-export function contextualDraft(value:unknown,source:string):string|null{
+export function contextualDraft(value:unknown,source:string,maxLength=2400):string|null{
  if(typeof value!=='string'||editorText.test(value)||/\]\(|\*\*/.test(value))return null;
  const text=stripLegacyDescription(value);
- if(text.length<10||text.length>2400||/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)||/(https?:\/\/|www\.|#[\p{L}\p{N}])/iu.test(text))return null;
+ if(text.length<10||text.length>maxLength||/[<>\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)||/(https?:\/\/|www\.|#[\p{L}\p{N}])/iu.test(text))return null;
  if(/\b(?:berdasarkan (?:informasi|data|deskripsi|judul|keterangan)(?: produk)?|(?:informasi|data|detail|deskripsi|keterangan) (?:yang |produk )?(?:tersedia|tertera|diberikan|tercantum|disebutkan)|tidak (?:ada informasi|disebutkan|tercantum)|tidak dapat dipastikan|sesuai (?:informasi|data) (?:produk|yang tersedia)|sebagai AI)\b/i.test(text))return null;
  if(/(?:^|\n)\s*(?:mengenal|apa itu|pengertian|definisi)\b|(?:^|\n)\s*(?:mukena|renda|ritsleting|rayon(?: viscose)?|jilbab bergo)\s+(?:adalah|merupakan)\s+(?:perlengkapan|tekstil|bukaan|serat|kelompok serat|hijab instan)\b/i.test(text))return null;
  if(/\b(?:dijamin|anti gerah|anti kusut|tidak menerawang|100\s*%|terlaris|termurah|hipoalergenik|waterproof|antibakteri)\b/i.test(text)&&!normalize(source).includes(normalize(text.match(/\b(?:dijamin|anti gerah|anti kusut|tidak menerawang|100\s*%|terlaris|termurah|hipoalergenik|waterproof|antibakteri)\b/i)![0])))return null;
