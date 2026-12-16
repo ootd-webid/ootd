@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {probeStatus,probeMetaCapabilities,probeStoryCapabilities} from '../supabase/functions/ootd-social/meta-capabilities';
+import {probeStatus,probeMetaCapabilities,probeStoryCapabilities,probeInstagramProductTags} from '../supabase/functions/ootd-social/meta-capabilities';
 test('provider result distinguishes real zero, no data, permission and rate errors',()=>{
  assert.equal(probeStatus(200,{summary:{total_count:0}},undefined,true),'available');
  assert.equal(probeStatus(200,{summary:{}},undefined,true),'no_data');
@@ -45,4 +45,39 @@ test('Story GET probe distinguishes empty accessible list, denied access and acc
 test('unavailable Story GET and absent permissions are not publication verification',async()=>{
  const report=await probeStoryCapabilities([],'111','222',async()=>{throw Error('unavailable');});
  assert.equal(report.facebook.state,'unavailable');assert.equal(report.instagram_account_type,'UNKNOWN');assert.equal(report.facebook_missing_scopes.length,3);assert.equal(report.publish_verified,false);
+});
+
+test('Instagram product tagging reports missing scopes without an API request',async()=>{
+ const r=await probeInstagramProductTags(['instagram_basic','instagram_content_publish'],'222',async()=>{throw Error('must not call');});
+ assert.deepEqual(r.missing_scopes,['instagram_shopping_tag_products','catalog_management']);
+ assert.equal(r.state,'scope_missing');assert.equal(r.publish_verified,false);assert.equal(r.shopee_affiliate_verified,false);
+});
+const shoppingScopes=['instagram_shopping_tag_products','catalog_management'];
+test('Instagram Shopping access alone does not verify Shopee affiliate tagging',async()=>{
+ const paths:string[]=[];
+ const result=await probeInstagramProductTags(shoppingScopes,'222',async(path,params)=>{
+  paths.push(path);
+  if(path==='222'){assert.deepEqual(params,{fields:'shopping_product_tag_eligibility'});return {status:200,payload:{shopping_product_tag_eligibility:true,id:'222'}};}
+  assert.deepEqual(params,{limit:'10'});
+  return {status:200,payload:{data:[{catalog_id:'1234',catalog_name:'SECRET_CATALOG'}],paging:{next:'SECRET_URL'}}};
+ });
+ assert.deepEqual(paths,['222','222/available_catalogs']);
+ assert.equal(result.state,'catalog_readable');assert.equal(result.shopee_affiliate_verified,false);assert.equal(result.publish_verified,false);
+ assert.doesNotMatch(JSON.stringify(result),/SECRET|"1234"|"222"/);
+});
+test('Instagram product tagging supports both catalog response shapes and rejects invalid results',async()=>{
+ const check=async(payload:unknown)=>probeInstagramProductTags(shoppingScopes,'222',async path=>path==='222'?{status:200,payload:{shopping_product_tag_eligibility:true}}:{status:200,payload});
+ assert.equal((await check({available_catalogs:{data:[{catalog_id:1234}]}})).state,'catalog_readable');
+ assert.equal((await check({data:[]})).state,'no_catalog');
+ assert.equal((await check({data:[{catalog_id:'bad'}]})).state,'unavailable');
+ assert.equal((await check({})).state,'unavailable');
+});
+test('Instagram product tagging handles denial, eligibility, rate limit, invalid identity and network failure without changing publish state',async()=>{
+ const check=(status:number,payload:unknown)=>probeInstagramProductTags(shoppingScopes,'222',async()=>({status,payload}));
+ assert.equal((await check(400,{error:{code:10,message:'SECRET'}})).state,'permission_denied');
+ assert.equal((await check(200,{shopping_product_tag_eligibility:false})).state,'not_eligible');
+ assert.equal((await check(429,{})).state,'rate_limited');
+ assert.equal((await check(200,{})).state,'unavailable');
+ assert.equal((await probeInstagramProductTags(shoppingScopes,'bad/id',async()=>{throw Error('must not call');})).state,'unavailable');
+ assert.equal((await probeInstagramProductTags(shoppingScopes,'222',async()=>{throw Error('network');})).state,'unavailable');
 });

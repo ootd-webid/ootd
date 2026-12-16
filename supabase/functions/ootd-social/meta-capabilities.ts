@@ -73,3 +73,32 @@ export async function probeStoryCapabilities(scopes:readonly string[],page:strin
   facebook_comment_scope:scopes.includes('pages_manage_engagement'),instagram_comment_scope:scopes.includes('instagram_manage_comments'),
   pin_comment:'not_documented',publish_verified:false};
 }
+
+/** Instagram Shopping availability is NOT proof of Shopee creator affiliate tagging.
+ * Only GETs, no catalog IDs, names, tokens, paging URLs or provider text in the report.
+ */
+export async function probeInstagramProductTags(scopes:readonly string[],ig:string,read:GraphRead){
+ const missing_scopes=['instagram_shopping_tag_products','catalog_management'].filter(scope=>!scopes.includes(scope));
+ type TagState='scope_missing'|'not_eligible'|'no_catalog'|'catalog_readable'|'permission_denied'|'rate_limited'|'request_rejected'|'unavailable';
+ const report=(state:TagState)=>({state,missing_scopes,as_of:new Date().toISOString(),shopee_affiliate_verified:false as const,publish_verified:false as const});
+ if(missing_scopes.length)return report('scope_missing');
+ if(!validId(ig))return report('unavailable');
+ const unavailable=(r:{status:number;payload:unknown}):TagState|null=>{
+  const payload=obj(r.payload);
+  if(r.status>=200&&r.status<300&&!Object.keys(obj(payload.error)).length)return null;
+  const state=probeStatus(r.status,r.payload);
+  return ['permission_denied','rate_limited','request_rejected'].includes(state)?state as TagState:'unavailable';
+ };
+ try{
+  const eligibility=await read(ig,{fields:'shopping_product_tag_eligibility'});
+  const first=unavailable(eligibility);if(first)return report(first);
+  const eligible=obj(eligibility.payload).shopping_product_tag_eligibility;
+  if(eligible===false)return report('not_eligible');
+  if(eligible!==true)return report('unavailable');
+  const catalogs=await read(ig+'/available_catalogs',{limit:'10'});
+  const second=unavailable(catalogs);if(second)return report(second);
+  const payload=obj(catalogs.payload),data=payload.data??obj(payload.available_catalogs).data;
+  if(!Array.isArray(data))return report('unavailable');
+  return report(data.some(row=>/^\d{1,100}$/.test(String(obj(row).catalog_id??'')))?'catalog_readable':data.length?'unavailable':'no_catalog');
+ }catch{return report('unavailable');}
+}
