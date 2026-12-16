@@ -150,7 +150,7 @@ async function generateScheduledCaption(ticket:string,refresh=false){
 async function requiredTags(id:string){const r=await admin.rpc('ootd_fashion_tags',{target:id});if(r.error||!Array.isArray(r.data)||r.data.length!==4)throw Error('Aturan hashtag belum tersedia.');return r.data as string[];}
 async function digest(text:string){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');}
 
-async function productResearch(args:{name:string;note:string;link:string;scope:string;photos:{path:string;bytes:Uint8Array}[]}){
+async function productResearch(args:{name:string;note:string;link:string;scope:string;photos:{path:string;bytes:Uint8Array<ArrayBuffer>}[]}){
  const {name,note,link,scope,photos}=args;
  const day=new Date().toISOString().slice(0,10);
  const hex=(b:ArrayBuffer)=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
@@ -528,7 +528,7 @@ Deno.serve(async(req:Request)=>{
    if(typeof input.name!=='string'||!input.name.trim()||input.name.length>200||typeof input.note!=='string'||input.note.length>3000||typeof link!=='string'||link.length>4096||(link&&affiliateMarketplace(link)!=='shopee')||!Array.isArray(assets)||assets.length>3||assets.some((v:unknown)=>typeof v!=='string')||new Set(assets).size!==assets.length||(!link&&!assets.length))return json(400,{error:'Isi nama dan tautan Shopee atau pilih 1–3 foto asli.'});
    if(assets.length&&(!productId||input.original_confirmed!==true))return json(400,{error:'Konfirmasi foto asli penjual diperlukan.'});
    if(/[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:\+?62|08)\d{8,13}\b/.test(input.name+'\n'+input.note))return json(400,{error:'Hapus kontak pribadi dari data riset.'});
-   const photos:{path:string;bytes:Uint8Array}[]=[];
+   const photos:{path:string;bytes:Uint8Array<ArrayBuffer>}[]=[];
    if(productId!==null){
     if(typeof productId!=='string'||!/^[-a-f0-9]{36}$/i.test(productId))return json(400,{error:'Produk tidak valid.'});
     const access=await client.rpc('ootd_can_edit_product',{target:productId});
