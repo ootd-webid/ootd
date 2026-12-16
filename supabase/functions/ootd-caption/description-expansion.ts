@@ -3,6 +3,24 @@ import {cleanDescription} from './clean-description.ts';
 import {containsInstructionLeak,containsUnsupportedPromotion} from './content-quality.ts';
 import {retrievedMarketplace,affiliateMarketplace} from './product-seo.ts';
 
+// The dedicated research secret never authorizes plain text or Google Search.
+export const affiliateResearchSecret='API GEMINI FREE ADMINHUB';
+export type DescriptionGeminiKeys={research:string;text:string};
+export function readDescriptionGeminiKeys(read:(name:string)=>string|undefined,textNames:readonly string[]):DescriptionGeminiKeys{
+ const value=(name:string)=>{try{return (read(name)??'').trim();}catch{return '';}};
+ const research=value(affiliateResearchSecret);
+ const text=textNames.filter(name=>name!==affiliateResearchSecret).map(value).find(key=>!!key&&key!==research)||'';
+ return {research,text};
+}
+export function descriptionGeminiKey(keys:DescriptionGeminiKeys,purpose:'research'|'text',payload:unknown):string{
+ if(!payload||typeof payload!=='object'||Array.isArray(payload))return '';
+ const tools=(payload as {tools?:unknown}).tools;
+ if(purpose==='text')return tools===undefined||(Array.isArray(tools)&&tools.length===0)?keys.text:'';
+ if(!Array.isArray(tools)||tools.length!==1||!tools[0]||typeof tools[0]!=='object'||Array.isArray(tools[0]))return '';
+ const tool=tools[0] as Record<string,unknown>;
+ return Object.keys(tool).length===1&&Object.prototype.hasOwnProperty.call(tool,'url_context')&&tool.url_context!==null&&typeof tool.url_context==='object'&&!Array.isArray(tool.url_context)&&Object.keys(tool.url_context as object).length===0?keys.research:'';
+}
+
 export type DescriptionInput={name:string;note:string;link:string};
 type Research={facts:string;candidate:unknown};
 type WriterResult={candidate:unknown;source:'groq'|'gemini'};

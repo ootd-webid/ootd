@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {descriptionResearchPayload,parseDescriptionResearch,generateExpandedDescription} from '../supabase/functions/ootd-caption/description-expansion';
+import {descriptionResearchPayload,parseDescriptionResearch,generateExpandedDescription,readDescriptionGeminiKeys,descriptionGeminiKey,affiliateResearchSecret} from '../supabase/functions/ootd-caption/description-expansion';
 const link='https://shopee.co.id/product/123/456';
 const base={name:'Gamis Rayon Twill Motif Malaman',note:'Gamis rayon twill dengan motif malaman.',link};
 const safe='Gamis berbahan rayon twill dengan motif malaman sebagai fokus desain. Untuk paduan warna, kerudung polos dapat dipilih agar pola kain menjadi pusat perhatian.';
@@ -54,4 +54,25 @@ test('description fallback keeps original when both providers fail and avoids ne
  const long='Gamis rayon '+('motif '.repeat(500)).slice(0,2940);
  let requests=0;const res=await generateExpandedDescription({...base,note:long},{resolve:async v=>{requests++;return v;},research:async()=>{requests++;return null;},write:async()=>{requests++;return null;}});
  assert.equal(requests,0);assert.equal(res.expanded,false);
+});
+
+test('dedicated AdminHub research secret cannot be used for text-only, search or unrelated tools',()=>{
+ const values:Record<string,string>={'API GEMINI FREE ADMINHUB':'research-placeholder','GEMINI_API_KEY':'text-placeholder'};
+ const keys=readDescriptionGeminiKeys(name=>values[name],['GEMINI_API_KEY']);
+ assert.equal(affiliateResearchSecret,'API GEMINI FREE ADMINHUB');
+ assert.deepEqual(keys,{research:'research-placeholder',text:'text-placeholder'});
+ assert.equal(descriptionGeminiKey(keys,'research',{tools:[{url_context:{}}]}),'research-placeholder');
+ assert.equal(descriptionGeminiKey(keys,'text',{}),'text-placeholder');
+ assert.equal(descriptionGeminiKey(keys,'research',{}),'');
+ assert.equal(descriptionGeminiKey(keys,'text',{tools:[{url_context:{}}]}),'');
+ assert.equal(descriptionGeminiKey(keys,'research',{tools:[{google_search:{}}]}),'');
+ assert.equal(descriptionGeminiKey(keys,'research',{tools:[{url_context:{},google_search:{}}]}),'');
+ assert.equal(descriptionGeminiKey(keys,'research',{tools:[{url_context:{}},{google_search:{}}]}),'');
+});
+test('missing research secret never falls back to an old key; identical secret cannot be used for writing',()=>{
+ const noResearch=readDescriptionGeminiKeys(name=>name==='GEMINI_API_KEY'?'text-placeholder':undefined,['GEMINI_API_KEY']);
+ assert.equal(descriptionGeminiKey(noResearch,'research',{tools:[{url_context:{}}]}),'');
+ const duplicated=readDescriptionGeminiKeys(()=> 'same-placeholder',['GEMINI_API_KEY',affiliateResearchSecret]);
+ assert.equal(duplicated.text,'');
+ assert.equal(descriptionGeminiKey(duplicated,'research',{tools:[{url_context:{}}]}),'same-placeholder');
 });

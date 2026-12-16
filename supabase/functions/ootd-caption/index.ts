@@ -21,7 +21,7 @@ import {threadsLocalFallback} from './threads-local-fallback.ts';
 import {routeGroq} from './free-provider.ts';
 import {resolveShopeeProduct,resolveShopeeDescriptionLink} from './market-web.ts';
 import {geminiMarketPayload,parseGeminiMarket} from './market-gemini.ts';
-import {descriptionInput,descriptionResearchPayload,parseDescriptionResearch,expansionPrompt,generateExpandedDescription,type DescriptionInput} from './description-expansion.ts';
+import {descriptionInput,descriptionResearchPayload,parseDescriptionResearch,expansionPrompt,generateExpandedDescription,readDescriptionGeminiKeys,descriptionGeminiKey,type DescriptionInput} from './description-expansion.ts';
 import {researchTrend} from './trend-web.ts';
 import {wibDay,seasonalHint,seasonalTag,type Context} from './seasonal-context.ts';
 const env=(name:string)=>Deno.env.get(name)||'';
@@ -29,15 +29,16 @@ function named(name:string){try{return JSON.parse(env(name)).default||'';}catch{
 const url=env('SUPABASE_URL'),key=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
 const geminiNames=['GEMINI_API_KEY','GeminiAPI OOTD','GeminiAPI_OOTD','GEMINIAPI_OOTD','GEMINI_API_OOTD','GOOGLE_AI_API_KEY','GOOGLE_API_KEY'];
 const gemini:string=''; // Legacy background/market/visual paths remain disabled.
-// Owner confirmed the existing OOTD Gemini project is Free Tier without billing.
-// Only interactive description generation uses this key; no search, background calls or paid fallback.
-const descriptionGemini=geminiNames.slice(0,5).map(name=>{try{return env(name).trim();}catch{return '';}}).find(Boolean)||'';
+// Owner supplied a dedicated Free Tier secret for affiliate URL research; it is
+// never used for text-only drafts, background jobs or Google Search. Existing
+// owner-confirmed OOTD free keys are retained only for interactive text fallback.
+const descriptionGeminiKeys=readDescriptionGeminiKeys(env,geminiNames.slice(0,5));
 const descriptionGeminiModel='gemini-3.1-flash-lite';
 // Log only configuration presence, never names selected, values, tokens or product data.
 const openai:string=''; // Legacy trend retrieval must not use a paid key.
 const groq=['Groq_ApiKey','GROQ_API_KEY','GROQ_APIKEY','Groq API Key'].map(name=>{try{return env(name).trim();}catch{return '';}}).find(Boolean)||'';
 const aiConfigured=Boolean(groq);
-console.info('ootd-caption config: groq_configured='+Boolean(groq)+' free_only=true');
+console.info('ootd-caption config: groq_configured='+Boolean(groq)+' research_gemini_configured='+Boolean(descriptionGeminiKeys.research)+' free_only=true');
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const admin=createClient(url,secret,opts);
 const allowed=new Set(['https://studio.ootd.web.id','http://127.0.0.1:4173']);
@@ -534,12 +535,13 @@ Deno.serve(async(req:Request)=>{
    let geminiTried=false;
    // Both interactive providers use the existing reserved Studio quota, never
    // borrow the Journal/automation budget or escalate to paid models.
-   const geminiCall=async(payload:unknown)=>{
-    if(!descriptionGemini||geminiTried)return null;geminiTried=true;
+   const geminiCall=async(purpose:'research'|'text',payload:unknown)=>{
+    const selectedKey=descriptionGeminiKey(descriptionGeminiKeys,purpose,payload);
+    if(!selectedKey||geminiTried)return null;geminiTried=true;
     const quota=await admin.rpc('ootd_groq_take',{scope:'studio'});
     if(quota.error||quota.data!==true)return null;
     try{
-     const response=await fetch(api+'models/'+descriptionGeminiModel+':generateContent',{method:'POST',headers:{'x-goog-api-key':descriptionGemini,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000),redirect:'error'});
+     const response=await fetch(api+'models/'+descriptionGeminiModel+':generateContent',{method:'POST',headers:{'x-goog-api-key':selectedKey,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000),redirect:'error'});
      console.info('ootd-caption: description provider=gemini status='+response.status);
      if(!response.ok){await response.body?.cancel().catch(()=>{});return null;}
      return await response.json();
@@ -552,10 +554,10 @@ Deno.serve(async(req:Request)=>{
    };
    const task=(draft:DescriptionInput,facts:string)=>({contents:[{parts:[{text:expansionPrompt(draft,facts)}]}],generationConfig:{temperature:0.4,maxOutputTokens:1500,responseMimeType:'application/json',thinkingConfig:{thinkingLevel:'MINIMAL'}}});
    const result=await generateExpandedDescription({name,note,link},{
-    resolve:address=>descriptionGemini?resolveShopeeDescriptionLink(address,fetch):Promise.resolve(address),
+    resolve:address=>descriptionGeminiKeys.research?resolveShopeeDescriptionLink(address,fetch):Promise.resolve(address),
     research:async(address,draft)=>{
-     if(!descriptionGemini)return null;
-     const payload=await geminiCall(descriptionResearchPayload(draft,address));
+     if(!descriptionGeminiKeys.research)return null;
+     const payload=await geminiCall('research',descriptionResearchPayload(draft,address));
      return parseDescriptionResearch(payload,address,draft.name);
     },
     write:async(draft,facts)=>{
@@ -566,7 +568,7 @@ Deno.serve(async(req:Request)=>{
      }catch{/* Free Gemini text-only fallback if no URL request was made. */}
      return null;
     },
-    fallbackWrite:async(draft,facts)=>{const candidate=readCandidate(await geminiCall(task(draft,facts)));return candidate?{candidate,source:'gemini'}:null;}
+    fallbackWrite:async(draft,facts)=>{const candidate=readCandidate(await geminiCall('text',task(draft,facts)));return candidate?{candidate,source:'gemini'}:null;}
    });
    console.info('ootd-caption: description source='+result.source+' link_status='+result.link_status+' expanded='+result.expanded);
    return json(200,result);
