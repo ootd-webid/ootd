@@ -59,6 +59,25 @@ function HealthNotice({health,expires,dataExpires}:{health:Health|null|undefined
  // Healthy and invalid checks already update the connection's checked_at; avoid repeating that date.
  return <>{warning&&<small role="status" className="social-connect-pending social-connect-health-warning">{warning}{health?.code?' ('+health.code+')':''}{health?.state==='attention'&&health.checked_at?' · '+when(health.checked_at):''}</small>}{soon&&health?.state!=='invalid'&&<small role="status" className="social-connect-pending social-connect-health-warning">Token atau akses data akan habis dalam 7 hari atau kurang. Periksa koneksi.</small>}</>;
 }
+type TagReadiness={state:string;missing_scopes:string[];as_of:string;shopee_affiliate_verified:false;publish_verified:false};
+const tagReadinessLabels:Record<string,string>={scope_missing:'Izin belum tersedia',not_eligible:'Akun belum memenuhi syarat Instagram Shopping',no_catalog:'Katalog belum tersedia',catalog_readable:'Katalog Shopping terbaca, belum terverifikasi untuk Shopee',permission_denied:'Izin ditolak Meta',rate_limited:'Batas permintaan tercapai',request_rejected:'Permintaan ditolak Meta',unavailable:'Pemeriksaan belum tersedia'};
+function InstagramProductTagReadiness({enabled}:{enabled:boolean}){
+ const [result,setResult]=useState<TagReadiness|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const lock=useRef(false);
+ async function check(){
+  if(lock.current||!enabled)return;
+  lock.current=true;setBusy(true);setResult(null);setError('');
+  try{setResult(await requestSocial<TagReadiness>('instagram_product_tag_probe'));}
+  catch{setError('Pemeriksaan tag produk belum tersedia. Coba kembali.');}
+  finally{lock.current=false;setBusy(false);}
+ }
+ return <div className="social-connect-group" aria-label="Tag produk Instagram">
+  <div className="social-connect-group-heading"><h3>Tag produk Reels Instagram</h3><div className="social-connect-actions"><button type="button" className="btn alt" disabled={!enabled||busy} onClick={()=>void check()}><Icon name="refresh"/>{busy?'Memeriksa…':'Cek akses'}</button></div></div>
+  <small>Tag produk kemitraan Shopee belum didukung oleh API katalog publik Instagram. Jadwal Reels tetap berjalan tanpa tag.</small>
+  {result&&<div role="status"><strong className="social-connect-pending">{tagReadinessLabels[result.state]??'Belum terverifikasi'} · {when(result.as_of)}</strong>{result.missing_scopes.length>0&&<small className="social-connect-pending social-connect-health-warning">Izin katalog: {result.missing_scopes.join(', ')}</small>}</div>}
+  {error&&<small role="alert" className="social-connect-pending social-connect-health-warning">{error}</small>}
+ </div>;
+}
 function Account({icon,name,account,status,tone}:{icon:'facebook'|'instagram'|'threads'|'pinterest';name:string;account:string;status:string;tone:ConnectionTone}){
  return <div className="social-connect-account"><span className="social-connect-icon"><Icon name={icon}/></span><div className="social-connect-identity"><strong>{name}</strong><small>{account}</small></div><span className="social-connect-status" data-tone={tone}>{status}</span></div>;
 }
@@ -182,6 +201,7 @@ export function SocialIntegrations(){
  <HealthNotice health={meta.data?.health} expires={mc?.expires_at} dataExpires={mc?.data_expires_at}/>
  {!meta.data?.oauth_config?.ready&&<small className="social-connect-pending">OAuth Meta belum diaktifkan</small>}
  </section>
+ <InstagramProductTagReadiness key={mc?.checked_at??'unknown'} enabled={mc?.state==='valid'&&!meta.busy&&!callbackBusy}/>
 </>:<> <section className="social-connect-group" aria-label="Koneksi Threads">
  <div className="social-connect-group-heading"><div className="social-connect-actions"><button className="btn alt" disabled={threads.busy} onClick={()=>void threads.run('social_health_check',{provider:'threads'})}><Icon name="refresh"/>Cek token Threads</button>{threads.data?.oauth_config?.ready&&<button className="btn" disabled={threads.busy} onClick={()=>void threads.beginOAuth()}>{activeThreads?'Hubungkan ulang Threads':'Hubungkan Threads'}</button>}</div></div>
  <Account icon="threads" name="Threads" account={tc?.username?'@'+tc.username:'@ootd.web.id'} status={ts} tone={connectionTone(ts,threads.error)}/>

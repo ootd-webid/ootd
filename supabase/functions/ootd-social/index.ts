@@ -4,7 +4,7 @@ import {threadsAction,threadsWorker,validateThreadsOAuth,threadsOAuthTransport} 
 import {socialOAuthAction,oauthPublicConfig} from './social-oauth.ts';
 import {META_APP,META_GRAPH} from './meta-oauth.ts';
 import {readEngagement} from './meta-engagement.ts';
-import {probeMetaCapabilities,probeStoryCapabilities} from './meta-capabilities.ts';
+import {probeMetaCapabilities,probeStoryCapabilities,probeInstagramProductTags} from './meta-capabilities.ts';
 import {scheduledPublication,transport,verifyInstagramHashtagComment} from './scheduled-publisher.ts';
 import {storyWorker} from './story-publisher.ts';
 import {facebookStoryReceiptMatches} from './story-adapter.ts';
@@ -364,6 +364,22 @@ Deno.serve(async req=>{
   if(['social_oauth_start','social_oauth_complete','social_oauth_config_save'].includes(b.action)){
    if(origin!=='https://studio.ootd.web.id')return respond(403,{error:'oauth_origin_invalid'});
    try{return respond(200,await socialOAuthAction(db,b,user.data.user.id,token,validate));}catch(e){const code=e instanceof Error&&/^(?:oauth_[a-z0-9_]+|threads_[a-z0-9_]+|pinterest_[a-z0-9_]+)$/.test(e.message)&&e.message.length<=80?e.message:'oauth_request_failed';console.warn(JSON.stringify({event:'social_oauth_rejected',action:b.action,code}));return respond(400,{error:code});}
+  }
+  if(b.action==='instagram_product_tag_probe'){
+   if(origin!=='https://studio.ootd.web.id'&&origin!=='http://127.0.0.1:4173')return respond(403,{error:'origin_invalid'});
+   const current=await db.from('ootd_social_connection').select('revision,state').eq('id',true).single();
+   if(current.error||current.data?.state!=='valid')return respond(409,{error:'Koneksi Meta belum valid.'});
+   const saved=await db.rpc('ootd_social_read_secret');
+   if(saved.error||!saved.data?.value||saved.data.revision!==current.data.revision)return respond(409,{error:'Koneksi Meta berubah; ulangi pemeriksaan.'});
+   const v=await validate(JSON.parse(saved.data.value));
+   const report=await probeInstagramProductTags(v.scopes,IG,async(path,params)=>{
+    const u=new URL(path,GRAPH);for(const [k,value] of Object.entries(params))u.searchParams.set(k,value);
+    const r=await fetch(u,{method:'GET',headers:{Authorization:'Bearer '+v.credentials.token},signal:AbortSignal.timeout(8000),redirect:'error'});
+    return {status:r.status,payload:await r.json().catch(()=>null)};
+   });
+   const latest=await db.from('ootd_social_connection').select('revision,state').eq('id',true).single();
+   if(latest.error||latest.data?.revision!==current.data.revision||latest.data?.state!=='valid')return respond(409,{error:'Koneksi berubah; ulangi pemeriksaan.'});
+   return respond(200,report);
   }
   if(b.action==='meta_capability_probe'){
    if(origin!=='https://studio.ootd.web.id'&&origin!=='http://127.0.0.1:4173')return respond(403,{error:'origin_invalid'});
