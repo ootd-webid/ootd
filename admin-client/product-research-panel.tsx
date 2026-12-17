@@ -51,7 +51,7 @@ export function ProductResearchPanel({fields,photos,productId,disabled,busyChang
  const link=(()=>{try{const u=new URL(fields.link);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['shopee.co.id','s.shopee.co.id','shope.ee'].includes(u.hostname)?fields.link:'';}catch{return '';}})();
  async function start(batch=0){
   if(lock.current||disabled||!fields.name.trim()||(!link&&!selection.length)||selection.length&&!confirmed)return;
-  setLocalOnly(false);lock.current=true;setBusy(true);busyChanged(true);setMessage('');setError('');if(!batch){setProposal(null);setPrior([]);setChosen([]);}
+  setLocalOnly(false);lock.current=true;setBusy(true);busyChanged(true);setMessage('');setError('');if(!batch){setProposal(null);setPrior([]);setChosen([]);setExpanded(false);}
   const before=stamp,submitted=selection.map(path=>allowed.find(p=>p.url===path)!);
   try{const result=await researchProduct({name:fields.name,note:fields.note,link,productId,batch,assets:selection,confirmed,automatic:automatic&&!!productId&&!!link&&!selection.length});
    const sources=result.photo_paths?.map(path=>allowed.find(p=>p.url===path));
@@ -62,8 +62,14 @@ export function ProductResearchPanel({fields,photos,productId,disabled,busyChang
  }
  const collected=prior.map(p=>p.result);
  const evidence=proposal&&!proposal.result.sizes.length&&!collected.some(r=>r.sizes.length)&&!fields.sizes.trim()&&!stale?catalogSizes(fields.note):[];
- const result=proposal&&evidence.length?{...proposal.result,sizes:evidence.map(e=>e.value)}:proposal?.result;
- const combined=(kind:'colors'|'sizes')=>mergeVariants(fields[kind].split(','),[...collected.flatMap(r=>r[kind]),...(result?.[kind]??[])]).join(', ');
+ const current=proposal?.result;
+ const allFacts=[...collected.flatMap(r=>r.facts),...(current?.facts??[])];
+ const result=current?{...current,
+  sizes:mergeVariants([], [...collected.flatMap(r=>r.sizes),...current.sizes,...evidence.map(e=>e.value)]),
+  colors:mergeVariants([], [...collected.flatMap(r=>r.colors),...current.colors]),
+  description:current.description??[...collected].reverse().find(r=>r.description)?.description??null
+ }:undefined;
+ const combined=(kind:'colors'|'sizes')=>mergeVariants(fields[kind].split(','),result?.[kind]??[]).join(', ');
  const offered=(kind:'colors'|'sizes')=>combined(kind).length<=500&&combined(kind)!==fields[kind]&&(result?.[kind].length||collected.some(r=>r[kind].length))?combined(kind):null;
  const options:{id:keyof Fields;label:string;value:string|number|null;shown:string}[]=result?[
   {id:'name',label:'Nama produk',value:result.title===fields.name?null:result.title,shown:result.title??''},
@@ -95,8 +101,9 @@ export function ProductResearchPanel({fields,photos,productId,disabled,busyChang
  {!result.partial&&[result.link_status,result.photo_status].includes('retrieved')&&[result.link_status,result.photo_status].some(s=>s==='unavailable'||s==='unresolved')&&<small>Sebagian berhasil · bukti dari sumber yang terbaca tetap tersedia.</small>}
  <p role="status">Tautan: {statuses[result.link_status]} · Foto: {statuses[result.photo_status]}{result.cached?' · Hasil tersimpan':''}</p>
  {result.partial&&<p role="status">Sebagian sumber belum tersedia. Bukti yang berhasil dibaca disimpan. Coba lagi setelah 15 menit jika kuota tersedia.</p>}
+ {prior.length>0&&<small>Status tautan dan foto di atas berlaku untuk kelompok {prior.length+1}. Ringkasan di bawah mencakup semua kelompok.</small>}
  {result.more_photos&&!stale&&!selection.length&&<button type="button" className="btn alt" disabled={busy||disabled||result.photo_status==='quota'||result.link_status==='quota'} onClick={()=>void start(prior.length+1)}>Periksa foto berikutnya</button>}
- {prior.length>0&&<small>Ukuran dan warna digabung dari {prior.length+1} kelompok. Draf deskripsi mengikuti kelompok terakhir.</small>}
+ {prior.length>0&&<small>Ukuran dan warna digabung dari {prior.length+1} kelompok. Draf deskripsi memakai usulan terakhir yang tersedia.</small>}
  {prior.map((p,i)=><details key={i}><summary>Bukti kelompok {i+1}</summary><ResearchEvidence facts={p.result.facts} photos={p.photos}/></details>)}
  {(['sizes','colors'] as const).map(k=>combined(k).length>500?<p role="alert" key={k}>{k==='sizes'?'Ukuran':'Warna'} melebihi 500 karakter. Daftar lama dipertahankan.</p>:null)}
  {result.link_status!=='retrieved'&&result.facts.some(f=>f.source==='url')&&<small>Identitas dari hasil terverifikasi hingga 7 hari terakhir. Halaman belum berhasil diverifikasi ulang.</small>}
@@ -104,15 +111,15 @@ export function ProductResearchPanel({fields,photos,productId,disabled,busyChang
  {!localOnly&&result.photo_status==='not_requested'&&automatic&&productId&&link&&!selection.length&&(!result.sizes.length||!result.colors.length||!result.facts.some(f=>f.kind==='material'))&&<small>Tidak ada foto yang dapat dipilih otomatis. Pilih foto asli penjual secara manual.</small>}
  {result.photo_status==='unavailable'&&<small>Belum ada teks foto yang bisa diverifikasi. Pilih foto tabel ukuran atau spesifikasi yang lebih jelas.</small>}
  {(result.photo_status==='quota'||result.link_status==='quota')&&<small>Riset dihentikan karena kuota. Data lama tetap tersimpan.</small>}
- <div className="chips">{[['Bahan',result.facts.some(f=>f.kind==='material')],['Ukuran',!!result.sizes.length],['Tabel ukuran',result.facts.some(f=>f.kind==='measurement')],['Warna',!!result.colors.length],['Deskripsi',!!result.description]].map(([label,ok])=><span key={String(label)}>{label} · {ok?'Ada':'Belum ditemukan'}</span>)}</div>
+ <div className="chips">{[['Bahan',allFacts.some(f=>f.kind==='material')],['Ukuran',!!result.sizes.length],['Tabel ukuran',allFacts.some(f=>f.kind==='measurement')],['Warna',!!result.colors.length],['Deskripsi',!!result.description]].map(([label,ok])=><span key={String(label)}>{label} · {ok?'Ada':'Belum ditemukan'}</span>)}</div>
  {result.description&&fields.note.trim()&&!result.description.startsWith(fields.note.trim())&&<strong>Draf ringkas akan mengganti deskripsi lama jika dipilih. Periksa detail yang ingin dipertahankan.</strong>}
  {result.canonical_url&&<a href={result.canonical_url} target="_blank" rel="noreferrer">Buka halaman produk untuk mencocokkan ↗</a>}
  <small>Periksa bukti sebelum menerapkan. Kutipan Gemini/OCR mungkin salah baca; varian dan harga bukan jaminan stok. Data yang tidak ditemukan tidak akan diisi.</small>
  {evidence.length>0&&<details open><summary>Ukuran dari deskripsi katalog · periksa sebelum menerapkan</summary>{evidence.map(e=><p key={e.value}><strong>{e.value}</strong> · “{e.quote}”</p>)}</details>}
  <ResearchEvidence facts={result.facts} photos={proposal.photos}/>
- {!evidence.length&&!result.facts.length&&<p>Tidak ada fakta baru yang dapat dibuktikan. Data lama dipertahankan.</p>}
+ {!evidence.length&&!allFacts.length&&<p>Tidak ada fakta baru yang dapat dibuktikan. Data lama dipertahankan.</p>}
  {options.map(o=>o.value!==null?<label className="market-review-row" key={o.id}><input type="checkbox" checked={chosen.includes(o.id)} disabled={disabled||busy||stale} onChange={e=>setChosen(old=>e.target.checked?[...old,o.id]:old.filter(v=>v!==o.id))}/><span><strong>{o.label}</strong><small>Saat ini · {fields[o.id]||'Belum diisi'}</small><small style={{whiteSpace:'pre-line',overflowWrap:'anywhere'}}>Usulan · {o.shown}</small></span></label>:<small key={o.id}>{o.label}: tidak ada usulan baru.</small>)}
  {stale&&<p role="status">Data atau foto berubah. Jalankan riset ulang sebelum menerapkan.</p>}
- <div className="chips research-actions"><button type="button" className="btn" disabled={disabled||busy||stale||!chosen.length} onClick={()=>{const updates=Object.fromEntries(options.filter(o=>chosen.includes(o.id)&&o.value!==null).map(o=>[o.id,o.value])) as Partial<Fields>;apply(updates);setExpanded(false);setProposal(null);setMessage('Pilihan diterapkan ke form. Simpan produk untuk menyimpannya.');}}>Terapkan pilihan</button><button type="button" className="btn alt" onClick={()=>{setExpanded(false);setProposal(null);}}>Abaikan</button></div></section></dialog>}
+ <div className="chips research-actions"><button type="button" className="btn" disabled={disabled||busy||stale||!chosen.length} onClick={()=>{const updates=Object.fromEntries(options.filter(o=>chosen.includes(o.id)&&o.value!==null).map(o=>[o.id,o.value])) as Partial<Fields>;apply(updates);setExpanded(false);setProposal(null);setMessage('Pilihan diterapkan ke form. Simpan produk untuk menyimpannya.');}}>Terapkan pilihan</button><button type="button" className="btn alt" onClick={()=>{setExpanded(false);setProposal(null);setPrior([]);}}>Abaikan</button></div></section></dialog>}
  </section>;
 }

@@ -215,6 +215,8 @@ async function productResearch(args:{background?:boolean;automatic?:boolean;name
    const hit=await admin.from('ootd_visual_cache').select('result').eq('fingerprint',webKey).eq('state','ready').maybeSingle();
    if(hit.data?.result?.facts?.length){
     canonical=hit.data.result.url;facts.push(...hit.data.result.facts);linkStatus='retrieved';
+   }else if(hit.data?.result?.retry_web_after>Date.now()){
+    canonical=hit.data.result.url;linkStatus='unavailable';temporaryFailure=true;
    }else{
    canonical=canonicalShopeeURL(await resolveShopeeDescriptionLink(link,fetch));
    if(canonical){
@@ -228,6 +230,7 @@ async function productResearch(args:{background?:boolean;automatic?:boolean;name
    }
   
     if(linkStatus==='retrieved')await storeSource(webKey,{url:canonical,facts});
+    else if(linkStatus==='unavailable')await storeSource(webKey,{url:canonical,retry_web_after:Date.now()+15*60000});
    }
   }
   // A verified prior heading is useful even if today's live page cannot be read.
@@ -272,7 +275,7 @@ async function productResearch(args:{background?:boolean;automatic?:boolean;name
   console.info('ootd-caption: research resolver='+Boolean(canonical)+' link='+linkStatus+' photo='+photoStatus+' facts='+facts.length);
   // Cache complete results, including a blocked/empty result for the day, so
   // repeated clicks cannot burn the free quota. Retry transient local quota errors.
-  result.partial=temporaryFailure||linkStatus==='quota'||photoStatus==='quota';
+  result.partial=temporaryFailure||linkStatus==='unavailable'||linkStatus==='quota'||photoStatus==='quota';
   await finish('ready',result);
   return {...result,cached:false};
  }catch(e){await finish('failed',null).catch(()=>{});throw e;}
