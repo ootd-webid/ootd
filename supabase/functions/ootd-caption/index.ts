@@ -431,7 +431,7 @@ async function generateJournal(ticket:string,refresh=false){
  const q=claim.data;let reason='generation_failed';
  try{
   if(!Array.isArray(q.products)||!q.products.length){reason='no_catalog_products';throw Error(reason);}
-  const seasonal=await contentContext(q.slot),selected=await model(),thinkingConfig=fastThinking(selected);
+  const seasonal=await contentContext(q.slot),selected=descriptionGeminiModel,thinkingConfig={thinkingLevel:"MINIMAL"};
   const plan=readContentPlan(q.content_plan,false,'mofu');
   const legacyExact=refresh&&q.engine_version!=='2.1';
   const cohort=refresh&&legacyExact?q.products:journalCohort(q.products);
@@ -439,7 +439,7 @@ async function generateJournal(ticket:string,refresh=false){
   const recent:{title:string;excerpt:string}[]=(q.recent??[]).slice(0,8).map((r:{title:string;excerpt?:string})=>({title:r.title,excerpt:String(r.excerpt??'').slice(0,100)}));
   const exact=refresh;
   const journalVoice=' Judul dan excerpt harus konkret, natural, tanpa frasa: sesuai kebutuhan, pilihan tepat, rapi dan nyaman, simpel dan elegan, sentuhan elegan, memberi aksen, memberikan kesan elegan, cocok untuk berbagai acara, tampil percaya diri, sebelum menentukan pilihan, tak hanya ... tetapi juga, bukan hanya ... melainkan juga. Seluruh artikel tanpa ajakan beli, cek produk, klik link, checkout atau klaim promosi. Jangan pakai hashtag. ';
-  const prompt=journalPrompt(products,recent,seasonalHint(seasonal),exact)+funnelPrompt(plan,false)+journalVoice+(refresh?' Pilih tema yang benar-benar koheren dan sudut berbeda dari versi lama. Gunakan hanya ID yang tersedia.':'');
+  const prompt=journalPrompt(products,recent,seasonalHint(seasonal),exact)+funnelPrompt(plan,false)+journalVoice+' WAJIB dalam field body tulis tiga subjudul Markdown. Setiap subjudul harus pada baris tersendiri dengan awalan persis "## " setelah dua baris baru. Jangan memakai huruf tebal atau ### sebagai subjudul.'+(refresh?' Pilih tema yang benar-benar koheren dan sudut berbeda dari versi lama. Gunakan hanya ID yang tersedia.':'');
   const allowedIds=products.map((product:{id:string})=>product.id);
   const fields=['title','excerpt','topic','body','product_ids'];
   const geminiSchema={
@@ -450,23 +450,26 @@ async function generateJournal(ticket:string,refresh=false){
    },
    required:fields
   };
-  const openaiSchema={
-   type:'object',additionalProperties:false,
-   properties:{
-    title:{type:'string'},excerpt:{type:'string'},topic:{type:'string'},body:{type:'string'},
-    product_ids:{type:'array',items:{type:'string',enum:allowedIds}}
-   },
-   required:fields
+  // Journal drafts, metadata, and repairs always use the same free Gemini key.
+  const write=async(text:string,metadata=false)=>{
+   const key=descriptionGeminiKeys.research;
+   if(!key){reason='journal_gemini_missing';throw Error(reason);}
+   const quota=await admin.rpc('ootd_groq_take',{scope:'journal'});
+   if(quota.error||quota.data!==true){reason='journal_quota';throw Error(reason);}
+   reason='journal_gemini_timeout';
+   const response=await fetch(api+'models/'+selected+':generateContent',{method:'POST',headers:{'x-goog-api-key':key,'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(35000),body:JSON.stringify({contents:[{parts:[{text}]}],generationConfig:{temperature:metadata?0.3:0.5,maxOutputTokens:metadata?512:4096,responseMimeType:'application/json',...(!metadata?{responseSchema:geminiSchema}:{}),thinkingConfig}})});
+   console.info('ootd-caption: journal provider=gemini status='+response.status);
+   if(!response.ok){await response.body?.cancel().catch(()=>{});reason='gemini_http_'+response.status;throw Error(reason);}
+   return response;
   };
-  const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.5,maxOutputTokens:1800,responseMimeType:'application/json',responseSchema:geminiSchema,...(thinkingConfig?{thinkingConfig}:{})}})},openaiSchema,'journal');
-  if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
+  const response=await write(prompt);
   const data=await response.json(),candidate=data.candidates?.[0];
   if(data.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','RECITATION','MAX_TOKENS'].includes(candidate?.finishReason)){reason='journal_provider_rejected';throw Error(reason);}
   const raw=candidate?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
   // The free plan has a shared token-per-minute ceiling. Validate the complete first draft
   // before spending a second request. Never weaken product, length or editorial gates.
   const initialValue=parseOutput(raw);
-  let provider=response.headers.get('x-ootd-ai-provider');
+  const provider='gemini';
   let output=parseJournal(initialValue,products,q.recent??[],exact);
   const editorialOK=(v:typeof output)=>!!v&&acceptableContent(v.title+' '+v.excerpt,[])&&respectsFunnel(v.title+' '+v.excerpt+' '+v.body,plan,false);
   reason=journalValidationIssue(initialValue,products,q.recent??[],exact)??'journal_editorial_quality_rejected';
@@ -475,13 +478,13 @@ async function generateJournal(ticket:string,refresh=false){
    const issues=brandVoiceIssues(output.title+' '+output.excerpt);
    console.info('ootd-caption: journal_metadata_repair '+issues.join(','));
    const metaPrompt='Tulis ulang judul 12–120 karakter dan excerpt 85–140 karakter sebagai JSON {"title":"...","excerpt":"..."}. Jangan ubah fakta atau tema. '+journalVoice+'\nHindari judul lama: '+JSON.stringify(recent.map(x=>x.title))+'\nArtikel: '+output.body.slice(0,3200);
-   const metaResponse=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:metaPrompt}]}],generationConfig:{maxOutputTokens:300,responseMimeType:'application/json',temperature:0.3}})},undefined,'journal');
+   const metaResponse=await write(metaPrompt,true);
    if(metaResponse.ok){
     const meta=await metaResponse.json();
     const rawMeta=meta.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
     const value=parseOutput(rawMeta);
     output=parseJournal({...initialValue,title:value.title,excerpt:value.excerpt},products,q.recent??[],exact);
-    provider=metaResponse.headers.get('x-ootd-ai-provider');
+    
    }
    reason=editorialOK(output)?'journal_store_failed':'journal_metadata_rejected';
    // At most two provider requests in one attempt.
@@ -490,12 +493,14 @@ async function generateJournal(ticket:string,refresh=false){
    console.info('ootd-caption: journal_repair '+reason);
    const repair='Perbaiki JSON artikel berdasarkan kontrak berikut. Masalah: '+reason+'. Pertahankan fakta dan minimal 280 kata, salin ID produk persis. '+prompt+'\nDraf: '+raw.slice(0,3800);
    reason='journal_review_unavailable';
-   const reviewed=await editorialReview(repair,'',1800,{gemini:geminiSchema,openai:openaiSchema},'journal');
-   const value=parseOutput(reviewed.raw);
+   const reviewed=await (await write(repair)).json();
+   const choice=reviewed.candidates?.[0];
+   if(choice?.finishReason!=='STOP'){reason='journal_provider_rejected';throw Error(reason);}
+   const value=parseOutput(choice.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'');
    reason=journalValidationIssue(value,products,q.recent??[],exact)??'journal_editorial_quality_rejected';
-   output=parseJournal(value,products,q.recent??[],exact);provider=reviewed.provider;
+   output=parseJournal(value,products,q.recent??[],exact);
   }
-  if(!output||!editorialOK(output)||!['openai','gemini','groq'].includes(provider??'')){console.info('ootd-caption: journal_rejected '+reason+' '+(output?brandVoiceIssues(output.title+' '+output.excerpt).join(',')+' funnel='+respectsFunnel(output.title+' '+output.excerpt+' '+output.body,plan,false):''));throw Error(reason);}
+  if(!output||!editorialOK(output)){console.info('ootd-caption: journal_rejected '+reason+' '+(output?brandVoiceIssues(output.title+' '+output.excerpt).join(',')+' funnel='+respectsFunnel(output.title+' '+output.excerpt+' '+output.body,plan,false):''));throw Error(reason);}
   reason='journal_store_failed';
   if(refresh){
    return await refreshFinish(ticket,q.refresh_job,output,provider,null);

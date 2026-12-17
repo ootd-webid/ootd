@@ -27,14 +27,14 @@ const aliases=[
 const equivalents=new Map<string,readonly string[]>(aliases.flatMap<readonly [string,readonly string[]]>(group=>group.map(word=>[word,group] as const)));
 const words=(s:string)=>s.normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase('id').match(/[\p{L}\p{N}]+/gu)??[];
 const filler=new Set(['cari','carikan','mencari','produk','yang','untuk','dengan','ukuran','warna','aku','saya','mau','ingin','butuh','pakai','buat','dong','nih']);
-const budgetPattern=/\b(maks(?:imal|imum)?\.?|di bawah|kurang dari|hingga|sampai|budget|anggaran)\s*(?:rp\s*)?(\d{1,3}(?:\.\d{3})+|\d{1,9}(?:[.,]\d{1,2})?)\s*(ribu|rb|k|juta|jt)?(?=\s|$|[,;.!?](?!\d))/gi;
+const budgetPattern=/\b(maks(?:imal|imum)?\.?|di\s*bawah|kurang dari|hingga|sampai|budget|anggaran)\s*(?:rp\s*)?(\d{1,3}(?:\.\d{3})+|\d{1,9}(?:[.,]\d{1,2})?)\s*(ribu|rb|k|juta|jt)?(?=\s|$|[,;.!?](?!\d))/gi;
 export type LocalCatalogQuery={terms:string[];budget:number|null;invalid:boolean};
 export function parseLocalCatalogQuery(value:string):LocalCatalogQuery{
  let budget:number|null=null,invalid=false;
  const text=value.slice(0,160).replace(budgetPattern,(_,operator:string,amount:string,unit:string|undefined)=>{
   const raw=/^\d{1,3}(?:\.\d{3})+$/.test(amount)?amount.replace(/\./g,''):amount.replace(',','.');
   const scale=/^(juta|jt)$/i.test(unit??'')?1e6:unit?1e3:1;
-  const n=Math.floor(Number(raw)*scale)-(/di bawah|kurang dari/i.test(operator)?1:0);
+  const n=Math.floor(Number(raw)*scale)-(/di\s*bawah|kurang dari/i.test(operator)?1:0);
   if(!Number.isSafeInteger(n)||n<0||n>2147483647)invalid=true;
   else budget=budget===null?n:Math.min(budget,n);
   return ' ';

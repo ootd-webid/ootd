@@ -1,5 +1,6 @@
 'use client';
 import {measurements} from '../lib/research-tools';
+import {finderSize} from '../lib/fashion-finder';
 import {useRef,useState,useMemo,lazy,Suspense} from 'react';
 const OutfitPanel=lazy(()=>import('./outfit-panel'));
 const PhotoMatchPanel=lazy(()=>import('./photo-match-panel'));
@@ -17,7 +18,7 @@ const unknown='Belum tersedia';
 const price=(p:Product)=>Number.isSafeInteger(p.price)&&p.price>0?currency(p.price):unknown;
 export default function StylistPanel({products,categories,saved,initialId='',mode='stylist'}:{products:Product[];categories:Category[];saved:string[];initialId?:string;mode?:'stylist'|'compare'|'photo'|'outfit'}){
  const [tab,setTab]=useState<'stylist'|'compare'|'outfit'|'photo'>(mode),[prefs,setPrefs]=useState<StylistPrefs>(readStylist),[submitted,setSubmitted]=useState<StylistPrefs|null>(null),[ids,setIds]=useState<string[]>(initialId?[initialId]:[]),[notice,setNotice]=useState('');
- const availableSizes=useMemo(()=>[...new Set(products.filter(p=>p.status==='active').flatMap(p=>p.sizes??[]))].sort((a,b)=>a.localeCompare(b,'id',{numeric:true})),[products]);
+ const availableSizes=useMemo(()=>[...new Set(products.filter(p=>p.status==='active'&&(!prefs.category||p.category_id===prefs.category)).flatMap(p=>p.sizes??[]).map(finderSize).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id',{numeric:true})),[products,prefs.category]);
  const colors=useMemo(()=>[...new Set(products.filter(p=>p.status==='active').flatMap(p=>p.colors??[]))].sort((a,b)=>a.localeCompare(b,'id')), [products]);
  const update=(patch:Partial<StylistPrefs>)=>{setPrefs(p=>({...p,...patch}));setSubmitted(null);setNotice('');};
  const results=useMemo(()=>submitted?stylistMatches(products,submitted,saved):null,[products,submitted,saved]);
@@ -43,7 +44,7 @@ export default function StylistPanel({products,categories,saved,initialId='',mod
  <div className="choice-grid">{(stage===0?occasions:stage===1?styles:['100000','200000','300000']).map(v=>{const example=stage===0?products.find(p=>p.status==='active'&&p.product_images.length>0&&knownOccasions(p).some(o=>o===v)):undefined;return <button key={v} type="button" className={stage===0?'chip occasion-choice':'chip'} aria-pressed={[prefs.occasion,prefs.style,prefs.budget][stage]===v} onClick={()=>update(stage===0?{occasion:v}:stage===1?{style:v}:{budget:v})}>{example&&<span className="occasion-photo" aria-hidden="true"><Photo p={example} small/></span>}<span>{stage===2?'≤ '+currency(Number(v)):v}</span></button>})}</div>
  {stage===2&&<><div className="stylist-form"><label>Anggaran maksimal (Rp)<input inputMode="numeric" maxLength={9} pattern="[0-9]*" value={prefs.budget} placeholder="150000" onChange={e=>update({budget:e.target.value})}/></label>
  </div><details><summary>Filter tambahan</summary><div className="stylist-form"><label>Segmen<select value={prefs.audience} onChange={e=>update({audience:e.target.value})}><option value="">Semua</option><option value="women">Wanita</option><option value="men">Pria</option><option value="kids">Anak</option><option value="unisex">Unisex</option></select></label>
- <label>Kategori<select value={prefs.category} onChange={e=>update({category:e.target.value})}><option value="">Semua kategori</option>{categories.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
+ <label>Kategori<select value={prefs.category} onChange={e=>update({category:e.target.value,size:""})}><option value="">Semua kategori</option>{categories.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
  <label>Ukuran<select value={prefs.size??''} onChange={e=>update({size:e.target.value})}><option value="">Semua ukuran</option>{availableSizes.map(size=><option key={size}>{size}</option>)}</select></label>
  <label>Warna<select value={prefs.color} onChange={e=>update({color:e.target.value})}><option value="">Semua warna</option>{colors.map(c=><option key={c}>{c}</option>)}</select></label>
  </div></details></>}
