@@ -945,7 +945,6 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
  .catalog-editorial .product-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 .catalog-controls>.fashion-categories{scroll-padding-inline:12px;padding-inline-end:14px;mask-image:linear-gradient(to left,transparent,#000 14px)}
-.video-thumbnail-frame .video-thumbnail-play{display:flex;align-items:center;justify-content:center;width:32px;height:21px;border-radius:12px;font:600 11px/1 system-ui}
 .stylist-panel :is(button,summary,a,select,input):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 @media(max-width:620px){
  .catalog.catalog-editorial{padding-block-start:3px}

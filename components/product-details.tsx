@@ -20,12 +20,12 @@ export function Buy({p,detail=false}:{p:Product;detail?:boolean}){
   return p.status==='soldout'?<button className="btn alt stock-disabled" disabled>Stok habis</button>:<div className="marketplace-purchase" data-count={available.length}>{available.map(m=><div key={m} className="marketplace-purchase-item" data-marketplace={m}><AffiliateLink className="btn" slug={p.slug} marketplace={m}><MarketplaceIcon marketplace={m}/><span className="marketplace-brand-label">{detail?'Beli di':'Lihat di'} {marketplaceLabels[m]}</span></AffiliateLink></div>)}</div>;
 }
 // A thumbnail shows a real, paused frame. Sign and load only when the tile is near the viewport.
-function VideoThumbnail({product,number}:{product:Product;number:number}){
+function VideoThumbnail({product}:{product:Product}){
  const photo=product.product_images[0];
  const {ref,src,fail}=useCatalogImage(photo?'/foto/'+photo.id+'?size=small':'');
  return <span className="video-thumbnail-frame" aria-hidden="true">
   <span ref={ref}>{src&&<img src={src} alt="" width="44" height="44" onError={fail}/>}</span>
-  <span className="video-thumbnail-play"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>{number}</span>
+  <span className="video-thumbnail-play"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>
  </span>;
 }
 export default function Details({p,saved,toggle,related=[],recent=[],full=false,onCompare,categoryName}:{p:Product;saved:boolean;toggle:()=>void;related?:Product[];recent?:Product[];full?:boolean;onCompare?:()=>void;categoryName?:string}){
@@ -74,7 +74,7 @@ export default function Details({p,saved,toggle,related=[],recent=[],full=false,
     {total>1&&<div className="gallery-footer">
       {<div className="chips media-sequence" role="group" aria-label="Galeri produk">
       {p.product_images.map((image,i)=><button className="chip gallery-thumbnail" key={image.id} aria-label={'Lihat foto '+(i+1)} aria-pressed={index===i} onClick={()=>setIndex(i)}><Photo p={p} index={i} small/></button>)}
-      {videos.map((path,i)=><button type="button" key={path} className="chip gallery-thumbnail video-thumbnail" aria-label={'Lihat video '+(i+1)} aria-pressed={index===videoIndex+i} onClick={()=>setIndex(videoIndex+i)}><VideoThumbnail product={p} number={i+1}/></button>)}
+      {videos.map((path,i)=><button type="button" key={path} className="chip gallery-thumbnail video-thumbnail" aria-label={'Lihat video '+(i+1)} aria-pressed={index===videoIndex+i} onClick={()=>setIndex(videoIndex+i)}><VideoThumbnail product={p}/></button>)}
     </div>}
       {<div className="media-jump">
       {videoIndex>0&&<button type="button" aria-pressed={!showingVideo} onClick={()=>setIndex(0)}>Foto {showingVideo?videoIndex:(index+1)+' / '+videoIndex}</button>}
