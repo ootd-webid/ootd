@@ -32,7 +32,7 @@ export async function marketQueue(ids:string[]){if(!ids.length)return [];const s
 export async function describeProduct(name:string,note:string,affiliateUrl=''){
  const sb=await requireAdmin(),session=await sb.auth.getSession();
  if(!session.data.session)throw Error('Sesi berakhir. Masuk kembali.');
- const r=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption',{method:'POST',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+session.data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'describe',name,note,affiliate_url:affiliateUrl}),signal:AbortSignal.timeout(70000)});
+ const r=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption',{method:'POST',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+session.data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'describe',name,note,editor_text:!affiliateUrl,affiliate_url:affiliateUrl}),signal:AbortSignal.timeout(70000)});
  const result=await r.json().catch(()=>null);if(!r.ok)throw Error(typeof result?.error==='string'?result.error:'Deskripsi belum dapat diperluas. Data di form tidak hilang.');
  const parsed=descriptionResponse.safeParse(result);if(!parsed.success)throw Error('Respons deskripsi belum lengkap. Data produk tetap tersimpan di form.');return parsed.data;
 }

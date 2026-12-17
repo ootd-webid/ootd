@@ -21,7 +21,7 @@ import {threadsLocalFallback} from './threads-local-fallback.ts';
 import {routeGroq} from './free-provider.ts';
 import {resolveShopeeProduct,resolveShopeeDescriptionLink} from './market-web.ts';
 import {geminiMarketPayload,parseGeminiMarket} from './market-gemini.ts';
-import {descriptionInput,descriptionResearchPayload,parseDescriptionResearch,expansionPrompt,generateExpandedDescription,readDescriptionGeminiKeys,descriptionGeminiKey,type DescriptionInput} from './description-expansion.ts';
+import {editorPrompt,descriptionInput,descriptionResearchPayload,parseDescriptionResearch,expansionPrompt,generateExpandedDescription,readDescriptionGeminiKeys,descriptionGeminiKey,type DescriptionInput} from './description-expansion.ts';
 import {canonicalShopeeURL} from './market-web.ts';
 import {researchFacts,eligiblePhoto,selectOriginals,urlFactPayload,photoFactPayload,parseURLFacts,parsePhotoFacts,readPublicMetadata,researchResult,type ProductFact,type ResearchStatus,type ResearchResult} from './product-research.ts';
 import {researchTrend} from './trend-web.ts';
@@ -718,11 +718,12 @@ Deno.serve(async(req:Request)=>{
    }catch{return local();}
   }
   if(input?.action==='describe'){
-   const link=input.affiliate_url??'';
+   const editor=input.editor_text===true;
+   const link=editor?'':input.affiliate_url??'';
    if(typeof link!=='string'||link.length>4096||(link&&!affiliateMarketplace(link)))return json(400,{error:'Tautan marketplace tidak valid.'});
-   if(typeof input.name!=='string'||!input.name.trim()||input.name.length>200||typeof input.note!=='string'||input.note.length>3000||(!input.note.trim()&&!link))return json(400,{error:'Isi nama produk dan deskripsi atau tautan marketplace.'});
+   if(typeof input.name!=='string'||(!editor&&!input.name.trim())||input.name.length>200||typeof input.note!=='string'||input.note.length>3000||(!input.note.trim()&&!link))return json(400,{error:'Isi nama produk dan deskripsi atau tautan marketplace.'});
    const name=descriptionInput(input.name),note=descriptionInput(input.note);
-   if(!name||(!note&&!link))return json(400,{error:'Tambahkan fakta produk, bukan hanya promosi.'});
+   if((!editor&&!name)||(!note&&!link))return json(400,{error:'Tambahkan fakta produk, bukan hanya promosi.'});
    let geminiTried=false;
    // Both interactive providers use the existing reserved Studio quota, never
    // borrow the Journal/automation budget or escalate to paid models.
@@ -743,7 +744,7 @@ Deno.serve(async(req:Request)=>{
     if(candidate?.finishReason!=='STOP')return null;
     try{const raw=candidate.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';return parseOutput(raw).description??null;}catch{return null;}
    };
-   const task=(draft:DescriptionInput,facts:string)=>({contents:[{parts:[{text:expansionPrompt(draft,facts)}]}],generationConfig:{temperature:0.4,maxOutputTokens:1500,responseMimeType:'application/json',thinkingConfig:{thinkingLevel:'MINIMAL'}}});
+   const task=(draft:DescriptionInput,facts:string)=>({contents:[{parts:[{text:editor?editorPrompt(draft):expansionPrompt(draft,facts)}]}],generationConfig:{temperature:0.4,maxOutputTokens:1500,responseMimeType:'application/json',thinkingConfig:{thinkingLevel:'MINIMAL'}}});
    const result=await generateExpandedDescription({name,note,link},{
     resolve:address=>descriptionGeminiKeys.research?resolveShopeeDescriptionLink(address,fetch):Promise.resolve(address),
     research:async(address,draft)=>{
@@ -760,7 +761,8 @@ Deno.serve(async(req:Request)=>{
      return null;
     },
     fallbackWrite:async(draft,facts)=>{const candidate=readCandidate(await geminiCall('text',task(draft,facts)));return candidate?{candidate,source:'gemini'}:null;}
-   });
+   },editor);
+   if(editor&&!result.expanded)return json(503,{error:'Belum ada draf yang lolos pemeriksaan. Teks awal tetap utuh. Coba lagi atau tambahkan detail produk.'});
    console.info('ootd-caption: description source='+result.source+' link_status='+result.link_status+' expanded='+result.expanded);
    return json(200,result);
   }

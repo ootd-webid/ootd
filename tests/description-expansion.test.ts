@@ -76,3 +76,21 @@ test('missing research secret never falls back to an old key; identical secret c
  assert.equal(duplicated.text,'');
  assert.equal(descriptionGeminiKey(duplicated,'research',{tools:[{url_context:{}}]}),'same-placeholder');
 });
+
+test('editor expands unsaved text without a name, URL resolution or research',async()=>{
+ let external=0;
+ const output=await generateExpandedDescription({...base,name:''},{
+  resolve:async url=>{external++;return url;},research:async()=>{external++;return null;},
+  write:async input=>input.note===base.note&&!input.link?{candidate:safe,source:'groq'}:null
+ },true);
+ assert.equal(external,0);assert.equal(output.source,'groq');assert.equal(output.expanded,true);
+});
+test('editor preserves the input if providers drop numbers or invent measurements',async()=>{
+ const note='Gamis rayon panjang 130 cm tanpa saku.';
+ const output=await generateExpandedDescription({...base,note},{
+  resolve:async url=>url,research:async()=>null,
+  write:async()=>({candidate:safe,source:'groq'}),
+  fallbackWrite:async()=>({candidate:'Gamis rayon panjang 140 cm tanpa saku dengan motif malaman.',source:'gemini'})
+ },true);
+ assert.equal(output.expanded,false);assert.equal(output.description,note);
+});

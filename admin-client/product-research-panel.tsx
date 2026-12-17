@@ -2,7 +2,7 @@ import {mergeVariants,measurements} from '../lib/research-tools';
 import {requireAdmin} from './auth';
 import {catalogSizes} from '../lib/catalog-sizes';
 import {useRef,useState} from 'react';
-import {researchProduct,type ResearchFact,type ResearchResult} from './auto-category';
+import {describeProduct,researchProduct,type ResearchFact,type ResearchResult} from './auto-category';
 const labels:Record<ResearchFact['kind'],string>={title:'Nama',brand:'Merek',shop:'Toko',category:'Kategori',material:'Bahan',texture:'Tekstur',pattern:'Motif',design:'Desain',size:'Ukuran',measurement:'Panduan ukuran',color:'Warna',price:'Harga',package:'Kelengkapan',care:'Perawatan'};
 const statuses:Record<ResearchResult['link_status'],string>={not_requested:'Tidak dipilih',retrieved:'Bukti ditemukan',unavailable:'Belum terbaca',quota:'Batas kuota tercapai',not_configured:'Kunci riset belum tersedia',unresolved:'Identitas tautan belum ditemukan'};
 type Fields={name:string;note:string;link:string;price:number;sizes:string;colors:string};
@@ -47,6 +47,25 @@ export function ProductResearchPanel({fields,photos,productId,disabled,busyChang
  const allowed=photos.filter(p=>p.src&&!/\b(?:look\s*book|ai|generated|generatif)\b/i.test(p.alt??'')&&p.url===productId+'/'+p.id+'-1080.webp');
  const selection=selected.filter(v=>allowed.some(p=>p.url===v));
  const stamp=JSON.stringify({fields,selection,confirmed,automatic,productId});
+ const [writing,setWriting]=useState(false);
+ const [undo,setUndo]=useState<{id?:string;original:string;draft:string}|null>(null);
+ const [feedback,setFeedback]=useState('');
+ const editorStamp=JSON.stringify([productId,fields.name,fields.note]);
+ const latest=useRef(editorStamp);
+ latest.current=editorStamp;
+ async function expandNote(){
+  if(disabled||lock.current||!fields.note.trim())return;
+  lock.current=true;setBusy(true);setWriting(true);busyChanged(true);setFeedback('');setError('');setMessage('');
+  try{
+   const result=await describeProduct(fields.name,fields.note);
+   if(latest.current!==editorStamp){setFeedback('Teks berubah selama proses. Perubahan Anda dipertahankan.');return;}
+   if(!result.expanded||result.source==='local'||!result.description.trim())throw Error('Belum ada hasil baru. Teks awal tetap utuh.');
+   setUndo({id:productId,original:fields.note,draft:result.description});
+   apply({note:result.description});
+   setFeedback('Draf sudah diisi. Periksa detail produk sebelum menyimpan.');
+  }catch(e){setFeedback(e instanceof Error&&e.name==='Error'?e.message:'Deskripsi belum dapat diperluas. Teks awal tetap utuh.');}
+  finally{lock.current=false;setWriting(false);setBusy(false);busyChanged(false);}
+ }
  const stale=!!proposal&&proposal.before!==stamp;
  const link=(()=>{try{const u=new URL(fields.link);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['shopee.co.id','s.shopee.co.id','shope.ee'].includes(u.hostname)?fields.link:'';}catch{return '';}})();
  async function start(batch=0){
@@ -79,20 +98,25 @@ export function ProductResearchPanel({fields,photos,productId,disabled,busyChang
   {id:'price',label:'Harga',value:result.price,shown:result.price!==null?'Rp'+result.price.toLocaleString('id-ID'):''}
  ]:[];
  return <section className="studio-wide" aria-label="Riset produk">
+ <div className="chips">
+  <button type="button" className="btn" disabled={disabled||busy||!fields.note.trim()} onClick={()=>void expandNote()}>{writing?'Memperluas…':'Perluas deskripsi'}</button>
+  {undo&&undo.id===productId&&undo.draft===fields.note&&<button type="button" className="btn alt" disabled={disabled||busy} onClick={()=>{apply({note:undo.original});setUndo(null);setFeedback('Deskripsi awal dikembalikan.');}}>Urungkan</button>}
+ </div>
+ <small role="status">{writing?'Menyusun deskripsi dari teks Anda…':feedback||'Gunakan catatan singkat atau spesifikasi di atas. Tautan dan foto tidak diperlukan.'}</small>
  {productId&&<details className="studio-advanced" onToggle={e=>{if(e.currentTarget.open&&versions===null)void history();}}><summary>Riwayat detail produk</summary>
  <small>Maksimal 10 versi sejak fitur aktif. Pemulihan hanya mengisi formulir. Periksa sebelum menyimpan.</small>
  {versions?.length===0&&<p>Belum ada perubahan tersimpan.</p>}
  {versions?.map(({id,changed_at,previous:v})=><details key={id}><summary>{new Date(changed_at).toLocaleString('id-ID')} · {v.name}</summary><p>{v.note}</p><p>Rp{v.price.toLocaleString('id-ID')} · {v.sizes.join(', ')} · {v.colors.join(', ')}</p>
  <button type="button" className="btn alt" disabled={lockHistory} onClick={()=>{apply({name:v.name,note:v.note??'',price:v.price,sizes:v.sizes.join(', '),colors:v.colors.join(', ')});setProposal(null);setMessage('Versi lama dimuat ke formulir.');}}>Muat versi ini</button></details>)}</details>}
  {measures.length>0&&<details className="studio-advanced"><summary>Detail ukuran dari deskripsi ({measures.length})</summary>{measures.map(m=><p key={m.quote}>{m.quote}</p>)}</details>}
- <div className="chips"><button type="button" className="btn alt" disabled={disabled||busy||!fields.name.trim()||(!link&&!selection.length)||!!selection.length&&!confirmed} onClick={()=>void start()}>{busy?'Meriset…':'Riset Produk'}</button>
+ <div className="chips"><button type="button" className="btn alt" disabled={disabled||busy||!fields.name.trim()||(!link&&!selection.length)||!!selection.length&&!confirmed} onClick={()=>void start()}>{busy&&!writing?'Meriset…':'Riset Produk'}</button>
  {!fields.sizes.trim()&&localSizes.length>0&&<button type="button" className="btn alt" disabled={busy||disabled} onClick={reviewLocal}>Tinjau ukuran tanpa API</button>}</div>
  {productId&&link&&!selection.length&&<label><input type="checkbox" checked={automatic} disabled={busy||disabled} onChange={e=>setAutomatic(e.target.checked)}/> Jika detail belum lengkap, kirim hingga 3 foto berarsip asli ke Gemini untuk membaca spesifikasi. Foto berlabel Lookbook dilewati.</label>}
  {allowed.length>0&&<details className="studio-advanced"><summary>Riset dari foto asli penjual ({selection.length}/3)</summary><small>Pilih foto tabel ukuran atau spesifikasi dari penjual. Jangan pilih Lookbook hasil generasi. Foto terpilih dikirim ke Gemini untuk membaca tulisan.</small>
  <div className="chips" style={{maxHeight:240,overflowY:'auto',alignItems:'start'}}>{allowed.map((p,i)=><label key={p.id} style={{display:'inline-flex',flexDirection:'column',width:82,alignItems:'center',gap:4}}><img src={p.src} alt={'Foto '+(i+1)} width={72} height={72} loading="lazy" style={{objectFit:'contain'}}/><span><input type="checkbox" checked={selection.includes(p.url)} disabled={busy||disabled||selection.length>=3&&!selection.includes(p.url)} onChange={e=>{setSelected(old=>e.target.checked?[...old.filter(v=>allowed.some(p=>p.url===v)),p.url]:old.filter(v=>v!==p.url));setConfirmed(false);}}/> Foto {i+1}</span></label>)}</div>
  {selection.length>0&&<label><span><input type="checkbox" checked={confirmed} disabled={busy||disabled} onChange={e=>setConfirmed(e.target.checked)}/> Saya memastikan seluruh foto pilihan berasal dari penjual, bukan Lookbook.</span></label>}</details>}
  {!productId&&<small>Simpan produk dan unggah foto untuk mengaktifkan pembacaan spesifikasi foto.</small>}
- {busy&&<p role="status">Mengidentifikasi halaman dan membaca sumber yang dipilih…</p>}{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
+ {busy&&!writing&&<p role="status">Mengidentifikasi halaman dan membaca sumber yang dipilih…</p>}{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
  {result&&proposal&&<dialog ref={dialog} open className="research-dialog" onCancel={e=>{e.preventDefault();toggleReview();}} aria-label="Tinjauan data produk">
  <section className="market-review research-review" aria-label="Hasil riset produk">
  <div className="research-heading"><strong>{localOnly?'Ukuran katalog':'Hasil riset'}</strong>
