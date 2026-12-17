@@ -1,3 +1,4 @@
+import {catalogSizes} from '../lib/catalog-sizes.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {canonicalShopeeURL,resolveShopeeDescriptionLink} from '../supabase/functions/ootd-caption/market-web.ts';
@@ -53,4 +54,14 @@ test('Afada identity alone offers a concise alternative without invented details
  const facts=parseURLFacts(response({same_product:true,title:name,facts:[title,{kind:'shop',value:'AFADA HIJAB OFFICIAL',quote:'AFADA HIJAB OFFICIAL'}]}),url,name);
  const out=researchResult(facts,name,url,'retrieved','not_requested');
  assert.equal(out.description,name+' dari toko AFADA HIJAB OFFICIAL.');assert.deepEqual(out.colors,[]);
+});
+
+test('catalog size labels are quoted and never inferred from dimensions',()=>{
+ assert.deepEqual(catalogSizes('LD 90 cm\nJumbo tidak tersedia\nContoh: XL'),[]);
+ assert.deepEqual(catalogSizes('* **Ukuran:** All Size — LD 110 cm\nUkuran: All Size').map(v=>v.value),['All Size']);
+ assert.deepEqual(catalogSizes('Standar (estimasi BB 40–60 kg):\nSuper Jumbo (estimasi BB 80–100 kg):').map(v=>v.value),['Standar','Super Jumbo']);
+});
+test('include the leading seller label alongside trailing charts',()=>{
+ const images=[0,1,2,3].map(position=>({id:String(position),position,url:'p/'+position+'-1080.webp',alt:''}));
+ assert.deepEqual(selectOriginals('p',images,images.map(p=>'p/'+p.id+'-photo-master')),['p/0-1080.webp','p/3-1080.webp','p/2-1080.webp']);
 });
