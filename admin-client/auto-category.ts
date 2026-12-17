@@ -1,10 +1,10 @@
 import {requireAdmin} from './auth';
 import {z} from 'zod';
 import {classificationResponse,importProductResponse,descriptionResponse} from '../lib/product-generation-response';
-export const marketSchema=z.object({title:z.string().min(5).max(120).optional(),price:z.number().int().positive().max(2147483647).nullable(),sizes:z.array(z.string().max(48)).max(20),colors:z.array(z.string().max(48)).max(20),description:z.string().max(3000).nullable()});
-export type MarketData=z.infer<typeof marketSchema>;
 const factSchema=z.object({kind:z.enum(['title','brand','shop','category','material','texture','pattern','design','size','measurement','color','price','package','care']),value:z.string().max(180),quote:z.string().max(300),source:z.enum(['url','photo','metadata']),photo:z.number().int().min(1).max(3).optional()});
 export type ResearchFact=z.infer<typeof factSchema>;
+export const marketSchema=z.object({facts:z.array(factSchema).max(80).optional(),title:z.string().min(5).max(120).optional(),price:z.number().int().positive().max(2147483647).nullable(),sizes:z.array(z.string().max(48)).max(20),colors:z.array(z.string().max(48)).max(20),description:z.string().max(3000).nullable()});
+export type MarketData=z.infer<typeof marketSchema>;
 const researchStatus=z.enum(['not_requested','retrieved','unavailable','quota','not_configured','unresolved']);
 const researchSchema=z.object({facts:z.array(factSchema).max(80),link_status:researchStatus,photo_status:researchStatus,canonical_url:z.string().max(4096).nullable(),description:z.string().max(3000).nullable(),title:z.string().max(120).nullable(),sizes:z.array(z.string().max(48)).max(20),colors:z.array(z.string().max(48)).max(20),price:z.number().int().positive().max(2147483647).nullable(),cached:z.boolean().optional(),more_photos:z.boolean().optional(),partial:z.boolean().optional(),photo_paths:z.array(z.string().max(200)).max(3).optional()});
 export type ResearchResult=z.infer<typeof researchSchema>;

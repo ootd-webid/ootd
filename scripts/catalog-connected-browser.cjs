@@ -488,7 +488,8 @@ async function verifyFirstPaint(browser){
  await colorResults.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
  await captureSurface('find-my-match',stylist);
  assert.equal(await colorResults.getByRole('link',{name:'Celana Uji',exact:true}).count(),0);
- await stylist.getByText('Filter kategori dan anggaran',{exact:true}).click();
+ await stylist.getByText('Kategori, ukuran dan anggaran',{exact:true}).click();
+ assert.equal(await stylist.getByLabel('Ukuran pencocokan',{exact:true}).inputValue(),'');
  await stylist.getByLabel('Anggaran pencocokan',{exact:true}).fill('90000');
  await colorResults.getByText('Belum ada produk sesuai warna dan filter ini.').waitFor();
  await stylist.getByRole('button',{name:'Hapus referensi',exact:true}).click();
