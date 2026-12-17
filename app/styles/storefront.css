@@ -957,3 +957,12 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
  .photo-match-panel .match-palette button span{width:22px;height:22px}
  .photo-match-panel:has(.match-results) .photo-match-upload{min-height:44px;padding:6px}
 }
+
+.product-dialog .media-sequence .gallery-thumbnail{background:var(--surface);flex-shrink:0}
+.product-dialog .media-sequence .gallery-thumbnail img,.stylist-panel .compare-deck .picker-image img{object-fit:contain}
+.detail-information .detail-attributes{display:grid;gap:8px;margin-block:12px}
+.detail-information .detail-attributes:not(:empty){padding:12px;border:1px solid var(--line);border-radius:14px}
+.stylist-panel .match-results{scroll-margin-top:12px}
+.stylist-panel .match-results:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.photo-match-panel .match-skip{display:none}
+@media(max-width:900px){.photo-match-panel .match-skip{display:inline-flex;min-height:44px;align-items:center}}

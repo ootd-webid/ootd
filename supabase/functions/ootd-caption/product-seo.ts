@@ -10,6 +10,9 @@ const hosts = {
 export function affiliateMarketplace(value:string) {
   try {
     const url = new URL(value);
+    if(url.hostname==='vt.tokopedia.com'){
+      return /^https:\/\/vt\.tokopedia\.com\/t\/[A-Za-z0-9_-]+\/?(?:[?#][^\s\\]*)?$/.test(value)&&!url.username&&!url.password&&!url.port?'tiktok_shop':undefined;
+    }
     return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
       url.pathname.length > 1 ? Object.entries(hosts).find(([,list])=>list.includes(url.hostname))?.[0] : undefined;
   } catch { return undefined; }

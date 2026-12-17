@@ -34,6 +34,13 @@ export default function Details({p,saved,toggle,related=[],recent=[],full=false,
   const videos=productVideos(p);
   const total=videoIndex+videos.length;
   const [index,setIndex]=useState(0);
+  const rail=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+   const strip=rail.current,active=strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
+   if(!strip||!active)return;
+   const tile=active.getBoundingClientRect(),bounds=strip.getBoundingClientRect();
+   if(tile.left<bounds.left||tile.right>bounds.right)strip.scrollLeft+=tile.left-bounds.left+(tile.width-bounds.width)/2;
+  },[index,p.id]);
   const [viewerOpen,setViewerOpen]=useState(false);
   const start=useRef(0),viewerStart=useRef<number|null>(null),photoViewer=useRef<HTMLDialogElement>(null),expandButton=useRef<HTMLButtonElement>(null);
   const showingVideo=videos[index-videoIndex];
@@ -72,14 +79,11 @@ export default function Details({p,saved,toggle,related=[],recent=[],full=false,
       </footer>
     </dialog>
     {total>1&&<div className="gallery-footer">
-      {<div className="chips media-sequence" role="group" aria-label="Galeri produk">
-      {p.product_images.map((image,i)=><button className="chip gallery-thumbnail" key={image.id} aria-label={'Lihat foto '+(i+1)} aria-pressed={index===i} onClick={()=>setIndex(i)}><Photo p={p} index={i} small/></button>)}
+      {<div ref={rail} className="chips media-sequence" role="group" aria-label="Galeri produk">
+      {p.product_images.map((image,i)=><button type="button" className="chip gallery-thumbnail" key={image.id} aria-label={'Lihat foto '+(i+1)} aria-pressed={index===i} onClick={()=>setIndex(i)}><Photo p={p} index={i} small/></button>)}
       {videos.map((path,i)=><button type="button" key={path} className="chip gallery-thumbnail video-thumbnail" aria-label={'Lihat video '+(i+1)} aria-pressed={index===videoIndex+i} onClick={()=>setIndex(videoIndex+i)}><VideoThumbnail product={p}/></button>)}
     </div>}
-      {<div className="media-jump">
-      {videoIndex>0&&<button type="button" aria-pressed={!showingVideo} onClick={()=>setIndex(0)}>Foto {showingVideo?videoIndex:(index+1)+' / '+videoIndex}</button>}
-      {videos.length>0&&<button type="button" aria-pressed={!!showingVideo} onClick={()=>setIndex(videoIndex)}>Video · {videos.length}</button>}
-    </div>}
+
     </div>}
   </div>
     <div className="detail-copy"><div className="detail-summary">{categoryName&&<p className="detail-category">{categoryName}</p>}{full?<h1>{p.name}</h1>:<h2>{p.name}</h2>}<div className="detail-price-row"><p className="price">{currency(p.price)}</p><button className="btn alt detail-bookmark" aria-label={saved?'Tersimpan':'Simpan'} aria-pressed={saved} onClick={toggle}><Bookmark active={saved}/></button></div></div>

@@ -32,7 +32,7 @@ import {recordCopy,activityLabels} from './activity';
 import {Icon,type Platform} from './studio-icons';
 import {StudioModal} from './studio-modal';
 import {autoCategoryProductInput,affiliateMarketplace} from '../lib/product-input';
-import {marketplaceLabels,marketplaces} from '../lib/affiliate-marketplace';
+import {marketplaceLabels,marketplaces,pastedMarketplaceLink} from '../lib/affiliate-marketplace';
 import {importProductInfo,autoCategory,marketQueue,type MarketData} from './auto-category';
 import {MarketReview} from './market-review';
 import {ProductResearchPanel} from './product-research-panel';
@@ -125,7 +125,7 @@ export function Products({shortcut={},onUnsavedChange,contributor=false}:{shortc
    if(contributor)f.set('status','draft');
    const p=autoCategoryProductInput.safeParse(Object.fromEntries(f));if(!p.success)throw Error('Periksa nama, harga, status dan tautan sesuai marketplace.');
    const marketplace_links:Record<string,string>={};
-   for(const market of marketplaces){const value=String(f.get('marketplace_link_'+market)??'').trim();if(market===p.data.marketplace||!value)continue;if(value.length>4096||affiliateMarketplace(value)!==market)throw Error('Tautan '+marketplaceLabels[market]+' tidak valid.');marketplace_links[market]=value;}
+   for(const market of marketplaces){const value=String(f.get('marketplace_link_'+market)??'').trim();if(market===p.data.marketplace||!value)continue;if(value.length>4096||affiliateMarketplace(value)!==market)throw Error(market==='tiktok_shop'?'Gunakan satu tautan HTTPS TikTok Shop, misalnya vt.tiktok.com atau vt.tokopedia.com/t/…':'Tautan '+marketplaceLabels[market]+' tidak valid.');marketplace_links[market]=value;}
    const sb=await requireAdmin();const old=edit==='new'?null:edit;
    const contentChanged=!old||old.name!==p.data.name||old.note!==p.data.note||old.affiliate_url!==p.data.affiliate_url;
    const needsClassification=contentChanged||!old?.audience||old.audience==='unknown';
@@ -332,9 +332,9 @@ function Editor({product:p,categories,pending,save,onVideoVersion,onMediaBusy,on
  <details className="studio-wide studio-advanced"><summary>Varian ukuran dan warna</summary><div className="studio-inputs"><label>Ukuran (pisahkan koma)<input name="sizes" maxLength={500} value={sizes} onChange={e=>setSizes(e.target.value)}/></label><label>Warna (pisahkan koma)<input name="colors" maxLength={500} value={colors} onChange={e=>setColors(e.target.value)}/></label>
  </div></details></div></section>
  <section className="studio-panel"><h3>Marketplace</h3><div className="studio-inputs"><label>Marketplace utama<select name="marketplace" value={market} onChange={e=>switchMarket(e.target.value)}>{Object.entries(marketplaceNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
- <label>Tautan afiliasi<input type="url" name="affiliate_url" value={link} required maxLength={4096} onChange={e=>{const value=e.target.value,m=affiliateMarketplace(value);if(m&&m!==market)switchMarket(m,value);else {setLink(value);onDirty();}}}/></label>
+ <label>Tautan afiliasi<input type="url" name="affiliate_url" onPaste={e=>{const value=pastedMarketplaceLink(e.clipboardData.getData('text/plain'));if(affiliateMarketplace(value)==='tiktok_shop'){e.preventDefault();switchMarket('tiktok_shop',value);onDirty();}}} value={link} required maxLength={4096} onChange={e=>{const value=pastedMarketplaceLink(e.target.value),m=affiliateMarketplace(value);if(m&&m!==market)switchMarket(m,value);else {setLink(value);onDirty();}}}/></label>
  <div className="studio-wide"><p className="muted">Tautan utama tetap digunakan untuk penerbitan otomatis. Isi marketplace lain bila tersedia.</p></div>
- {marketplaces.filter(m=>m!==market).map(m=><label key={m}>Tautan {marketplaceLabels[m]} (opsional)<input type="url" name={'marketplace_link_'+m} value={otherLinks[m]??''} maxLength={4096} placeholder={'https://…'} onChange={e=>{setOtherLinks(old=>({...old,[m]:e.target.value}));onDirty();}}/></label>)}
+ {marketplaces.filter(m=>m!==market).map(m=><label key={m}>Tautan {marketplaceLabels[m]} (opsional)<input type="url" name={'marketplace_link_'+m} onPaste={e=>{if(m!=='tiktok_shop')return;const value=pastedMarketplaceLink(e.clipboardData.getData('text/plain'));if(affiliateMarketplace(value)===m){e.preventDefault();setOtherLinks(old=>({...old,[m]:value}));onDirty();}}} value={otherLinks[m]??''} maxLength={4096} placeholder={'https://…'} onChange={e=>{const value=pastedMarketplaceLink(e.target.value);setOtherLinks(old=>({...old,[m]:value}));onDirty();}}/></label>)}
  </div></section>
  </form>
  <section className="studio-panel"><h3>Foto &amp; video</h3>

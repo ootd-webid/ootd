@@ -1,4 +1,5 @@
 'use client';
+import {catalogSizes} from '../lib/catalog-sizes';
 import {measurements} from '../lib/research-tools';
 import {finderSize} from '../lib/fashion-finder';
 import {useRef,useState,useMemo,lazy,Suspense} from 'react';
@@ -30,7 +31,7 @@ export default function StylistPanel({products,categories,saved,initialId='',mod
  const viewing=showResult&&compared.length>=2;
  const gap=comparisonGap(compared);
  const features=compared.map(p=>[
-  ['Ukuran',p.sizes??[]],['Detail ukuran',measurements(p.note??'').map(r=>r.quote)],['Warna',p.colors??[]],['Acara',knownOccasions(p)],['Stok',p.status==='soldout'?['Habis']:['Tersedia']]
+  ['Kategori',categories.filter(c=>c.id===p.category_id).map(c=>c.name)],['Ukuran',p.sizes?.length?p.sizes:catalogSizes(p.note??'').map(s=>s.value)],['Detail ukuran',measurements(p.note??'').map(r=>r.quote)],['Warna',p.colors??[]],['Acara',knownOccasions(p)],['Stok',p.status==='soldout'?['Habis']:['Tersedia']]
  ] as [string,string[]][]);
  const cheaper=current?cheaperAlternatives(current,products):[];
  const add=(id:string)=>{if(!id)return;if(!ids.includes(id)&&ids.length>=3){setNotice('Maksimal tiga produk. Hapus satu pilihan terlebih dahulu.');return;}setIds(old=>toggleComparison(old,id));setNotice('');};
