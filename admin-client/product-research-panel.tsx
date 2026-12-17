@@ -46,6 +46,7 @@ export function ProductResearchPanel({fields,photos,productId,disabled,busyChang
  {busy&&<p role="status">Mengidentifikasi halaman dan membaca sumber yang dipilih…</p>}{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
  {result&&proposal&&<section className="market-review" aria-label="Hasil riset produk">
  <p role="status">Tautan: {statuses[result.link_status]} · Foto: {statuses[result.photo_status]}{result.cached?' · Hasil tersimpan':''}</p>
+ {result.link_status!=='retrieved'&&result.facts.some(f=>f.source==='url')&&<small>Identitas dari hasil terverifikasi hingga 7 hari terakhir. Halaman belum berhasil diverifikasi ulang.</small>}
  {result.photo_paths?.length? <small>Foto yang diperiksa · {proposal.photos.map((p,i)=>p.src?<a key={p.id} href={p.src} target="_blank" rel="noreferrer">Foto {i+1} ↗ </a>:null)}</small>:null}
  {result.photo_status==='not_requested'&&automatic&&productId&&link&&!selection.length&&(!result.sizes.length||!result.colors.length||!result.facts.some(f=>f.kind==='material'))&&<small>Tidak ada foto yang dapat dipilih otomatis. Pilih foto asli penjual secara manual.</small>}
  {result.photo_status==='unavailable'&&<small>Belum ada teks foto yang bisa diverifikasi. Pilih foto tabel ukuran atau spesifikasi yang lebih jelas.</small>}
