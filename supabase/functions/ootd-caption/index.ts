@@ -23,7 +23,7 @@ import {resolveShopeeProduct,resolveShopeeDescriptionLink} from './market-web.ts
 import {geminiMarketPayload,parseGeminiMarket} from './market-gemini.ts';
 import {descriptionInput,descriptionResearchPayload,parseDescriptionResearch,expansionPrompt,generateExpandedDescription,readDescriptionGeminiKeys,descriptionGeminiKey,type DescriptionInput} from './description-expansion.ts';
 import {canonicalShopeeURL} from './market-web.ts';
-import {eligiblePhoto,selectOriginals,urlFactPayload,photoFactPayload,parseURLFacts,parsePhotoFacts,readPublicMetadata,researchResult,type ProductFact,type ResearchStatus,type ResearchResult} from './product-research.ts';
+import {researchFacts,eligiblePhoto,selectOriginals,urlFactPayload,photoFactPayload,parseURLFacts,parsePhotoFacts,readPublicMetadata,researchResult,type ProductFact,type ResearchStatus,type ResearchResult} from './product-research.ts';
 import {researchTrend} from './trend-web.ts';
 import {wibDay,seasonalHint,seasonalTag,type Context} from './seasonal-context.ts';
 const env=(name:string)=>Deno.env.get(name)||'';
@@ -155,7 +155,7 @@ async function productResearch(args:{automatic?:boolean;name:string;note:string;
  const day=new Date().toISOString().slice(0,10);
  const hex=(b:ArrayBuffer)=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
  const hashes=await Promise.all(photos.map(async p=>({path:p.path,hash:hex(await crypto.subtle.digest('SHA-256',p.bytes))})));
- const fingerprint=await digest(JSON.stringify({engine:'research-v2',day,scope,name,note,link,hashes,automatic:!!args.automatic}));
+ const fingerprint=await digest(JSON.stringify({engine:'research-v3',day,scope,name,note,link,hashes,automatic:!!args.automatic}));
  const blockedKey=await digest('ootd:research:quota:'+day);
  const cache=await admin.from('ootd_visual_cache').select('state,result').eq('fingerprint',fingerprint).maybeSingle();
  if(cache.error)throw Error('Cache riset belum tersedia.');
@@ -167,7 +167,8 @@ async function productResearch(args:{automatic?:boolean;name:string;note:string;
   if(out.error||!out.data)throw Error('Cache riset gagal disimpan.');
  };
  try{
-  let stopped=false;
+  let stopped=false,temporaryFailure=false,retried=false;
+  const started=Date.now();
   const call=async(payload:unknown):Promise<{status:ResearchStatus;data?:unknown}>=>{
    if(!descriptionGeminiKeys.research)return {status:'not_configured'};
    if(stopped)return {status:'quota'};
@@ -187,10 +188,18 @@ async function productResearch(args:{automatic?:boolean;name:string;note:string;
       if(stop.error)console.warn('ootd-caption: research quota marker unavailable');
       return {status:'quota'};
      }
+     if([500,502,503,504].includes(response.status)){
+      if(!retried&&Date.now()-started<35000&&!response.headers.has('retry-after')){
+       retried=true;
+       await new Promise(resolve=>setTimeout(resolve,1200));
+       return call(payload);
+      }
+      temporaryFailure=true;
+     }
      return {status:'unavailable'};
     }
     return {status:'retrieved',data:await response.json()};
-   }catch{return {status:'unavailable'};}
+   }catch{temporaryFailure=true;return {status:'unavailable'};}
   };
   let linkStatus:ResearchStatus=link?'unresolved':'not_requested',photoStatus:ResearchStatus=photos.length?'unavailable':'not_requested';
   let canonical:string|null=null;const facts:ProductFact[]=[];
@@ -204,6 +213,17 @@ async function productResearch(args:{automatic?:boolean;name:string;note:string;
      const meta=await readPublicMetadata(canonical,name,fetch);
      if(meta.length){facts.push(...meta);linkStatus='retrieved';}
     }
+   }
+  }
+  // A verified prior heading is useful even if today's live page cannot be read.
+  // Never carry prices, sizes or stock forward. Keep the live status unchanged.
+  if(canonical&&!facts.length){
+   const prior=await admin.from('ootd_visual_cache').select('result').eq('state','ready')
+    .eq('result->>canonical_url',canonical).eq('result->>link_status','retrieved')
+    .gte('updated_at',new Date(Date.now()-7*86400000).toISOString()).order('updated_at',{ascending:false}).limit(1).maybeSingle();
+   if(!prior.error&&prior.data?.result?.title===name){
+    const identity=researchFacts(prior.data.result.facts,'url').filter(f=>['title','brand','shop','category'].includes(f.kind));
+    if(identity.some(f=>f.kind==='title'&&f.value===name))facts.push(...identity);
    }
   }
   const scan=photos.length>0&&(!args.automatic||!['size','color','material','measurement'].every(k=>facts.some(f=>f.kind===k)));
@@ -222,7 +242,7 @@ async function productResearch(args:{automatic?:boolean;name:string;note:string;
   console.info('ootd-caption: research resolver='+Boolean(canonical)+' link='+linkStatus+' photo='+photoStatus+' facts='+facts.length);
   // Cache complete results, including a blocked/empty result for the day, so
   // repeated clicks cannot burn the free quota. Retry transient local quota errors.
-  await finish(linkStatus==='quota'||photoStatus==='quota'?'failed':'ready',result);
+  await finish(temporaryFailure||linkStatus==='quota'||photoStatus==='quota'?'failed':'ready',result);
   return {...result,cached:false};
  }catch(e){await finish('failed',null).catch(()=>{});throw e;}
 }
