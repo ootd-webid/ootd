@@ -23,7 +23,7 @@ import {resolveShopeeProduct,resolveShopeeDescriptionLink} from './market-web.ts
 import {geminiMarketPayload,parseGeminiMarket} from './market-gemini.ts';
 import {descriptionInput,descriptionResearchPayload,parseDescriptionResearch,expansionPrompt,generateExpandedDescription,readDescriptionGeminiKeys,descriptionGeminiKey,type DescriptionInput} from './description-expansion.ts';
 import {canonicalShopeeURL} from './market-web.ts';
-import {urlFactPayload,photoFactPayload,parseURLFacts,parsePhotoFacts,readPublicMetadata,researchResult,type ProductFact,type ResearchStatus,type ResearchResult} from './product-research.ts';
+import {eligiblePhoto,selectOriginals,urlFactPayload,photoFactPayload,parseURLFacts,parsePhotoFacts,readPublicMetadata,researchResult,type ProductFact,type ResearchStatus,type ResearchResult} from './product-research.ts';
 import {researchTrend} from './trend-web.ts';
 import {wibDay,seasonalHint,seasonalTag,type Context} from './seasonal-context.ts';
 const env=(name:string)=>Deno.env.get(name)||'';
@@ -150,12 +150,12 @@ async function generateScheduledCaption(ticket:string,refresh=false){
 async function requiredTags(id:string){const r=await admin.rpc('ootd_fashion_tags',{target:id});if(r.error||!Array.isArray(r.data)||r.data.length!==4)throw Error('Aturan hashtag belum tersedia.');return r.data as string[];}
 async function digest(text:string){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');}
 
-async function productResearch(args:{name:string;note:string;link:string;scope:string;photos:{path:string;bytes:Uint8Array<ArrayBuffer>}[]}){
+async function productResearch(args:{automatic?:boolean;name:string;note:string;link:string;scope:string;photos:{path:string;bytes:Uint8Array<ArrayBuffer>}[]}){
  const {name,note,link,scope,photos}=args;
  const day=new Date().toISOString().slice(0,10);
  const hex=(b:ArrayBuffer)=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
  const hashes=await Promise.all(photos.map(async p=>({path:p.path,hash:hex(await crypto.subtle.digest('SHA-256',p.bytes))})));
- const fingerprint=await digest(JSON.stringify({engine:'research-v1',day,scope,name,note,link,hashes}));
+ const fingerprint=await digest(JSON.stringify({engine:'research-v2',day,scope,name,note,link,hashes,automatic:!!args.automatic}));
  const blockedKey=await digest('ootd:research:quota:'+day);
  const cache=await admin.from('ootd_visual_cache').select('state,result').eq('fingerprint',fingerprint).maybeSingle();
  if(cache.error)throw Error('Cache riset belum tersedia.');
@@ -206,7 +206,9 @@ async function productResearch(args:{name:string;note:string;link:string;scope:s
     }
    }
   }
-  if(photos.length){
+  const scan=photos.length>0&&(!args.automatic||!['size','color','material','measurement'].every(k=>facts.some(f=>f.kind===k)));
+  if(!scan)photoStatus='not_requested';
+  if(scan){
    const parts:Record<string,unknown>[]=[];
    for(let i=0;i<photos.length;i++){
     let binary='';const bytes=photos[i].bytes;for(let j=0;j<bytes.length;j+=8192)binary+=String.fromCharCode(...bytes.subarray(j,j+8192));
@@ -216,6 +218,7 @@ async function productResearch(args:{name:string;note:string;link:string;scope:s
    facts.push(...ocr);photoStatus=ocr.length?'retrieved':result.status==='retrieved'?'unavailable':result.status;
   }
   const result=researchResult(facts,note,canonical,linkStatus,photoStatus);
+  result.photo_paths=scan?photos.map(p=>p.path):[];
   console.info('ootd-caption: research resolver='+Boolean(canonical)+' link='+linkStatus+' photo='+photoStatus+' facts='+facts.length);
   // Cache complete results, including a blocked/empty result for the day, so
   // repeated clicks cannot burn the free quota. Retry transient local quota errors.
@@ -533,10 +536,14 @@ Deno.serve(async(req:Request)=>{
     if(typeof productId!=='string'||!/^[-a-f0-9]{36}$/i.test(productId))return json(400,{error:'Produk tidak valid.'});
     const access=await client.rpc('ootd_can_edit_product',{target:productId});
     if(access.error||access.data!==true)return json(403,{error:'Akses edit produk diperlukan.'});
-    if(assets.length){
-     const images=await client.from('product_images').select('id,url').eq('product_id',productId);
+    if(assets.length||input.auto_photos===true){
+     const images=await client.from('product_images').select('id,url,alt,position').eq('product_id',productId);
      if(images.error)return json(503,{error:'Foto produk belum tersedia.'});
-     const permitted=new Set((images.data??[]).filter(p=>p.url===productId+'/'+p.id+'-1080.webp').map(p=>p.url));
+     const permitted=new Set((images.data??[]).filter(p=>eligiblePhoto(productId,p)).map(p=>p.url));
+     if(!assets.length&&input.auto_photos===true){
+      const archive=await admin.from('ootd_drive_objects').select('source_path').eq('product_id',productId).eq('source_bucket','ootd-media-masters').eq('quality','original').not('verified_at','is',null).like('source_path','%-photo-master');
+      if(!archive.error)assets.push(...selectOriginals(productId,images.data??[],(archive.data??[]).map(row=>row.source_path)));
+     }
      if(assets.some((v:string)=>!permitted.has(v)))return json(400,{error:'Pilih foto yang masih terdaftar pada produk ini.'});
      let total=0;
      for(const path of assets){
@@ -550,7 +557,7 @@ Deno.serve(async(req:Request)=>{
      }
     }
    }
-   try{return json(200,await productResearch({name:input.name,note:input.note,link,scope:productId??user.user.id,photos}));}
+   try{return json(200,await productResearch({name:input.name,note:input.note,link,scope:productId??user.user.id,photos,automatic:input.auto_photos===true}));}
    catch{console.warn('ootd-caption: research unavailable');return json(503,{error:'Riset belum tersedia. Data produk tidak berubah.'});}
   }
   if(input?.action==='visual'){

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {canonicalShopeeURL,resolveShopeeDescriptionLink} from '../supabase/functions/ootd-caption/market-web.ts';
 import {sameMarketplaceURL} from '../supabase/functions/ootd-caption/product-seo.ts';
-import {parseURLFacts,parsePhotoFacts,metadataFacts,researchResult,urlFactPayload,photoFactPayload} from '../supabase/functions/ootd-caption/product-research.ts';
+import {selectOriginals,parseURLFacts,parsePhotoFacts,metadataFacts,researchResult,urlFactPayload,photoFactPayload} from '../supabase/functions/ootd-caption/product-research.ts';
 const url='https://shopee.co.id/product/89980753/29781247738',app='https://shopee.co.id/opaanlp/89980753/29781247738?tracking=1',short='https://s.shopee.co.id/5AusQtT6wP',name='Afada Hijab Aghna Abaya';
 const title={kind:'title',value:name,quote:name},material={kind:'material',value:'Rayon',quote:'Bahan Rayon'};
 const response=(data:unknown,retrieved=url,status='URL_RETRIEVAL_STATUS_SUCCESS')=>({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(data)}]},urlContextMetadata:{urlMetadata:[{retrievedUrl:retrieved,urlRetrievalStatus:status}]}}]});
@@ -36,4 +36,21 @@ test('research preserves old description, does not invent and skips conflicting 
  const r=researchResult(facts,'Abaya panjang.',url,'retrieved','not_requested');
  assert.match(r.description??'',/^Abaya panjang\./);assert.match(r.description??'',/Rayon/);assert.deepEqual(r.sizes,['M']);assert.equal(r.price,null);
  const empty=researchResult([],'Abaya panjang.',null,'unavailable','not_requested');assert.equal(empty.description,null);assert.deepEqual(empty.sizes,[]);
+});
+
+test('auto OCR requires matching archives, skips Lookbook and prioritizes size charts',()=>{
+ const images=['Size chart','Lookbook','regular','regular','regular','regular'].map((alt,i)=>({alt,position:i,id:String(i),url:'p/'+i+'-1080.webp'}));
+ assert.deepEqual(selectOriginals('p',images,[]),[]);
+ assert.deepEqual(selectOriginals('p',images,images.slice(0,5).map(p=>'p/'+p.id+'-photo-master')),['p/0-1080.webp','p/4-1080.webp','p/3-1080.webp']);
+});
+test('OCR tables keep row evidence, no size inferred from unlabeled measurements',()=>{
+ const facts=parsePhotoFacts(response({facts:['XL | LD 108 cm','M | LD 96 cm','LD 100 cm'].map(value=>({kind:'measurement',value,quote:value,photo:2}))}),2);
+ const out=researchResult(facts,'',null,'not_requested','retrieved');
+ assert.deepEqual(out.sizes,['XL','M']);assert.equal(facts.find(f=>f.kind==='size')?.photo,2);
+ assert.match(out.description??'',/LD 108 cm/);
+});
+test('Afada identity alone offers a concise alternative without invented details',()=>{
+ const facts=parseURLFacts(response({same_product:true,title:name,facts:[title,{kind:'shop',value:'AFADA HIJAB OFFICIAL',quote:'AFADA HIJAB OFFICIAL'}]}),url,name);
+ const out=researchResult(facts,name,url,'retrieved','not_requested');
+ assert.equal(out.description,name+' dari toko AFADA HIJAB OFFICIAL.');assert.deepEqual(out.colors,[]);
 });
