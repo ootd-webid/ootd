@@ -50,15 +50,15 @@ export function ProductResearchPanel({fields,photos,productId,disabled,busyChang
  const [writing,setWriting]=useState(false);
  const [undo,setUndo]=useState<{id?:string;original:string;draft:string}|null>(null);
  const [feedback,setFeedback]=useState('');
- const current=JSON.stringify([productId,fields.name,fields.note]);
- const latest=useRef(current);
- latest.current=current;
+ const editorStamp=JSON.stringify([productId,fields.name,fields.note]);
+ const latest=useRef(editorStamp);
+ latest.current=editorStamp;
  async function expandNote(){
   if(disabled||lock.current||!fields.note.trim())return;
   lock.current=true;setBusy(true);setWriting(true);busyChanged(true);setFeedback('');setError('');setMessage('');
   try{
    const result=await describeProduct(fields.name,fields.note);
-   if(latest.current!==current){setFeedback('Teks berubah selama proses. Perubahan Anda dipertahankan.');return;}
+   if(latest.current!==editorStamp){setFeedback('Teks berubah selama proses. Perubahan Anda dipertahankan.');return;}
    if(!result.expanded||result.source==='local'||!result.description.trim())throw Error('Belum ada hasil baru. Teks awal tetap utuh.');
    setUndo({id:productId,original:fields.note,draft:result.description});
    apply({note:result.description});
