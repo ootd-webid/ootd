@@ -197,3 +197,5 @@ function Dashboard({logout,error}:{logout:()=>void;error:string}){
  </Suspense></WorkspaceBoundary></main></div>;
 }
 createRoot(document.getElementById('root')!).render(<Admin/>);
+
+import './research-review.css';
