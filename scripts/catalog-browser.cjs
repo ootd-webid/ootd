@@ -23,7 +23,7 @@ const fixture=makeFixture();
    await highDpr.waitForFunction(()=>{const img=document.querySelector('img');return img.complete&&img.naturalWidth>0;});
    assert.ok((await highDpr.locator('img').evaluate(img=>img.currentSrc)).endsWith('/photo-1080.svg'),'390px DPR3 two-column cards need the 1080px rendition to avoid undersampling');
   }finally{await highDpr.close();}
-  for(const width of [320,360,390,540,768,1024,1180,1280,1920]){
+  for(const width of [320,360,390,540,768,1024,1180,1280,1440,1536,1920]){
    const page=await browser.newPage({viewport:{width,height:900}});
    await page.route(/http:\/\/localhost:3100\/test-catalog(?:\?.*)?$/,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="id"><title>Uji etalase</title><main id="root"></main></html>'}));
    await page.goto('http://localhost:3100/test-catalog?src=ig');
@@ -79,7 +79,7 @@ const fixture=makeFixture();
     assert.equal(await gallery.getByRole('button',{name:'Lihat foto 2',exact:true}).getAttribute('aria-pressed'),'true','manual navigation remains available');
    }
    if(width>620){assert.ok(await page.locator('.catalog.wrap').evaluate(el=>el.getBoundingClientRect().width>=innerWidth-2),'desktop catalog must span viewport');}
-   const columns=await page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);assert.equal(columns,width>=1440?6:width>=1200?5:width>=360&&width<=620?2:2,'responsive editorial grid');
+   const columns=await page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);assert.equal(columns,width>=1536?6:width>=1200?5:width>=900?4:width>620?3:2,'responsive editorial grid');
    if(width<=620){
     assert.equal(await page.locator('.card-video').first().count(),1);
     assert.ok(await page.locator('.media-sequence').evaluate(el=>el.scrollWidth>el.clientWidth),'thumbnail row scrolls independently');
@@ -88,15 +88,15 @@ const fixture=makeFixture();
    const toggle=page.locator('.catalog-grid-toggle');
    const assertSquare=async()=>{const geometry=await page.locator('.product-grid .card-media .catalog-image-frame').first().evaluate(el=>{const box=el.getBoundingClientRect(),photo=el.firstElementChild,r=photo.getBoundingClientRect();return {square:Math.abs(box.width-box.height)<=1,fills:Math.abs(r.width-box.width)<=1&&Math.abs(r.height-box.height)<=1,fit:getComputedStyle(photo).objectFit};});assert.deepEqual(geometry,{square:true,fills:true,fit:'cover'});};await assertSquare();
    const titleSize=()=>page.locator('.product-grid .catalog-product-name').first().evaluate(el=>getComputedStyle(el).fontSize);
-   assert.equal(await titleSize(),'14px','phone title is reduced from the former effective 16px; normal tablet and desktop remain 14px');
-   assert.equal(await page.locator('.product-grid .catalog-product-name a').first().evaluate(el=>getComputedStyle(el).fontSize),'14px','visible product link inherits title size');
+   assert.equal(await titleSize(),columns===4?'12px':'14px','phone title is reduced from the former effective 16px; normal tablet and desktop remain 14px');
+   assert.equal(await page.locator('.product-grid .catalog-product-name a').first().evaluate(el=>getComputedStyle(el).fontSize),columns===4?'12px':'14px','visible product link inherits title size');
     assert.ok(await page.locator('.product-grid .catalog-product-name a').first().evaluate(el=>el.getBoundingClientRect().height>=36),'product title has a generous touch area');
     assert.equal(await page.getByRole('heading',{name:'Daftar produk',level:2}).count(),1);
     if(width<=620){for(const selector of ['.catalog-filter summary','.fashion-categories .chip'])assert.ok(await page.locator(selector).first().evaluate(el=>el.getBoundingClientRect().height>=44),'mobile filter target must be at least 44px');}
    const countColumns=()=>page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
    if(width>620&&width<1200){
     assert.ok(await toggle.isVisible());
-    for(const n of [3,4,2,3]){await toggle.click();assert.equal(await countColumns(),n);assert.equal(await titleSize(),n===4?'12px':'14px','tablet density typography unchanged');await assertSquare();assert.equal(await page.locator('article').count(),26);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
+    for(const n of (columns===4?[2,3,4,2,3]:[4,2,3])){await toggle.click();assert.equal(await countColumns(),n);assert.equal(await titleSize(),n===4?'12px':'14px','tablet density typography unchanged');await assertSquare();assert.equal(await page.locator('article').count(),26);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
     assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-tablet-columns-v1')),'3');
    }else{assert.equal(await toggle.isVisible(),false);if(width<=620){assert.equal(await countColumns(),2,'all phone widths keep two product columns');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.ok(await page.locator('.product-grid article').first().evaluate(el=>el.scrollWidth<=el.clientWidth+1),'compact phone card must not overflow');}}
    assert.equal(await page.locator('article').count(),26);

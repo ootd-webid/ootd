@@ -141,7 +141,18 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
     window.addEventListener('popstate',clear);
     return()=>{window.removeEventListener('ootd-ranked-search',update);window.removeEventListener('popstate',clear);};
   },[]);
-  const [tabletColumns,setTabletColumns]=useState<TabletColumns>(()=>{try{return readTabletColumns(localStorage.getItem(tabletColumnsKey));}catch{return 2;}});
+  const [tabletColumns,setTabletColumns]=useState<TabletColumns>(2);
+  useLayoutEffect(()=>{
+    const wide=window.matchMedia('(min-width:900px)');
+    const sync=()=>{
+      let saved:string|null=null;
+      try{saved=localStorage.getItem(tabletColumnsKey);}catch{}
+      setTabletColumns(saved?readTabletColumns(saved):wide.matches?4:3);
+    };
+    sync();
+    wide.addEventListener('change',sync);
+    return ()=>wide.removeEventListener('change',sync);
+  },[]);
   function cycleGrid(){const next=nextTabletColumns(tabletColumns);setTabletColumns(next);try{localStorage.setItem(tabletColumnsKey,String(next));}catch{}}
 
   useEffect(()=>{const sync=(event:Event)=>{const value=(event as CustomEvent).detail;if(typeof value==='string')setQuery(value.slice(0,catalogQueryLimit));};window.addEventListener('ootd-header-search',sync);return()=>window.removeEventListener('ootd-header-search',sync);},[]);
