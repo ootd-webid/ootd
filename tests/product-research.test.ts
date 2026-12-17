@@ -1,3 +1,4 @@
+import {mergeVariants,measurements} from '../lib/research-tools.ts';
 import {catalogSizes} from '../lib/catalog-sizes.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -64,4 +65,18 @@ test('catalog size labels are quoted and never inferred from dimensions',()=>{
 test('include the leading seller label alongside trailing charts',()=>{
  const images=[0,1,2,3].map(position=>({id:String(position),position,url:'p/'+position+'-1080.webp',alt:''}));
  assert.deepEqual(selectOriginals('p',images,images.map(p=>'p/'+p.id+'-photo-master')),['p/0-1080.webp','p/3-1080.webp','p/2-1080.webp']);
+});
+test('retain all 55 existing colors and deduplicate incoming labels',()=>{
+ const old=Array.from({length:55},(_,i)=>'Color '+i);
+ assert.deepEqual(mergeVariants(old,['COLOR 1','Black','black','A,B']),[...old,'Black']);
+});
+test('measurements require explicit units and ignore estimates',()=>{
+ assert.deepEqual(measurements('Lingkar Dada (LD) 110 cm | Panjang Baju 130 cm | Lebar Bahu ± 42 cm | Panjang rok 90').map(r=>r.cm),[110,130]);
+});
+test('next batch is disjoint and old copy cannot be replaced by a bare heading',()=>{
+ const images=[0,1,2,3,4,5].map(position=>({id:String(position),position,url:'p/'+position+'-1080.webp',alt:''}));
+ const masters=images.map(p=>'p/'+p.id+'-photo-master');
+ assert.equal(new Set([...selectOriginals('p',images,masters),...selectOriginals('p',images,masters,1)]).size,6);
+ const facts=parseURLFacts(response({same_product:true,title:name,facts:[title,{kind:'shop',value:'AFADA HIJAB OFFICIAL',quote:'AFADA HIJAB OFFICIAL'}]}),url,name);
+ assert.equal(researchResult(facts,'Bahan rayon. Panjang baju 125 cm.',url,'retrieved','not_requested').description,null);
 });

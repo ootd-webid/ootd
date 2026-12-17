@@ -14,7 +14,7 @@ export function sanitizeStylist(input:unknown):StylistPrefs{
  const v=input&&typeof input==='object'?input as Record<string,unknown>:{};
  const str=(k:string,max=80)=>typeof v[k]==='string'?(v[k] as string).slice(0,max):'';
  const occasion=str('occasion'),style=str('style'),audience=str('audience');
- return {...emptyStylist,occasion:occasions.some(o=>o===occasion)?occasion:'',style:styles.some(s=>s===style)?style:'',audience:['women','men','kids','unisex'].includes(audience)?audience:'',category:str('category'),budget:str('budget',9),color:str('color')};
+ return {...emptyStylist,occasion:occasions.some(o=>o===occasion)?occasion:'',style:styles.some(s=>s===style)?style:'',audience:['women','men','kids','unisex'].includes(audience)?audience:'',category:str('category'),budget:str('budget',9),color:str('color'),...(str('size')?{size:str('size')}:{})};
 }
 export function readStylist():StylistPrefs{try{return sanitizeStylist(JSON.parse(localStorage.getItem(stylistPreferenceKey)??'null'));}catch{return {...emptyStylist};}}
 export function storeStylist(p:StylistPrefs|null){try{if(p===null)localStorage.removeItem(stylistPreferenceKey);else localStorage.setItem(stylistPreferenceKey,JSON.stringify(sanitizeStylist(p)));return true;}catch{return false;}}
