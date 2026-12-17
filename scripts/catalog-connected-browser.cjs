@@ -288,6 +288,7 @@ async function verifyFirstPaint(browser){
  assert.ok(await page.locator('.catalog.wrap').evaluate(el=>el.getBoundingClientRect().width>=innerWidth-2));
  await page.setViewportSize({width:768,height:1180});
  const gridSwitch=page.locator('.catalog-grid-toggle'),gridColumns=()=>page.locator('.product-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+ await page.waitForFunction(()=>document.querySelector('.catalog-editorial')?.dataset.tabletColumns==='3');
  assert.equal(await gridColumns(),3);await gridSwitch.click();assert.equal(await gridColumns(),4);await gridSwitch.click();assert.equal(await gridColumns(),2);await gridSwitch.click();assert.equal(await gridColumns(),3);await gridSwitch.click();assert.equal(await gridColumns(),4);
  await page.reload();await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();assert.equal(await gridColumns(),4);
  await page.setViewportSize({width:390,height:900});assert.equal(await gridSwitch.isVisible(),false);assert.equal(await gridColumns(),2);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
