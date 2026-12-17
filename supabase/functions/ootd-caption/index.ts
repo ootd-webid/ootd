@@ -155,7 +155,7 @@ async function productResearch(args:{automatic?:boolean;name:string;note:string;
  const day=new Date().toISOString().slice(0,10);
  const hex=(b:ArrayBuffer)=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
  const hashes=await Promise.all(photos.map(async p=>({path:p.path,hash:hex(await crypto.subtle.digest('SHA-256',p.bytes))})));
- const fingerprint=await digest(JSON.stringify({engine:'research-v3',day,scope,name,note,link,hashes,automatic:!!args.automatic}));
+ const fingerprint=await digest(JSON.stringify({engine:'research-v4',day,scope,name,note,link,hashes,automatic:!!args.automatic}));
  const blockedKey=await digest('ootd:research:quota:'+day);
  const cache=await admin.from('ootd_visual_cache').select('state,result').eq('fingerprint',fingerprint).maybeSingle();
  if(cache.error)throw Error('Cache riset belum tersedia.');
@@ -235,6 +235,8 @@ async function productResearch(args:{automatic?:boolean;name:string;note:string;
     parts.push({text:'Foto '+(i+1)},{inlineData:{mimeType:'image/webp',data:btoa(binary)}});
    }
    const result=await call(photoFactPayload(parts)),ocr=parsePhotoFacts(result.data,photos.length);
+   const candidate=(result.data as {candidates?:{finishReason?:string}[]}|undefined)?.candidates?.[0];
+   console.info('ootd-caption: OCR images='+photos.length+' finish='+String(candidate?.finishReason??result.status).slice(0,30)+' verified='+ocr.length);
    facts.push(...ocr);photoStatus=ocr.length?'retrieved':result.status==='retrieved'?'unavailable':result.status;
   }
   const result=researchResult(facts,note,canonical,linkStatus,photoStatus);

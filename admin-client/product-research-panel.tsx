@@ -1,3 +1,4 @@
+import {catalogSizes} from '../lib/catalog-sizes';
 import {useRef,useState} from 'react';
 import {researchProduct,type ResearchFact,type ResearchResult} from './auto-category';
 const labels:Record<ResearchFact['kind'],string>={title:'Nama',brand:'Merek',shop:'Toko',category:'Kategori',material:'Bahan',texture:'Tekstur',pattern:'Motif',design:'Desain',size:'Ukuran',measurement:'Panduan ukuran',color:'Warna',price:'Harga',package:'Kelengkapan',care:'Perawatan'};
@@ -28,7 +29,8 @@ export function ProductResearchPanel({fields,photos,productId,disabled,busyChang
   catch(e){setError(e instanceof Error?e.message:'Riset gagal. Data tidak berubah.');}
   finally{lock.current=false;setBusy(false);busyChanged(false);}
  }
- const result=proposal?.result;
+ const evidence=proposal&&!proposal.result.sizes.length&&!fields.sizes.trim()&&!stale?catalogSizes(fields.note):[];
+ const result=proposal&&evidence.length?{...proposal.result,sizes:evidence.map(e=>e.value)}:proposal?.result;
  const options:{id:keyof Fields;label:string;value:string|number|null;shown:string}[]=result?[
   {id:'name',label:'Nama produk',value:result.title===fields.name?null:result.title,shown:result.title??''},
   {id:'note',label:'Deskripsi produk',value:result.description,shown:result.description??''},
@@ -55,6 +57,7 @@ export function ProductResearchPanel({fields,photos,productId,disabled,busyChang
  {result.description&&fields.note.trim()&&!result.description.startsWith(fields.note.trim())&&<strong>Draf ringkas akan mengganti deskripsi lama jika dipilih. Periksa detail yang ingin dipertahankan.</strong>}
  {result.canonical_url&&<a href={result.canonical_url} target="_blank" rel="noreferrer">Buka halaman produk untuk mencocokkan ↗</a>}
  <small>Periksa bukti sebelum menerapkan. Kutipan Gemini/OCR mungkin salah baca; varian dan harga bukan jaminan stok. Data yang tidak ditemukan tidak akan diisi.</small>
+ {evidence.length>0&&<details open><summary>Ukuran dari deskripsi katalog · periksa sebelum menerapkan</summary>{evidence.map(e=><p key={e.value}><strong>{e.value}</strong> · “{e.quote}”</p>)}</details>}
  <ResearchEvidence facts={result.facts} photos={proposal.photos}/>
  {!result.facts.length&&<p>Tidak ada fakta baru yang dapat dibuktikan. Data lama dipertahankan.</p>}
  {options.map(o=>o.value!==null?<label className="market-review-row" key={o.id}><input type="checkbox" checked={chosen.includes(o.id)} disabled={disabled||busy||stale} onChange={e=>setChosen(old=>e.target.checked?[...old,o.id]:old.filter(v=>v!==o.id))}/><span><strong>{o.label}</strong><small>{o.shown}</small></span></label>:<small key={o.id}>{o.label}: tidak ada usulan baru.</small>)}
