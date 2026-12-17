@@ -1,4 +1,5 @@
 'use client';
+import {measurements} from '../lib/research-tools';
 import {useRef,useState,useMemo,lazy,Suspense} from 'react';
 const OutfitPanel=lazy(()=>import('./outfit-panel'));
 const PhotoMatchPanel=lazy(()=>import('./photo-match-panel'));
@@ -16,6 +17,7 @@ const unknown='Belum tersedia';
 const price=(p:Product)=>Number.isSafeInteger(p.price)&&p.price>0?currency(p.price):unknown;
 export default function StylistPanel({products,categories,saved,initialId='',mode='stylist'}:{products:Product[];categories:Category[];saved:string[];initialId?:string;mode?:'stylist'|'compare'|'photo'|'outfit'}){
  const [tab,setTab]=useState<'stylist'|'compare'|'outfit'|'photo'>(mode),[prefs,setPrefs]=useState<StylistPrefs>(readStylist),[submitted,setSubmitted]=useState<StylistPrefs|null>(null),[ids,setIds]=useState<string[]>(initialId?[initialId]:[]),[notice,setNotice]=useState('');
+ const availableSizes=useMemo(()=>[...new Set(products.filter(p=>p.status==='active').flatMap(p=>p.sizes??[]))].sort((a,b)=>a.localeCompare(b,'id',{numeric:true})),[products]);
  const colors=useMemo(()=>[...new Set(products.filter(p=>p.status==='active').flatMap(p=>p.colors??[]))].sort((a,b)=>a.localeCompare(b,'id')), [products]);
  const update=(patch:Partial<StylistPrefs>)=>{setPrefs(p=>({...p,...patch}));setSubmitted(null);setNotice('');};
  const results=useMemo(()=>submitted?stylistMatches(products,submitted,saved):null,[products,submitted,saved]);
@@ -27,7 +29,7 @@ export default function StylistPanel({products,categories,saved,initialId='',mod
  const viewing=showResult&&compared.length>=2;
  const gap=comparisonGap(compared);
  const features=compared.map(p=>[
-  ['Ukuran',p.sizes??[]],['Warna',p.colors??[]],['Acara',knownOccasions(p)],['Stok',p.status==='soldout'?['Habis']:['Tersedia']]
+  ['Ukuran',p.sizes??[]],['Detail ukuran',measurements(p.note??'').map(r=>r.quote)],['Warna',p.colors??[]],['Acara',knownOccasions(p)],['Stok',p.status==='soldout'?['Habis']:['Tersedia']]
  ] as [string,string[]][]);
  const cheaper=current?cheaperAlternatives(current,products):[];
  const add=(id:string)=>{if(!id)return;if(!ids.includes(id)&&ids.length>=3){setNotice('Maksimal tiga produk. Hapus satu pilihan terlebih dahulu.');return;}setIds(old=>toggleComparison(old,id));setNotice('');};
@@ -42,6 +44,7 @@ export default function StylistPanel({products,categories,saved,initialId='',mod
  {stage===2&&<><div className="stylist-form"><label>Anggaran maksimal (Rp)<input inputMode="numeric" maxLength={9} pattern="[0-9]*" value={prefs.budget} placeholder="150000" onChange={e=>update({budget:e.target.value})}/></label>
  </div><details><summary>Filter tambahan</summary><div className="stylist-form"><label>Segmen<select value={prefs.audience} onChange={e=>update({audience:e.target.value})}><option value="">Semua</option><option value="women">Wanita</option><option value="men">Pria</option><option value="kids">Anak</option><option value="unisex">Unisex</option></select></label>
  <label>Kategori<select value={prefs.category} onChange={e=>update({category:e.target.value})}><option value="">Semua kategori</option>{categories.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
+ <label>Ukuran<select value={prefs.size??''} onChange={e=>update({size:e.target.value})}><option value="">Semua ukuran</option>{availableSizes.map(size=><option key={size}>{size}</option>)}</select></label>
  <label>Warna<select value={prefs.color} onChange={e=>update({color:e.target.value})}><option value="">Semua warna</option>{colors.map(c=><option key={c}>{c}</option>)}</select></label>
  </div></details></>}
  <div className="step-nav">{stage>0&&<button type="button" className="chip" onClick={()=>setStage(stage-1)}>Kembali</button>}

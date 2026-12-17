@@ -1,3 +1,4 @@
+import {mergeVariants} from '../lib/research-tools';
 import {useEffect,useState} from 'react';
 import {inspectMarket,type MarketData,type ResearchFact} from './auto-category';
 import {ResearchEvidence} from './product-research-panel';
@@ -16,9 +17,10 @@ export function MarketReview({product,initial,done}:{product:Product;initial?:Ma
  const v:Record<string,unknown>={};
  if(fields.includes('title')&&data.title)v.name=data.title;
  if(fields.includes('price')&&data.price!==null){v.price=data.price;v.price_checked_at=new Date().toISOString();}
- if(fields.includes('sizes')&&data.sizes.length)v.sizes=data.sizes;
- if(fields.includes('colors')&&data.colors.length)v.colors=data.colors;
+ if(fields.includes('sizes')&&data.sizes.length)v.sizes=mergeVariants(product.sizes,data.sizes);
+ if(fields.includes('colors')&&data.colors.length)v.colors=mergeVariants(product.colors,data.colors);
  if(fields.includes('description')&&data.description)v.note=cleanDescription(data.description);
+ if([v.sizes,v.colors].some(items=>Array.isArray(items)&&items.join(', ').length>500))throw Error('Varian melebihi 500 karakter. Tinjau di editor produk terlebih dahulu.');
  if(!Object.keys(v).length)return;
  const sb=await requireAdmin();const q=sb.from('products').update(v).eq('id',product.id).eq('affiliate_url',product.affiliate_url).is('deleted_at',null).eq('updated_at',requireVersion(product.updated_at));
  const r=await q.select('updated_at').single();if(r.error)throw Error('Produk berubah atau gagal disimpan. Tutup dan periksa kembali.');done({...v,updated_at:r.data.updated_at});
