@@ -33,7 +33,7 @@ test('related products respect segment, catalogue availability and curated pairi
 test('full-screen photo navigation wraps and excludes video positions',()=>{assert.equal(stepPhotoIndex(0,3,-1),2);assert.equal(stepPhotoIndex(2,3,1),0);assert.equal(stepPhotoIndex(1,3,1),2);assert.equal(stepPhotoIndex(1,3,-1),0);assert.equal(stepPhotoIndex(0,1,1),0);assert.equal(stepPhotoIndex(0,0,-1),0);});
 
 import {catalogImageSizes} from '../lib/catalog-image-sizes';
-test('catalog image sizes follow phone, tablet preference and desktop breakpoints',()=>{assert.ok(catalogImageSizes().startsWith('(max-width: 359px) calc(50vw - 15px), (max-width: 620px) calc(50vw - 19px)'));assert.match(catalogImageSizes(4),/1199px\) 25vw/);assert.match(catalogImageSizes(3),/1366px\) and \(pointer: coarse\) 33\.34vw/);assert.match(catalogImageSizes(),/1440px\) 16\.67vw, 20vw$/);});
+test('catalog image sizes follow phone, tablet preference and desktop breakpoints',()=>{assert.ok(catalogImageSizes().startsWith('(max-width: 359px) calc(50vw - 15px), (max-width: 620px) calc(50vw - 19px)'));assert.match(catalogImageSizes(4),/1199px\) 25vw/);assert.match(catalogImageSizes(3),/1366px\) and \(pointer: coarse\) 33\.34vw/);assert.match(catalogImageSizes(),/1536px\) 16\.67vw, 20vw$/);});
 
 test('related products use known color overlap without overriding audience or image availability',()=>{
  const p=(id:string,patch:Partial<Product>={}):Product=>({id,slug:id,status:'active',category_id:'c',audience:'women',colors:[],created_at:'2026-12-01',product_images:[],...patch} as Product);
