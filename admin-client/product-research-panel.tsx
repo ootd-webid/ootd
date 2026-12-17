@@ -12,16 +12,19 @@ export function ProductResearchPanel({fields,photos,productId,disabled,busyChang
  const [selected,setSelected]=useState<string[]>([]),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  const [proposal,setProposal]=useState<{result:ResearchResult;before:string;photos:Photo[]}|null>(null),[chosen,setChosen]=useState<string[]>([]);
  const lock=useRef(false);
- const allowed=photos.filter(p=>p.src&&p.url===productId+'/'+p.id+'-1080.webp');
+ const [automatic,setAutomatic]=useState(true);
+ const allowed=photos.filter(p=>p.src&&!/\b(?:look\s*book|ai|generated|generatif)\b/i.test(p.alt??'')&&p.url===productId+'/'+p.id+'-1080.webp');
  const selection=selected.filter(v=>allowed.some(p=>p.url===v));
- const stamp=JSON.stringify({fields,selection,confirmed});
+ const stamp=JSON.stringify({fields,selection,confirmed,automatic,productId});
  const stale=!!proposal&&proposal.before!==stamp;
  const link=(()=>{try{const u=new URL(fields.link);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['shopee.co.id','s.shopee.co.id','shope.ee'].includes(u.hostname)?fields.link:'';}catch{return '';}})();
  async function start(){
   if(lock.current||disabled||!fields.name.trim()||(!link&&!selection.length)||selection.length&&!confirmed)return;
   lock.current=true;setBusy(true);busyChanged(true);setMessage('');setError('');setProposal(null);setChosen([]);
   const before=stamp,submitted=selection.map(path=>allowed.find(p=>p.url===path)!);
-  try{const result=await researchProduct({name:fields.name,note:fields.note,link,productId,assets:selection,confirmed});setProposal({result,before,photos:submitted});}
+  try{const result=await researchProduct({name:fields.name,note:fields.note,link,productId,assets:selection,confirmed,automatic:automatic&&!!productId&&!!link&&!selection.length});
+   const sources=result.photo_paths?.map(path=>allowed.find(p=>p.url===path));
+   setProposal({result,before,photos:sources?.length?sources.map(p=>p??{id:'',url:'',src:'',alt:''}):submitted});}
   catch(e){setError(e instanceof Error?e.message:'Riset gagal. Data tidak berubah.');}
   finally{lock.current=false;setBusy(false);busyChanged(false);}
  }
@@ -35,6 +38,7 @@ export function ProductResearchPanel({fields,photos,productId,disabled,busyChang
  ]:[];
  return <section className="studio-wide" aria-label="Riset produk">
  <div className="chips"><button type="button" className="btn alt" disabled={disabled||busy||!fields.name.trim()||(!link&&!selection.length)||!!selection.length&&!confirmed} onClick={()=>void start()}>{busy?'Meriset…':'Riset Produk'}</button></div>
+ {productId&&link&&!selection.length&&<label><input type="checkbox" checked={automatic} disabled={busy||disabled} onChange={e=>setAutomatic(e.target.checked)}/> Jika detail belum lengkap, kirim hingga 3 foto berarsip asli ke Gemini untuk membaca spesifikasi. Foto berlabel Lookbook dilewati.</label>}
  {allowed.length>0&&<details className="studio-advanced"><summary>Riset dari foto asli penjual ({selection.length}/3)</summary><small>Pilih foto tabel ukuran atau spesifikasi dari penjual. Jangan pilih Lookbook hasil generasi. Foto terpilih dikirim ke Gemini untuk membaca tulisan.</small>
  <div className="chips" style={{maxHeight:240,overflowY:'auto',alignItems:'start'}}>{allowed.map((p,i)=><label key={p.id} style={{display:'inline-flex',flexDirection:'column',width:82,alignItems:'center',gap:4}}><img src={p.src} alt={'Foto '+(i+1)} width={72} height={72} loading="lazy" style={{objectFit:'contain'}}/><span><input type="checkbox" checked={selection.includes(p.url)} disabled={busy||disabled||selection.length>=3&&!selection.includes(p.url)} onChange={e=>{setSelected(old=>e.target.checked?[...old.filter(v=>allowed.some(p=>p.url===v)),p.url]:old.filter(v=>v!==p.url));setConfirmed(false);}}/> Foto {i+1}</span></label>)}</div>
  {selection.length>0&&<label><span><input type="checkbox" checked={confirmed} disabled={busy||disabled} onChange={e=>setConfirmed(e.target.checked)}/> Saya memastikan seluruh foto pilihan berasal dari penjual, bukan Lookbook.</span></label>}</details>}
@@ -42,6 +46,12 @@ export function ProductResearchPanel({fields,photos,productId,disabled,busyChang
  {busy&&<p role="status">Mengidentifikasi halaman dan membaca sumber yang dipilih…</p>}{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
  {result&&proposal&&<section className="market-review" aria-label="Hasil riset produk">
  <p role="status">Tautan: {statuses[result.link_status]} · Foto: {statuses[result.photo_status]}{result.cached?' · Hasil tersimpan':''}</p>
+ {result.photo_paths?.length? <small>Foto yang diperiksa · {proposal.photos.map((p,i)=>p.src?<a key={p.id} href={p.src} target="_blank" rel="noreferrer">Foto {i+1} ↗ </a>:null)}</small>:null}
+ {result.photo_status==='not_requested'&&automatic&&productId&&link&&!selection.length&&(!result.sizes.length||!result.colors.length||!result.facts.some(f=>f.kind==='material'))&&<small>Tidak ada foto yang dapat dipilih otomatis. Pilih foto asli penjual secara manual.</small>}
+ {result.photo_status==='unavailable'&&<small>Belum ada teks foto yang bisa diverifikasi. Pilih foto tabel ukuran atau spesifikasi yang lebih jelas.</small>}
+ {(result.photo_status==='quota'||result.link_status==='quota')&&<small>Riset dihentikan karena kuota. Data lama tetap tersimpan.</small>}
+ <div className="chips">{[['Bahan',result.facts.some(f=>f.kind==='material')],['Ukuran',!!result.sizes.length],['Tabel ukuran',result.facts.some(f=>f.kind==='measurement')],['Warna',!!result.colors.length],['Deskripsi',!!result.description]].map(([label,ok])=><span key={String(label)}>{label} · {ok?'Ada':'Belum ditemukan'}</span>)}</div>
+ {result.description&&fields.note.trim()&&!result.description.startsWith(fields.note.trim())&&<strong>Draf ringkas akan mengganti deskripsi lama jika dipilih. Periksa detail yang ingin dipertahankan.</strong>}
  {result.canonical_url&&<a href={result.canonical_url} target="_blank" rel="noreferrer">Buka halaman produk untuk mencocokkan ↗</a>}
  <small>Periksa bukti sebelum menerapkan. Kutipan Gemini/OCR mungkin salah baca; varian dan harga bukan jaminan stok. Data yang tidak ditemukan tidak akan diisi.</small>
  <ResearchEvidence facts={result.facts} photos={proposal.photos}/>
