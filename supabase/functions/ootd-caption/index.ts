@@ -216,7 +216,7 @@ async function productResearch(args:{background?:boolean;automatic?:boolean;name
    if(hit.data?.result?.facts?.length){
     canonical=hit.data.result.url;facts.push(...hit.data.result.facts);linkStatus='retrieved';
    }else if(hit.data?.result?.retry_web_after>Date.now()){
-    canonical=hit.data.result.url;linkStatus='unavailable';temporaryFailure=true;
+    canonical=hit.data?.result?.url??null;linkStatus='unavailable';temporaryFailure=true;
    }else{
    canonical=canonicalShopeeURL(await resolveShopeeDescriptionLink(link,fetch));
    if(canonical){
