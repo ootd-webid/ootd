@@ -1,3 +1,4 @@
+import {storyImage} from './journal-story-image.ts';
 import {prepareInstagramStory} from './story-adapter.ts';
 import {journalCaption} from './journal-caption.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
@@ -735,7 +736,6 @@ async function publishJournal(ticket:string){
    const api=transport(GRAPH,checked.credentials.token);
    if(channel==='instagram_story'){
     if(!['instagram_basic','instagram_content_publish'].every(scope=>checked.scopes.includes(scope)))throw Error('missing_scope');
-    const {storyImage}=await import('./journal-story-image.ts');
     const image=storyImage(a.title,a.excerpt);
     const bucket=db.storage.from('ootd-story-media');
     const path='journal/'+article_id+'/'+crypto.randomUUID()+'.jpg';
