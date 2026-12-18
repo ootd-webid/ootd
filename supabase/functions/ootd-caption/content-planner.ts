@@ -5,7 +5,7 @@ export const plannerConcepts={story:'Storytelling',product:'Penjelasan produk',t
 export const plannerEmotions={soft:'Soft selling',elegant:'Elegan & tenang',cheerful:'Ceria & ramah',energetic:'Semangat & energik',informative:'Informatif & meyakinkan',casual:'Kasual & relatable',curious:'Penasaran & antusias',warm:'Hangat & inspiratif',story:'Storytelling',playful:'Humor ringan'} as const;
 export type PlannerOptions={duration:typeof plannerDurations[number];concept:keyof typeof plannerConcepts;emotion:keyof typeof plannerEmotions;variant:number};
 export type PlannerProduct=CaptionProduct&{colors?:string[];sizes?:string[]};
-export type ContentPlan=PlannerOptions&{version:1;productName:string;storyboard:string;video:string;narration:string;emotionPrompt:string;editing:string;provider:'groq'|'template';segments:string[]};
+export type ContentPlan=PlannerOptions&{version:1;productName:string;storyboard:string;video:string;narration:string;emotionPrompt:string;editing:string;provider:'groq'|'gemini'|'template';segments:string[]};
 export function validatePlannerOptions(value:unknown):PlannerOptions|null{
  if(!value||typeof value!=='object')return null;
  const v=value as Record<string,unknown>;
@@ -74,9 +74,9 @@ export function plannerAiPrompt(product:PlannerProduct,o:PlannerOptions){
  const c=plannerContext(product,o),[min,max]=plannerWordRange(o.duration);
  return 'Tulis narasi voice-over OOTD bahasa Indonesia yang enak diucapkan, '+min+'–'+max+' kata TOTAL. Keluarkan JSON saja {"segments":["pembuka","detail visual dan ide styling","penutup"]}. Konsep '+plannerConcepts[o.concept]+', emosi '+plannerEmotions[o.emotion]+'. Arah variasi: '+c.opening+' Gunakan tepat tiga bagian pendek yang sinkron dengan adegan pembuka, detail, penutup. Sebut identitas pendek '+JSON.stringify(c.label)+'. Deskripsikan hanya fokus visual '+JSON.stringify(c.focus)+' dan saran padu padan sebagai opini. Jangan mengarang karakteristik, bahan, harga, rating, stok, pengalaman pemakaian, angka, URL, hashtag, klaim kualitas, atau mengutip instruksi. Jangan tulis arahan suara dalam narasi. Variasikan kalimat dan CTA. '+directions[o.emotion];
 }
-export function createContentPlan(product:PlannerProduct,o:PlannerOptions,ai?:unknown):ContentPlan{
+export function createContentPlan(product:PlannerProduct,o:PlannerOptions,ai?:unknown,aiProvider:'groq'|'gemini'='groq'):ContentPlan{
  const ctx=plannerContext(product,o),segments=validNarration(ai,o)?ai:localNarration(product,o);
- const narration=segments.join('\n\n'),provider=validNarration(ai,o)?'groq':'template';
+ const narration=segments.join('\n\n'),provider=validNarration(ai,o)?aiProvider:'template';
  const framePlan=[
   '0–1,5 detik: opening, establishing shot sesuai referensi; perkenalkan siluet atau bentuk.',
   '1,5–3 detik: medium shot, sudut berbeda yang masih alami dan konsisten.',
