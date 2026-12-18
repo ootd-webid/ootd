@@ -343,9 +343,9 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   if(url.pathname==='/functions/v1/ootd-cover'){
    const b=req.postDataJSON();coverRequests.push(b.action);
    assert.ok(['cover_status','free_status','free_sources','free_preview'].includes(b.action),'Navigation and review must not generate, configure, or publish covers');
-   if(b.action==='free_status')return reply(200,{jobs:[{id:'fixture-free-review',product_id:item.id,source_id:'fixture-source',state:'review',error_code:null,created_at:'2026-12-01T08:00:00Z',reviewable:true,hash:'a'.repeat(64)}]});
+   if(b.action==='free_status')return reply(200,{jobs:[{id:'fixture-free-review',product_id:item.id,source_id:'fixture-source',mode:'cloudflare',stale:true,state:'review',error_code:null,created_at:'2026-12-01T08:00:00Z',reviewable:false,hash:'a'.repeat(64)}]});
    if(b.action==='free_sources'){assert.equal(b.product_id,item.id);return reply(200,{sources:[{id:'fixture-source',position:0,url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSzkAAAAASUVORK5CYII='}]});}
-   if(b.action==='free_preview'){assert.equal(b.product_id,item.id);assert.equal(b.job_id,'fixture-free-review');const url='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSzkAAAAASUVORK5CYII=';return reply(200,{source:url,result:url,hash:'a'.repeat(64)});}
+   if(b.action==='free_preview'){assert.equal(b.product_id,item.id);assert.equal(b.job_id,'fixture-free-review');const url='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSzkAAAAASUVORK5CYII=';return reply(200,{source:url,result:url,reviewedVersion:'2026-12-02T08:00:00Z',hash:'a'.repeat(64)});}
    return reply(200,{settings:{enabled:false,style:'soft_luxury',updated_at:'2026-12-01T00:00:00Z'},covered:[item.id],jobs:Array.from({length:6},(_,i)=>({id:'fixture-cover-'+i,product_id:item.id,state:'published',purpose:i%2?'social_thumbnail_feed':'catalog_cover',model:'fixture-model',fidelity:'pass',usage:{total_tokens:200},verification_usage:{total_tokens:100},automatic:false,created_at:'2026-12-01T08:00:00Z',updated_at:'2026-12-01T08:00:00Z',products:{name:item.name},current:i===0}))});
   }
   if(url.pathname==='/functions/v1/ootd-social'){
@@ -755,7 +755,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.ok(await review.getByRole('button',{name:'Buat preview',exact:true}).isEnabled());
  await review.getByRole('button',{name:'Bandingkan foto',exact:true}).click();
  await review.getByRole('img',{name:'Preview Lookbook',exact:true}).waitFor();
- const approve=review.getByRole('button',{name:'Setujui & terbitkan',exact:true});
+ const approve=review.getByRole('button',{name:'Setujui & jadikan foto utama',exact:true});
  assert.ok(await approve.isDisabled(),'explicit visual acceptance required');
  await review.getByRole('checkbox').check();assert.ok(await approve.isEnabled());
  await review.getByRole('checkbox').uncheck();assert.ok(await approve.isDisabled());

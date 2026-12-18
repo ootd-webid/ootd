@@ -56,7 +56,19 @@ async function storeApproved(target:ReturnType<typeof db.storage.from>,path:stri
  // Idempotent retry is allowed only when the object is byte-identical.
  const check=await target.download(path);if(check.error||!check.data||await sha256(new Uint8Array(await check.data.arrayBuffer()))!==await sha256(bytes))throw Error(result.error?'publish_upload':'publish_readback');
 }
-async function publishFree(j:NonNullable<Awaited<ReturnType<typeof freeJob>>>,reviewer:string|null,expectedHash:string){
+// A product edit may change the timestamp while the actual source stays identical.
+async function reviewVersion(j:NonNullable<Awaited<ReturnType<typeof freeJob>>>){
+ if(j.state!=='review'||j.metrics?.mode!=='cloudflare'||j.metrics?.pipeline!=='review-v2')return null;
+ const path=j.product_id+'/'+j.source_id+'-1080.webp';
+ const [product,photo]=await Promise.all([
+  db.from('products').select('updated_at').eq('id',j.product_id).eq('status','active').is('deleted_at',null).maybeSingle(),
+  db.from('product_images').select('id,alt').eq('product_id',j.product_id).eq('id',j.source_id).eq('position',0).eq('url',path).maybeSingle()
+ ]);
+ if(product.error||photo.error||!product.data||!photo.data||/^(Visual AI:|Lookbook:)/.test(photo.data.alt??''))return null;
+ if(await sha256(await download(path))!==j.metrics.source_sha256)return null;
+ return product.data.updated_at as string;
+}
+async function publishFree(j:NonNullable<Awaited<ReturnType<typeof freeJob>>>,reviewer:string|null,expectedHash:string,reviewedVersion?:string){
  const m=j.metrics,prefix=j.product_id+'/'+j.id;
  if(m?.mode==='preserve'&&(m.calls!==0||m.estimated_neurons!==0))return 'invalid_pipeline';
  if(m?.pipeline!=='review-v2'||m.detail_sha256!==expectedHash||!['review','approved'].includes(j.state))return 'not_approved';
@@ -67,6 +79,15 @@ async function publishFree(j:NonNullable<Awaited<ReturnType<typeof freeJob>>>,re
  const [full,thumb,master]=await Promise.all([verifiedPreview(m.detail_path,m.detail_sha256),verifiedPreview(m.thumbnail_path,m.thumbnail_sha256),verifiedPreview(m.master_path,m.master_sha256)]);
  const [f,t]=await Promise.all([Image.decode(full),Image.decode(thumb)]);
  if(f.width!==1080||f.height!==1080||t.width!==360||t.height!==360||!webp(full)||!webp(thumb))return 'invalid_dimensions';
+ if(reviewer&&reviewedVersion){
+  if(await reviewVersion(j)!==reviewedVersion)return 'stale';
+  if(reviewedVersion!==j.product_version){
+   const refreshed=await db.from('ootd_free_lookbook_jobs').update({product_version:reviewedVersion})
+    .eq('id',j.id).eq('state','review').eq('product_version',j.product_version).eq('source_id',j.source_id)
+    .eq('metrics->>detail_sha256',expectedHash).select('id').maybeSingle();
+   if(refreshed.error||!refreshed.data)return 'stale';
+  }
+ }
  const approved=await db.rpc('ootd_free_lookbook_preflight',{target_job:j.id,reviewer,expected_hash:expectedHash,source_object:version.data.id,source_version:version.data.updated_at});
  if(approved.error)throw Error('approval_preflight_failed');
  if(approved.data!=='approved')return String(approved.data??'not_approved');
@@ -129,7 +150,8 @@ Deno.serve(async(req)=>{
    if(!['review','approved','rejected','published'].includes(j.state)||!j.metrics?.detail_path)return respond(409,{error:'Pratinjau belum tersedia.'});
    const [source,detail]=await Promise.all([bucket.createSignedUrl(j.product_id+'/'+j.source_id+'-1080.webp',300),previewBucket.createSignedUrl(j.metrics.detail_path,300)]);
    if(source.error||detail.error)return respond(503,{error:'Pratinjau belum tersedia.'});
-   return respond(200,{source:source.data.signedUrl,result:detail.data.signedUrl,hash:j.metrics.detail_sha256??null});
+   const reviewedVersion=await reviewVersion(j);
+   return respond(200,{source:source.data.signedUrl,result:detail.data.signedUrl,hash:j.metrics.detail_sha256??null,reviewedVersion});
   }
   if(b.action==='free_reject'){
    const r=await db.from('ootd_free_lookbook_jobs').update({state:'rejected',reviewed_by:data.user.id,reviewed_at:new Date().toISOString(),error_code:'owner_rejected'}).eq('id',j.id).eq('state','review').select('id').maybeSingle();
@@ -137,7 +159,8 @@ Deno.serve(async(req)=>{
    return respond(200,await freeSnapshot());
   }
   if(b.checked!==true||typeof b.hash!=='string'||!/^([a-f0-9]{64})$/.test(b.hash))return respond(400,{error:'Periksa dan konfirmasi kesesuaian visual terlebih dahulu.'});
-  const result=await publishFree(j,data.user.id,b.hash);
+  const result=await publishFree(j,data.user.id,b.hash,typeof b.reviewedVersion==='string'?b.reviewedVersion:undefined);
+  if(result==='stale')return respond(409,{error:'Produk atau foto utama berubah. Segarkan dan bandingkan ulang foto.'});
   if(result!=='published')return respond(409,{error:'Foto belum dapat diterbitkan: '+result+'. Foto asli tetap tersedia.'});
   return respond(200,await freeSnapshot());
  }
