@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
-export type Platform='facebook'|'instagram'|'tiktok'|'shopee'|'comment';
-export const channels:[Platform,string][]=[['shopee','Shopee Video'],['comment','Komentar'],['facebook','Facebook'],['instagram','Instagram'],['tiktok','TikTok']];
-export type IconName='filter'|Platform|'threads'|'link'|'download'|'more'|'edit'|'image'|'status'|'archive'|'external'|'search'|'home'|'plus'|'layers'|'chart'|'settings'|'category'|'close'|'copy'|'refresh'|'hanger'|'menu'|'user'|'trash'|'pinterest';
+export type Platform='facebook'|'instagram'|'tiktok'|'shopee'|'comment'|'threads';
+export const channels:[Platform,string][]=[['shopee','Shopee Video'],['comment','Komentar'],['threads','Threads'],['tiktok','TikTok'],['facebook','Facebook'],['instagram','Instagram']];
+export type IconName='filter'|Platform|'link'|'download'|'more'|'edit'|'image'|'status'|'archive'|'external'|'search'|'home'|'plus'|'layers'|'chart'|'settings'|'category'|'close'|'copy'|'refresh'|'hanger'|'menu'|'user'|'trash'|'pinterest';
 export function Icon({name}:{name:IconName}){
  const paths:Partial<Record<IconName,ReactNode>>={
  filter:<path d="M4 6h16M7 12h10m-7 6h4"/>,
