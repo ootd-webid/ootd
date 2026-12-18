@@ -457,6 +457,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByText('Tersalin. Versi berikutnya siap.',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),threadsVideo);
  assert.notEqual(await field.inputValue(),threadsVideo);
+ await page.waitForFunction(()=>document.querySelector('#affiliate-content')?.getAttribute('data-caption-revision')==='1');
  assert.equal(captionCount,0);
  await page.getByRole('button',{name:'Facebook',exact:true}).click();
  const fb=await field.inputValue();
@@ -474,7 +475,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  const next=await field.inputValue();
  assert.ok(next!==initial&&next.length<=150,'successful copy rotates to an immediately ready version');
   assert.doesNotMatch(next,/afiliasi|affiliate/i);
- await page.waitForFunction(()=>document.querySelector('#affiliate-content')?.getAttribute('data-caption-revision')==='1');
+ await page.waitForFunction(()=>document.querySelector('#affiliate-content')?.getAttribute('data-caption-revision')==='2');
  await page.getByRole('button',{name:'Buat ulang caption',exact:true}).click();
  assert.notEqual(await field.inputValue(),next);
  assert.ok((await field.inputValue()).length<=150);
