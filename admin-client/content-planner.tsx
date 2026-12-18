@@ -1,59 +1,127 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {requireAdmin} from './auth';
-import {plannerDurations,plannerConcepts,plannerEmotions,wordCount,type ContentPlan,type PlannerOptions} from '../supabase/functions/ootd-caption/content-planner';
+import {createContentPlan,plannerDurations,plannerConcepts,plannerEmotions,wordCount,validatePlannerOptions,type ContentPlan,type PlannerOptions,type PlannerProduct} from '../supabase/functions/ootd-caption/content-planner';
+import {plannerVoices,type PlannerVoice} from '../supabase/functions/ootd-caption/planner-voice';
 import {Icon} from './studio-icons';
 import './content-planner.css';
 
-type Saved={id:string;created_at:string;plan:ContentPlan};
-export function ContentPlanner({product}:{product:{id:string;name:string}}){
- const [duration,setDuration]=useState<PlannerOptions['duration']>(15);
- const [concept,setConcept]=useState<PlannerOptions['concept']>('story');
- const [emotion,setEmotion]=useState<PlannerOptions['emotion']>('casual');
- const [history,setHistory]=useState<Saved[]>([]),[selected,setSelected]=useState<Saved|null>(null);
- const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[copied,setCopied]=useState('');
- function choose(item:Saved){setSelected(item);setDuration(item.plan.duration);setConcept(item.plan.concept);setEmotion(item.plan.emotion);setCopied('');}
- useEffect(()=>{let live=true;
-  void (async()=>{try{
-   const sb=await requireAdmin();
-   const result=await sb.from('ootd_video_content_plans').select('id,created_at,plan').eq('product_id',product.id).order('created_at',{ascending:false}).limit(30);
-   if(result.error)throw Error('Riwayat rencana belum dapat dibuka.');
-   if(live){const rows=(result.data??[]) as Saved[];setHistory(rows);if(rows[0])choose(rows[0]);}
-  }catch(e){if(live)setError(e instanceof Error?e.message:'Rencana tidak tersedia.');}
-  finally{if(live)setLoading(false);}})();
-  return()=>{live=false;};
- },[product.id]);
- async function generate(){
-  if(busy||loading)return;
-  setBusy(true);setError('');setCopied('');
-  try{
-   const sb=await requireAdmin();const {data}=await sb.auth.getSession();
-   if(!data.session)throw Error('Sesi berakhir. Masuk kembali ke Studio.');
-   const options:PlannerOptions={duration,concept,emotion,variant:((history[0]?.plan.variant??-1)+1)%1000001};
-   const response=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption',{method:'POST',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'content_planner',product_id:product.id,options}),signal:AbortSignal.timeout(45000)});
-   const result=await response.json();
-   if(!response.ok||!result.item?.plan)throw Error(result.error||'Rencana belum dapat dibuat.');
-   const item=result.item as Saved;setHistory(old=>[item,...old].slice(0,30));choose(item);
-  }catch(e){setError(e instanceof Error?e.message:'Rencana belum dapat dibuat.');}
-  finally{setBusy(false);}
+const fields=[['storyboard','Prompt storyboard',4],['video','Prompt video AI (10 detik)',4],['narration','Narasi produk',5],['emotionPrompt','Emosi narator',3]] as const;
+type Field=typeof fields[number][0];
+const recommended:Record<PlannerOptions['concept'],PlannerOptions['emotion'][]>={story:['story','warm','casual'],product:['informative','elegant','curious'],tips:['casual','informative','cheerful'],relatable:['casual','playful','warm'],selling:['soft','elegant','energetic']};
+function randomVariant(){return Math.floor(Math.random()*1000001);}
+function nextOptions(previous:ContentPlan,auto:boolean):PlannerOptions{
+ const variant=(previous.variant+1+Math.floor(Math.random()*10000))%1000001;
+ const concepts=Object.keys(plannerConcepts) as PlannerOptions['concept'][];
+ const concept=auto?concepts[(concepts.indexOf(previous.concept)+1+variant%(concepts.length-1))%concepts.length]:previous.concept;
+ const choices=recommended[concept],emotion=auto?choices[variant%choices.length]:previous.emotion;
+ return {duration:previous.duration,concept,emotion,variant};
+}
+function loadPlan(product:PlannerProduct){return createContentPlan(product,{duration:15,concept:'story',emotion:'casual',variant:randomVariant()});}
+export function ContentPlanner({product}:{product:PlannerProduct}){
+ const [plan,setPlan]=useState(()=>loadPlan(product));
+ const [history,setHistory]=useState<ContentPlan[]>([]);
+ const [used,setUsed]=useState<Field[]>([]),[copied,setCopied]=useState(''),[error,setError]=useState('');
+ const [next,setNext]=useState<ContentPlan|null>(null),[auto,setAuto]=useState(true);
+ const [voice,setVoice]=useState<PlannerVoice>('Achird'),[audioBusy,setAudioBusy]=useState(false);
+ const [audio,setAudio]=useState<{url:string;voice:PlannerVoice;variant:number;duration:number}|null>(null);
+ const current=useRef(plan),nextRef=useRef<ContentPlan|null>(null),usedRef=useRef<Field[]>([]),alive=useRef(true),audioUrl=useRef(''),copyLock=useRef(false),audioLock=useRef(false),storageKey=useRef('');
+ function cache(p:ContentPlan,h:ContentPlan[]){
+  if(storageKey.current)try{sessionStorage.setItem(storageKey.current,JSON.stringify({plan:p,history:h.slice(0,12),used:usedRef.current,next:nextRef.current}));}catch{/* text still available */}
  }
- async function copy(label:string,value:string){try{await navigator.clipboard.writeText(value);setCopied(label);setError('');}catch{setError('Clipboard tidak tersedia. Pilih dan salin teks secara manual.');}}
- const unchanged=selected?.plan.duration===duration&&selected.plan.concept===concept&&selected.plan.emotion===emotion;
- const plan=selected?.plan;
+ useEffect(()=>{
+  alive.current=true;
+  void (async()=>{try{
+   const sb=await requireAdmin();const {data}=await sb.auth.getSession();
+   if(!alive.current||!data.session)return;
+   storageKey.current='ootd-planner-v2:'+data.session.user.id+':'+product.id;
+   // Do not replace a plan already used while authentication was resolving.
+   if(usedRef.current.length||nextRef.current||current.current!==plan)return;
+   const stored=sessionStorage.getItem(storageKey.current);
+   if(stored){const value=JSON.parse(stored);const options=validatePlannerOptions(value.plan);
+    if(options&&typeof value.plan.narration==='string'&&typeof value.plan.video==='string'&&typeof value.plan.storyboard==='string'&&typeof value.plan.emotionPrompt==='string'){
+     current.current=value.plan;setPlan(value.plan);setHistory(Array.isArray(value.history)?value.history.slice(0,12):[]);
+     const previousUsed=Array.isArray(value.used)?fields.map(f=>f[0]).filter(k=>value.used.includes(k)):[];usedRef.current=previousUsed;setUsed(previousUsed);
+     if(validatePlannerOptions(value.next)&&typeof value.next.narration==='string'&&typeof value.next.video==='string'&&typeof value.next.storyboard==='string'&&typeof value.next.emotionPrompt==='string'){nextRef.current=value.next;setNext(value.next);}
+    }
+   }
+  }catch{/* Local copy remains available without a database table. */}})();
+  return()=>{alive.current=false;if(audioUrl.current)URL.revokeObjectURL(audioUrl.current);};
+ },[product.id]);
+ function publish(p:ContentPlan){
+  const old=current.current;current.current=p;setPlan(p);usedRef.current=[];setUsed([]);nextRef.current=null;setNext(null);setCopied('');
+  setHistory(h=>{const updated=[old,...h.filter(x=>x.variant!==old.variant&&x.variant!==p.variant)].slice(0,12);cache(p,updated);return updated;});
+ }
+ async function request(action:string,target:ContentPlan,extra:Record<string,unknown>={}){
+  const sb=await requireAdmin();const {data}=await sb.auth.getSession();if(!data.session)throw Error('Sesi berakhir. Masuk kembali ke Studio.');
+  const {duration,concept,emotion,variant}=target;
+  const response=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption',{method:'POST',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action,product_id:product.id,options:{duration,concept,emotion,variant},...extra}),signal:AbortSignal.timeout(action==='content_planner_audio'?105000:45000)});
+  const result=await response.json();if(!response.ok)throw Error(result.error||'Permintaan belum berhasil.');return result;
+ }
+ function prepareNext(target:ContentPlan){
+  if(nextRef.current)return nextRef.current;
+  const options=nextOptions(target,auto),candidate=createContentPlan(product,options);
+  nextRef.current=candidate;setNext(candidate);
+  // Only text refills in the background; current bundle is never mutated.
+  void request('content_planner_refill',candidate).then(result=>{
+   const improved=result.item?.plan as ContentPlan|undefined;
+   if(!alive.current||improved?.provider!=='gemini'||improved.variant!==candidate.variant)return;
+   if(nextRef.current?.variant===candidate.variant&&current.current.variant===target.variant){nextRef.current=improved;setNext(improved);cache(current.current,history);}
+   else if(current.current.variant===candidate.variant&&!usedRef.current.length&&!copyLock.current&&!audioLock.current){current.current=improved;setPlan(improved);setHistory(h=>{cache(improved,h);return h;});}
+  }).catch(()=>{/* Next local bundle is ready even when Gemini is unavailable. */});
+  return candidate;
+ }
+ function markUsed(key:Field,target:ContentPlan){
+  if(current.current.variant!==target.variant)return;
+  const candidate=prepareNext(target);
+  const completed=[...new Set([...usedRef.current,key])];usedRef.current=completed;setUsed(completed);cache(target,history);
+  if(completed.length===fields.length)publish(nextRef.current??candidate);
+ }
+ async function copy(key:Field,target:ContentPlan){
+  if(copyLock.current)return;copyLock.current=true;
+  try{await navigator.clipboard.writeText(target[key]);setCopied(key);setError('');markUsed(key,target);}
+  catch{setError('Clipboard tidak tersedia. Pilih dan salin teks secara manual.');}finally{copyLock.current=false;}
+ }
+ async function copyAll(){
+  if(copyLock.current)return;copyLock.current=true;const target=current.current;
+  try{await navigator.clipboard.writeText(fields.map(([key,label])=>label+'\n'+target[key]).join('\n\n'));setError('');const candidate=prepareNext(target);publish(nextRef.current??candidate);}catch{setError('Clipboard tidak tersedia. Salin tiap teks secara manual.');}finally{copyLock.current=false;}
+ }
+ function change(options:Partial<PlannerOptions>){publish(createContentPlan(product,{duration:plan.duration,concept:plan.concept,emotion:plan.emotion,variant:randomVariant(),...options}));}
+ async function makeAudio(){
+  if(audioLock.current)return;audioLock.current=true;setAudioBusy(true);setError('');
+  const target=current.current,chosen=voice;
+  try{
+   const result=await request('content_planner_audio',target,{narration:target.narration,voice:chosen});
+   if(typeof result.audio!=='string'||result.mime!=='audio/wav')throw Error('Audio belum tersedia.');
+   const raw=atob(result.audio),bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+   if(!alive.current)return;
+   const url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+   if(audioUrl.current)URL.revokeObjectURL(audioUrl.current);audioUrl.current=url;
+   setAudio({url,voice:chosen,variant:target.variant,duration:target.duration});
+   markUsed('narration',target);
+  }catch(e){if(alive.current)setError(e instanceof Error?e.message:'Audio belum dapat dibuat.');}
+  finally{audioLock.current=false;if(alive.current)setAudioBusy(false);}
+ }
  return <section className="content-planner">
- <p className="planner-help">Rencanakan satu video dari foto asli produk. Gemini membuat klip 10 detik; narasi, musik, dan durasi akhir dibuat di CapCut.</p>
- <fieldset disabled={loading||busy} className="planner-settings">
+ <p className="planner-help">Teks siap salin. Tidak membuat storyboard, foto, atau video di Studio. Audio hanya dibuat saat tombol narasi ditekan.</p>
+ <fieldset disabled={audioBusy} className="planner-settings">
  <legend>Rencana konten</legend>
- <label>Durasi akhir<div className="planner-durations">{plannerDurations.map(d=><button key={d} type="button" className="chip" aria-pressed={duration===d} onClick={()=>setDuration(d)}>{d} detik</button>)}</div></label>
- <label>Konsep<select value={concept} onChange={e=>setConcept(e.target.value as PlannerOptions['concept'])}>{Object.entries(plannerConcepts).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
- <label>Emosi narator<select value={emotion} onChange={e=>setEmotion(e.target.value as PlannerOptions['emotion'])}>{Object.entries(plannerEmotions).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
- <button type="button" className="btn admin-primary" onClick={()=>void generate()}>{busy?'Menyusun & menyimpan…':unchanged?'Buat variasi baru':'Buat & simpan rencana'}</button>
+ <label>Durasi akhir<div className="planner-durations">{plannerDurations.map(d=><button key={d} type="button" className="chip" aria-pressed={plan.duration===d} onClick={()=>change({duration:d})}>{d} detik</button>)}</div></label>
+ <label>Konsep<select value={plan.concept} onChange={e=>{const concept=e.target.value as PlannerOptions['concept'];change({concept,emotion:recommended[concept][0]});}}>{Object.entries(plannerConcepts).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+ <label>Emosi narator<select value={plan.emotion} onChange={e=>change({emotion:e.target.value as PlannerOptions['emotion']})}>{Object.entries(plannerEmotions).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+ <label className="planner-auto"><input type="checkbox" checked={auto} onChange={e=>{setAuto(e.target.checked);nextRef.current=null;setNext(null);}}/> Variasikan konsep dan emosi otomatis</label>
  </fieldset>
- {loading&&<p role="status">Memuat rencana…</p>}
+ <div className="planner-result-head"><strong>Rencana siap salin</strong><small>{plan.duration} detik · {wordCount(plan.narration)} kata · {plannerEmotions[plan.emotion]}</small></div>
  {error&&<p role="alert" className="planner-error">{error}</p>}
- {history.length>0&&<label>Riwayat rencana<select disabled={busy} value={selected?.id??''} onChange={e=>{const item=history.find(x=>x.id===e.target.value);if(item)choose(item);}}>{history.map(item=><option key={item.id} value={item.id}>{new Date(item.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})} · {item.plan.duration} dtk · {plannerEmotions[item.plan.emotion]}</option>)}</select></label>}
- {plan&&<><div className="planner-result-head"><strong>Rencana tersimpan</strong><small>{plan.duration} detik · {wordCount(plan.narration)} kata · {plannerEmotions[plan.emotion]}{plan.provider==='template'?' · Mode cadangan':''}</small></div>
- {!unchanged&&<p role="status">Pilihan baru belum diterapkan. Salinan di bawah tetap menggunakan rencana tersimpan sebelumnya.</p>}
- {[['Prompt storyboard',plan.storyboard,4],['Prompt video AI (10 detik)',plan.video,4],['Narasi CapCut',plan.narration,5],['Emosi narator',plan.emotionPrompt,3]].map(([label,value,rows])=><div className="planner-output" key={String(label)}><label>{label}<textarea readOnly rows={Number(rows)} value={String(value)}/></label><button type="button" className="btn alt" onClick={()=>void copy(String(label),String(value))}><Icon name="copy"/>{copied===label?'Disalin':'Salin '+label}</button></div>)}
- <details className="planner-editing"><summary>Panduan edit di CapCut</summary><p>{plan.editing}</p></details></>}
+ <button type="button" className="btn alt" disabled={audioBusy} onClick={()=>void copyAll()}><Icon name="copy"/>Salin semua teks</button>
+ {fields.map(([key,label,rows])=><div className="planner-output" key={key}><label>{label}<textarea readOnly rows={rows} value={plan[key]}/></label><button type="button" className="btn alt" disabled={audioBusy} onClick={()=>void copy(key,plan)}><Icon name="copy"/>{copied===key||used.includes(key)?'Disalin · salin lagi':'Salin '+label}</button></div>)}
+ <section className="planner-settings">
+ <strong>Narasi audio Gemini</strong>
+ <label>Suara narator<select value={voice} disabled={audioBusy} onChange={e=>setVoice(e.target.value as PlannerVoice)}>{Object.entries(plannerVoices).map(([k,v])=><option key={k} value={k}>{k} · {v}</option>)}</select></label>
+ <button type="button" className="btn admin-primary" disabled={audioBusy} onClick={()=>void makeAudio()}>{audioBusy?'Membuat narasi…':'Buat narasi sekarang'}</button>
+ {audio&&<div className="planner-output"><small>{audio.voice} · target {audio.duration} detik{audio.variant!==plan.variant?' · rencana sebelumnya':''}</small><audio controls preload="metadata" src={audio.url}/><a className="btn alt" href={audio.url} download={'ootd-narasi-'+audio.variant+'-'+audio.voice+'.wav'}>Unduh narasi WAV</a></div>}
+ </section>
+ {next&&<p role="status">Variasi berikutnya sudah siap. Rencana ini tetap sama hingga semua teks disalin agar narasi dan prompt tidak tertukar.</p>}
+ <button type="button" className="btn alt" disabled={audioBusy} onClick={()=>publish(nextRef.current??createContentPlan(product,nextOptions(plan,auto)))}>Rencana berikutnya</button>
+ {history.length>0&&<label>Rencana sebelumnya<select disabled={audioBusy} value="" onChange={e=>{const previous=history.find(h=>String(h.variant)===e.target.value);if(previous)publish(previous);}}><option value="">Pilih riwayat sesi ini</option>{history.map(h=><option key={h.variant} value={h.variant}>{h.duration} dtk · {plannerConcepts[h.concept]} · {plannerEmotions[h.emotion]} · {h.variant}</option>)}</select></label>}
  </section>;
 }

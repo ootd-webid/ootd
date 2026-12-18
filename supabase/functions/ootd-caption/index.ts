@@ -1,3 +1,5 @@
+import {plannerGeminiKeys,plannerGeminiRequest} from './planner-gemini.ts';
+import {isPlannerVoice,plannerSpeechPayload,readPlannerWav,validSpeechText} from './planner-voice.ts';
 import {createContentPlan,plannerAiPrompt,validatePlannerOptions} from './content-planner.ts';
 import {copyFunnelStage,readContentPlan,funnelPrompt,respectsFunnel} from './content-intelligence.ts';
 import {supportedCatalogClaims} from './catalog-facts.ts';
@@ -607,7 +609,7 @@ Deno.serve(async(req:Request)=>{
   }
   const raw=await req.text();if(raw.length>12000)return json(413,{error:'Permintaan terlalu besar.'});
   let input;try{input=JSON.parse(raw);}catch{return json(400,{error:'Permintaan tidak valid.'});}
-  if(input?.action==='content_planner'){
+  if(['content_planner','content_planner_refill','content_planner_audio'].includes(input?.action)){
    const options=validatePlannerOptions(input.options),productId=input.product_id;
    if(!options||typeof productId!=='string'||!/^[-a-f0-9]{36}$/i.test(productId))return json(400,{error:'Rencana atau produk tidak valid.'});
    const access=await client.rpc('ootd_can_edit_product',{target:productId});
@@ -616,15 +618,27 @@ Deno.serve(async(req:Request)=>{
    if(result.error||!result.data)return json(404,{error:'Produk tidak ditemukan.'});
    const category=await client.from('categories').select('name').eq('id',result.data.category_id).maybeSingle();
    const product={...result.data,note:result.data.note??'',category:category.data?.name??''};
+   const keys=plannerGeminiKeys(env);
+   const take=async()=>{const r=await admin.rpc('ootd_groq_take',{scope:'studio'});return !r.error&&r.data===true;};
+   if(input.action==='content_planner_audio'){
+    if(!isPlannerVoice(input.voice)||!validSpeechText(input.narration,options.duration))return json(400,{error:'Naskah atau pilihan suara tidak valid.'});
+    const local=createContentPlan(product,options);
+    // Style is derived from trusted options, only the displayed transcript is spoken.
+    const style=local.emotionPrompt.replace(/; \d+ kata\./,'')+' Gunakan pengucapan bahasa Indonesia. Target durasi '+options.duration+' detik, tanpa musik atau efek suara.';
+    const speech=await plannerGeminiRequest({keys,variant:options.variant,kind:'audio',endpoint:api+'interactions',payload:plannerSpeechPayload(input.narration,style,input.voice),take,fetcher:fetch});
+    if(!speech.ok)return json(503,{error:speech.reason==='missing'?'Dua secret Gemini narasi belum ditemukan.':speech.reason==='quota'?'Akses atau kuota Gemini Free Tier tidak tersedia. Coba lain waktu.':'Gemini belum dapat membuat audio. Coba lagi nanti.'});
+    const audio=readPlannerWav(speech.body);
+    if(!audio)return json(502,{error:'Gemini tidak mengembalikan audio WAV yang valid.'});
+    return json(200,{audio,mime:'audio/wav',voice:input.voice});
+   }
+   // Text only; never require the planner table, and never generate any media.
    let segments:unknown;
-   try{
-    const response=await aiFetch(api+'models/'+descriptionGeminiModel+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:plannerAiPrompt(product,options)}]}],generationConfig:{temperature:0.8,maxOutputTokens:400,responseMimeType:'application/json'}})},undefined,'studio');
-    if(response.ok){const payload=await response.json();segments=parseOutput(payload.candidates?.[0]?.content?.parts?.[0]?.text??'').segments;}
-   }catch{/* Free provider unavailable: use the local plan instead. */}
-   const plan=createContentPlan(product,options,segments);
-   const saved=await client.from('ootd_video_content_plans').insert({product_id:productId,created_by:user.user.id,plan}).select('id,created_at,plan').single();
-   if(saved.error)return json(503,{error:'Rencana belum dapat disimpan. Coba lagi.'});
-   return json(200,{item:saved.data});
+   if(input.action==='content_planner_refill'){
+    const response=await plannerGeminiRequest({keys,variant:options.variant,kind:'text',endpoint:api+'models/'+descriptionGeminiModel+':generateContent',payload:{contents:[{parts:[{text:plannerAiPrompt(product,options)}]}],generationConfig:{temperature:0.9,maxOutputTokens:400,responseMimeType:'application/json'}},take,fetcher:fetch});
+    if(response.ok){try{const body=response.body as {candidates?:{content?:{parts?:{text?:string}[]}}[]};segments=parseOutput(body.candidates?.[0]?.content?.parts?.[0]?.text??'').segments;}catch{/* Local ready-to-copy fallback. */}}
+   }
+   const plan=createContentPlan(product,options,segments,'gemini');
+   return json(200,{item:{id:crypto.randomUUID(),created_at:new Date().toISOString(),plan}});
   }
   if(input?.action==='research_product'){
    const link=input.affiliate_url??'',assets=input.assets??[],productId=input.product_id??null;
