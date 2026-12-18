@@ -1,3 +1,4 @@
+import {productCopy} from './product-copy.ts';
 // Meta adapter: separate reversible preparation from the single public send.
 export type MetaTransport = {
  get(path:string,params:Record<string,string>):Promise<any>;
@@ -6,7 +7,7 @@ export type MetaTransport = {
  wait(ms:number):Promise<void>;
 };
 export type MediaAsset={url:string;type:'photo'|'video'};
-export type PublishDraft={editorial?:boolean;platform:string;content_kind:string;caption:string;affiliate_url:string;comment_hashtags:string[]};
+export type PublishDraft={product_slug?:string|null;editorial?:boolean;platform:string;content_kind:string;caption:string;affiliate_url:string;comment_hashtags:string[]};
 export type Prepared={receiptId?:string;send:()=>Promise<{state:'published'|'submitted';id:string}>};
 export class PublishProblem extends Error {
  constructor(public code:string,public retryable=false){super(code);}
@@ -120,7 +121,7 @@ export function makeCaption(q:PublishDraft){
  if(!clean)throw new PublishProblem('invalid_caption');
  const bodyText=instagramProductPhoto(q)?instagramPhotoCaption(clean,q.comment_hashtags??[]):clean;
  const content=reels?bodyText:affiliateLabel+'\n\n'+bodyText;
- const result=q.platform.startsWith('instagram_')?content:content+'\n'+q.affiliate_url;
+ const result=q.platform.startsWith('instagram_')?content:q.product_slug?productCopy('facebook',bodyText,q.affiliate_url,q.product_slug):content+'\n'+q.affiliate_url;
  if(result.length>(q.platform.startsWith('instagram_')?2200:5000))throw new PublishProblem('caption_too_long');
  return result;
 }

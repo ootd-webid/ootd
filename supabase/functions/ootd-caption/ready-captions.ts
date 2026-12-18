@@ -3,7 +3,7 @@ import {commercialTag,type Platform} from './format.ts';
 import {cleanCatalogIdentity,boundedIdentity} from './catalog-facts.ts';
 import {copyFunnelStage} from './content-intelligence.ts';
 export type CaptionProduct={id:string;name:string;note?:string;category?:string;slug?:string;status?:string;updated_at?:string;affiliate_url?:string};
-export type ReadyCaptions=Record<Platform,string[]>;
+export type ReadyCaptions=Record<Platform|'threads',string[]>;
 const kinds:[RegExp,string,string,string][]=[
  [/\b(peci|kopiah|songkok)\b/i,'Peci','baju koko polos','BusanaMuslimPria'],
  [/\b(sarung)\b/i,'Sarung','baju koko polos','BusanaMuslimPria'],
@@ -53,6 +53,32 @@ export function productKeywords(p:CaptionProduct){
  const noteDetailPatterns:[RegExp,string][]=[[/\b(?:detail|aksen) bordir\b/i,'detail bordir'],[/\b(?:potongan|model) semi[ -]+a[ -]?line\b/i,'potongan semi A-line'],[/\bmotif polka\b/i,'motif polka'],[/\b(?:bahan|berbahan) (?:rayon viscose|viscose rayon)\b/i,'bahan rayon viscose']];
  const detail=/\b(?:bukan|tanpa|tidak)\b/i.test(identityName)?undefined:detailPatterns.find(([pattern])=>pattern.test(identityName))?.[1]??(!/\b(?:bukan|tanpa|tidak|padukan|dipadukan|cocok dengan)\b/i.test(note)?noteDetailPatterns.find(([pattern])=>pattern.test(note))?.[1]:undefined);
  return {label,type,identity:tags[0]||'#OutfitOfTheDeen',tags,tip,phraseTags,detail};
+}
+// Manual Threads videos use local drafts only. Keep the product link separate.
+function threadsVideoCaptions(name:string,kind:string,id:string,detail?:string){
+ const dilemmas:[RegExp,string][]=[
+  [/gamis|abaya|kaftan|dress|gaun|jubah/,'Kalau buat kondangan, kalian bakal pilih hijab senada atau beda warna sekalian?'],
+  [/hijab|jilbab|bergo|pashmina|pasmina|khimar|kerudung/,'Kalian biasanya pilih hijab dulu atau baru cari yang cocok setelah bajunya siap?'],
+  [/tas|handbag|tote|sling|backpack/,'Tas harus senada sama sepatu nggak sih?'],
+  [/sepatu|sneakers|sandal|loafers|heels/,'Kebayang dipakai sama jeans. Kalau kalian bakal paduin sama apa?'],
+  [/rok|skirt|kulot|celana|jeans|pants/,'Atasannya enakan dimasukin atau dibiarin keluar aja ya?'],
+  [/atasan|blouse|blus|kemeja|tunik|kaos|shirt|sweater/,'Kalau bawahannya cuma boleh pilih satu, rok atau celana?'],
+  [/outer|cardigan|jaket|blazer|vest/,'Pakai inner putih atau hitam ya enaknya?'],
+  [/koko|kurta|peci|kopiah|songkok/,'Kalau buat Jumatan, kalian tim sarung atau celana?'],
+  [/jam|watch/,'Kalau udah pakai jam, masih suka nambah gelang juga nggak?'],
+  [/setelan|one set|oneset/,'Kalian tim pakai satu set atau suka tuker pasangannya sama isi lemari?'],
+ ];
+ const question=dilemmas.find(([pattern])=>pattern.test(kind))?.[1];
+ const drafts=[
+  name+' nih. '+(question??'Kalau lihat model begini, apa yang pertama kali bikin kalian berhenti scroll?'),
+  'Ada yang kalau lihat video begini langsung mikir, “Di rumah udah punya yang mirip belum ya?” 😅\n\nIni '+name+'.',
+  detail?'Yang bikin penasaran dari '+name+' ini justru '+detail+'. Kalian juga ngelirik bagian itu nggak?':'Coba lihat '+name+' di video ini. Bagian mana yang paling nyantol di mata kalian?',
+  'Pernah nggak sih, niatnya cuma scroll terus malah muter ulang satu video? Kayak video '+name+' ini 😭',
+  'Kalau '+name+' masuk wishlist kalian, kira-kira bakal langsung kepakai atau nunggu momen dulu?',
+  'Biar nggak lupa namanya, yang di video ini '+name+' ya 🤍',
+ ];
+ const start=Array.from(id).reduce((sum,ch)=>(sum*31+ch.charCodeAt(0))%drafts.length,0);
+ return [...drafts.slice(start),...drafts.slice(0,start)];
 }
 export function readyCaptions(p:CaptionProduct):ReadyCaptions{
  const {label,type,identity,tags,detail,phraseTags}=productKeywords(p);
@@ -108,7 +134,8 @@ export function readyCaptions(p:CaptionProduct):ReadyCaptions{
    const rotated = [...contextTags.slice(offset), ...contextTags.slice(0, offset)];
    return uniq([...uniq([...primary, ...rotated]).slice(0, 29), brand]).join(' ');
  });
- return {shopee,comment,facebook,instagram,tiktok};
+ const threads=threadsVideoCaptions(short||type,kind,p.id,detail);
+ return {shopee,comment,threads,tiktok,facebook,instagram};
 }
 export function instagramComment(bank:string,caption:string){
  const used=new Set((caption.match(/#[\p{L}\p{N}_]+/gu)||[]).map(t=>t.toLowerCase()));

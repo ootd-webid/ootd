@@ -1,3 +1,4 @@
+import {linkedSlug} from './product-copy.ts';
 import {storyImage} from './journal-story-image.ts';
 import {prepareInstagramStory} from './story-adapter.ts';
 import {journalCaption} from './journal-caption.ts';
@@ -58,7 +59,7 @@ async function validate(c:Credentials):Promise<{verified:Connection;credentials:
  return {credentials:{token,appSecret:c.appSecret},scopes:(d.scopes as unknown[]).filter((v):v is string=>typeof v==='string'),verified:{state:'valid',page_name:String(p.name||'OOTD').slice(0,100),instagram_username:String(ig.username||'ootd.web.id').slice(0,100),expires_at:date(d.expires_at),data_expires_at:date(d.data_access_expires_at),checked_at:new Date().toISOString()}};
 }
 async function event(name:string){const r=await db.from('ootd_social_events').insert({event:name});if(r.error)throw Error('Riwayat tidak dapat disimpan.');}
-const queueFields='id,platform,slot,product_id,product_name,caption,affiliate_url,state,content_kind,media_paths,revision,edited_at,comment_hashtags,archived_at';
+const queueFields='products(slug),id,platform,slot,product_id,product_name,caption,affiliate_url,state,content_kind,media_paths,revision,edited_at,comment_hashtags,archived_at';
 async function attachReceipts(queue:any[]){
  const ids=queue.map(row=>row.id);
  const r=ids.length?await db.from('ootd_social_publications').select('queue_id,state,attempts,remote_id,published_at,error_code,comment_state,reconcile_code,reconcile_checked_at').in('queue_id',ids):{data:[],error:null};
@@ -71,7 +72,7 @@ async function attachReceipts(queue:any[]){
  ]):[{data:[],error:null},{data:[],error:null}];
  const checked=new Map((checks.error?[]:checks.data??[]).map(row=>[row.queue_id,row]));
  const storyJobs=new Map((stories.error?[]:stories.data??[]).map(row=>[row.queue_id,row]));
- return queue.map(row=>({...row,publication:receipts.has(row.id)?{...receipts.get(row.id),...checked.get(row.id)}:null,story:storyJobs.get(row.id)??null}));
+ return queue.map(({products,...row})=>({...row,product_slug:row.state==='draft'&&!receipts.has(row.id)?linkedSlug(products):null,publication:receipts.has(row.id)?{...receipts.get(row.id),...checked.get(row.id)}:null,story:storyJobs.get(row.id)??null}));
 }
 async function queueForDate(date:string){
  const r=await db.from('ootd_social_queue').select(queueFields).eq('editorial',false).gte('slot',date+'T00:00:00+07:00').lt('slot',datePlus(date,1)+'T00:00:00+07:00').order('slot',{ascending:true}).order('platform',{ascending:true});

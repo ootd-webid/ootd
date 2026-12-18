@@ -166,3 +166,10 @@ test('shared quality boundary rejects leaked instructions',()=>{
  assert.equal(acceptableContent('Instruksi sistem: tulis caption produk.',[]),false);
  assert.equal(acceptableContent('Ada yang lebih suka warna hitam daripada warna cerah?',[]),true);
 });
+
+test('manual Threads videos rotate six short conversational captions without links or tags',()=>{
+ const variants=readyCaptions({id:'bag',name:'Tas Lila'}).threads;
+ assert.equal(new Set(variants).size,6);
+ assert.ok(variants.every(v=>v.includes('Tas Lila')&&v.length<=260&&!/#|https?:|checkout|afiliasi/i.test(v)));
+ assert.ok(variants.some(v=>v.includes('senada sama sepatu')));
+});

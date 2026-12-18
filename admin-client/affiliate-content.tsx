@@ -1,3 +1,4 @@
+import {productCopy} from '../supabase/functions/ootd-social/product-copy';
 import {useState,useRef,useEffect} from 'react';
 import {commercialTag} from '../supabase/functions/ootd-caption/format';
 import {requireAdmin} from './auth';
@@ -17,7 +18,7 @@ function getSession(sessions:CaptionSessions,product:CaptionProduct){
 // A request is permitted only after a successful copy, never to open a dialog or switch tabs.
 // Keep one spare per platform, bound concurrent work and use the local ready pack on all failures.
 async function refill(sessions:CaptionSessions,s:DraftSession,product:CaptionProduct,channel:Platform,pack:ReadyCaptions){
- if(channel==='comment'||s.pending.has(channel)||s.refill[channel]||[...sessions.values()].reduce((n,x)=>n+x.pending.size,0)>=2)return;
+ if(channel==='comment'||channel==='threads'||s.pending.has(channel)||s.refill[channel]||[...sessions.values()].reduce((n,x)=>n+x.pending.size,0)>=2)return;
  s.pending.add(channel);
  try{
   const sb=await requireAdmin();const {data:session}=await sb.auth.getSession();if(!session.session)return;
@@ -63,13 +64,13 @@ export function AffiliateContent({product,prepared,sessions,initialPlatform='sho
  }
  const affiliateUrl=product.affiliate_url??'';
  const publicLink=product.status==='active'&&product.slug?'https://ootd.web.id/?produk='+encodeURIComponent(product.slug):'';
- const caption=current(platform),captionText=platform==='facebook'&&affiliateUrl?caption+'\n\n'+affiliateUrl:caption;
+ const caption=current(platform),captionText=platform==='facebook'||platform==='threads'?productCopy(platform,caption,affiliateUrl,publicLink?product.slug:null):caption;
  const igTags=instagramComment(current('comment'),current('instagram'));
  return <section id="affiliate-content" className="affiliate-content" data-caption-revision={revision}>
  <div className="caption-tabs">{channels.map(([id,label])=><button type="button" className="chip" key={id} aria-pressed={platform===id} onClick={()=>{setPlatform(id);setStatus('');}}><Icon name={id}/>{label}</button>)}</div>
- <div className="caption-label"><strong>{platform==='comment'?'Hashtag komentar ('+caption.trim().split(/\s+/).filter(Boolean).length+')':platform==='facebook'?'Caption + link afiliasi':'Caption siap pakai'}</strong>{platform==='shopee'&&<small>{captionText.length}/150</small>}</div>
+ <div className="caption-label"><strong>{platform==='comment'?'Hashtag komentar ('+caption.trim().split(/\s+/).filter(Boolean).length+')':platform==='threads'?'Caption video Threads':platform==='facebook'?'Caption Facebook Page':'Caption siap pakai'}</strong>{platform==='shopee'&&<small>{captionText.length}/150</small>}</div>
  <textarea aria-label="Caption siap salin" readOnly rows={platform==='shopee'?3:5} value={captionText}/>
- <div className="caption-action-row"><button type="button" className="btn caption-copy" disabled={!captionText} onClick={()=>void copy(captionText,platform==='facebook'&&affiliateUrl?'copy_caption_link':'copy_caption',platform)}><Icon name="copy"/>Salin {platform==='comment'?'hashtag':'caption'}</button>{platform==='comment'&&<button type="button" className="btn alt" disabled={!igTags} onClick={()=>void copy(igTags,'copy_caption','comment')}>Salin 3 untuk IG</button>}<button type="button" className="btn alt" aria-label="Buat ulang caption" onClick={()=>{advance(platform);setStatus('Variasi berikutnya siap.');}}><Icon name="refresh"/>Variasi lain</button></div>
+ <div className="caption-action-row"><button type="button" className="btn caption-copy" disabled={!captionText} onClick={()=>void copy(captionText,(platform==='facebook'||platform==='threads')&&affiliateUrl?'copy_caption_link':'copy_caption',platform)}><Icon name="copy"/>Salin {platform==='comment'?'hashtag':'caption'}</button>{platform==='comment'&&<button type="button" className="btn alt" disabled={!igTags} onClick={()=>void copy(igTags,'copy_caption','comment')}>Salin 3 untuk IG</button>}<button type="button" className="btn alt" aria-label="Buat ulang caption" onClick={()=>{advance(platform);setStatus('Variasi berikutnya siap.');}}><Icon name="refresh"/>Variasi lain</button></div>
  <div className="caption-meta"><small role="status">{status||'Siap disalin'}</small>{platform!=='comment'&&<small>Aktifkan label konten komersial saat mengunggah. Jika tidak tersedia, tampilkan penanda iklan yang jelas sesuai aturan platform.</small>}</div>
  <div className="caption-link"><strong>Link afiliasi</strong><div><input aria-label="Link afiliasi" readOnly value={affiliateUrl}/><button type="button" className="btn" disabled={!affiliateUrl} onClick={()=>void copy(affiliateUrl,'copy_link')}><Icon name="copy"/><span className="studio-sr">Salin link afiliasi</span></button></div>{publicLink&&<button type="button" className="caption-public" onClick={()=>void copy(publicLink,'copy_public_link')}>Salin link OOTD</button>}</div>
  </section>;

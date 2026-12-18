@@ -1,10 +1,11 @@
+import {linkedSlug,productCopy} from './product-copy.ts';
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {THREADS_APP,THREADS_USER,validId,threadsText,threadsPublicText,prepareThreads,validateThreadsMetadata,threadsContainerRetryable,threadsRetryReason,threadsErrorDiagnostic,type ThreadsTransport,type ThreadsVideoCheckpoint} from './threads-adapter.ts';
 import {assets} from './scheduled-publisher.ts';
 import {parseThreadsTokenResponse,threadsRequest,threadsOAuthFailure,threadsOAuthHttpCode} from './threads-oauth.ts';
 import {insightNames,parseThreadInsights} from './threads-insights.ts';
 const connectionFields='state,username,expires_at,checked_at,enabled,revision';
-const queueFields='id,slot,product_name,caption,topic,content_kind,state,remote_id,error_code,style,source,provider,publish_attempts,publish_retry_at,reconcile_code,reconcile_checked_at';
+const queueFields='products(slug),affiliate_url,id,slot,product_name,caption,topic,content_kind,state,remote_id,error_code,style,source,provider,publish_attempts,publish_retry_at,reconcile_code,reconcile_checked_at';
 const safeError=(e:unknown)=>e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed';
 type Credentials={token:string;appSecret:string};
 export async function threadsOAuthTransport(path:string,params:Record<string,string>,token='',method='GET'){
@@ -36,7 +37,14 @@ export async function validateThreadsOAuth(c:Credentials){
 }
 async function status(db:SupabaseClient){
  const [c,q,s]=await Promise.all([db.from('ootd_threads_connection').select(connectionFields).eq('id',true).single(),db.from('ootd_threads_queue').select(queueFields).order('slot',{ascending:false}).limit(100),db.from('ootd_threads_strategy').select('enabled,times,revision').eq('id',true).single()]);
- if(c.error||q.error||s.error)throw Error('threads_status_failed');return {connection:c.data,queue:q.data.map(row=>({...row,caption:threadsPublicText(row.caption)})),strategy:s.data};
+ if(c.error||q.error||s.error)throw Error('threads_status_failed');
+ const queue=q.data.map(({products,affiliate_url,...row})=>{
+  const slug=linkedSlug(products);
+  const text=threadsPublicText(row.caption);
+  const caption=row.state==='queued'&&affiliate_url&&slug?productCopy('threads',text,affiliate_url,slug):text;
+  return {...row,caption};
+ });
+ return {connection:c.data,queue,strategy:s.data};
 }
 async function secret(db:SupabaseClient){const r=await db.rpc('ootd_threads_secret');if(r.error||!r.data?.value)throw Error('threads_not_connected');return {...r.data,credentials:JSON.parse(r.data.value) as Credentials};}
 async function save(db:SupabaseClient,c:Credentials|null,metadata:unknown,revision:number){const r=await db.rpc('ootd_threads_store',{value:c?JSON.stringify(c):null,metadata,expected:revision});if(r.error||r.data!==true)throw Error('threads_connection_changed');}
@@ -118,6 +126,12 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
  const q=claim.data;const prewarm=q.prewarm===true;let sending=false;let savedVideoContainer:string|undefined;
  try{
   const s=await secret(db);const me=await threadsOAuthTransport('me',{fields:'id,username'},s.credentials.token);if(me.id!==s.account_id||String(me.username).toLowerCase()!==THREADS_USER)throw Error('threads_account_mismatch');
+  const original=threadsPublicText(q.caption);
+  if(q.product_id&&q.affiliate_url){
+   const product=await db.from('products').select('slug').eq('id',q.product_id).eq('status','active').is('deleted_at',null).single();
+   if(!product.data?.slug)throw Error('product_changed');
+   q.caption=productCopy('threads',original,q.affiliate_url,product.data.slug);
+  }
   // Explicit missed-slot retry: read back this account's recent posts first.
   // Never create a duplicate if the exact original payload already exists.
   if(q.recovery_slot){
@@ -125,7 +139,7 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
    const after=Date.parse(q.slot)-60000;
    const recent=await threadsOAuthTransport(s.account_id+'/threads',{fields:'id,text,timestamp',limit:'100',since:String(Math.floor(after/1000))},s.credentials.token);
    if(!Array.isArray(recent.data)||recent.paging?.next||recent.data.some((p:any)=>!validId(p.id)||!Number.isFinite(Date.parse(p.timestamp))))throw Error('threads_recovery_readback_incomplete');
-   const matches=recent.data.filter((p:any)=>Date.parse(p.timestamp)>=after&&normalize(p.text)===normalize(q.caption));
+   const matches=recent.data.filter((p:any)=>Date.parse(p.timestamp)>=after&&[original,q.caption].some(v=>normalize(p.text)===normalize(v)));
    if(matches.length>0)throw Error('threads_recovery_existing_match');
   }
   if(q.affiliate_url||/https?:\/\/|www\./i.test(q.caption)){
@@ -153,7 +167,7 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
     savedVideoContainer=container;
    }};
   }
-  const send=await prepareThreads(t,s.account_id,q.caption,q.topic,q.content_kind,media,checkpoint);
+  const send=await prepareThreads(t,s.account_id,q.caption,q.product_id?'':q.topic,q.content_kind,media,checkpoint);
   if(prewarm){
    const finished=await db.rpc('ootd_threads_finish_prewarm',{run_ticket:ticket,ready:true,reason:null});
    if(finished.error||finished.data!==true)throw Error('threads_prewarm_receipt_failed');
