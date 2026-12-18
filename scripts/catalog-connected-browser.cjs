@@ -129,6 +129,8 @@ async function verifyFirstPaint(browser){
  // Exercise the actual sentinel with reduced motion and a catalog beyond page one.
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.waitForFunction(()=>document.querySelectorAll('.product-grid article').length===13);
+ await page.waitForFunction(()=>!document.querySelector('.catalog-feedback'));
+ assert.equal(await page.getByText(/^\d+ produk$/i).count(),0,'public catalog must not expose total inventory');
  assert.equal(await page.locator('[data-catalog-sentinel="true"]').count(),0,'final page removes the sentinel');
  assert.equal(await page.locator('.catalog-appended').count(),0);
  await page.emulateMedia({reducedMotion:'no-preference'});
