@@ -14,6 +14,10 @@ const outputs=Object.keys(result.metafile.outputs),js=outputs.find(x=>x.endsWith
 if(!js||!css)throw Error('Invalid browser bundle');
 for(const output of outputs.filter(x=>x.endsWith('.js')))if(/sb_secret_[A-Za-z0-9_-]+/.test(await readFile(output,'utf8')))throw Error('Invalid browser bundle');
 await buildIcons(out,{studio:true});
+// Ship the unmodified encoder license and exact source attribution alongside the lazy chunk.
+await mkdir(out+'/licenses',{recursive:true});
+await cp('node_modules/@breezystack/lamejs/LICENSE',out+'/licenses/lamejs-LICENSE.txt');
+await writeFile(out+'/licenses/lamejs-NOTICE.txt','LAME JS / @breezystack/lamejs 1.2.7 — LGPL-3.0. Original author Alex Zhukov. Source: https://github.com/shijinyu/lamejs and exact package: https://registry.npmjs.org/@breezystack/lamejs/-/lamejs-1.2.7.tgz. The encoder is a separately loaded chunk; source and replacement instructions are available from the upstream project.\\n');
 await writeFile(out+'/index.html','<!doctype html><html lang="id" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">'+iconLinks(online?'/':'./',{studio:true})+(online?'<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#1D2421"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Studio">':'')+'<title>OOTD — '+(online?'Studio':'Studio privat')+'</title><script src="'+prefix+'theme-init.js"></script><link rel="stylesheet" href="'+prefix+css.slice(out.length+1)+'"></head><body><a href="#main-content" class="skip-link">Lewati ke konten utama</a><div id="root"></div><script type="module" src="'+prefix+js.slice(out.length+1)+'"></script></body></html>');
 await writeFile(out+'/theme-init.js',themeInit);
 if(!online){
