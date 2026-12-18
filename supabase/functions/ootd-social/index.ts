@@ -1,3 +1,4 @@
+import {prepareInstagramStory} from './story-adapter.ts';
 import {journalCaption} from './journal-caption.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {calendarError,legacyCalendar,isoDate,datePlus} from './calendar.ts';
@@ -719,21 +720,35 @@ async function publishJournal(ticket:string){
   .select('article_id,channel').maybeSingle();
  if(!claim.data||claim.error)return false;
  const {article_id,channel}=claim.data;
- let sending=false;
+ let sending=false,asset='';
  try{
-  const read=async()=>{const r=await db.from('ootd_journal_articles').select('slug,excerpt,revision')
+  const read=async()=>{const r=await db.from('ootd_journal_articles').select('slug,title,excerpt,revision')
    .eq('id',article_id).eq('status','published').lte('published_at',new Date().toISOString()).single();
    if(r.error||!r.data)throw Error('unpublished');return r.data;};
-  const a=await read(),text=journalCaption(a.slug,a.excerpt);
+  const a=await read(),text=channel==='instagram_story'?'':journalCaption(a.slug,a.excerpt);
   let send:()=>Promise<string>;
   if(channel==='threads')send=await prepareJournalThread(db,text);
   else{
    const saved=await db.rpc('ootd_social_read_secret');
    if(saved.error||!saved.data?.value)throw Error('connection_unavailable');
    const checked=await validate(JSON.parse(saved.data.value));
-   if(!checked.scopes.includes('pages_manage_posts'))throw Error('missing_scope');
    const api=transport(GRAPH,checked.credentials.token);
-   send=async()=>String((await api.post(PAGE+'/feed',{message:text})).id??'');
+   if(channel==='instagram_story'){
+    if(!['instagram_basic','instagram_content_publish'].every(scope=>checked.scopes.includes(scope)))throw Error('missing_scope');
+    const {storyImage}=await import('./journal-story-image.ts');
+    const image=storyImage(a.title,a.excerpt);
+    const bucket=db.storage.from('ootd-story-media');
+    const path='journal/'+article_id+'/'+crypto.randomUUID()+'.jpg';
+    const uploaded=await bucket.upload(path,image,{contentType:'image/jpeg',cacheControl:'300',upsert:false});
+    if(uploaded.error)throw Error('story_upload');
+    asset=path;
+    const signed=await bucket.createSignedUrl(path,900);
+    if(signed.error||!signed.data?.signedUrl)throw Error('story_sign');
+    send=await prepareInstagramStory(api,IG,signed.data.signedUrl,'photo');
+   }else if(channel==='facebook'){
+    if(!checked.scopes.includes('pages_manage_posts'))throw Error('missing_scope');
+    send=async()=>String((await api.post(PAGE+'/feed',{message:text})).id??'');
+   }else throw Error('unknown_channel');
   }
   if((await read()).revision!==a.revision)throw Error('article_changed');
   const gate=await db.from(table).update({state:'sending',touched:new Date().toISOString()})
@@ -750,5 +765,10 @@ async function publishJournal(ticket:string){
   // Retry only preparation. A lost response to a public POST cannot safely be replayed.
   if(sending)await db.from(table).update({state:'uncertain',ticket:null}).eq('ticket',ticket).eq('state','sending');
   return false;
+ }finally{
+  if(asset)try{
+   const cleanup=await db.storage.from('ootd-story-media').remove([asset]);
+   if(cleanup.error)console.warn('journal_story_cleanup_failed');
+  }catch{console.warn('journal_story_cleanup_failed');}
  }
 }
