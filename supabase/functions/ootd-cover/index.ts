@@ -107,9 +107,10 @@ Deno.serve(async(req)=>{
  const autoTicket=req.headers.get('x-ootd-auto-cover-ticket');
  if(autoTicket!==null){
   if(origin||!uuid(autoTicket)||b.action!=='free_auto_publish'||!uuid(b.job_id))return respond(403,{error:'invalid_ticket'});
-  const result=await db.from('ootd_free_lookbook_jobs').select('id,automated_brand,mode,state,created_at,metrics').eq('id',b.job_id).eq('ticket',autoTicket).maybeSingle();
+  const result=await db.from('ootd_free_lookbook_jobs').select('id,automated_brand,mode,state,created_at,metrics,auto_dispatched_at').eq('id',b.job_id).eq('ticket',autoTicket).maybeSingle();
   const row=result.data;
-  if(result.error||!row||!row.automated_brand||row.mode!=='cloudflare'||Date.now()-Date.parse(row.created_at)>15*60*1000||row.metrics?.auto_quality?.pass!==true||row.metrics?.branding_version!=='editorial-v2')return respond(403,{error:'invalid_ticket'});
+  if(result.error||!row||!row.auto_dispatched_at||!(Date.parse(row.auto_dispatched_at)>Date.now()-900000)||row.metrics?.mode!==row.mode||row.metrics?.pipeline!=='review-v2')return respond(403,{error:'invalid_ticket'});
+  if(row.mode==='cloudflare'&&(row.metrics?.branding_version!=='editorial-v2'||!['minimal_edit','visual_review_required'].includes(row.metrics?.auto_quality?.reason)))return respond(409,{error:'invalid_output'});
   if(row.state==='published')return respond(200,{state:'published'});
   const j=await freeJob(row.id);
   if(!j)return respond(409,{error:'not_found'});

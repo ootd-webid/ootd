@@ -94,13 +94,10 @@ Deno.serve(async(req)=>{
    const decoded=await Image.decode(b);if(decoded.width!==size||decoded.height!==size)throw Error('invalid_derivative');
    await persist(prefix+name,b,'image/webp');
   }
-  const metrics={pipeline:'review-v2',mode:j.mode,model:j.mode==='preserve'?'original-pixel-frame-v1':model,calls,estimated_neurons:j.mode==='preserve'?0:140,source_sha256:sourceHash,detail_sha256:await hash(full),thumbnail_sha256:await hash(thumb),master_sha256:await hash(bytes),master_path:masterPath,master_type:rawType,master_bytes:bytes.length,detail_bytes:full.length,thumbnail_bytes:thumb.length,detail_path:prefix+'1080.webp',thumbnail_path:prefix+'360.webp',reference_path:prefix+'reference.png',branding_version:'editorial-v2',auto_quality:quality,visual_review_required:!j.automated_brand||!quality.pass};
+  const metrics={pipeline:'review-v2',mode:j.mode,model:j.mode==='preserve'?'original-pixel-frame-v1':model,calls,estimated_neurons:j.mode==='preserve'?0:140,source_sha256:sourceHash,detail_sha256:await hash(full),thumbnail_sha256:await hash(thumb),master_sha256:await hash(bytes),master_path:masterPath,master_type:rawType,master_bytes:bytes.length,detail_bytes:full.length,thumbnail_bytes:thumb.length,detail_path:prefix+'1080.webp',thumbnail_path:prefix+'360.webp',reference_path:prefix+'reference.png',branding_version:'editorial-v2',auto_quality:quality,visual_review_required:j.mode==='cloudflare'&&!['minimal_edit','visual_review_required'].includes(quality.reason)};
   const saved=await db.from('ootd_free_lookbook_jobs').update({state:'review',finished_at:new Date().toISOString(),metrics,error_code:null}).eq('id',j.id).eq('state','generating').select('id').maybeSingle();
   if(saved.error||!saved.data)throw Error('job_write_failed');
-  if(j.automated_brand&&j.mode==='cloudflare'&&quality.pass){
-   // Reuse the existing verified publication path. Ticket is scoped to this recent job.
-   try{const published=await fetch(env('SUPABASE_URL')+'/functions/v1/ootd-cover',{method:'POST',headers:{'Content-Type':'application/json','x-ootd-auto-cover-ticket':ticket},body:JSON.stringify({action:'free_auto_publish',job_id:j.id}),signal:AbortSignal.timeout(40000)});const result=await published.json().catch(()=>null);if(published.ok&&result?.state==='published')return response(200,{state:'published',id:j.id,calls});}catch{/* Keep private review available; never rerun AI on ambiguous publish. */}
-  }
+  // The database rotates the generation ticket and dispatches the verified files once.
   return response(200,{state:'review',id:j.id,calls,quality:quality.reason});
  }catch(e){
   const code=e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'preview_failed';
