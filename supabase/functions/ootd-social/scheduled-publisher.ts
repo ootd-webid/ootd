@@ -1,3 +1,4 @@
+import {isInstagramEngagementComment} from './instagram-engagement.ts';
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {copyPublishedStory} from './story-copy.ts';
 import {persistAcknowledgedReceipt,metaRequestTimeout} from './receipt-reliability.ts';
@@ -90,7 +91,7 @@ export async function verifyInstagramHashtagComment(db:SupabaseClient,t:MetaTran
    else if(typeof row.text==='string'){
     const normalize=(value:string)=>value.trim().replace(/\s+/g,' ').toLowerCase();
     const text=normalize(row.text);
-    code=(expected?text===normalize(expected):/^#[\p{L}\p{N}_]+(?:\s+#[\p{L}\p{N}_]+)*$/u.test(text))?'verified':'mismatch';
+    code=(expected?text===normalize(expected):(isInstagramEngagementComment(text)||/^#[\p{L}\p{N}_]+(?:\s+#[\p{L}\p{N}_]+)*$/u.test(text)))?'verified':'mismatch';
    }
   }
  }catch{/* API read-back does not prove public visibility; retain the accepted receipt. */}

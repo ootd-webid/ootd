@@ -1,3 +1,4 @@
+import {instagramEngagementComment} from './instagram-engagement.ts';
 import {productCopy} from './product-copy.ts';
 // Meta adapter: separate reversible preparation from the single public send.
 export type MetaTransport = {
@@ -7,7 +8,7 @@ export type MetaTransport = {
  wait(ms:number):Promise<void>;
 };
 export type MediaAsset={url:string;type:'photo'|'video'};
-export type PublishDraft={product_slug?:string|null;editorial?:boolean;platform:string;content_kind:string;caption:string;affiliate_url:string;comment_hashtags:string[]};
+export type PublishDraft={queue_id?:string;product_slug?:string|null;editorial?:boolean;platform:string;content_kind:string;caption:string;affiliate_url:string;comment_hashtags:string[]};
 export type Prepared={receiptId?:string;send:()=>Promise<{state:'published'|'submitted';id:string}>};
 export class PublishProblem extends Error {
  constructor(public code:string,public retryable=false){super(code);}
@@ -86,9 +87,6 @@ export function metaCommentTags(caption:string,commentHashtags:readonly string[]
  return [...unique.values()].slice(0,Math.max(0,5-used.size)).join(' ');
 }
 // Each public side effect has its own durable receipt. Never replay an ambiguous send.
-function instagramProductPhoto(q:PublishDraft){
- return q.platform==='instagram_feed'&&q.content_kind==='photo'&&q.editorial!==true;
-}
 function instagramPhotoCaption(clean:string, extra:readonly string[]){
  const tags=[...(clean.match(/#[\p{L}\p{N}_]{1,50}/gu)??[]),...extra,...facebookNarrativeHashtags(clean)];
  const unique=new Map<string,string>();
@@ -100,7 +98,7 @@ function instagramPhotoCaption(clean:string, extra:readonly string[]){
  return body+'\n\n'+[...unique.values()].slice(0,5).join(' ');
 }
 export function publicationComments(q:PublishDraft):{link:string;hashtags:string}{
- if(instagramProductPhoto(q))return {link:'Cek link di bio.',hashtags:''};
+ if(q.platform.startsWith('instagram_'))return {link:'',hashtags:instagramEngagementComment(q.caption,q.queue_id,q.editorial===true)};
  const tags=q.editorial===true?facebookNarrativeHashtags(q.caption):[...metaCommentTags(q.caption,q.comment_hashtags??[]).split(' ').filter(Boolean)];
  const fallback=(q.caption.match(/#[\p{L}\p{N}_]{1,50}/gu)??[]).filter(tag=>!commercialTag(tag));
  const hashtags=(tags.length?tags:fallback.length?fallback:facebookNarrativeHashtags(q.caption)).filter(tag=>!nonTopicalTag(tag));
@@ -119,7 +117,7 @@ export function makeCaption(q:PublishDraft){
  if(!reels&&!affiliateTag.test(body))throw new PublishProblem('missing_disclosure');
  const clean=cleanPromotionText(body);
  if(!clean)throw new PublishProblem('invalid_caption');
- const bodyText=instagramProductPhoto(q)?instagramPhotoCaption(clean,q.comment_hashtags??[]):clean;
+ const bodyText=q.platform.startsWith('instagram_')?instagramPhotoCaption(clean,q.comment_hashtags??[]):clean;
  const content=reels?bodyText:affiliateLabel+'\n\n'+bodyText;
  const result=q.platform.startsWith('instagram_')?content:q.product_slug?productCopy('facebook',bodyText,q.affiliate_url,q.product_slug):content+'\n'+q.affiliate_url;
  if(result.length>(q.platform.startsWith('instagram_')?2200:5000))throw new PublishProblem('caption_too_long');
