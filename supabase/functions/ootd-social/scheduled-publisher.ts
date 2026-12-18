@@ -41,12 +41,13 @@ export async function assets(db:SupabaseClient,q:Work):Promise<MediaAsset[]>{
  if(!productId||!Array.isArray(paths)||paths.length>10||new Set(paths).size!==paths.length)throw new PublishProblem('invalid_media_paths');
  if(q.content_kind==='text'&&paths.length===0)return [];
  const [p,images,variants]=await Promise.all([
-  db.from('products').select('video_path,video_paths,affiliate_url').eq('id',productId).eq('status','active').is('deleted_at',null).maybeSingle(),
+  db.from('products').select('video_path,video_paths,affiliate_url,slug').eq('id',productId).eq('status','active').is('deleted_at',null).maybeSingle(),
   db.from('product_images').select('url,alt').eq('product_id',productId),
   q.content_kind==='stories'?db.rpc('ootd_cover_social_media',{target:productId,kind:q.content_kind}):Promise.resolve({data:[],error:null})
  ]);
  if(p.error||images.error||variants.error)throw new PublishProblem('catalog_lookup_failed',true);
  if(!p.data||p.data.affiliate_url!==q.affiliate_url)throw new PublishProblem('product_changed');
+ if(q.platform.startsWith('facebook_'))q.product_slug=p.data.slug;
  const photos=new Map<string,string>((images.data??[]).map(i=>[String(i.url),String(i.alt??'')]));
  const approvedVariants:string[]=Array.isArray(variants.data)?variants.data:[];
  const videos:string[]=p.data.video_paths?.length?p.data.video_paths:p.data.video_path?[p.data.video_path]:[];

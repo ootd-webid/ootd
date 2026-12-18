@@ -49,7 +49,7 @@ export async function prepareThreads(t:ThreadsTransport,account:string,text:stri
   }
   throw Error('threads_container_processing');
  };
- const fields={text:threadsPublicText(text),topic_tag:topic};let container:string;
+ const fields={text:threadsPublicText(text),...(topic?{topic_tag:topic}:{})};let container:string;
  if(kind==='text'&&media.length===0)container=id((await t.post(root,{...fields,media_type:'TEXT'})).id);
  else if(kind==='photo'&&media.length===1&&media[0].type==='photo')container=id((await t.post(root,{...fields,media_type:'IMAGE',image_url:media[0].url})).id);
  else if(kind==='reels'&&media.length===1&&media[0].type==='video'){

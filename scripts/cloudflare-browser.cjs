@@ -449,8 +449,10 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   assert.ok((await field.inputValue()).trim().split(/\s+/).length>=25);
  await tabs.nth(2).click();
  const threadsVideo=await field.inputValue();
- assert.ok(threadsVideo.length>0&&threadsVideo.length<=260);
- assert.doesNotMatch(threadsVideo,/#|https?:|afiliasi/i);
+ assert.ok(threadsVideo.length>0&&threadsVideo.length<=500);
+ assert.doesNotMatch(threadsVideo,/#|afiliasi/i);
+ const footer='Beli di sini: '+item.affiliate_url+'\n\nLihat pilihan lainnya di OOTD: https://ootd.web.id/?produk='+item.slug;
+ assert.ok(threadsVideo.endsWith(footer));
  await page.getByRole('button',{name:'Salin caption',exact:true}).click();
  await page.getByText('Tersalin. Versi berikutnya siap.',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),threadsVideo);
@@ -458,7 +460,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  assert.equal(captionCount,0);
  await page.getByRole('button',{name:'Facebook',exact:true}).click();
  const fb=await field.inputValue();
- assert.ok(fb.endsWith(item.affiliate_url));
+ assert.ok(fb.includes(footer+'\n\n#'));
   assert.doesNotMatch(fb,/afiliasi|affiliate/i);
  await page.getByRole('button',{name:'Instagram',exact:true}).click();
  assert.doesNotMatch(await field.inputValue(),/afiliasi|affiliate|komisi/i);
