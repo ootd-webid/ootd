@@ -1,3 +1,10 @@
+// A to-one embed is an object at runtime, but an untyped Supabase client can infer an array.
+type ProductRef={slug:string|null};
+export function linkedSlug(products:ProductRef|ProductRef[]|null|undefined){
+ const product=Array.isArray(products)?(products.length===1?products[0]:null):products;
+ return typeof product?.slug==='string'?product.slug:null;
+}
+
 // Render at read/send time so drafts stay editable and never store stale catalog URLs.
 export function productCopy(channel:'facebook'|'threads',raw:string,buy:string,slug?:string|null){
  const facebook=channel==='facebook';

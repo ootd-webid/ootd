@@ -1,3 +1,4 @@
+import {linkedSlug} from './product-copy.ts';
 import {storyImage} from './journal-story-image.ts';
 import {prepareInstagramStory} from './story-adapter.ts';
 import {journalCaption} from './journal-caption.ts';
@@ -71,7 +72,7 @@ async function attachReceipts(queue:any[]){
  ]):[{data:[],error:null},{data:[],error:null}];
  const checked=new Map((checks.error?[]:checks.data??[]).map(row=>[row.queue_id,row]));
  const storyJobs=new Map((stories.error?[]:stories.data??[]).map(row=>[row.queue_id,row]));
- return queue.map(({products,...row})=>({...row,product_slug:row.state==='draft'&&!receipts.has(row.id)?products?.slug:null,publication:receipts.has(row.id)?{...receipts.get(row.id),...checked.get(row.id)}:null,story:storyJobs.get(row.id)??null}));
+ return queue.map(({products,...row})=>({...row,product_slug:row.state==='draft'&&!receipts.has(row.id)?linkedSlug(products):null,publication:receipts.has(row.id)?{...receipts.get(row.id),...checked.get(row.id)}:null,story:storyJobs.get(row.id)??null}));
 }
 async function queueForDate(date:string){
  const r=await db.from('ootd_social_queue').select(queueFields).eq('editorial',false).gte('slot',date+'T00:00:00+07:00').lt('slot',datePlus(date,1)+'T00:00:00+07:00').order('slot',{ascending:true}).order('platform',{ascending:true});
