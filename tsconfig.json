@@ -31,6 +31,7 @@
     "supabase/functions/**/index.ts",
     "supabase/functions/ootd-social/scheduled-publisher.ts",
     "supabase/functions/ootd-social/story-publisher.ts",
+    "supabase/functions/ootd-social/journal-story-image.ts",
     "supabase/functions/ootd-social/threads.ts",
     "supabase/functions/ootd-social-media/journal-audio.ts",
     "supabase/functions/ootd-social/social-oauth.ts",
