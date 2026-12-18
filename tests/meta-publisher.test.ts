@@ -1,3 +1,4 @@
+import {isInstagramEngagementComment,instagramEngagementComment} from '../supabase/functions/ootd-social/instagram-engagement';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {publicationComments,inspectMedia,PublishProblem,prepareMeta,facebookReelState,makeCaption,metaCommentTags,facebookNarrativeHashtags,metaErrorDiagnostic,publicationFailureOutcome,type MetaTransport,type PublishDraft} from '../supabase/functions/ootd-social/meta-publisher';
@@ -27,7 +28,7 @@ test('Instagram does not send a public request until send()',async()=>{
  const {t,calls}=fixture();const p=await prepareMeta(t,'1','2',q,video);
  assert.deepEqual(calls.map(c=>c.path),['2/media','100']);
  assert.equal(calls[0].params.video_url,video[0].url);
- assert.equal(calls[0].params.caption,'Cek melalui link di bio.');
+ assert.match(calls[0].params.caption,/^Cek melalui link di bio\.[\s\S]+#OOTD/);
  assert.deepEqual(await p.send(),{state:'published',id:'101'});
  assert.equal(calls[2].path,'2/media_publish');
 });
@@ -53,7 +54,7 @@ test('Instagram rejects unknown container status, bad count and invalid caption 
  t.get=async()=>({status_code:'ERROR'});
  await assert.rejects(()=>prepareMeta(t,'1','2',q,video),/instagram_media_rejected/);
  assert.ok(calls.every(c=>!c.path.endsWith('/media_publish')));
- assert.equal(makeCaption({...q,caption:'Padukan dengan kulot.'}),'Padukan dengan kulot.');
+ assert.match(makeCaption({...q,caption:'Padukan dengan kulot.'}),/^Padukan dengan kulot\.[\s\S]+#OOTD/);
  assert.throws(()=>makeCaption({...q,platform:'instagram_feed',content_kind:'photo',caption:'Tanpa penanda'}),/missing_disclosure/);
  assert.throws(()=>makeCaption({...q,caption:'#afiliasi'}),/invalid_caption/);
  assert.throws(()=>makeCaption({...q,caption:'https://example.com #afiliasi'}),/invalid_caption/);
@@ -142,7 +143,8 @@ test('independent comments preserve exact product URL and distinct hashtags',()=
  assert.deepEqual(publicationComments(reel),{link:'Klik link di bawah 👇\nhttps://example.invalid/product?a=1',hashtags:'#Gamis #OOTD'});
  assert.equal(publicationComments({...reel,affiliate_url:'http://example.invalid'}).link,'');
  assert.equal(publicationComments({...reel,caption:'Gamis nyaman'}).link,publicationComments(reel).link);
- assert.deepEqual(publicationComments({...reel,platform:'instagram_reels'}),{link:'',hashtags:'#Gamis #OOTD'});
+ assert.equal(publicationComments({...reel,platform:'instagram_reels'}).link,'');
+ assert.ok(isInstagramEngagementComment(publicationComments({...reel,platform:'instagram_reels'}).hashtags));
  const editorial:PublishDraft={platform:'facebook_text',content_kind:'text',editorial:true,caption:'Padu padan hijab untuk kegiatan sehari-hari',affiliate_url:'',comment_hashtags:[]};
  assert.match(publicationComments(editorial).hashtags,/#HijabStyle/);
  assert.equal(publicationComments(editorial).link,'');
@@ -185,7 +187,8 @@ test('Instagram product photos carry hashtags in the caption and one bio comment
  assert.match(caption,/#Gamis.*#PaduPadan/);
  assert.equal((caption.match(/#gamis\b/gi)??[]).length,1);
  assert.doesNotMatch(caption,/#(?:afiliasi|komisi)\b/i);
- assert.deepEqual(publicationComments(draft),{link:'Cek link di bio.',hashtags:''});
+ assert.equal(publicationComments(draft).link,'');
+ assert.ok(isInstagramEngagementComment(publicationComments(draft).hashtags));
  assert.equal(publicationComments({...draft,editorial:true}).link,'');
  assert.equal(publicationComments({...draft,platform:'instagram_reels'}).link,'');
 });
@@ -193,7 +196,8 @@ test('Instagram product photos carry hashtags in the caption and one bio comment
 test('topical comments exclude redundant ad and commission tags',()=>{
  const draft={...q,caption:'Gamis warna sage. #afiliasi #Gamis',comment_hashtags:['#IklanFashion','#CommissionRate','#Sponsored','#PaidPartnership','#ad','#PaduPadan']};
  assert.equal(metaCommentTags(draft.caption,draft.comment_hashtags),'#PaduPadan');
- assert.equal(publicationComments(draft).hashtags,'#PaduPadan');
+ assert.ok(isInstagramEngagementComment(publicationComments(draft).hashtags));
+ assert.doesNotMatch(publicationComments(draft).hashtags,/#|https?:/);
 });
 
 test('Meta diagnostics identify preparation versus public publish without retaining raw identifiers',()=>{
@@ -211,4 +215,10 @@ test('Retryable preparation can retry, but no failure after public send can repl
  assert.equal(publicationFailureOutcome(new PublishProblem('invalid_caption'),false),'failed');
  assert.equal(publicationFailureOutcome(new Error('unknown'),false),'failed');
  for(const failure of [e,new PublishProblem('invalid_caption'),new Error('unknown'),null])assert.equal(publicationFailureOutcome(failure,true),'uncertain');
+});
+
+test('Instagram comments rotate per queue, are replay-stable and do not use hashtags',()=>{
+ const results=Array.from({length:20},(_,i)=>instagramEngagementComment('Gamis polos untuk acara keluarga',String(i)));
+ assert.ok(new Set(results).size>4);for(const v of results){assert.ok(isInstagramEngagementComment(v));assert.doesNotMatch(v,/#|https?:/);}
+ assert.equal(instagramEngagementComment('Gamis polos','queue-1'),instagramEngagementComment('Gamis polos','queue-1'));
 });

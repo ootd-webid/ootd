@@ -1,3 +1,4 @@
+import {createContentPlan,plannerAiPrompt,validatePlannerOptions} from './content-planner.ts';
 import {copyFunnelStage,readContentPlan,funnelPrompt,respectsFunnel} from './content-intelligence.ts';
 import {supportedCatalogClaims} from './catalog-facts.ts';
 import {validateScheduledCaption,captionReviewGuidance} from './scheduled-caption-quality.ts';
@@ -606,6 +607,25 @@ Deno.serve(async(req:Request)=>{
   }
   const raw=await req.text();if(raw.length>12000)return json(413,{error:'Permintaan terlalu besar.'});
   let input;try{input=JSON.parse(raw);}catch{return json(400,{error:'Permintaan tidak valid.'});}
+  if(input?.action==='content_planner'){
+   const options=validatePlannerOptions(input.options),productId=input.product_id;
+   if(!options||typeof productId!=='string'||!/^[-a-f0-9]{36}$/i.test(productId))return json(400,{error:'Rencana atau produk tidak valid.'});
+   const access=await client.rpc('ootd_can_edit_product',{target:productId});
+   if(access.error||access.data!==true)return json(403,{error:'Produk tidak dapat diakses.'});
+   const result=await client.from('products').select('id,name,note,category_id').eq('id',productId).is('deleted_at',null).maybeSingle();
+   if(result.error||!result.data)return json(404,{error:'Produk tidak ditemukan.'});
+   const category=await client.from('categories').select('name').eq('id',result.data.category_id).maybeSingle();
+   const product={...result.data,note:result.data.note??'',category:category.data?.name??''};
+   let segments:unknown;
+   try{
+    const response=await aiFetch(api+'models/'+descriptionGeminiModel+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:plannerAiPrompt(product,options)}]}],generationConfig:{temperature:0.8,maxOutputTokens:400,responseMimeType:'application/json'}})},undefined,'studio');
+    if(response.ok){const payload=await response.json();segments=parseOutput(payload.candidates?.[0]?.content?.parts?.[0]?.text??'').segments;}
+   }catch{/* Free provider unavailable: use the local plan instead. */}
+   const plan=createContentPlan(product,options,segments);
+   const saved=await client.from('ootd_video_content_plans').insert({product_id:productId,created_by:user.user.id,plan}).select('id,created_at,plan').single();
+   if(saved.error)return json(503,{error:'Rencana belum dapat disimpan. Coba lagi.'});
+   return json(200,{item:saved.data});
+  }
   if(input?.action==='research_product'){
    const link=input.affiliate_url??'',assets=input.assets??[],productId=input.product_id??null;
    if(typeof input.name!=='string'||!input.name.trim()||input.name.length>200||typeof input.note!=='string'||input.note.length>3000||typeof link!=='string'||link.length>4096||(link&&affiliateMarketplace(link)!=='shopee')||!Array.isArray(assets)||assets.length>3||assets.some((v:unknown)=>typeof v!=='string')||new Set(assets).size!==assets.length||(!link&&!assets.length))return json(400,{error:'Isi nama dan tautan Shopee atau pilih 1–3 foto asli.'});
