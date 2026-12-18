@@ -1,3 +1,4 @@
+import {speechWavToMp3} from '../lib/planner-mp3';
 import {useEffect,useRef,useState} from 'react';
 import {requireAdmin} from './auth';
 import {createContentPlan,plannerDurations,plannerConcepts,plannerEmotions,wordCount,validatePlannerOptions,type ContentPlan,type PlannerOptions,type PlannerProduct} from '../supabase/functions/ootd-caption/content-planner';
@@ -22,8 +23,9 @@ export function ContentPlanner({product}:{product:PlannerProduct}){
  const [history,setHistory]=useState<ContentPlan[]>([]);
  const [used,setUsed]=useState<Field[]>([]),[copied,setCopied]=useState(''),[error,setError]=useState('');
  const [next,setNext]=useState<ContentPlan|null>(null),[auto,setAuto]=useState(true);
+ const [audioStage,setAudioStage]=useState<'idle'|'preparing'|'generating'|'encoding'|'ready'|'error'>('idle'),[audioProgress,setAudioProgress]=useState(0),[audioError,setAudioError]=useState(''),[audioElapsed,setAudioElapsed]=useState(0);
  const [voice,setVoice]=useState<PlannerVoice>('Achird'),[audioBusy,setAudioBusy]=useState(false);
- const [audio,setAudio]=useState<{url:string;voice:PlannerVoice;variant:number;duration:number}|null>(null);
+ const [audio,setAudio]=useState<{url:string;voice:PlannerVoice;variant:number;duration:number;actualDuration:number}|null>(null);
  const current=useRef(plan),nextRef=useRef<ContentPlan|null>(null),usedRef=useRef<Field[]>([]),alive=useRef(true),audioUrl=useRef(''),copyLock=useRef(false),audioLock=useRef(false),storageKey=useRef('');
  function cache(p:ContentPlan,h:ContentPlan[]){
   if(storageKey.current)try{sessionStorage.setItem(storageKey.current,JSON.stringify({plan:p,history:h.slice(0,12),used:usedRef.current,next:nextRef.current}));}catch{/* text still available */}
@@ -51,11 +53,12 @@ export function ContentPlanner({product}:{product:PlannerProduct}){
   const old=current.current;current.current=p;setPlan(p);usedRef.current=[];setUsed([]);nextRef.current=null;setNext(null);setCopied('');
   setHistory(h=>{const updated=[old,...h.filter(x=>x.variant!==old.variant&&x.variant!==p.variant)].slice(0,12);cache(p,updated);return updated;});
  }
- async function request(action:string,target:ContentPlan,extra:Record<string,unknown>={}){
+ async function request(action:string,target:ContentPlan,extra:Record<string,unknown>={},onSend?:()=>void){
   const sb=await requireAdmin();const {data}=await sb.auth.getSession();if(!data.session)throw Error('Sesi berakhir. Masuk kembali ke Studio.');
   const {duration,concept,emotion,variant}=target;
+  onSend?.();
   const response=await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL+'/functions/v1/ootd-caption',{method:'POST',headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'',Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action,product_id:product.id,options:{duration,concept,emotion,variant},...extra}),signal:AbortSignal.timeout(action==='content_planner_audio'?105000:45000)});
-  const result=await response.json();if(!response.ok)throw Error(result.error||'Permintaan belum berhasil.');return result;
+  const result=await response.json();if(!response.ok){if(action==='content_planner_audio'&&result.error==='Produk atau platform tidak valid.')throw Error('Layanan narasi belum sinkron. Muat ulang Studio atau hubungi admin.');throw Error(result.error||'Permintaan belum berhasil.');}return result;
  }
  function prepareNext(target:ContentPlan){
   if(nextRef.current)return nextRef.current;
@@ -86,19 +89,28 @@ export function ContentPlanner({product}:{product:PlannerProduct}){
   try{await navigator.clipboard.writeText(fields.map(([key,label])=>label+'\n'+target[key]).join('\n\n'));setError('');const candidate=prepareNext(target);publish(nextRef.current??candidate);}catch{setError('Clipboard tidak tersedia. Salin tiap teks secara manual.');}finally{copyLock.current=false;}
  }
  function change(options:Partial<PlannerOptions>){publish(createContentPlan(product,{duration:plan.duration,concept:plan.concept,emotion:plan.emotion,variant:randomVariant(),...options}));}
+ useEffect(()=>{
+  if(!audioBusy)return;const start=Date.now();setAudioElapsed(0);
+  const timer=window.setInterval(()=>setAudioElapsed(Math.floor((Date.now()-start)/1000)),1000);
+  return()=>window.clearInterval(timer);
+ },[audioBusy]);
  async function makeAudio(){
-  if(audioLock.current)return;audioLock.current=true;setAudioBusy(true);setError('');
+  if(audioLock.current)return;audioLock.current=true;setAudioBusy(true);setAudioError('');setAudioStage('preparing');setAudioProgress(0);setAudioElapsed(0);
   const target=current.current,chosen=voice;
   try{
-   const result=await request('content_planner_audio',target,{narration:target.narration,voice:chosen});
+   const result=await request('content_planner_audio',target,{narration:target.narration,voice:chosen},()=>{if(alive.current)setAudioStage('generating');});
    if(typeof result.audio!=='string'||result.mime!=='audio/wav')throw Error('Audio belum tersedia.');
-   const raw=atob(result.audio),bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
    if(!alive.current)return;
-   const url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+   setAudioStage('encoding');
+   const raw=atob(result.audio),bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+   const {mp3,duration}=await speechWavToMp3(bytes,f=>{if(alive.current)setAudioProgress(Math.round(f*100));},()=>!alive.current);
+   if(!alive.current)return;
+   const url=URL.createObjectURL(new Blob([mp3],{type:'audio/mpeg'}));
    if(audioUrl.current)URL.revokeObjectURL(audioUrl.current);audioUrl.current=url;
-   setAudio({url,voice:chosen,variant:target.variant,duration:target.duration});
+   setAudio({url,voice:chosen,variant:target.variant,duration:target.duration,actualDuration:duration});
+   setAudioStage('ready');
    markUsed('narration',target);
-  }catch(e){if(alive.current)setError(e instanceof Error?e.message:'Audio belum dapat dibuat.');}
+  }catch(e){if(alive.current){setAudioStage('error');setAudioError(e instanceof Error?e.message:'Audio belum dapat dibuat.');}}
   finally{audioLock.current=false;if(alive.current)setAudioBusy(false);}
  }
  return <section className="content-planner">
@@ -118,7 +130,10 @@ export function ContentPlanner({product}:{product:PlannerProduct}){
  <strong>Narasi audio Gemini</strong>
  <label>Suara narator<select value={voice} disabled={audioBusy} onChange={e=>setVoice(e.target.value as PlannerVoice)}>{Object.entries(plannerVoices).map(([k,v])=><option key={k} value={k}>{k} · {v}</option>)}</select></label>
  <button type="button" className="btn admin-primary" disabled={audioBusy} onClick={()=>void makeAudio()}>{audioBusy?'Membuat narasi…':'Buat narasi sekarang'}</button>
- {audio&&<div className="planner-output"><small>{audio.voice} · target {audio.duration} detik{audio.variant!==plan.variant?' · rencana sebelumnya':''}</small><audio controls preload="metadata" src={audio.url}/><a className="btn alt" href={audio.url} download={'ootd-narasi-'+audio.variant+'-'+audio.voice+'.wav'}>Unduh narasi WAV</a></div>}
+ {audioBusy&&<div className="planner-audio-status" role="status" aria-live="polite"><div><strong>{audioStage==='preparing'?'Menyiapkan sesi…':audioStage==='encoding'?'Mengonversi ke MP3…':'Gemini sedang membuat suara…'}</strong><small>{audioStage==='encoding'?audioProgress+'%':audioElapsed+' detik'}</small></div>{audioStage==='encoding'?<progress max={100} value={audioProgress}/>:<progress max={100} aria-label="Proses pembuatan narasi"/>}<small>{audioStage==='encoding'?'Konversi di perangkat, tanpa API tambahan.':'Mohon tunggu. Audio akan muncul di sini setelah selesai.'}</small></div>}
+ {audioError&&<p className="planner-error" role="alert">{audioError}</p>}
+ {audioStage==='ready'&&<p className="planner-audio-ready" role="status">Narasi selesai — MP3 siap diunduh.</p>}
+ {audio&&<div className="planner-output"><small>{audio.voice} · {audio.actualDuration.toFixed(1)} detik (target {audio.duration} detik){audio.variant!==plan.variant?' · rencana sebelumnya':''}</small><audio controls preload="metadata" src={audio.url}/><a className="btn alt planner-download" href={audio.url} download={'ootd-narasi-'+audio.variant+'-'+audio.voice+'.mp3'}><Icon name="download"/> Unduh MP3</a></div>}
  </section>
  {next&&<p role="status">Variasi berikutnya sudah siap. Rencana ini tetap sama hingga semua teks disalin agar narasi dan prompt tidak tertukar.</p>}
  <button type="button" className="btn alt" disabled={audioBusy} onClick={()=>publish(nextRef.current??createContentPlan(product,nextOptions(plan,auto)))}>Rencana berikutnya</button>
