@@ -128,10 +128,11 @@ async function verifyFirstPaint(browser){
  assert.equal(await page.locator('meta[name="ootd-build-revision"]').getAttribute('content'),revision);
  // Exercise the actual sentinel with reduced motion and a catalog beyond page one.
  await page.emulateMedia({reducedMotion:'reduce'});
- await page.locator('[data-catalog-sentinel="true"]').scrollIntoViewIfNeeded();
  await page.waitForFunction(()=>document.querySelectorAll('.product-grid article').length===13);
+ await page.waitForFunction(()=>!document.querySelector('.catalog-feedback'));
+ assert.equal(await page.getByText(/^\d+ produk$/i).count(),0,'public catalog must not expose total inventory');
  assert.equal(await page.locator('[data-catalog-sentinel="true"]').count(),0,'final page removes the sentinel');
- assert.equal(await page.locator('.catalog-appended').first().evaluate(el=>getComputedStyle(el).animationName),'none');
+ assert.equal(await page.locator('.catalog-appended').count(),0);
  await page.emulateMedia({reducedMotion:'no-preference'});
  await page.evaluate(()=>window.scrollTo(0,0));
  // Restore the original initial window for the remaining regression checks.
@@ -167,7 +168,7 @@ async function verifyFirstPaint(browser){
  assert.equal(await footerNav.getByRole('link').count(),5,'footer has five information links');
  assert.equal(await footerNav.getByRole('link',{name:'Journal'}).getAttribute('href'),'/journal');
  assert.equal(await footerNav.getByRole('link',{name:'Kontak',exact:true}).getAttribute('href'),'/?halaman=kontak');
- assert.equal(await page.locator('.site-footer a[href^="mailto:"]').count(),0,'email is only on the contact page');
+ assert.equal(await page.locator('.site-footer a[href^="mailto:"]').count(),0,'email is hidden from the public footer');
  assert.ok(!(await page.locator('.site-footer').innerText()).includes('ootd.web.id@gmail.com'));
  assert.ok(await page.locator('.site-header .theme-toggle svg').isVisible());
  assert.ok(await page.getByRole('heading',{name:'Baju Uji',exact:true}).evaluate(el=>el.getBoundingClientRect().top<innerHeight));const image=page.getByAltText('Foto baju uji').first();await image.waitFor();
@@ -232,7 +233,7 @@ async function verifyFirstPaint(browser){
  latency=0;
  await page.locator('.catalog-filter summary').click();await page.getByRole('button',{name:'Wanita',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),7);
  await page.getByRole('button',{name:'Pria',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),6);
- await page.getByRole('button',{name:'Semua gaya',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),12);await page.locator('.catalog-filter summary').click();
+ await page.getByRole('button',{name:'Semua gaya',exact:true}).click();assert.equal(await page.locator('.product-grid article').count(),13);await page.locator('.catalog-filter summary').click();
  await page.setViewportSize({width:1440,height:900});
  for(const width of [320,360,375,390,414,540,620,768,1440]){
   await page.setViewportSize({width,height:900});
@@ -314,7 +315,7 @@ async function verifyFirstPaint(browser){
  await lookFilter.locator('summary').click();
  assert.equal(await lookFilter.getByRole('button',{name:'Shop The Look',exact:true}).count(),0);
  assert.equal(await lookFilter.getByRole('button',{name:'Fashion Finder',exact:true}).count(),0);
- assert.equal(await lookFilter.getByRole('button',{name:'OOTD Stylist',exact:true}).count(),1,'public release uses existing Filter');
+ assert.equal(await lookFilter.getByRole('button',{name:'Stylist',exact:true}).count(),1,'public release uses existing Filter');
  assert.equal(await lookFilter.getByRole('checkbox').count(),0);
  assert.equal(await lookFilter.getByRole('option',{name:'Untukmu'}).count(),1);
  await lookFilter.getByRole('button',{name:'Tutup filter',exact:true}).click();
@@ -405,101 +406,30 @@ async function verifyFirstPaint(browser){
  assert.equal(await filter.getByRole('button',{name:'Hapus riwayat dilihat',exact:true}).count(),0);
  assert.equal(await filter.getByRole('option',{name:'Untukmu'}).count(),1);
  await filter.getByRole('button',{name:'Tutup filter',exact:true}).click();
- // Public release exercises the entire discovery suite without preview parameters.
+ // Only Stylist and comparison remain in the filter.
  await page.goto(origin+'/');
  await page.getByRole('heading',{name:'Baju Uji',exact:true}).waitFor();
- const shortcuts=page.locator('.catalog-discovery-links');
- await shortcuts.waitFor();
- for(const [width,height] of [[320,844],[360,844],[390,844],[430,844],[820,1100],[1440,900]]){
-  await page.setViewportSize({width,height});
-  const controls=await shortcuts.evaluate(el=>{
-   const h=el.querySelector('h2').getBoundingClientRect(),b=el.querySelector('.discovery-primary'),r=b.getBoundingClientRect(),s=getComputedStyle(b);
-   return {sameRow:Math.abs((h.top+h.bottom-r.top-r.bottom)/2)<2,within:el.scrollWidth<=el.clientWidth+1,clean:s.textDecorationLine==='none'&&s.borderTopWidth==='0px'&&s.borderRadius!=='0px',height:r.height,secondary:[...el.querySelectorAll('.discovery-secondary')].every(x=>getComputedStyle(x).display==='none')};
-  });
-  assert.ok(controls.sameRow&&controls.within&&controls.clean&&controls.height>=44,'polished single-row discovery at '+width);
-  assert.equal(controls.secondary,width<=620);
-  await page.screenshot({path:'browser-evidence/discovery-shortcuts-'+width+'.png'});
- }
- await page.setViewportSize({width:390,height:844});
- await shortcuts.getByRole('button',{name:'Find My Match',exact:true}).click();
- await page.getByRole('region',{name:'Find My Match',exact:true}).waitFor();
- await page.getByRole('dialog',{name:'Eksplorasi OOTD'}).getByRole('button',{name:'Tutup eksplorasi'}).click();
  await page.locator('.catalog-filter summary').click();
- await page.getByRole('button',{name:'OOTD Stylist',exact:true}).click();
+ const tools=page.locator('.catalog-style-tools');
+ await tools.waitFor();
+ assert.equal(await page.locator('.catalog-discovery-links').count(),0);
+ assert.deepEqual(await tools.getByRole('button').allTextContents(),['Stylist','Bandingkan']);
+ for(const width of [320,390,820,1440]){
+  await page.setViewportSize({width,height:900});
+  assert.ok(await tools.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ }
+ await tools.getByRole('button',{name:'Stylist',exact:true}).click();
  const stylist=page.getByRole('dialog',{name:'Eksplorasi OOTD'});
- await stylist.getByRole('heading',{name:"Today's Edit",exact:true}).waitFor();
- await stylist.getByRole('progressbar',{name:'Langkah Stylist'}).waitFor();
+ await stylist.getByRole('heading',{name:'Mau dipakai ke mana?'}).waitFor();
+ assert.equal(await stylist.getByRole('button',{name:'Find My Match',exact:true}).count(),0);
  const captureSurface=async(label,scope)=>{for(const theme of ['light','dark']){await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);for(const [width,height] of [[390,844],[820,1100],[1440,900]]){await page.setViewportSize({width,height});assert.ok(await scope.evaluate(el=>el.scrollWidth<=el.clientWidth+1),label+' fits '+width+' '+theme);await page.screenshot({path:'browser-evidence/final-'+label+'-'+theme+'-'+width+'.png'});}}await page.evaluate(()=>{document.documentElement.dataset.theme='light';});await page.setViewportSize({width:390,height:844});};
+
  await captureSurface('stylist',stylist);
- await stylist.getByRole('button',{name:'Lewati',exact:true}).click();
- await stylist.getByRole('heading',{name:'Gaya favoritmu?'}).waitFor();
- await stylist.getByRole('button',{name:'Lewati',exact:true}).click();
- await stylist.getByLabel('Anggaran maksimal (Rp)').fill('100000');
- await stylist.getByRole('button',{name:'Temukan pilihan',exact:true}).click();
+ await stylist.getByLabel('Anggaran maksimal (opsional)').fill('100000');
+ await stylist.getByRole('button',{name:'Lihat rekomendasi',exact:true}).click();
  const result=stylist.getByRole('region',{name:'Hasil Stylist'});
  await result.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
  assert.equal(await result.getByRole('link',{name:'Celana Uji',exact:true}).count(),0);
- await stylist.getByRole('button',{name:'Simpan preferensi',exact:true}).click();
- assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ootd-stylist-preferences-v1')).budget),'100000');
- await stylist.getByRole('button',{name:'Reset preferensi',exact:true}).click();
- assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-stylist-preferences-v1')),null);
- await stylist.getByRole('button',{name:'Outfit',exact:true}).click();
- await stylist.getByRole('button',{name:'Mix & Match',exact:true}).waitFor();
- await stylist.getByText('Anggaran, segmen dan acara',{exact:true}).click();
- await stylist.getByLabel('Anggaran set (Rp)',{exact:true}).fill('100000');
- await stylist.getByRole('button',{name:'Acak ulang',exact:true}).click();
- // Playwright's inner "has" locator is evaluated relative to each slot, not the dialog.
- const core=stylist.locator('.outfit-slot').filter({has:page.getByRole('heading',{name:'Pakaian inti',exact:true})});
- await core.getByRole('heading',{name:'Pakaian inti',exact:true}).waitFor();
- await core.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
- await captureSurface('outfit',stylist);
- await core.getByRole('button',{name:'Kunci Pakaian inti',exact:true}).click();
- await stylist.getByRole('button',{name:'Acak ulang',exact:true}).click();
- await core.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
- const downloadPromise=page.waitForEvent('download');
- await stylist.getByRole('button',{name:'Simpan kolase',exact:true}).click();
- const collage=await downloadPromise;
- assert.equal(collage.suggestedFilename(),'ootd-outfit.png');
- const png=fs.readFileSync(await collage.path());
- assert.equal(png.readUInt32BE(16),1080);assert.equal(png.readUInt32BE(20),1350);
- await stylist.getByLabel('Nama set',{exact:true}).fill('Set Uji P2');
- await stylist.getByRole('button',{name:'Simpan set',exact:true}).click();
- assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('ootd-collections-v1')||'[]').some(c=>c.name==='Set Uji P2')));
- await stylist.getByRole('button',{name:'Wardrobe',exact:true}).click();
- await stylist.getByRole('button',{name:'Set Uji P2',exact:true}).click();
- await stylist.getByRole('button',{name:'Hapus koleksi',exact:true}).click();
- await stylist.getByRole('button',{name:'Style Swipe',exact:true}).click();
- await stylist.getByRole('button',{name:'Suka',exact:true}).click();
- assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ootd-style-swipe-v1')).liked.length),1);
- await stylist.getByRole('button',{name:'Reset swipe',exact:true}).click();
- assert.equal(await page.evaluate(()=>localStorage.getItem('ootd-style-swipe-v1')),null);
- await stylist.getByRole('button',{name:'Wardrobe',exact:true}).click();
- await stylist.getByRole('button',{name:'Tandai dimiliki Baju Uji',exact:true}).click();
- const owned=stylist.getByRole('region',{name:'Pakaian dimiliki'});
- await owned.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
- await owned.getByRole('button',{name:'Hapus kepemilikan Baju Uji',exact:true}).click();
- await owned.getByRole('link',{name:'Baju Uji',exact:true}).waitFor({state:'hidden'});
- await stylist.getByRole('button',{name:'Find My Match',exact:true}).click();
- const reference=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=48;c.height=48;const x=c.getContext('2d');x.fillStyle='#0000FF';x.fillRect(0,0,48,48);return c.toDataURL('image/png').split(',')[1];});
- await stylist.getByLabel('Foto referensi',{exact:true}).setInputFiles({name:'blue.png',mimeType:'image/png',buffer:Buffer.from(reference,'base64')});
- await stylist.getByRole('button',{name:'Biru',exact:true}).click();
- assert.equal(await stylist.getByRole('button',{name:'Biru',exact:true}).getAttribute('aria-pressed'),'true');
- await stylist.getByRole('img',{name:'Pratinjau foto referensi'}).waitFor();
- const colorResults=stylist.getByRole('region',{name:'Hasil pencocokan warna'});
- await colorResults.getByRole('link',{name:'Baju Uji',exact:true}).waitFor();
- await captureSurface('find-my-match',stylist);
- assert.equal(await colorResults.getByRole('link',{name:'Celana Uji',exact:true}).count(),0);
- await stylist.getByText('Kategori, ukuran dan anggaran',{exact:true}).click();
- assert.equal(await stylist.getByLabel('Ukuran pencocokan',{exact:true}).inputValue(),'');
- await stylist.getByLabel('Anggaran pencocokan',{exact:true}).fill('90000');
- await colorResults.getByText('Belum ada produk sesuai warna dan filter ini.').waitFor();
- await stylist.getByRole('button',{name:'Hapus referensi',exact:true}).click();
- for(const [width,height] of [[320,800],[390,900],[768,1024],[1440,900]]){
-  await page.setViewportSize({width,height});
-  assert.ok(await stylist.evaluate(d=>d.scrollWidth<=d.clientWidth+1),'discovery dialog fits viewport '+width);
-  await page.screenshot({path:'browser-evidence/discovery-release-'+width+'.png'});
- }
- await page.setViewportSize({width:390,height:900});
  await stylist.getByRole('button',{name:'Tutup eksplorasi'}).click();
  await page.locator('.catalog-filter').getByRole('button',{name:'Tutup filter',exact:true}).click();
  // The default newest-first order puts Celana Uji ahead of Baju Uji.
@@ -536,7 +466,7 @@ async function verifyFirstPaint(browser){
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('ootd-public-catalog-v3')||'{}').quickFilters?.includes('disable_personal_recommendations'));
  await page.locator('.catalog-filter summary').click();
  assert.equal(await page.locator('.catalog-filter').getByRole('option',{name:'Untukmu'}).count(),0);
- assert.equal(await page.locator('.catalog-filter').getByRole('button',{name:'OOTD Stylist',exact:true}).count(),0,'existing recommendation switch disables discovery');
+ assert.equal(await page.locator('.catalog-filter').getByRole('button',{name:'Stylist',exact:true}).count(),0,'existing recommendation switch disables discovery');
  assert.equal(await page.getByRole('combobox',{name:'Urutkan produk'}).inputValue(),'baru');
  await page.locator('.catalog-filter').getByRole('button',{name:'Tutup filter',exact:true}).click();
  assert.equal(await page.getByText('OOTD dapat menerima komisi dari pembelian melalui tautan afiliasi',{exact:false}).count(),0);
@@ -564,6 +494,36 @@ async function verifyFirstPaint(browser){
  await page.getByRole('button',{name:'Beli di Shopee'}).click();
  await page.waitForURL('https://shopee.co.id/item-uji');
  assert.equal(buyRequests,1);assert.equal(unexpectedVisits,0);assert.deepEqual(errors,[]);
+ // A large catalog must stop at 100 rendered items and expose the next page.
+ products.push(...Array.from({length:110},(_,i)=>({...products[0],id:'large-'+i,slug:'large-'+i,name:'Produk Besar '+i,created_at:'2026-11-18T00:00:00Z',product_images:[],video_path:null})));
+ await page.goto(origin+'/');
+ await page.evaluate(()=>localStorage.removeItem('ootd-public-catalog-v3'));
+ await page.reload();
+ await page.waitForFunction(()=>document.querySelectorAll('.product-grid article').length===25);
+ for(let count=50;count<=100;count+=25){
+  await page.locator('[data-catalog-sentinel="true"]').scrollIntoViewIfNeeded();
+  await page.waitForFunction(expected=>document.querySelectorAll('.product-grid article').length===expected,count);
+ }
+ assert.equal(await page.locator('[data-catalog-sentinel="true"]').count(),0);
+ const pager=page.getByRole('navigation',{name:'Halaman etalase'});
+ await pager.getByRole('button',{name:'Berikutnya'}).click();
+ await page.waitForURL('**/?page=2');
+ await page.waitForFunction(()=>document.querySelectorAll('.product-grid article').length===23);
+ await pager.getByRole('button',{name:'Sebelumnya'}).click();
+ await page.waitForFunction(()=>document.querySelectorAll('.product-grid article').length===25);
+ await page.route(origin+'/api/contact',async route=>{
+  assert.equal(route.request().method(),'POST');
+  assert.match(route.request().postData(),/test@example.org/);
+  return route.fulfill({status:200,json:{sent:true,message:'Pesan berhasil dikirim.'}});
+ });
+ await page.goto(origin+'/?halaman=kontak');
+ await page.getByRole('heading',{name:'Kontak',exact:true}).waitFor();
+ assert.equal(await page.locator('a[href^="mailto:"]').count(),0);
+ await page.getByLabel('Nama',{exact:true}).fill('Pengunjung Uji');
+ await page.getByLabel('Email pengirim').fill('test@example.org');
+ await page.getByLabel('Pesan',{exact:true}).fill('Pesan pengujian formulir');
+ await page.getByRole('button',{name:'Kirim pesan'}).click();
+ await page.getByText('Pesan berhasil dikirim. Terima kasih!').waitFor();
  console.log('PASS connected catalog fixture: data, signed photo, favorites, outfit hotspot, detail, affiliate navigation and no tracking');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

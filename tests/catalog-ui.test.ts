@@ -44,3 +44,14 @@ test('related products use known color overlap without overriding audience or im
  const incompatible=p('incompatible',{audience:'men',colors:['navy']});
  assert.deepEqual(rankRelated(current,[newer,overlap,photo,incompatible]).map(x=>x.id),['photo','overlap','newer']);
 });
+
+import {catalogPageWindow,readCatalogPage} from '../lib/catalog-ui';
+test('catalog batches stop at 100 and respect current filtered page',()=>{
+ assert.deepEqual(catalogPageWindow(223,1,125),{page:1,totalPages:3,offset:0,end:100});
+ assert.deepEqual(catalogPageWindow(223,2,25),{page:2,totalPages:3,offset:100,end:125});
+ assert.deepEqual(catalogPageWindow(223,3,25),{page:3,totalPages:3,offset:200,end:223});
+ assert.equal(catalogPageWindow(23,3,25).page,1);
+ assert.equal(catalogPageWindow(12,3,25,true).page,3);
+ assert.equal(readCatalogPage(new URLSearchParams('page=-2')),1);
+ assert.equal(readCatalogPage(new URLSearchParams('page=2')),2);
+});

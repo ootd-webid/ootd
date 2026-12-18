@@ -19,7 +19,20 @@ export function sanitizeStylist(input:unknown):StylistPrefs{
 export function readStylist():StylistPrefs{try{return sanitizeStylist(JSON.parse(localStorage.getItem(stylistPreferenceKey)??'null'));}catch{return {...emptyStylist};}}
 export function storeStylist(p:StylistPrefs|null){try{if(p===null)localStorage.removeItem(stylistPreferenceKey);else localStorage.setItem(stylistPreferenceKey,JSON.stringify(sanitizeStylist(p)));return true;}catch{return false;}}
 const eligible=(p:Product)=>p.status==='active'&&Number.isSafeInteger(p.price)&&p.price>0&&validSlug(p.slug);
-const matchText=(p:Product,word:string)=>!word||matchLocalCatalog(p,'',parseLocalCatalogQuery(word));
+// Recognize category-specific uses even when the seller omitted the occasion keyword.
+const occasionTypes:Record<string,RegExp>={
+ Ibadah:/\b(mukena|peci|kopiah|songkok|sarung|sirwal|koko|kurta|jubah|sajadah|khimar)\b/i,
+ Kerja:/\b(blouse|blus|kemeja|blazer|loafers|tunik|celana bahan)\b/i,
+ Kuliah:/\b(backpack|ransel|totebag|sneakers|kemeja|tunik)\b/i,
+ Hangout:/\b(sneakers|sandal|sling bag|hoodie|kaos|jeans)\b/i
+};
+const matchText=(p:Product,word:string)=>!word||Boolean(occasionTypes[word]?.test(p.name))||matchLocalCatalog(p,'',parseLocalCatalogQuery(word));
+function diverse(items:Product[]){
+ const groups=new Map<string,Product[]>();
+ for(const p of items){const kind=typeOf(p)||p.category_id;const group=groups.get(kind)??[];group.push(p);groups.set(kind,group);}
+ const result:Product[]=[];while(groups.size){for(const [kind,group] of groups){result.push(group.shift()!);if(!group.length)groups.delete(kind);}}
+ return result;
+}
 export function stylistMatches(products:Product[],prefs:StylistPrefs,saved:readonly string[]=[]){
  if(parseFinderBudget(prefs.budget)===undefined)return {exact:[],alternatives:[]};
  const base=findFashion(products.filter(eligible),prefs);
@@ -27,7 +40,7 @@ export function stylistMatches(products:Product[],prefs:StylistPrefs,saved:reado
  const wanted=Number(Boolean(prefs.occasion))+Number(Boolean(prefs.style));
  const exact=base.filter(p=>scores.get(p.id)===wanted);
  const alternatives=discoveryRank(base.filter(p=>scores.get(p.id)!<wanted),products,saved).sort((a,b)=>scores.get(b.id)!-scores.get(a.id)!);
- return {exact:discoveryRank(exact,products,saved).slice(0,12),alternatives:alternatives.slice(0,6)};
+ return {exact:diverse(discoveryRank(exact,products,saved)).slice(0,24),alternatives:alternatives.slice(0,6)};
 }
 const themes=[{title:'Nuansa netral',palette:'netral'},{title:'Warna bumi',palette:'bumi'},{title:'Sentuhan lembut',palette:'lembut'}] as const;
 export function jakartaDay(date:Date){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);}
@@ -40,7 +53,7 @@ export function dailyEdit(products:Product[],prefs:StylistPrefs,saved:readonly s
  for(let i=0;i<themes.length;i++){const theme=themes[(offset+i)%themes.length];const eligible=new Set(findFashion(base,{...emptyFinder,palette:theme.palette}).map(p=>p.id));const items=base.filter(p=>eligible.has(p.id));if(items.length)return {day,title:theme.title,items:items.slice(0,4)};}
  return {day,title:'Pilihan katalog hari ini',items:base.slice(0,4)};
 }
-const garmentTypes=['gamis','abaya','mukena','koko','sarung','peci','pashmina','bergo','hijab','jilbab','blouse','blus','celana','rok','polo','tas','dress'];
+const garmentTypes=['gamis','abaya','mukena','koko','sarung','peci','kopiah','songkok','sirwal','kurta','jubah','sajadah','khimar','pashmina','bergo','hijab','jilbab','blouse','blus','celana','rok','polo','tas','dress'];
 function typeOf(p:Product){const name:string[]=p.name.toLocaleLowerCase('id').match(/[\p{L}\p{N}]+/gu)??[];return garmentTypes.find(t=>name.includes(t))??'';}
 export function comparisonChoices(products:Product[],selected:Product[],filter:string,saved:string[]){
  const first=selected[0],kind=first&&typeOf(first);

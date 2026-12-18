@@ -39,7 +39,7 @@ const fixture=makeFixture();
    assert.equal(await page.locator('.catalog-loading-dots').count(),0,'loader disappears after all products are displayed');
    const productLinks=await page.locator('.product-grid .catalog-product-name a').evaluateAll(links=>links.map(link=>link.getAttribute('href')));
    assert.equal(new Set(productLinks).size,26,'automatic loading never duplicates cards');
-   assert.equal(await page.locator('.product-grid article.catalog-appended').count(),14,'only subsequent cards use the reveal animation');
+   assert.equal(await page.locator('.product-grid article.catalog-appended').count(),1,'only subsequent cards use the reveal animation');
    const cardPlay=page.getByRole('button',{name:'Putar video Item 0',exact:true});
    assert.ok(await cardPlay.isVisible(),'play icon is available on every viewport');
    assert.equal(await cardPlay.innerText(),'','play is icon-only');
@@ -144,8 +144,8 @@ const fixture=makeFixture();
     for(const name of ['tokens','base','storefront'])await page.addStyleTag({path:'app/styles/'+name+'.css'});
     await page.addScriptTag({content:makeFixture(62)});
     await page.locator('.product-grid article').nth(11).waitFor();
-    assert.equal(await page.locator('.product-grid article').count(),12);
-    for(const expected of [36,60,62]){
+    assert.equal(await page.locator('.product-grid article').count(),25);
+    for(const expected of [50,62]){
      if(fallback)await page.getByRole('button',{name:'Muat lagi',exact:true}).click();
      else{
       const marker=page.locator('[data-catalog-sentinel]');

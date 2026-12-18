@@ -13,7 +13,7 @@ import {createPortal} from 'react-dom';
 import type {Product,Look} from '../lib/catalog-types';
 import {cardTitle, shelfTitle} from '../lib/storefront-labels';
 import {audienceLabels,matchesAudience,isAudience} from '../supabase/functions/ootd-caption/audience';
-import {catalogQueryLimit,relatedProducts,readCatalogFilters,readTabletColumns,nextTabletColumns,tabletColumnsKey,type TabletColumns} from '../lib/catalog-ui';
+import {catalogPageSize,catalogBatchSize,readCatalogPage,catalogPageWindow,catalogQueryLimit,relatedProducts,readCatalogFilters,readTabletColumns,nextTabletColumns,tabletColumnsKey,type TabletColumns} from '../lib/catalog-ui';
 import {clearLegacyDiscovery,discoveryRank} from '../lib/local-discovery';
 const loadProductVideo=()=>import('./product-video');
 const ProductVideo=lazy(loadProductVideo);
@@ -50,7 +50,7 @@ export function SavedNav(){
     const url=new URL(location.href);
     if(url.searchParams.get('kategori')==='tersimpan')url.searchParams.delete('kategori');
     else{url.searchParams.set('kategori','tersimpan');url.searchParams.delete('q');url.searchParams.delete('cepat');url.searchParams.delete('segmen');}
-    url.hash='etalase';
+    url.searchParams.delete('page');url.hash='etalase';
     history.pushState(null,'',url);
     window.dispatchEvent(new PopStateEvent('popstate'));
     catalog.scrollIntoView({block:'start'});
@@ -88,7 +88,7 @@ function GridDensityIcon({columns}:{columns:TabletColumns}){
  const size=20/columns,gap=2,cell=size-gap;
  return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.35" aria-hidden="true">{Array.from({length:columns*2},(_,i)=><rect key={i} x={3+(i%columns)*size} y={2+(Math.floor(i/columns))*10} width={cell} height={8} rx=".8"/>)}</svg>;
 }
-const initialCatalogLimit=12,catalogBatchSize=24;
+const initialCatalogLimit=catalogBatchSize;
 function CatalogMore({hasMore,partial,failed,onMore}:{hasMore:boolean;partial:boolean;failed:boolean;onMore:()=>void}){
  const marker=useRef<HTMLDivElement>(null);
  const [pending,setPending]=useState(false);
@@ -122,9 +122,9 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   const [discoveryOff]=useState(()=>typeof location!=='undefined'&&new URLSearchParams(location.search).get('discovery')==='off');
   const discoveryEnabled=home&&recommendations&&!discoveryOff&&!failed;
   const discoveryReady=discoveryEnabled&&!partial;
-  const [discovery,setDiscovery]=useState<{id:string;mode:'stylist'|'compare'|'photo'|'outfit'}|null>(null);
+  const [discovery,setDiscovery]=useState<{id:string;mode:'stylist'|'compare'}|null>(null);
   const discoveryDialog=useRef<HTMLDialogElement>(null),discoveryTrigger=useRef<HTMLElement|null>(null);
-  function openDiscovery(id='',mode:'stylist'|'compare'|'photo'|'outfit'='stylist'){discoveryTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setDiscovery({id,mode});}
+  function openDiscovery(id='',mode:'stylist'|'compare'='stylist'){discoveryTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setDiscovery({id,mode});}
   useLayoutEffect(()=>{if(discovery&&discoveryEnabled&&!discoveryDialog.current?.open)discoveryDialog.current?.showModal();else if(!discoveryEnabled&&discoveryDialog.current?.open)discoveryDialog.current.close();},[discovery,discoveryEnabled]);
   useEffect(()=>{const close=()=>discoveryDialog.current?.close();window.addEventListener('popstate',close);return()=>window.removeEventListener('popstate',close);},[]);
   useEffect(()=>{clearLegacyDiscovery();},[]);
@@ -132,7 +132,8 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   useLayoutEffect(()=>{setToolbarHost(home?document.getElementById('catalog-header-tools'):null);},[home]);
   const [filters,setFilters]=useState(()=>readCatalogFilters(new URLSearchParams(typeof location==='undefined'?'':location.search),categories.map(c=>c.slug)));
   const [query,setQuery]=useState(filters.q);const [limit,setLimit]=useState(initialCatalogLimit);
-  const loadNext=useCallback(()=>setLimit(current=>current+catalogBatchSize),[]);
+  const [page,setPage]=useState(()=>readCatalogPage(new URLSearchParams(typeof location==='undefined'?'':location.search)));
+  const loadNext=useCallback(()=>setLimit(current=>Math.min(catalogPageSize,current+catalogBatchSize)),[]);
   const [ranked,setRanked]=useState<{ids:string[];query?:string}|null>(null);
   useEffect(()=>{
     const update=(event:Event)=>{setRanked((event as CustomEvent).detail);setLimit(initialCatalogLimit);};
@@ -162,8 +163,8 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
   const openDetail=useCallback((p:Product)=>{detailTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;void preloadProductDetails().catch(()=>{});setRecent(old=>[p.id,...old.filter(id=>id!==p.id)].slice(0,9));select(p);setDetailOpenRequest(n=>n+1);},[]);
   useEffect(()=>{const close=()=>dialog.current?.open&&dialog.current.close();window.addEventListener('popstate',close);return()=>window.removeEventListener('popstate',close);},[]);
   const categoryKey=JSON.stringify(categories.map(c=>c.slug));
-  useEffect(()=>{const sync=()=>{const u=new URL(location.href).searchParams;const state=readCatalogFilters(u,JSON.parse(categoryKey) as string[]);setFilters(state);setQuery(state.q);setLimit(initialCatalogLimit);};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync);},[categoryKey]);
-  function apply(patch:Partial<typeof filters>,replace=false){const next={...filters,...patch};setFilters(next);setLimit(initialCatalogLimit);const url=new URL(location.href);for(const [k,v] of Object.entries(next)){if(v&&!(k==='urut'&&v==='baru'))url.searchParams.set(k,v);else url.searchParams.delete(k);}if(replace)history.replaceState(null,'',url);else history.pushState(null,'',url);window.dispatchEvent(new Event('ootd-catalog-filters'));}
+  useEffect(()=>{const sync=()=>{const u=new URL(location.href).searchParams;const state=readCatalogFilters(u,JSON.parse(categoryKey) as string[]);setFilters(state);setQuery(state.q);setPage(readCatalogPage(u));setLimit(initialCatalogLimit);};sync();window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync);},[categoryKey]);
+  function apply(patch:Partial<typeof filters>,replace=false){const next={...filters,...patch};setFilters(next);setPage(1);setLimit(initialCatalogLimit);const url=new URL(location.href);url.searchParams.delete('page');for(const [k,v] of Object.entries(next)){if(v&&!(k==='urut'&&v==='baru'))url.searchParams.set(k,v);else url.searchParams.delete(k);}if(replace)history.replaceState(null,'',url);else history.pushState(null,'',url);window.dispatchEvent(new Event('ootd-catalog-filters'));}
   useEffect(()=>{if(query===filters.q)return;const timer=setTimeout(()=>apply({q:query},true),250);return()=>clearTimeout(timer);},[query,filters]);
   useLayoutEffect(()=>{if(selected&&!dialog.current?.open)dialog.current?.showModal();},[selected,detailOpenRequest]);
   useEffect(()=>{if(!selected||partial)return;const current=products.find(p=>p.id===selected.id);if(!current){dialog.current?.close();select(null);}else if(current!==selected)select(current);},[products,selected,partial]);
@@ -182,7 +183,12 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
       (filters.cepat!=='hemat'||Number.isFinite(p.price)&&p.price>0&&p.price<150000)&&(filters.cepat!=='hemat100'||Number.isFinite(p.price)&&p.price>0&&p.price<100000)&&(filters.cepat!=='hemat300'||Number.isFinite(p.price)&&p.price>0&&p.price<300000)&&(filters.cepat!=='minggu'||Date.now()-Date.parse(p.created_at)<7*86400000);
   });
     if(recommendations&&filters.urut==='untukmu'&&!activeRanked&&!searchText&&filters.kategori!=='tersimpan')return discoveryRank(candidates,products,f.ids);
-    return candidates.sort((a,b)=>filters.urut==='rendah'?a.price-b.price:filters.urut==='tinggi'?b.price-a.price:order?(order.get(a.id)??0)-(order.get(b.id)??0):Date.parse(b.created_at)-Date.parse(a.created_at));},[products,filters,query,names,favorites,ranked,recommendations,f.ids]);
+    return candidates.sort((a,b)=>filters.urut==='rendah'?a.price-b.price:filters.urut==='tinggi'?b.price-a.price:order?(order.get(a.id)??0)-(order.get(b.id)??0):Date.parse(b.created_at)-Date.parse(a.created_at)||a.id.localeCompare(b.id));},[products,filters,query,names,favorites,ranked,recommendations,f.ids]);
+  const windowPage=catalogPageWindow(matches.length,page,limit,partial);
+  const {totalPages,offset,end}=windowPage;
+  const currentPage=partial?page:windowPage.page;
+  useEffect(()=>{if(!partial&&page!==currentPage){setPage(currentPage);const url=new URL(location.href);if(currentPage===1)url.searchParams.delete('page');else url.searchParams.set('page',String(currentPage));history.replaceState(null,'',url);}},[partial,page,currentPage]);
+  function movePage(next:number){setPage(next);setLimit(initialCatalogLimit);const url=new URL(location.href);if(next===1)url.searchParams.delete('page');else url.searchParams.set('page',String(next));history.pushState(null,'',url);document.getElementById('etalase')?.scrollIntoView({block:'start'});}
   const [playingCard,setPlayingCard]=useState<{id:string;name:string;path:string}|null>(null);
   const [videoRatio,setVideoRatio]=useState(9/16);
   const videoDialog=useRef<HTMLDialogElement>(null),videoTrigger=useRef<HTMLButtonElement|null>(null);
@@ -211,7 +217,7 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
     <details className="catalog-filter"><summary><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8v6l-4 2v-8Z"/></svg>Filter{isAudience(filters.segmen)&&<span className="filter-selection"> · {audienceLabels[filters.segmen]}</span>} <span aria-hidden="true">⌄</span></summary>
       <div className="catalog-popover"><button type="button" className="text-link" onClick={e=>e.currentTarget.closest('details')?.removeAttribute('open')}>Tutup filter</button>
   {availableAudiences.length>1&&<div className="fashion-audiences" role="group" aria-label="Segmen fashion"><button className="chip" type="button" aria-pressed={!filters.segmen} onClick={()=>apply({segmen:'',kategori:''})}>Semua gaya</button>{availableAudiences.map(v=>isAudience(v)&&<button type="button" key={v} className="chip" aria-pressed={filters.segmen===v} onClick={()=>apply({segmen:v,kategori:''})}>{audienceLabels[v]}</button>)}</div>}
-        {discoveryEnabled&&<button type="button" className="btn alt" disabled={!discoveryReady} onClick={()=>openDiscovery()}>OOTD Stylist</button>}
+        {discoveryEnabled&&<div className="catalog-style-tools"><button type="button" className="chip" disabled={!discoveryReady} onClick={()=>openDiscovery()}>Stylist</button><button type="button" className="chip" disabled={!discoveryReady} onClick={()=>openDiscovery('','compare')}>Bandingkan</button></div>}
         <label>Urutan<select aria-label="Urutkan produk" value={!recommendations&&filters.urut==='untukmu'?'baru':filters.urut} onChange={e=>apply({urut:e.target.value})}><option value="baru">Terbaru</option>{recommendations&&<option value="untukmu">Untukmu</option>}<option value="rendah">Harga terendah</option><option value="tinggi">Harga tertinggi</option></select></label>
         <div className="catalog-quick"><strong>Filter cepat</strong><div className="chips">{[['hemat100','Di bawah Rp100 ribu'],['hemat','Di bawah Rp150 ribu'],['hemat300','Di bawah Rp300 ribu'],['minggu','Baru minggu ini']].map(([v,label])=><button className="chip" key={v} aria-pressed={filters.cepat===v} onClick={()=>{apply({cepat:filters.cepat===v?'':v});}}>{label}</button>)}</div></div>
       </div>
@@ -233,10 +239,11 @@ export function Catalog({products,categories,failed,looks=[],home=false,partial=
         apply({kategori:c.slug});
       }}>{c.name}</a>)}
   </nav>
-  </div>{discoveryEnabled&&<div className="catalog-discovery-links"><h2>Pilihan hari ini</h2>{discoveryReady&&<div className="discovery-shortcuts" role="group" aria-label="Jelajahi gaya"><button type="button" className="discovery-shortcut discovery-primary" onClick={()=>openDiscovery('','photo')}>Find My Match<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button><button type="button" className="discovery-shortcut discovery-secondary" onClick={()=>openDiscovery()}>Stylist</button><button type="button" className="discovery-shortcut discovery-secondary" onClick={()=>openDiscovery('','outfit')}>Outfit</button></div>}</div>}<h2 className="visually-hidden">Daftar produk</h2><p className="catalog-feedback" role="status">{failed?'Etalase belum dapat dimuat.':partial?'Memuat produk lainnya…':[matches.length+' produk',quickLabel].filter(Boolean).join(' · ')}</p>
-  {matches.length===0&&partial?<p role="status">Memuat produk lainnya…</p>:matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':savedEmpty?'Belum ada produk tersimpan':ranked?'Belum ada produk yang cocok':filters.q?'Tidak ada hasil untuk “'+filters.q+'”':products.length?'Tidak ada produk yang cocok dengan filter ini':'Belum ada produk'}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setRanked(null);window.dispatchEvent(new Event('ootd-search-dismiss'));setQuery('');apply({q:'',kategori:'',segmen:'',cepat:'',urut:'baru'});}}>{savedEmpty?'Jelajahi etalase':'Hapus filter'}</button>}</div>:
-  <div className="product-grid">{matches.slice(0,limit).map((p,i)=><CatalogCard key={p.id} p={p} saved={favorites.has(p.id)} priority={i===0} eager={i<4} appended={i>=initialCatalogLimit} columns={tabletColumns} openDetail={openDetail} openVideo={openVideo} toggle={f.toggle}/>)}</div>}
-  {matches.length>0&&<CatalogMore key={JSON.stringify([filters,ranked?.ids,limit,matches.length>limit])} hasMore={matches.length>limit} partial={partial} failed={failed} onMore={loadNext}/>}
+  </div><h2 className="visually-hidden">Daftar produk</h2>{(failed||partial||quickLabel)&&<p className="catalog-feedback" role="status">{failed?'Etalase belum dapat dimuat.':partial?'Memuat produk lainnya…':quickLabel}</p>}
+  {(matches.length===0||page>totalPages)&&partial?<p role="status">Memuat produk lainnya…</p>:matches.length===0?<div className="empty"><h3>{failed?'Etalase sementara tidak tersedia':savedEmpty?'Belum ada produk tersimpan':ranked?'Belum ada produk yang cocok':filters.q?'Tidak ada hasil untuk “'+filters.q+'”':products.length?'Tidak ada produk yang cocok dengan filter ini':'Belum ada produk'}</h3>{failed?<a className="btn alt" href="/">Muat ulang</a>:<button className="btn alt" onClick={()=>{setRanked(null);window.dispatchEvent(new Event('ootd-search-dismiss'));setQuery('');apply({q:'',kategori:'',segmen:'',cepat:'',urut:'baru'});}}>{savedEmpty?'Jelajahi etalase':'Hapus filter'}</button>}</div>:
+  <div className="product-grid">{matches.slice(offset,end).map((p,i)=><CatalogCard key={p.id} p={p} saved={favorites.has(p.id)} priority={i===0} eager={i<4} appended={i>=initialCatalogLimit} columns={tabletColumns} openDetail={openDetail} openVideo={openVideo} toggle={f.toggle}/>)}</div>}
+  {matches.length>0&&<CatalogMore key={JSON.stringify([filters,ranked?.ids,page,limit,end])} hasMore={end<Math.min(offset+catalogPageSize,matches.length)} partial={partial} failed={failed} onMore={loadNext}/>}
+  {!partial&&totalPages>1&&end===Math.min(offset+catalogPageSize,matches.length)&&<nav className="catalog-pagination" aria-label="Halaman etalase"><button type="button" className="chip" disabled={currentPage===1} onClick={()=>movePage(currentPage-1)}><span aria-hidden="true">‹</span> Sebelumnya</button><span aria-live="polite">{currentPage} / {totalPages}</span><button type="button" className="btn" disabled={currentPage===totalPages} onClick={()=>movePage(currentPage+1)}>Berikutnya <span aria-hidden="true">›</span></button></nav>}
 
   {filters.kategori==='tersimpan'&&matches.length>0&&<a className="text-link" href={'https://wa.me/?text='+encodeURIComponent(matches.map(p=>p.name+' '+shareProduct(p.slug)).join('\n'))}>Bagikan daftar ke WhatsApp</a>}
   <dialog className="catalog-video-dialog" style={{'--video-ratio':videoRatio} as CSSProperties} ref={videoDialog} aria-label={playingCard?'Video '+playingCard.name:'Video produk'} onCancel={e=>{e.preventDefault();e.stopPropagation();closeVideo();}} onClose={e=>{if(e.target===e.currentTarget&&!e.currentTarget.open){setPlayingCard(null);videoTrigger.current?.focus({preventScroll:true});}}} onPointerDown={e=>{backdropPress.current=e.target===e.currentTarget;}} onPointerCancel={()=>{backdropPress.current=false;}} onClick={e=>{if(backdropPress.current&&e.target===e.currentTarget)closeVideo();backdropPress.current=false;}}>

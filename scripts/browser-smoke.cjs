@@ -61,7 +61,9 @@ async function attachPreview(context){
       await page.getByRole('heading',{name:'Syarat Penggunaan'}).waitFor();
       await page.getByRole('contentinfo').getByRole('link',{name:'Kontak'}).click();
       await page.getByRole('heading',{name:'Kontak',exact:true}).waitFor();
-      assert.equal(await page.getByRole('link',{name:'Kirim email',exact:true}).getAttribute('href'),'mailto:ootd.web.id@gmail.com');
+      await page.getByRole('button',{name:'Kirim pesan',exact:true}).waitFor();
+      assert.equal(await page.locator('a[href^="mailto:"]').count(),0);
+      assert.ok(!(await page.locator('body').innerText()).includes('ootd.web.id@gmail.com'));
       await page.getByRole('contentinfo').getByRole('link',{name:'Tentang Kami'}).click();
       await page.getByRole('heading',{name:'Tentang Kami',exact:true}).waitFor();
   await page.locator('article.prose').getByText('OOTD — Wear Your Values.',{exact:true}).waitFor();

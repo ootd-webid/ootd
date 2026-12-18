@@ -48,3 +48,10 @@ test('stylist ranks partial preference matches before unrelated alternatives',()
 test('public text removes editor residue without removing useful factual sentences',()=>{
  assert.deepEqual(productDetailParagraphs('Gamis','**Gamis rayon.** Sedang Anda kelola di OOTD Studio.\n* **Bahan:** Rayon.\nSebagai AI, saya menyarankan.'),['Gamis rayon.','Bahan: Rayon.']);
 });
+
+test('Ibadah includes specific prayer wear even without the literal occasion in the description',()=>{
+ const rows=[p('peci',{name:'Peci Hitam',note:'',audience:'men'}),p('mukena',{name:'Mukena Putih',note:'',audience:'women'}),p('sirwal',{name:'Celana Sirwal',note:'',audience:'men'}),p('tas',{name:'Tas',note:''})];
+ const result=stylistMatches(rows,{...emptyStylist,occasion:'Ibadah'});
+ assert.deepEqual(new Set(result.exact.map(x=>x.id)),new Set(['peci','mukena','sirwal']));
+ assert.deepEqual(stylistMatches(rows,{...emptyStylist,occasion:'Ibadah',audience:'women'}).exact.map(x=>x.id),['mukena']);
+});

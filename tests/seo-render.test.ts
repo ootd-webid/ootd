@@ -234,3 +234,8 @@ test('category metadata is distinct, bounded and safe for unknown categories',as
  assert.ok(descriptions.every(x=>x.length>=50&&x.length<=160));
  assert.match(categoryDescription({slug:'constructor',name:'Koleksi Baru'}),/Koleksi Baru/);
 });
+
+test('public catalog HTML hides inventory counts and legacy discovery heading',async()=>{
+ const home=await publicMetadata(shell(),url(),'GET',undefined,async()=>data);
+ const html=await home.text();assert.doesNotMatch(html,/<p class="catalog-feedback">\s*\d+ produk/);assert.doesNotMatch(html,/<h2>Pilihan hari ini<\/h2>/);
+});
