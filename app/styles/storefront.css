@@ -966,3 +966,15 @@ dialog.stylist-dialog{position:fixed;inset:0;margin:auto;box-sizing:border-box;w
 .stylist-panel .match-results:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .photo-match-panel .match-skip{display:none}
 @media(max-width:900px){.photo-match-panel .match-skip{display:inline-flex;min-height:44px;align-items:center}}
+
+/* Public catalog pagination and compact tools */
+.catalog-style-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block:8px}
+.catalog-style-tools .chip{justify-content:center;min-height:44px}
+.catalog-pagination{display:flex;align-items:center;justify-content:center;gap:12px;margin:24px auto 32px;padding:12px;border:1px solid var(--line);border-radius:18px;background:var(--surface);width:fit-content;max-width:100%}
+.catalog-pagination span{white-space:nowrap}.catalog-pagination button{min-height:44px;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}.catalog-pagination button:disabled{opacity:.45;cursor:default}
+.stylist-simple{display:grid;gap:14px}.stylist-simple h3{margin:0}.stylist-simple .stylist-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.contact-page{max-width:720px;margin-inline:auto}.contact-form{border:1px solid var(--line);border-radius:20px;padding:clamp(16px,3vw,30px);background:var(--surface);display:grid;gap:16px}
+.contact-form label:not(.contact-trap){display:grid;gap:7px;font-weight:600;min-width:0}.contact-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.contact-form :is(input:not([type=file]),textarea){width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--text);background:var(--surface);font:inherit;font-weight:400;box-sizing:border-box}.contact-form textarea{resize:vertical}
+.contact-trap{position:absolute!important;left:-10000px;width:1px;height:1px;overflow:hidden}.contact-attachments{display:grid;gap:8px}.contact-add{justify-self:start;min-height:44px;display:flex;align-items:center;gap:6px}.contact-add span{font-size:20px}.contact-file{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 10px}.contact-file span{min-width:0;overflow-wrap:anywhere}.contact-file button{min-width:44px;min-height:44px}.contact-consent{color:var(--mute);font-size:.85rem;margin:0}.contact-send{min-height:48px;justify-self:stretch}.contact-status{margin:0}
+@media(max-width:620px){.contact-fields,.stylist-simple .stylist-form{grid-template-columns:1fr}.catalog-pagination{gap:6px;padding:8px}.catalog-pagination button{padding-inline:9px;font-size:12px}}

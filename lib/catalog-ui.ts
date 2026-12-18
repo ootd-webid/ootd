@@ -33,3 +33,16 @@ export function nextTabletColumns(value:TabletColumns):TabletColumns{return valu
 
 /** Wrap through photos only, excluding videos. */
 export function stepPhotoIndex(index:number,count:number,direction:-1|1):number{return count>0?(Math.max(0,Math.min(count-1,index))+direction+count)%count:0;}
+
+export const catalogPageSize=100;
+export const catalogBatchSize=25;
+export function readCatalogPage(params:URLSearchParams){
+ const raw=params.get('page')??'1';
+ const n=/^[1-9]\d{0,6}$/.test(raw)?Number(raw):1;return n;
+}
+export function catalogPageWindow(count:number,requested:number,limit:number,partial=false){
+ const totalPages=Math.max(1,Math.ceil(count/catalogPageSize));
+ const page=partial?Math.max(1,requested):Math.min(totalPages,Math.max(1,requested));
+ const offset=(page-1)*catalogPageSize;
+ return {page,totalPages,offset,end:Math.min(count,offset+Math.min(catalogPageSize,limit))};
+}

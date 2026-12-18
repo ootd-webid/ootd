@@ -5,9 +5,18 @@
   "workers_dev": true,
   "preview_urls": false,
   "routes": [
-    {"pattern":"ootd.web.id","custom_domain":true},
-    {"pattern":"www.ootd.web.id","custom_domain":true},
-    {"pattern":"studio.ootd.web.id","custom_domain":true}
+    {
+      "pattern": "ootd.web.id",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.ootd.web.id",
+      "custom_domain": true
+    },
+    {
+      "pattern": "studio.ootd.web.id",
+      "custom_domain": true
+    }
   ],
   "assets": {
     "directory": "./out/cloudflare",
@@ -17,5 +26,25 @@
     "not_found_handling": "none"
   },
   "previews": {},
-  "observability": {"enabled":true}
+  "observability": {
+    "enabled": true
+  },
+  "ratelimits": [
+    {
+      "name": "CONTACT_LIMITER",
+      "namespace_id": "10601",
+      "simple": {
+        "limit": 3,
+        "period": 60
+      }
+    },
+    {
+      "name": "CONTACT_GLOBAL_LIMITER",
+      "namespace_id": "10602",
+      "simple": {
+        "limit": 10,
+        "period": 60
+      }
+    }
+  ]
 }

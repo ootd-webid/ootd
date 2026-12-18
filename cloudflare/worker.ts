@@ -1,10 +1,11 @@
+import {contact,type ContactEnv} from './contact';
 import {thumbnail} from './thumbnail';
 import {studioVideoUpload} from './studio-video-upload';
 import {journalResponse} from './journal';
 import {catalog} from './catalog';
 import type {SeoCatalog} from './seo-render';
 import {sitemap,publicMetadata,validSlug,sitemapSnapshot} from './seo';
-type Env={ASSETS:{fetch(request:Request):Promise<Response>}};
+type Env=ContactEnv&{ASSETS:{fetch(request:Request):Promise<Response>}};
 const apex='ootd.web.id',studio='studio.ootd.web.id',preview='ootd.ootd-web-id.workers.dev';
 const project='https://iwpnvfoyjxhgaiegnaza.supabase.co';
 const projectStorage='https://iwpnvfoyjxhgaiegnaza.storage.supabase.co';
@@ -31,6 +32,7 @@ export default {async fetch(request:Request,env:Env,ctx?:{waitUntil(promise:Prom
  const plain=(status:number,body:string)=>secure(new Response(request.method==='HEAD'?null:body,{status,headers:{'Content-Type':'text/plain; charset=utf-8'}}),admin,false,demo);
  if(u.hostname!==apex&&u.hostname!=='www.'+apex&&u.hostname!==preview&&!studioHost)return plain(404,'Host tidak ditemukan');
  if(studioHost&&u.protocol==='https:'&&u.pathname.startsWith('/api/studio/video-upload/'))return secure(await studioVideoUpload(request),true,false);
+ if(u.hostname===apex&&u.protocol==='https:'&&u.pathname==='/api/contact')return secure(await contact(request,env),false,false);
  if(!['GET','HEAD'].includes(request.method))return plain(405,'Metode tidak diizinkan');
  if(u.hostname==='www.'+apex||u.protocol!=='https:'){
   u.protocol='https:';if(u.hostname==='www.'+apex)u.hostname=apex;
