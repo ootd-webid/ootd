@@ -68,15 +68,6 @@ export function Products({account,shortcut={},onUnsavedChange,contributor=false}
  const [draftState,setDraftState]=useState('');
  const draftKey=(id:string)=>'ootd:editor:'+account+':'+id;
  function clearDraft(id:string){try{localStorage.removeItem(draftKey(id));}catch{}setDraftState('');}
- useEffect(()=>{
-  if(!returnId||edit||pending)return;
-  const frame=requestAnimationFrame(()=>{
-   const card=document.getElementById('saved-'+returnId);
-   if(card){card.focus({preventScroll:true});card.scrollIntoView({block:'center',behavior:'instant'});}
-   setReturnId('');
-  });
-  return ()=>cancelAnimationFrame(frame);
- },[returnId,edit,pending,rows]);
  const [dirty,setDirty]=useState(false),[leaveEditor,setLeaveEditor]=useState(false);
  useEffect(()=>{onUnsavedChange?.(dirty);return()=>onUnsavedChange?.(false);},[dirty,onUnsavedChange]);
  useEffect(()=>{if(!dirty)return;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
@@ -95,6 +86,15 @@ export function Products({account,shortcut={},onUnsavedChange,contributor=false}
   }catch{setMsg('Kelengkapan katalog belum dapat dimuat.');}
  }
  const [rows,setRows]=useState<Product[]>([]),[categories,setCategories]=useState<Category[]>([]),[count,setCount]=useState(0),[page,setPage]=useState(1),[query,setQuery]=useState(params.get('cari')??''),[search,setSearch]=useState(params.get('cari')??''),[status,setStatus]=useState(()=>{const v=params.get('status')??'';return contributor&&!['','draft','active','soldout'].includes(v)?'':v;}),[category,setCategory]=useState(params.get('kategori')??''),[sort,setSort]=useState(params.get('urut')??'baru'),[edit,setEdit]=useState<Product|'new'|null>(shortcut.mode==='new'?'new':null),[pending,setPending]=useState(true),[msg,setMsg]=useState(''),[success,setSuccess]=useState(''),[revision,reload]=useState(0);
+ useEffect(()=>{
+  if(!returnId||edit||pending)return;
+  const frame=requestAnimationFrame(()=>{
+   const card=document.getElementById('saved-'+returnId);
+   if(card){card.focus({preventScroll:true});card.scrollIntoView({block:'center',behavior:'instant'});}
+   setReturnId('');
+  });
+  return ()=>cancelAnimationFrame(frame);
+ },[returnId,edit,pending,rows]);
  const captionSessions=useRef<CaptionSessions>(new Map());
  const captionPacks=useMemo(()=>new Map([...rows,...(edit&&edit!=='new'?[edit]:[])].filter(p=>!p.deleted_at).map(p=>[p.id,readyCaptions({...p,category:categories.find(c=>c.id===p.category_id)?.name})])),[rows,edit,categories]);
  useEffect(()=>{
