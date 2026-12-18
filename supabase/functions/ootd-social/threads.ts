@@ -180,3 +180,15 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
  }
  return true;
 }
+
+export async function prepareJournalThread(db:SupabaseClient,text:string){
+ const s=await secret(db);
+ const me=await threadsOAuthTransport('me',{fields:'id,username'},s.credentials.token);
+ if(me.id!==s.account_id||String(me.username).toLowerCase()!==THREADS_USER)throw Error('threads_account_mismatch');
+ const api:ThreadsTransport={
+  get:(p,v)=>threadsOAuthTransport(p,v,s.credentials.token),
+  post:(p,v)=>threadsOAuthTransport(p,v,s.credentials.token,'POST'),
+  wait:ms=>new Promise(resolve=>setTimeout(resolve,ms))
+ };
+ return prepareThreads(api,s.account_id,text,'Fashion','text',[]);
+}
