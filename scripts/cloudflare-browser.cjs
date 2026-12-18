@@ -520,6 +520,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.screenshot({path:'browser-evidence/studio-affiliate-mobile.png',fullPage:true});
  await page.setViewportSize({width:1440,height:900});await page.screenshot({path:'browser-evidence/studio-affiliate-desktop.png',fullPage:true});
  assert.equal(await page.getByRole('button',{name:'Outfit set',exact:true}).count(),0);
+ assert.equal(await page.locator('.studio-product-grid.is-list').count(),0,'gallery is the initial view');
  await page.getByRole('button',{name:'Tampilan daftar',exact:true}).click();
  assert.equal(await page.locator('.studio-product-grid.is-list').count(),1);
  await page.getByRole('button',{name:'Tampilan grid',exact:true}).click();
@@ -606,6 +607,9 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
  await page.getByRole('button',{name:'Tutup notifikasi',exact:true}).click();
  assert.equal(await page.getByText('Produk disimpan. Kategori ditentukan dari kata kunci produk.',{exact:true}).count(),0);
  assert.equal(productWrites,1);assert.equal(item.name,'Gamis wanita fixture');assert.deepEqual(item.sizes,['M','L']);assert.deepEqual(item.colors,[]);
+ await page.locator('.studio-product-grid:not(.is-list) .studio-product-card').first().waitFor();
+ await page.getByRole('button',{name:'Opsi Gamis wanita fixture',exact:true}).click();
+ await page.getByRole('button',{name:'Edit produk',exact:true}).click();
  // Simulate another administrator updating the database after this editor read the row.
  item.updated_at='2026-12-01T08:01:00Z';await page.getByLabel('Harga (Rp)',{exact:true}).fill('95000');await page.getByRole('button',{name:'Simpan perubahan',exact:true}).click();await page.getByText('Produk berubah atau gagal disimpan. Muat ulang sebelum mencoba lagi.',{exact:true}).waitFor();assert.equal(productWrites,1);assert.equal(item.price,90000);
  await page.getByRole('button',{name:'Kembali',exact:true}).click();
@@ -614,6 +618,7 @@ const env={ADMIN_DEMO_ENABLED:'true',ASSETS:{async fetch(r){const p=path.resolve
   assert.equal(await page.getByRole('dialog').count(),0);
   await page.getByRole('button',{name:'Kembali',exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:'Tinggalkan editor',exact:true}).click();
+  assert.ok(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('ootd:editor:')&&JSON.parse(localStorage.getItem(k)).price===95000)));
   await page.getByRole('button',{name:'Akun saya',exact:true}).waitFor();
  await page.setViewportSize({width:360,height:800});
  await page.getByRole('button',{name:'Akun saya',exact:true}).click();

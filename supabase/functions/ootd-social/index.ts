@@ -1,6 +1,7 @@
+import {journalCaption} from './journal-caption.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {calendarError,legacyCalendar,isoDate,datePlus} from './calendar.ts';
-import {threadsAction,threadsWorker,validateThreadsOAuth,threadsOAuthTransport} from './threads.ts';
+import {prepareJournalThread,threadsAction,threadsWorker,validateThreadsOAuth,threadsOAuthTransport} from './threads.ts';
 import {socialOAuthAction,oauthPublicConfig} from './social-oauth.ts';
 import {META_APP,META_GRAPH} from './meta-oauth.ts';
 import {readEngagement} from './meta-engagement.ts';
@@ -338,6 +339,11 @@ Deno.serve(async req=>{
   if(healthTicket!==null){
    if(origin||!uuid(healthTicket))return respond(403,{error:'Tiket tidak valid.'});
    const accepted=await healthCheck(healthTicket);return respond(accepted?200:403,{accepted});
+  }
+  const journalTicket=req.headers.get('x-ootd-journal-social');
+  if(journalTicket!==null){
+   if(origin||!uuid(journalTicket)||env('OOTD_SOCIAL_PUBLISH_READY')!=='true')return respond(403,{accepted:false});
+   return respond(await publishJournal(journalTicket)?200:403,{received:true});
   }
   const threadTicket=req.headers.get('x-ootd-threads-ticket');
   if(threadTicket!==null){if(origin||!uuid(threadTicket))return respond(403,{error:'Tiket tidak valid.'});const raw=await req.text();if(raw.length>200)return respond(400,{error:'Permintaan tidak valid.'});let payload;try{payload=JSON.parse(raw);}catch{return respond(400,{error:'Permintaan tidak valid.'});}try{const accepted=await threadsWorker(db,threadTicket,payload?.action);return respond(accepted?200:403,{accepted});}catch{return respond(503,{error:'Threads tidak tersedia.'});}}
@@ -705,3 +711,44 @@ Deno.serve(async req=>{
   return respond(400,{error:'Tindakan tidak dikenal.'});
  }catch(e){return respond(e instanceof InvalidToken?400:503,{error:e instanceof InvalidToken?e.message:'Automasi belum dapat diproses. Coba lagi.'});}
 });
+
+async function publishJournal(ticket:string){
+ const table='ootd_journal_social';
+ const claim=await db.from(table).update({state:'preparing',touched:new Date().toISOString()})
+  .eq('ticket',ticket).eq('state','pending').gt('touched',new Date(Date.now()-120000).toISOString())
+  .select('article_id,channel').maybeSingle();
+ if(!claim.data||claim.error)return false;
+ const {article_id,channel}=claim.data;
+ let sending=false;
+ try{
+  const read=async()=>{const r=await db.from('ootd_journal_articles').select('slug,excerpt,revision')
+   .eq('id',article_id).eq('status','published').lte('published_at',new Date().toISOString()).single();
+   if(r.error||!r.data)throw Error('unpublished');return r.data;};
+  const a=await read(),text=journalCaption(a.slug,a.excerpt);
+  let send:()=>Promise<string>;
+  if(channel==='threads')send=await prepareJournalThread(db,text);
+  else{
+   const saved=await db.rpc('ootd_social_read_secret');
+   if(saved.error||!saved.data?.value)throw Error('connection_unavailable');
+   const checked=await validate(JSON.parse(saved.data.value));
+   if(!checked.scopes.includes('pages_manage_posts'))throw Error('missing_scope');
+   const api=transport(GRAPH,checked.credentials.token);
+   send=async()=>String((await api.post(PAGE+'/feed',{message:text})).id??'');
+  }
+  if((await read()).revision!==a.revision)throw Error('article_changed');
+  const gate=await db.from(table).update({state:'sending',touched:new Date().toISOString()})
+   .eq('ticket',ticket).eq('state','preparing').select('channel').maybeSingle();
+  if(gate.error||!gate.data)return false;
+  sending=true;
+  const remote=await send();
+  if(!/^[0-9_]+$/.test(remote))throw Error('missing_receipt');
+  const done=await db.from(table).update({state:'published',ticket:null,remote_id:remote,touched:new Date().toISOString()})
+   .eq('ticket',ticket).eq('state','sending');
+  if(done.error)throw Error('receipt_failed');
+  return true;
+ }catch{
+  // Retry only preparation. A lost response to a public POST cannot safely be replayed.
+  if(sending)await db.from(table).update({state:'uncertain',ticket:null}).eq('ticket',ticket).eq('state','sending');
+  return false;
+ }
+}
