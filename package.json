@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@breezystack/lamejs": "1.2.7",
-    "@supabase/supabase-js": "2.120.0",
+    "@supabase/supabase-js": "2.120.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sharp": "0.35.6",
@@ -28,7 +28,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "esbuild": "0.28.2",
-    "tsx": "4.23.15",
+    "tsx": "4.23.16",
     "typescript": "5.9.3"
   },
   "engines": {
