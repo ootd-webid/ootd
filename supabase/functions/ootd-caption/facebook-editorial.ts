@@ -1,5 +1,5 @@
 import {naturalVoice} from './content-policy.ts';
-import {acceptableContent,repeatedOpening,variationGuidance,containsCommercialBoilerplate} from './content-quality.ts';
+import {acceptableContent,repeatedOpening,variationGuidance,containsCommercialBoilerplate,previouslyUsedCaption} from './content-quality.ts';
 export function facebookEditorialPrompt(style:unknown,recent:unknown,slot:unknown,hint=''){
  const guidance:Record<string,string>={education:'Satu trik yang benar-benar bisa dicoba, tanpa gaya guru.',conversation:'Opini ringan atau dilema relatable, boleh tanpa pertanyaan.',interaction:'Dua pilihan yang nyata, ajak ngobrol tanpa engagement bait.',inspiration:'Satu momen kecil atau ide styling yang terasa dekat, bukan motivasi klise.'};
  if(typeof style!=='string'||!Object.hasOwn(guidance,style))throw Error('editorial_style_invalid');
@@ -69,12 +69,12 @@ const seasonTemplates:Record<string,Record<string,string>>={
  shopping:{education:'Sebelum masukin baju ke keranjang, bayangin dulu dua outfit dari barang yang sudah ada di lemari. Kalau kepikiran, boleh masuk wishlist.',conversation:'Pernah nggak, lihat barang lucu pas promo tapi bingung mau dipakai sama apa? Wishlist dulu juga nggak apa-apa.',interaction:'Kalau lagi lihat-lihat baju, yang bikin kamu berhenti scroll biasanya motif, warna, atau potongannya?',inspiration:'Belanja sedikit tapi kepakai berkali-kali rasanya lebih menyenangkan daripada lemari penuh barang yang lupa dipakai.'},
  yearend:{education:'Mau bepergian akhir tahun? Pilih beberapa atasan dan bawahan yang warnanya nyambung, supaya gampang ganti kombinasi.',conversation:'Kalau liburan, kamu tim bawa outfit lengkap per hari atau campur beberapa baju favorit?',interaction:'Kalau koper cuma muat sedikit, kamu lebih dulu pilih sepatu favorit atau beberapa hijab dengan warna berbeda?',inspiration:'Liburan nggak perlu lemari ikut dibawa. Beberapa outfit favorit yang bisa saling dipadukan juga cukup.'}
 };
-export function editorialFallback(style:unknown,slot:unknown,recent:unknown,occasionId?:string){
+export function editorialFallback(style:unknown,slot:unknown,recent:unknown,occasionId?:string,history:readonly string[]=[]){
  if(typeof style!=='string'||!Object.hasOwn(templates,style))return null;
  const time=typeof slot==='string'?Date.parse(slot):NaN;if(!Number.isFinite(time))return null;
  const pool=templates[style],start=Math.floor(time/3600000)%pool.length;
  const seasonal=occasionId?seasonTemplates[occasionId.split('-')[0]]?.[style]:undefined;
- if(seasonal&&acceptableContent(seasonal,recent)&&!repeatedOpening(seasonal,recent))return formatFacebookEditorial({caption:seasonal});
- for(let i=0;i<pool.length;i++){const candidate=pool[(start+i+pool.length)%pool.length];if(acceptableContent(candidate,recent)&&!repeatedOpening(candidate,recent))return formatFacebookEditorial({caption:candidate});}
+ if(seasonal&&!previouslyUsedCaption(seasonal,history)&&acceptableContent(seasonal,recent)&&!repeatedOpening(seasonal,recent))return formatFacebookEditorial({caption:seasonal});
+ for(let i=0;i<pool.length;i++){const candidate=pool[(start+i+pool.length)%pool.length];if(!previouslyUsedCaption(candidate,history)&&acceptableContent(candidate,recent)&&!repeatedOpening(candidate,recent))return formatFacebookEditorial({caption:candidate});}
  return null;
 }
