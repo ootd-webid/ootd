@@ -17,13 +17,19 @@ async function body(request:Request){
  const bytes=new Uint8Array(size);let at=0;for(const c of chunks){bytes.set(c,at);at+=c.length;}
  return JSON.parse(new TextDecoder().decode(bytes));
 }
-export async function relayContact(request:Request,env:RelayEnv,send:typeof fetch=fetch){
+const runtimeFetch:typeof fetch=(input,init)=>globalThis.fetch(input,init);
+const validId=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+export async function relayContact(request:Request,env:RelayEnv,send:typeof fetch=runtimeFetch){
  if(request.method!=='POST')return reply(405);
- if(!await authorized(request.headers.get('authorization'),env.secret))return reply(401);
- if(!env.apiKey||!env.from||!env.to)return reply(503);
- const id=request.headers.get('idempotency-key')??'';
- if(!/^[a-f0-9-]{36}$/i.test(id)||!request.headers.get('content-type')?.startsWith('application/json'))return reply(400);
+ const candidate=request.headers.get('idempotency-key')??'';
+ const id=validId.test(candidate)?candidate:'';
+ const diagnostic=(stage:string,status?:number)=>{if(id)console.info(JSON.stringify({component:'ootd-contact-relay',request_id:id,stage,...(status===undefined?{}:{status})}));};
+ if(!await authorized(request.headers.get('authorization'),env.secret)){diagnostic('authorization_rejected');return reply(401);}
+ if(!env.apiKey||!env.from||!env.to){diagnostic('configuration_missing');return reply(503);}
+ if(!id||!request.headers.get('content-type')?.startsWith('application/json')){diagnostic('request_invalid');return reply(400);}
+ let phase='payload_validation';
  try{
+  diagnostic('authorized');
   const p=await body(request);
   if(!p||typeof p!=='object'||typeof p.name!=='string'||!p.name.trim()||p.name.length>100||typeof p.email!=='string'||p.email.length>254||!email.test(p.email)||typeof p.phone!=='string'||p.phone.length>25||(p.phone&&!/^[+\d\s().-]{5,25}$/.test(p.phone))||typeof p.message!=='string'||p.message.length<5||p.message.length>4000||!Array.isArray(p.attachments)||p.attachments.length>3)return reply(400);
   let total=0;const attachments:{filename:string;content:string}[]=[];
@@ -36,8 +42,13 @@ export async function relayContact(request:Request,env:RelayEnv,send:typeof fetc
    const good=ext==='jpg'?head.charCodeAt(0)===255&&head.charCodeAt(1)===216&&head.charCodeAt(2)===255:ext==='png'?head.startsWith('\x89PNG\r\n\x1a\n'):ext==='webp'?head.startsWith('RIFF')&&head.slice(8,12)==='WEBP':head.startsWith('%PDF-');
    if(!good)return reply(400);attachments.push({filename:item.filename,content:item.content});
   }
+  phase='resend_fetch';diagnostic('resend_start');
   const upstream=await send('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.apiKey,'Content-Type':'application/json','Idempotency-Key':'ootd-contact-'+id},body:JSON.stringify({from:env.from,to:[env.to],reply_to:p.email,subject:'Pesan baru dari formulir OOTD',text:'Nama: '+p.name+'\nEmail: '+p.email+'\nWhatsApp: '+(p.phone||'-')+'\n\n'+p.message,attachments}),signal:AbortSignal.timeout(15000),redirect:'error'});
+  diagnostic('resend_http',upstream.status);
   if(!upstream.ok)return reply(503);
-  const receipt=await upstream.json();return typeof receipt.id==='string'&&receipt.id?reply(200,true):reply(503);
- }catch{return reply(503);}
+  phase='resend_receipt';
+  const receipt=await upstream.json();
+  if(typeof receipt.id!=='string'||!receipt.id){diagnostic('resend_receipt_invalid');return reply(503);}
+  diagnostic('completed');return reply(200,true);
+ }catch{diagnostic(phase+'_exception');return reply(503);}
 }
