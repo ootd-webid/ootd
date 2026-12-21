@@ -19,3 +19,5 @@ Cloudflare logs JSON events under `ootd-contact-worker`, and Supabase function l
 - `resend_start` followed by `resend_fetch_exception`: check upstream connectivity. `resend_http` 401/403 indicates provider authorization or sender/domain restrictions; 429 indicates quota/rate limits.
 - `completed`: provider accepted a message ID; confirm delivery in Resend logs.
 Only stage names, numeric response status and a random correlation ID are logged. Never log headers, form payloads, addresses, secrets, provider bodies or exception messages. The public form keeps generic failure messages. No automatic retries.
+
+Cloudflare's Worker compatibility date is 2026-11-27. The `fetch_redirect_error` flag is not enabled; `redirect: 'error'` may reject before initiating an outbound request. Use `redirect: 'manual'` and reject all non-2xx statuses. Never follow redirects carrying the relay credential.

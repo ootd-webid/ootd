@@ -37,3 +37,17 @@ test('worker distinguishes limiter exception and network failure without leaking
  assert.equal((await contact(req(form()),env,fail)).status,503);
  assert.deepEqual(logs.map(x=>JSON.parse(x).stage),['rate_limit_exception','relay_start','relay_fetch_exception']);assert.doesNotMatch(logs.join(' '),/private error|test-secret/);
 });
+
+
+test('legacy Worker redirect mode is supported and redirects are never followed',async()=>{
+ let calls=0;
+ const send:typeof fetch=async (url,init)=>{
+  calls++;assert.equal(url,'https://iwpnvfoyjxhgaiegnaza.supabase.co/functions/v1/ootd-contact');
+  if(init?.redirect==='error')throw new TypeError('unsupported redirect mode');
+  assert.equal(init?.redirect,'manual');
+  return new Response(null,{status:307,headers:{Location:'https://other.example/redirect'}});
+ };
+ const result=await contact(req(form()),env,send);
+ assert.equal(result.status,503);assert.equal(calls,1);
+ assert.doesNotMatch(await result.text(),/other\.example|test-secret/);
+});
