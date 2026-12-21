@@ -22,3 +22,18 @@ test('contact rejects unconfigured transport, invalid origin, spam, file spoof a
  assert.equal((await contact(req(form()),{...env,CONTACT_LIMITER:{limit:async()=>({success:false})}},fail)).status,429);
  assert.equal((await contact(req(form()),env,async()=>Response.json({error:'rate limit'},{status:429}))).status,503);
 });
+
+test('default transport binds global fetch and logs safe correlation stages',async(t)=>{
+ const captured:string[]=[];t.mock.method(console,'info',(msg:unknown)=>captured.push(String(msg)));
+ let id='';t.mock.method(globalThis,'fetch',async function(this:unknown,_url:unknown,init?:RequestInit){assert.equal(this,globalThis);id=new Headers(init?.headers).get('idempotency-key')??'';return Response.json({sent:true});});
+ const result=await contact(req(form()),env);assert.equal(result.status,200);assert.ok(id);
+ const logs=captured.map(x=>JSON.parse(x));assert.deepEqual(logs.map(x=>x.stage),['relay_start','relay_http','completed']);assert.ok(logs.every(x=>x.request_id===id));
+ assert.doesNotMatch(captured.join(' '),/visitor@example|test-secret|Halo, test/);
+});
+test('worker distinguishes limiter exception and network failure without leaking error',async(t)=>{
+ const logs:string[]=[];t.mock.method(console,'info',(msg:unknown)=>logs.push(String(msg)));
+ const fail=async()=>{throw Error('private error test-secret');};
+ assert.equal((await contact(req(form()),{...env,CONTACT_LIMITER:{limit:fail}},fail)).status,503);
+ assert.equal((await contact(req(form()),env,fail)).status,503);
+ assert.deepEqual(logs.map(x=>JSON.parse(x).stage),['rate_limit_exception','relay_start','relay_fetch_exception']);assert.doesNotMatch(logs.join(' '),/private error|test-secret/);
+});
