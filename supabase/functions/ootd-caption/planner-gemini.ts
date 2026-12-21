@@ -20,3 +20,25 @@ export async function plannerGeminiRequest(args:{keys:string[];variant:number;ki
  }
  return {ok:false,reason:'quota'};
 }
+
+/** Text-only background route using only owner-confirmed free Gemini keys. */
+export function isAutomationGeminiText(endpoint:string,payload:unknown){
+ if(!/^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-(?:3\.1|2\.5)-flash-lite:generateContent$/.test(endpoint)||!payload||typeof payload!=='object')return false;
+ const task=payload as {tools?:unknown[];contents?:{parts?:{text?:unknown;inlineData?:unknown}[]}[];generationConfig?:{responseMimeType?:string}};
+ return !task.tools?.length&&task.generationConfig?.responseMimeType==='application/json'&&Array.isArray(task.contents)&&task.contents.length>0&&task.contents.every(c=>Array.isArray(c.parts)&&c.parts.length>0&&c.parts.every(p=>typeof p.text==='string'&&!p.inlineData));
+}
+export async function automationGeminiResponse(args:Omit<Parameters<typeof plannerGeminiRequest>[0],'kind'>):Promise<Response>{
+ const headers={'Content-Type':'application/json','x-ootd-ai-provider':'gemini'};
+ if(!isAutomationGeminiText(args.endpoint,args.payload))return new Response(null,{status:422,headers});
+ const result=await plannerGeminiRequest({...args,kind:'text'});
+ if(!result.ok)return new Response(null,{status:result.reason==='quota'?429:503,headers});
+ const body=result.body as {promptFeedback?:{blockReason?:string};candidates?:{finishReason?:string;content?:{parts?:{text?:string;thought?:boolean}[]}}[]};
+ const candidate=body?.candidates?.[0];
+ if(body?.promptFeedback?.blockReason||!candidate||candidate.finishReason!=='STOP')return new Response(null,{status:422,headers});
+ try{
+  const raw=candidate.content?.parts?.filter(p=>!p.thought).map(p=>p.text??'').join('')??'';
+  const parsed=JSON.parse(raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''));
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw Error('invalid JSON');
+ }catch{return new Response(null,{status:422,headers});}
+ return new Response(JSON.stringify(body),{status:200,headers});
+}
