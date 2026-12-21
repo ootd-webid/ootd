@@ -6,8 +6,10 @@ const banks=[
  {match:/\b(tas|sepatu|sandal|jam|aksesori)\b/i,items:['Kalau soal aksesori, kamu tim warna senada atau kontras?','Kamu biasanya memilih model simpel atau yang jadi statement?','Detail mana yang pertama kali menarik perhatianmu?']},
  {match:/\b(celana|rok|blouse|atasan|kemeja|tunik|outer|outfit)\b/i,items:['Kamu akan memadukan outfit ini dengan warna apa?','Tim gaya monokrom atau mix warna?','Kalau dipakai sehari-hari, kamu pilih styling yang mana?']}
 ];
-const general=['Kalau menurut kamu, detail apa yang paling menarik?','Simpan dulu kalau butuh ide untuk referensi berikutnya.','Kamu lebih suka gaya simpel atau dengan sedikit aksen?','Ada rekomendasi padu padan lain? Cerita di sini, ya.','Kalau kamu, akan pilih gaya seperti apa?','Pernah bingung memilih model yang cocok dengan gaya sendiri?'];
-const product=['Kalau penasaran sama detail produknya, cek link di bio, ya.','Simpan dulu, siapa tahu nanti butuh referensi model ini.'];
+const historicalGeneral=['Kalau menurut kamu, detail apa yang paling menarik?','Simpan dulu kalau butuh ide untuk referensi berikutnya.','Kamu lebih suka gaya simpel atau dengan sedikit aksen?','Ada rekomendasi padu padan lain? Cerita di sini, ya.','Kalau kamu, akan pilih gaya seperti apa?','Pernah bingung memilih model yang cocok dengan gaya sendiri?'];
+const historicalProduct=['Kalau penasaran sama detail produknya, cek link di bio, ya.','Simpan dulu, siapa tahu nanti butuh referensi model ini.'];
+const general=['Detail mana yang paling menarik perhatianmu?','Kalau punya pilihan lain, kamu akan padukan dengan apa?','Lebih suka gaya simpel atau dengan sedikit aksen?','Apa yang biasanya kamu pertimbangkan sebelum memilih outfit?','Kalau kamu, akan pilih gaya seperti apa?','Pernah bingung memilih model yang cocok dengan gaya sendiri?','Untuk kegiatan apa kamu akan pakai gaya seperti ini?','Menurutmu, warna apa yang paling mudah dipadukan?'];
+const product=['Kalau melihat model seperti ini, apa yang ingin kamu tahu lebih dulu?','Detail atau warna, mana yang lebih menentukan pilihanmu?'];
 const normalize=(s:string)=>s.trim().replace(/\s+/g,' ').toLowerCase();
 export function instagramEngagementComment(caption:string,seed:string='',editorial=false){
  const body=caption.replace(/#[\p{L}\p{N}_]+/gu,' ');
@@ -17,5 +19,5 @@ export function instagramEngagementComment(caption:string,seed:string='',editori
  return all[h%all.length];
 }
 export function isInstagramEngagementComment(value:string){
- return [...banks.flatMap(x=>x.items),...general,...product,'Cek link di bio.'].some(x=>normalize(x)===normalize(value));
+ return [...banks.flatMap(x=>x.items),...general,...product,...historicalGeneral,...historicalProduct,'Cek link di bio.'].some(x=>normalize(x)===normalize(value));
 }
