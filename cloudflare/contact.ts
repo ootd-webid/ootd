@@ -42,9 +42,9 @@ export async function contact(request:Request,env:ContactEnv,send:typeof fetch=r
   for(const entry of attachments){if(typeof entry==='string')return response(400,'Lampiran tidak valid.');const bytes=new Uint8Array(await entry.arrayBuffer());if(!signature(entry.type,bytes))return response(400,'Format lampiran tidak didukung.');const extension=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'} as Record<string,string>)[entry.type];encoded.push({filename:'lampiran-'+(encoded.length+1)+'.'+extension,content:base64(bytes)});}
   const body=JSON.stringify({name,email,phone,message,attachments:encoded});
   phase='relay_fetch';diagnostic('relay_start');
-  // Workers before compatibility date 2026-12-22 reject redirect:'manual' before
+  // Workers before compatibility date 2026-12-22 reject redirect:'error' before
   // sending a request. Manual mode never follows redirects; non-2xx is rejected below.
-  const result=await send('https://iwpnvfoyjxhgaiegnaza.supabase.co/functions/v1/ootd-contact',{method:'POST',headers:{'Authorization':'Bearer '+env.CONTACT_RELAY_SECRET,'Content-Type':'application/json','Idempotency-Key':id},body,signal:AbortSignal.timeout(25000),redirect:'error'});
+  const result=await send('https://iwpnvfoyjxhgaiegnaza.supabase.co/functions/v1/ootd-contact',{method:'POST',headers:{'Authorization':'Bearer '+env.CONTACT_RELAY_SECRET,'Content-Type':'application/json','Idempotency-Key':id},body,signal:AbortSignal.timeout(25000),redirect:'manual'});
   diagnostic('relay_http',result.status);
   if(!result.ok)return response(503,'Pesan belum terkirim. Silakan coba lagi nanti.');
   phase='relay_receipt';
