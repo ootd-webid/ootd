@@ -79,3 +79,10 @@ export function journalRepetitionIssue(body:string):boolean{
  const repeated=sentences.length-count.size;
  return [...count.values()].some(n=>n>=3)||(sentences.length>=6&&repeated>=2&&repeated/sentences.length>=0.25);
 }
+
+/** Match the durable database duplicate gate against the whole historical set. */
+export function previouslyUsedCaption(value:string,history:readonly string[]){
+ const normalize=(v:string)=>v.replace(/\s+/gu,' ').toLowerCase();
+ const normalized=normalize(value);
+ return history.some(v=>normalize(v)===normalized);
+}
