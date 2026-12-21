@@ -68,3 +68,10 @@ test('category suggestions never assert material, capacity or comfort',()=>{
   assert.ok(result.caption.includes(name));assert.doesNotMatch(result.caption,/ringan|nyaman|tahan air|kapasitas|katun|rayon/i);
  }
 });
+
+test('Threads fallback excludes all historical duplicates beyond recent examples',()=>{
+ const context={style:'conversation' as const,product:null,link:'',slot,plan:readContentPlan(null,false,'tofu'),recent:[]};
+ const history:string[]=[];
+ for(let n=0;n<6;n++){const result=threadsLocalFallback({...context,history});assert.ok(result);history.push(result.caption);}
+ assert.equal(new Set(history).size,6);assert.equal(threadsLocalFallback({...context,history}),null);
+});

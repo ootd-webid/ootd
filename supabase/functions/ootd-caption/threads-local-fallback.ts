@@ -1,7 +1,7 @@
 import {boundedIdentity,cleanCatalogIdentity,supportedCatalogClaims} from './catalog-facts.ts';
 import {fallbackCategory} from './categories.ts';
 import {commercialLocalCandidates,editorialOffset} from './threads-local-variation.ts';
-import {acceptableContent,repeatedOpening} from './content-quality.ts';
+import {acceptableContent,repeatedOpening,previouslyUsedCaption} from './content-quality.ts';
 import {respectsFunnel,type ContentPlan} from './content-intelligence.ts';
 import {formatThreadsDraft,hasBureaucraticThreadsVoice,type Style} from './threads-strategy.ts';
 
@@ -31,7 +31,7 @@ const editorial={
   ['Kebiasaan outfit','Kalau lagi buru-buru, kamu mulai pilih baju dari warna hijab atau dari bawahan?'],
  ],
 } as const;
-type LocalInput={style:Style;product:unknown;recent:unknown;slot:string;link:string;plan:ContentPlan};
+type LocalInput={style:Style;product:unknown;recent:unknown;slot:string;link:string;plan:ContentPlan;history?:readonly string[]};
 export function threadsLocalFallback(q:LocalInput){
  const commercial=q.style==='direct'||q.style==='soft';
  if(!Number.isFinite(Date.parse(q.slot))||q.plan.stage==='tofu'&&commercial||q.plan.stage==='bofu'&&!commercial)return null;
@@ -55,7 +55,7 @@ export function threadsLocalFallback(q:LocalInput){
   const candidate=candidates[(offset+i)%candidates.length];
   try{
    const output=formatThreadsDraft(candidate,q.style,q.link);
-   if(hasBureaucraticThreadsVoice(output.caption)||!respectsFunnel(output.caption,q.plan,commercial)||!acceptableContent(output.caption,q.recent)||repeatedOpening(output.caption,q.recent))continue;
+   if(previouslyUsedCaption(output.caption,q.history??[])||hasBureaucraticThreadsVoice(output.caption)||!respectsFunnel(output.caption,q.plan,commercial)||!acceptableContent(output.caption,q.recent)||repeatedOpening(output.caption,q.recent))continue;
    if(commercial&&!supportedCatalogClaims(candidate.caption,JSON.stringify(q.product)))continue;
    return output;
   }catch{/* reject invalid candidate */}
