@@ -1,4 +1,4 @@
-import {plannerGeminiKeys,plannerGeminiRequest} from './planner-gemini.ts';
+import {plannerGeminiKeys,plannerGeminiRequest,isAutomationGeminiText,automationGeminiResponse} from './planner-gemini.ts';
 import {isPlannerVoice,plannerSpeechPayload,readPlannerWav,validSpeechText} from './planner-voice.ts';
 import {createContentPlan,plannerAiPrompt,validatePlannerOptions} from './content-planner.ts';
 import {copyFunnelStage,readContentPlan,funnelPrompt,respectsFunnel} from './content-intelligence.ts';
@@ -63,8 +63,19 @@ async function geminiFetch(input:string,init:RequestInit){
 }
 type AiScope='studio'|'journal'|'automation';
 async function aiFetch(input:string,init:RequestInit,responseSchema?:Record<string,unknown>,scope:AiScope='automation'){
- const task={...JSON.parse(String(init.body)),responseSchema};
- return routeGroq(task,{key:groq,fetcher:fetch,take:async()=>{const r=await admin.rpc('ootd_groq_take',{scope});return !r.error&&r.data===true;},log:event=>console.info('ootd-caption: '+event)});
+ const payload=JSON.parse(String(init.body));
+ const take=async()=>{const r=await admin.rpc('ootd_groq_take',{scope});return !r.error&&r.data===true;};
+ // Scope to automatic text/JSON tasks, never send research photos or Studio requests to these keys.
+ if(scope==='automation'&&isAutomationGeminiText(input,payload)){
+  const keys=plannerGeminiKeys(env);
+  if(keys.length){
+   const r=await automationGeminiResponse({keys,variant:crypto.getRandomValues(new Uint32Array(1))[0],endpoint:input,payload,take,fetcher:fetch});
+   console.info('ootd-caption: automation provider=gemini status='+r.status);
+   if(r.ok||r.status===422)return r;
+   // Availability/quota only; the secondary Groq route still enforces free-tier headers and shared budget.
+  }
+ }
+ return routeGroq({...payload,responseSchema},{key:groq,fetcher:fetch,take,log:event=>console.info('ootd-caption: '+event)});
 }
 class AIQuotaError extends Error{constructor(){super('Batas resmi penyedia AI tercapai (429). Coba kembali setelah kuota tersedia.');}}
 async function model(){return await (modelPromise??=findModel().catch(e=>{modelPromise=undefined;throw e;}));}
@@ -338,6 +349,25 @@ async function dailyMarket(ticket:string){
  }));
  return {checked:items.length,ready:results.filter(Boolean).length};
 }
+// Recent examples remain bounded in prompts; exact duplicates must also be checked
+// against earlier publications. Failure to read history never bypasses the SQL gate.
+async function historicalEditorialCaptions(includeMeta:boolean):Promise<string[]|null>{
+ const rows:string[]=[];
+ const tables=includeMeta?['ootd_social_queue','ootd_threads_queue']:['ootd_threads_queue'];
+ for(const table of tables){
+  for(let offset=0;;offset+=500){
+   let query=admin.from(table).select('caption').order('slot',{ascending:false}).order('id',{ascending:false}).range(offset,offset+499);
+   if(table==='ootd_social_queue')query=query.eq('editorial',true);
+   else if(!includeMeta)query=query.in('state',['queued','published','sending','uncertain']);
+   const result=await query;
+   if(result.error)return null;
+   for(const row of result.data??[])if(typeof row.caption==='string'&&row.caption)rows.push(row.caption);
+   if((result.data??[]).length<500)break;
+   if(offset>=9500)return null;
+  }
+ }
+ return rows;
+}
 async function generateThreads(ticket:string,refresh=false){
  const claim=await (refresh?admin.rpc('ootd_draft_refresh_claim',{run_ticket:ticket,expected_kind:'threads'}):admin.rpc('ootd_threads_generation_claim',{run_ticket:ticket}));if(claim.error||!claim.data)return false;
  const q=claim.data;let reason='generation_failed';
@@ -384,7 +414,8 @@ async function generateThreads(ticket:string,refresh=false){
   if(!refresh&&(reason==='ai_http_429'||reason==='ai_http_503')){
    const commercial=q.style==='soft'||q.style==='direct';
    const plan=readContentPlan(q.content_plan,commercial,q.style==='direct'?'bofu':commercial?'mofu':'tofu');
-   const output=threadsLocalFallback({style:q.style,product:q.product,recent:q.recent,slot:q.slot,link:q.affiliate_url,plan});
+   const history=await historicalEditorialCaptions(false);
+   const output=history?threadsLocalFallback({style:q.style,product:q.product,recent:q.recent,slot:q.slot,link:q.affiliate_url,plan,history}):null;
    if(output){
     const finish=await admin.rpc('ootd_threads_generation_finish',{run_ticket:ticket,body:output.caption,topic_value:output.topic,ai_provider:'template',reason:null});
     if(!finish.error&&finish.data===true){console.info('ootd-caption: threads template_fallback');return true;}
@@ -418,7 +449,7 @@ async function generateFacebookEditorial(ticket:string,instagram=false,refresh=f
   body=parsed;provider=reviewed.provider;
   if(provider!=='openai'&&provider!=='gemini'&&provider!=='groq'){body=null;reason='provider_missing';throw Error(reason);}
  }catch{console.warn('ootd-caption: facebook_editorial '+reason);}
- if(!body&&allowFallback){body=editorialFallback(q.style,q.slot,q.recent,seasonal?.occasion?.id);if(body&&(!respectsFunnel(body,plan,false)||repeatedOpening(body,q.recent)))body=null;if(body){provider='template';console.info('ootd-caption: facebook_editorial template_fallback');}}
+ if(!body&&allowFallback){const history=await historicalEditorialCaptions(true);body=history?editorialFallback(q.style,q.slot,q.recent,seasonal?.occasion?.id,history):null;if(body&&(!respectsFunnel(body,plan,false)||repeatedOpening(body,q.recent)))body=null;if(body){provider='template';console.info('ootd-caption: facebook_editorial template_fallback');}}
  if(refresh)return await refreshFinish(ticket,q.refresh_job,body&&provider?{caption:body}:null,provider,body?null:reason);
  if(body&&provider){
   const result=await admin.rpc(prefix+'_finish',{run_ticket:ticket,body,ai_provider:provider,reason:null});
