@@ -1,0 +1,154 @@
+name: Safe Dependabot auto-merge
+on:
+  schedule:
+    - cron: '23 0,6,12,18 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Audit eligible PRs without merging'
+        type: boolean
+        default: true
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+  actions: write
+concurrency:
+  group: ootd-dependabot-merge
+  cancel-in-progress: false
+jobs:
+  merge:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # No checkout or execution of PR code; use only GitHub API data.
+      - name: Merge one verified patch update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re, subprocess
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          root = "repos/" + repo
+          def api(path, *args):
+              result = subprocess.run(["gh", "api", root + path, *args],
+                                      check=True, capture_output=True, text=True)
+              return json.loads(result.stdout) if result.stdout.strip() else None
+
+          def patch(a, b):
+              pattern = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+              x = re.fullmatch(pattern, a) if isinstance(a, str) else None
+              y = re.fullmatch(pattern, b) if isinstance(b, str) else None
+              return bool(x and y and x.groups()[:2] == y.groups()[:2]
+                          and int(y[3]) > int(x[3]))
+
+          def read_file(path, sha):
+              obj = api("/contents/" + path + "?ref=" + sha)
+              return json.loads(base64.b64decode(obj["content"]))
+
+          def manifest_ok(before, after):
+              if before.keys() != after.keys():
+                  return False
+              changed = False
+              for key in before:
+                  if before[key] == after[key]:
+                      continue
+                  if key not in ("dependencies", "devDependencies"):
+                      return False
+                  a, b = before[key], after[key]
+                  if a.keys() != b.keys():
+                      return False
+                  for name in a:
+                      if a[name] != b[name]:
+                          if not patch(a[name], b[name]):
+                              return False
+                          changed = True
+              return changed
+
+          def lock_ok(before, after):
+              if before.keys() != after.keys():
+                  return False
+              if any(before[k] != after[k] for k in before if k != "packages"):
+                  return False
+              a, b = before["packages"], after["packages"]
+              if a.keys() != b.keys() or "" not in a:
+                  return False
+              if not manifest_ok(a[""], b[""]):
+                  return False
+              for name in a:
+                  if not name or a[name] == b[name]:
+                      continue
+                  if not patch(a[name].get("version"), b[name].get("version")):
+                      return False
+                  if not b[name].get("resolved", "").startswith("https://registry.npmjs.org/"):
+                      return False
+                  if not b[name].get("integrity", "").startswith("sha512-"):
+                      return False
+              return True
+
+          expected = {("verify", "github-actions"), ("scan", "github-actions"),
+                      ("Workers Builds: ootd", "cloudflare-workers-and-pages")}
+          pulls = api("/pulls?state=open&base=main&per_page=100&sort=created&direction=asc")
+          for item in pulls:
+              n = item["number"]
+              if item["user"]["login"] != "dependabot[bot]" or item["user"]["id"] != 49699333:
+                  continue
+              pr = api("/pulls/" + str(n))
+              head, base = pr["head"]["sha"], pr["base"]["sha"]
+              if (pr["state"] != "open" or pr["draft"] or not pr["mergeable"]
+                  or pr["mergeable_state"] not in ("clean", "unstable")
+                  or not pr["head"]["repo"] or pr["head"]["repo"]["full_name"] != repo
+                  or not re.fullmatch(r"dependabot/npm_and_yarn/(routine-npm-patches|react-types)-[a-f0-9]+", pr["head"]["ref"])):
+                  print(f"PR #{n}: not eligible or not mergeable")
+                  continue
+              # Require the exact tested head to include current main.
+              comparison = api("/compare/" + base + "..." + head)
+              if comparison["status"] != "ahead" or comparison["merge_base_commit"]["sha"] != base:
+                  print(f"PR #{n}: waiting for Dependabot rebase")
+                  continue
+              files = api("/pulls/" + str(n) + "/files?per_page=100")
+              if (pr["changed_files"] != 2 or len(files) != 2
+                  or {f["filename"] for f in files} != {"package.json", "package-lock.json"}
+                  or any(f["status"] != "modified" for f in files)):
+                  print(f"PR #{n}: unexpected files; manual review")
+                  continue
+              if not manifest_ok(read_file("package.json", base), read_file("package.json", head)) or not lock_ok(read_file("package-lock.json", base), read_file("package-lock.json", head)):
+                  print(f"PR #{n}: not a patch-only update; manual review")
+                  continue
+              # Verify check identity, SHA, conclusion and no pending/failed checks.
+              checks = api("/commits/" + head + "/check-runs?filter=latest&per_page=100")
+              runs = checks["check_runs"]
+              if (checks["total_count"] != len(runs)
+                  or not expected <= {(c["name"], c["app"]["slug"]) for c in runs
+                                     if c["head_sha"] == head and c["conclusion"] == "success"}
+                  or any(c["status"] != "completed" or c["conclusion"] not in ("success", "neutral", "skipped") for c in runs)):
+                  print(f"PR #{n}: checks not all successful")
+                  continue
+              # Legacy commit statuses, if present, must also pass.
+              statuses = api("/commits/" + head + "/status?per_page=100")
+              if statuses["total_count"] and (statuses["state"] != "success" or statuses["total_count"] > 100):
+                  print(f"PR #{n}: commit statuses not successful")
+                  continue
+              if api("/git/ref/heads/main")["object"]["sha"] != base:
+                  print("Main moved; retry on next run")
+                  break
+              if os.environ["DRY_RUN"].lower() == "true":
+                  print(f"PR #{n}: eligible (dry run)")
+                  continue
+              result = api("/pulls/" + str(n) + "/merge", "--method", "PUT",
+                           "-f", "sha=" + head, "-f", "merge_method=squash")
+              if not result["merged"]:
+                  raise RuntimeError("GitHub did not merge the PR")
+              print(f"PR #{n}: merged")
+              # GITHUB_TOKEN merges do not trigger ordinary push workflows.
+              # Explicitly dispatch main checks; Cloudflare has its own Git integration.
+              for workflow in ("ci.yml", "secret-history.yml"):
+                  api("/actions/workflows/" + workflow + "/dispatches", "--method", "POST", "-f", "ref=main")
+              break
+          else:
+              print("No further eligible patch PRs")
+          PY
