@@ -138,18 +138,22 @@ test('signed media probe retries network and missing media without sending a pos
  assert.deepEqual(await inspectMedia(url,async(_url,init)=>{assert.equal(init?.method,'HEAD');return new Response(null,{headers:{'content-type':'video/mp4','content-length':'1024'}});}),{mime:'video/mp4',size:1024});
 });
 
-test('independent comments preserve exact product URL and distinct hashtags',()=>{
+test('independent comments preserve exact product URL and ask interactive questions',()=>{
  const reel:PublishDraft={platform:'facebook_reels',content_kind:'reels',caption:'Gamis nyaman #afiliasi',affiliate_url:'https://example.invalid/product?a=1',comment_hashtags:['#Gamis','#OOTD']};
- assert.deepEqual(publicationComments(reel),{link:'Klik link di bawah 👇\nhttps://example.invalid/product?a=1',hashtags:'#Gamis #OOTD'});
+ assert.equal(publicationComments(reel).link,'Klik link di bawah 👇\nhttps://example.invalid/product?a=1');
+ assert.match(publicationComments(reel).hashtags,/\?$/);
+ assert.doesNotMatch(publicationComments(reel).hashtags,/#|https?:/);
  assert.equal(publicationComments({...reel,affiliate_url:'http://example.invalid'}).link,'');
  assert.equal(publicationComments({...reel,caption:'Gamis nyaman'}).link,publicationComments(reel).link);
  assert.equal(publicationComments({...reel,platform:'instagram_reels'}).link,'');
  assert.ok(isInstagramEngagementComment(publicationComments({...reel,platform:'instagram_reels'}).hashtags));
  const editorial:PublishDraft={platform:'facebook_text',content_kind:'text',editorial:true,caption:'Padu padan hijab untuk kegiatan sehari-hari',affiliate_url:'',comment_hashtags:[]};
- assert.match(publicationComments(editorial).hashtags,/#HijabStyle/);
+ assert.match(publicationComments(editorial).hashtags,/\?$/);
+ assert.doesNotMatch(publicationComments(editorial).hashtags,/#|https?:/);
  assert.equal(publicationComments(editorial).link,'');
  const full={...reel,caption:'Gamis nyaman #afiliasi #A #B #C #D',comment_hashtags:['#E']};
- assert.equal(publicationComments(full).hashtags,'#E');
+ assert.match(publicationComments(full).hashtags,/\?$/);
+ assert.doesNotMatch(publicationComments(full).hashtags,/#|https?:/);
 });
 test('Facebook photo editorial uses private rendered image and no affiliate URL',async()=>{
  const {t,calls}=fixture();
@@ -219,6 +223,6 @@ test('Retryable preparation can retry, but no failure after public send can repl
 
 test('Instagram comments rotate per queue, are replay-stable and do not use hashtags',()=>{
  const results=Array.from({length:20},(_,i)=>instagramEngagementComment('Gamis polos untuk acara keluarga',String(i)));
- assert.ok(new Set(results).size>4);for(const v of results){assert.ok(isInstagramEngagementComment(v));assert.doesNotMatch(v,/#|https?:/);}
+ assert.ok(new Set(results).size>4);for(const v of results){assert.ok(isInstagramEngagementComment(v));assert.doesNotMatch(v,/#|https?:/);assert.match(v,/\?$/);}
  assert.equal(instagramEngagementComment('Gamis polos','queue-1'),instagramEngagementComment('Gamis polos','queue-1'));
 });
