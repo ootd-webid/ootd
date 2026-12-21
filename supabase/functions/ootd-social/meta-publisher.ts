@@ -98,12 +98,9 @@ function instagramPhotoCaption(clean:string, extra:readonly string[]){
  return body+'\n\n'+[...unique.values()].slice(0,5).join(' ');
 }
 export function publicationComments(q:PublishDraft):{link:string;hashtags:string}{
- if(q.platform.startsWith('instagram_'))return {link:'',hashtags:instagramEngagementComment(q.caption,q.queue_id,q.editorial===true)};
- const tags=q.editorial===true?facebookNarrativeHashtags(q.caption):[...metaCommentTags(q.caption,q.comment_hashtags??[]).split(' ').filter(Boolean)];
- const fallback=(q.caption.match(/#[\p{L}\p{N}_]{1,50}/gu)??[]).filter(tag=>!commercialTag(tag));
- const hashtags=(tags.length?tags:fallback.length?fallback:facebookNarrativeHashtags(q.caption)).filter(tag=>!nonTopicalTag(tag));
+ // Keep the existing receipt field for compatibility; it now contains a question.
  const link=q.platform==='facebook_reels'&&/^https:\/\/\S+$/i.test(q.affiliate_url)?'Klik link di bawah 👇\n'+q.affiliate_url:'';
- return {link,hashtags:[...new Map(hashtags.map(tag=>[tag.toLowerCase(),tag])).values()].slice(0,5).join(' ')};
+ return {link,hashtags:instagramEngagementComment(q.caption,q.queue_id,q.editorial===true)};
 }
 export function facebookNarrativeCaption(body:string){return body.trim()+'\n\n'+facebookNarrativeHashtags(body).join(' ');}
 export function makeCaption(q:PublishDraft){
