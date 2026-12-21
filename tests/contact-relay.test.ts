@@ -18,3 +18,13 @@ test('spoofed attachment and upstream rejection are never reported as sent',asyn
  assert.equal((await relayContact(req(bad),env,async()=>{throw Error('must not send');})).status,400);
  const r=await relayContact(req(),env,async()=>Response.json({error:'unverified sender'},{status:403}));assert.equal(r.status,503);assert.deepEqual(await r.json(),{sent:false});
 });
+
+test('relay distinguishes rejected auth and Resend status without sensitive data',async(t)=>{
+ const logs:string[]=[];t.mock.method(console,'info',(msg:unknown)=>logs.push(String(msg)));
+ const never=async()=>{throw Error('must not send');};
+ assert.equal((await relayContact(req(payload,'wrong'),env,never)).status,401);
+ assert.equal((await relayContact(req(),env,async()=>Response.json({message:'private@example.org resend-secret'},{status:403}))).status,503);
+ const data=logs.map(x=>JSON.parse(x));assert.deepEqual(data.map(x=>x.stage),['authorization_rejected','authorized','resend_start','resend_http']);assert.equal(data.at(-1).status,403);
+ assert.ok(data.every(x=>x.request_id==='12345678-1234-1234-1234-123456789abc'));
+ assert.doesNotMatch(logs.join(' '),/private@example|resend-secret|visitor@example|Hello, I/);
+});
