@@ -1,5 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {createRemoteJWKSet,jwtVerify} from 'npm:jose@6.1.3';
+import {publishedPreviewCleanup} from './lookbook-preview-cleanup.ts';
 import {trustedArchiveWorkflow,archiveVideoKey,convertedQuality,mp4Signature,legacyStageFolder,validatedArchiveAliases,resolvedArchiveKey,aliasArchiveIsOriginal,legacyStageHashes,legacyReplacementId} from './video-mp4-policy.ts';
 const env=(n:string)=>Deno.env.get(n)||'',named=(n:string)=>{try{return JSON.parse(env(n)).default||'';}catch{return '';}};
 const url=env('SUPABASE_URL'),pub=named('SUPABASE_PUBLISHABLE_KEYS')||env('SUPABASE_PUBLISHABLE_KEY')||env('SUPABASE_ANON_KEY'),secret=named('SUPABASE_SECRET_KEYS')||env('SUPABASE_SECRET_KEY')||env('SUPABASE_SERVICE_ROLE_KEY');
@@ -379,6 +380,40 @@ async function socialMaster(req:Request) {
   'x-ootd-sha256':row.sha256,'x-ootd-bytes':String(row.bytes)}});
 }
 
+// Run only inside the authenticated archive workflow. No new endpoint or quota.
+async function cleanupPublishedLookbooks(){
+ const jobs=await db.from('ootd_free_lookbook_jobs').select('id,product_id,source_id,state,metrics').eq('state','published').is('metrics->>preview_cleaned_at',null).order('published_at').limit(24);
+ if(jobs.error)throw Error('lookbook_cleanup_candidates');
+ if(!jobs.data?.length)return 0;
+ const drive=new Drive(await token()),media=db.storage.from('fashion-images'),staging=db.storage.from('ootd-media-masters');
+ let cleaned=0;
+ const deadline=Date.now()+30000;
+ for(const j of jobs.data){
+  if(cleaned>=4||Date.now()>deadline)break;
+  try{
+   const row=await drive.row('asset:'+j.product_id+':photo:'+j.id);
+   const plan=publishedPreviewCleanup(j,row);if(!plan)continue;
+   const remote=await drive.get(row.drive_id);
+   if(!remote||remote.trashed||remote.appProperties?.ootdKey!==plan.key||remote.sha256Checksum!==plan.masterHash||Number(remote.size)!==plan.masterBytes)continue;
+   const image=await db.from('product_images').select('id,url').eq('product_id',j.product_id).eq('id',j.id).eq('url',plan.detail).maybeSingle();
+   if(image.error||!image.data)continue;
+   const original=await db.from('product_images').select('id,url').eq('product_id',j.product_id).eq('id',j.source_id).eq('url',plan.source).maybeSingle();
+   if(original.error||!original.data)continue;
+   const checks=await Promise.all([[plan.source,plan.sourceHash],[plan.detail,plan.detailHash],[plan.thumbnail,plan.thumbnailHash]].map(async ([path,hash])=>{
+    const file=await media.download(path);return !file.error&&!!file.data&&file.data.size>0&&file.data.size<=5*1024*1024&&await sha(file.data)===hash;
+   }));
+   if(!checks.every(Boolean))continue;
+   // Only exact immutable temporary paths; never remove catalogue media, master, or rejected previews.
+   const current=await db.from('ootd_free_lookbook_jobs').select('state,metrics').eq('id',j.id).eq('state','published').maybeSingle();
+   if(current.error||!current.data||current.data.metrics?.master_sha256!==plan.masterHash)continue;
+   const removed=await staging.remove(plan.paths);if(removed.error)continue;
+   const mark=await db.from('ootd_free_lookbook_jobs').update({metrics:{...current.data.metrics,preview_cleaned_at:new Date().toISOString()}}).eq('id',j.id).eq('state','published');
+   if(!mark.error)cleaned++;
+  }catch(e){console.warn('ootd-drive: lookbook_cleanup_deferred '+safeError(e));}
+ }
+ return cleaned;
+}
+
 type RetiredFile={id:string;bucket_id:string;name:string;bytes:number};
 async function archiveSocialBatch(){
  const batch=await db.rpc('ootd_social_archive_batch',{verified:false});
@@ -412,7 +447,8 @@ async function archiveSocialBatch(){
    if(removed.error)throw Error('archive_cleanup');
   }
  }
- return response({saved,failed,pending:files.length===12||check.data.length===12});
+ const lookbookCleaned=await cleanupPublishedLookbooks().catch(()=>0);
+ return response({saved,failed,lookbookCleaned,pending:files.length===12||check.data.length===12||lookbookCleaned===4});
 }
 
 Deno.serve(async req=>{

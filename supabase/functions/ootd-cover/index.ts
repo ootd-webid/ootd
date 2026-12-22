@@ -149,7 +149,7 @@ Deno.serve(async(req)=>{
   const j=await freeJob(b.job_id);if(!j||j.product_id!==b.product_id)return respond(404,{error:'Job tidak ditemukan.'});
   if(b.action==='free_preview'){
    if(!['review','approved','rejected','published'].includes(j.state)||!j.metrics?.detail_path)return respond(409,{error:'Pratinjau belum tersedia.'});
-   const [source,detail]=await Promise.all([bucket.createSignedUrl(j.product_id+'/'+j.source_id+'-1080.webp',300),previewBucket.createSignedUrl(j.metrics.detail_path,300)]);
+   const [source,detail]=await Promise.all([bucket.createSignedUrl(j.product_id+'/'+j.source_id+'-1080.webp',300),(j.state==='published'?bucket.createSignedUrl(path(j,1080),300):previewBucket.createSignedUrl(j.metrics.detail_path,300))]);
    if(source.error||detail.error)return respond(503,{error:'Pratinjau belum tersedia.'});
    const reviewedVersion=await reviewVersion(j);
    return respond(200,{source:source.data.signedUrl,result:detail.data.signedUrl,hash:j.metrics.detail_sha256??null,reviewedVersion});
