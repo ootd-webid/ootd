@@ -35,7 +35,7 @@ export function ContentPlanner({product}:{product:PlannerProduct}){
   void (async()=>{try{
    const sb=await requireAdmin();const {data}=await sb.auth.getSession();
    if(!alive.current||!data.session)return;
-   storageKey.current='ootd-planner-v2:'+data.session.user.id+':'+product.id;
+   storageKey.current='ootd-planner-v3:'+data.session.user.id+':'+product.id;
    // Do not replace a plan already used while authentication was resolving.
    if(usedRef.current.length||nextRef.current||current.current!==plan)return;
    const stored=sessionStorage.getItem(storageKey.current);
