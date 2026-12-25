@@ -35,6 +35,11 @@ type Category={id:string;name:string};
 type Product={first_published_at?:string|null;updated_at?:string;audience?:Audience;slug?:string;product_images?:{id:string;url:string;position:number}[];video_path?:string|null;video_paths?:string[];id:string;name:string;affiliate_url:string;marketplace:string;category_id:string;price:number;note:string;sizes:string[];colors:string[];status:string;price_checked_at:string|null;deleted_at:string|null};
 const statuses:Record<string,string>={draft:'Draf',active:'Tayang',hidden:'Tersembunyi',soldout:'Habis'};
 const format=(n:number)=>'Rp'+n.toLocaleString('id-ID');
+const TOAST_DISMISS_MS=5000;
+function StudioToast({message,onDismiss}:{message:string;onDismiss:()=>void}){
+ useEffect(()=>{const timer=setTimeout(onDismiss,TOAST_DISMISS_MS);return()=>clearTimeout(timer);},[message,onDismiss]);
+ return <div className="studio-toast" role="status">{message}<button type="button" aria-label="Tutup notifikasi" onClick={onDismiss}><Icon name="close"/></button></div>;
+}
 async function syncTitleAlt(sb:Awaited<ReturnType<typeof requireAdmin>>,id:string,previous:string,next:string){if(previous===next)return;try{const r=await sb.from('product_images').update({alt:next}).eq('product_id',id).eq('alt',previous);if(r.error)console.warn('ootd-studio: generated alt sync failed');}catch{console.warn('ootd-studio: generated alt sync failed');}}
 async function localCategory(sb:Awaited<ReturnType<typeof requireAdmin>>,name:string,note:string){
  const fallback=localClassification(name,note);
@@ -136,7 +141,7 @@ export function Products({shortcut={},onUnsavedChange}:{shortcut?:ProductShortcu
  function closeEditor(){setDirty(false);setLeaveEditor(false);setEdit(null);const url=new URL(location.href);url.searchParams.delete('produk');if(url.searchParams.get('tinjau')==='new')url.searchParams.delete('tinjau');history.replaceState(null,'',url);setMsg('');reload(n=>n+1);}
  return <>
  {leaveEditor&&<StudioModal title="Tinggalkan perubahan yang belum disimpan?" close={()=>setLeaveEditor(false)}><p>Perubahan pada formulir produk belum disimpan. Media yang sudah diunggah tetap tersimpan.</p><div className="chips"><button className="btn alt" onClick={()=>setLeaveEditor(false)}>Batal</button><button className="btn" onClick={closeEditor}>Tinggalkan editor</button></div></StudioModal>}
- {msg&&<p role="alert">{msg}</p>}{success&&<div className="studio-toast" role="status">{success}<button type="button" aria-label="Tutup notifikasi" onClick={()=>setSuccess('')}><Icon name="close"/></button></div>}
+ {msg&&<p role="alert">{msg}</p>}{success&&<StudioToast message={success} onDismiss={()=>setSuccess('')}/>}
  {share&&<StudioModal title={share.mode==='media'?'Unduh Media':share.mode==='manage-photos'?'Kelola foto':'Salin Caption Afiliasi'} subtitle={share.product.name} image={covers[share.product.id]} close={()=>setShare(null)}>{share.mode==='media'?<DownloadMedia id={share.product.id}/>:share.mode==='manage-photos'?<Gallery id={share.product.id} onChange={()=>reload(n=>n+1)}/>:<AffiliateContent key={share.product.id+'-'+share.mode} product={share.product.id} affiliateUrl={share.product.affiliate_url} initialPlatform={share.mode}/>}</StudioModal>}
  {marketReview&&<StudioModal title="Rekomendasi data marketplace" subtitle={marketReview.product.name} close={()=>setMarketReview(null)}><MarketReview product={marketReview.product} initial={marketReview.data} done={updates=>{const id=marketReview.product.id;setMarketReview(null);setEdit(old=>old&&old!=='new'&&old.id===id?{...old,...updates}:old);resetEditor(n=>n+1);setSuccess('Data marketplace diperbarui.');reload(n=>n+1);}}/></StudioModal>}
  {trash&&<StudioModal title="Arsipkan produk?" subtitle={trash.name} close={()=>setTrash(null)}><p>Produk dapat dipulihkan dari Sampah selama 30 hari.</p><div className="chips"><button className="btn alt" onClick={()=>setTrash(null)}>Batal</button><button className="btn" onClick={()=>{const p=trash;setTrash(null);void change(p,'trash');}}>Arsipkan</button></div></StudioModal>}
