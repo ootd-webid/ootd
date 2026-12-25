@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {formatCaption} from '../supabase/functions/ootd-caption/format';
+import {formatCaption,publicCopyCaption} from '../supabase/functions/ootd-caption/format';
 import {zipFiles} from '../admin-client/download-photos';
 const required=['#OOTD','#FashionIndonesia','#Gamis','#BusanaMuslim'];
 test('caption always uses canonical niche and product tags and disclosure',()=>{
@@ -22,4 +22,20 @@ test('Instagram CTA is added once and product tags remain separate',()=>{
 });
 test('multiple downloads use a ZIP with valid file and central directory signatures',async()=>{
  const zip=zipFiles([{name:'foto-1.jpg',data:new Uint8Array([1,2,3])},{name:'foto-2.jpg',data:new Uint8Array([4,5])}]);const b=new DataView(await zip.arrayBuffer());assert.equal(b.getUint32(0,true),0x04034b50);assert.equal(b.getUint32(b.byteLength-22,true),0x06054b50);assert.equal(b.getUint16(b.byteLength-12,true),2);
+});
+
+test('public copy and comment banks exclude commercial hashtags, including commission variants',()=>{
+ const r=formatCaption('comment',{hashtags:['#GamisBrokat','#KomisiShopee','#AffiliateFashion','#Afiliasi','#CommissionRate']},required);
+ assert.equal(r.text,'#GamisBrokat');
+ assert.equal(publicCopyCaption('Gamis brokat.\n\n#Gamis #KomisiShopee #CommissionRate #afiliasi'),'Gamis brokat.\n\n#Gamis');
+});
+
+test('editorial copy rejects accidental advertising labels; topical tags exclude metadata',()=>{
+ for(const label of ['Iklan','Konten sponsor','Paid partnership','Advertisement','Komisi']){
+  assert.throws(()=>formatCaption('facebook',{caption:label+' — Gamis motif bunga.',hashtags:[]},required));
+ }
+ const r=formatCaption('comment',{hashtags:['#IklanFashion','#Sponsored','#PaidPartnership','#ad','#GamisBrokat']},required);
+ assert.equal(r.text,'#GamisBrokat');
+ const valid=formatCaption('facebook',{caption:'Gamis motif bunga.',hashtags:[]},required);
+ assert.match(valid.text,/#afiliasi$/);
 });

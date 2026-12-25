@@ -1,0 +1,9 @@
+# Single primary Lookbook contract
+
+- Generate one new AI cover per active product without a cover, from the original photo in position zero. The existing five-minute scheduler is the sole automatic dispatcher; no hard-coded publication date.
+- Cloudflare FLUX Klein receives a square reference of 512 x 512 (original reference retained privately), and requests a 1024 x 1024 minimal background/lighting edit. Produce WebP 1080 and 360 derivatives, with deterministic editorial-v2 typography, OOTD, Wear Your Values, and ootd.web.id.
+- Auto generation and auto publication are distinct: only Cloudflare jobs claimed by the scheduler, with a conservative pixel/edge fidelity gate passing before branding, may publish without an Owner click. This is a heuristic, not a semantic guarantee. Hold uncertain edits privately for Owner review. Never substitute a non-AI composition and call it AI.
+- The automatic publisher uses a short-lived job ticket and the same verified source revision, hashes, derivative dimensions, capacity, and publication transaction as manual approval; record automatic approval separately, never fabricate an Owner reviewer.
+- Shared daily cap: 5 Cloudflare reservations (manual and automatic combined); preserve mode has a separate 2/day limit. No paid fallback. Retain 750 MB storage admission guard. Cloudflare quota is UTC-based. Do not reset failed reservations to evade the cap. No duplicate automatic attempts on the same product revision.
+- Existing secondary Lookbooks remain in the gallery and archive; do not delete old photos or modify receipts. For future product photo posts, select only the primary Lookbook (position zero), after its rendition is ready. Reconcile only future unsubmitted drafts. Reels, Stories and editorial schedules are unchanged.
+- Verify preview and production deployment, full CI, source/derivative checks and negative authorization tests. Keep existing catalog and Studio design.

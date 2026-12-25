@@ -1,20 +1,19 @@
-import {brandDescription,brandSeoTitle} from '../lib/brand-mark';
+import {brandDescription,brandSeoTitle,brandSiteName} from '../lib/brand-mark';
 import config from '../config/public-project.json';
 import {cleanDescription} from '../supabase/functions/ootd-caption/clean-description';
+import {cardTitle} from '../lib/storefront-labels';
 import {upstreamFetch} from './upstream';
-import {renderSeoCatalog,type SeoCatalog} from './seo-render';
-import {jsonScript,photoUrl} from '../lib/seo-content';
-const site='https://ootd.web.id',description=brandDescription,title=brandSeoTitle;
+import {renderSeoCatalog,brandIdentitySchema,type SeoCatalog} from './seo-render';
+import {site,validSlug,htmlEscape as esc,productUrl,jsonScript,photoUrl} from '../lib/seo-content';
+export {validSlug} from '../lib/seo-content';
+const description=brandDescription,title=brandSeoTitle;
 const info:Record<string,string>={'tentang':'Tentang Kami','kebijakan-privasi':'Kebijakan Privasi','syarat-penggunaan':'Syarat Penggunaan','kontak':'Kontak'};
 const infoDescriptions:Record<string,string>={
- 'tentang':'Kenali OOTD, platform kurasi fashion dan inspirasi gaya sehari-hari. Temukan filosofi Discover Your Everyday Style dan cara kami membantu memilih fashion.',
- 'kebijakan-privasi':'Baca bagaimana OOTD menangani data penggunaan, pilihan privasi, dan foto yang dipakai untuk pencarian.',
+ 'tentang':'Kenali Outfit Of The Deen (OOTD), platform kurasi modest fashion. Wear Your Values. — inspirasi berpakaian selaras dengan nilai kehidupan.',
+ 'kebijakan-privasi':'Baca bagaimana OOTD menangani data penggunaan, pilihan privasi, dan pemrosesan kata pencarian.',
  'syarat-penggunaan':'Ketentuan penggunaan etalase OOTD dan informasi tentang transaksi yang berlangsung di marketplace.',
  'kontak':'Hubungi OOTD untuk pertanyaan, koreksi informasi produk, laporan tautan rusak, atau kerja sama.',
 };
-export const validSlug=(s:string)=>/^[a-z0-9][a-z0-9-]{0,240}$/.test(s);
-const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-const productUrl=(slug:string)=>site+'/?produk='+encodeURIComponent(slug);
 type Row={slug:string;categories?:{slug:string;is_visible:boolean}|null;name?:string;note?:string;product_images?:{id:string;position:number}[]};
 async function products(params:Record<string,string>,fetcher:typeof fetch){
  const u=new URL(config.url+'/rest/v1/products');u.search=new URLSearchParams({...params,status:'in.(active,soldout)'}).toString();
@@ -61,10 +60,17 @@ export async function sitemap(fetcher:typeof fetch=upstreamFetch,cache?:SitemapC
 export async function publicMetadata(response:Response,u:URL,method:string,fetcher:typeof fetch=upstreamFetch,loadCatalog?:(slug:string|null,category?:string)=>Promise<SeoCatalog>,loadInfo?:(page:string)=>Promise<string|null>){
  if(!response.ok)return response;
  let t=title,d=description,canonical=site+'/',image=site+'/brand-social.png',index=true,status=200;
- const slug=u.searchParams.get('produk'),page=u.searchParams.get('halaman'),category=u.searchParams.get('kategori');
+ const page=u.searchParams.get('halaman')||null;
+ const slug=page?null:u.searchParams.get('produk');
+ const category=u.searchParams.get('kategori');
+ const routeKeys=['halaman','produk','outfit'];
+ const selectedRouteCount=routeKeys.reduce((count,key)=>count+u.searchParams.getAll(key).length,0);
  let rendered:ReturnType<typeof renderSeoCatalog>|undefined;
  let infoHtml:string|null=null;
- const attribution=['src','utm_source','utm_medium','utm_campaign','utm_content','utm_term'];
+ // Recognized attribution parameters must preserve the landing content and its clean canonical.
+ const attribution=['src','utm_source','utm_medium','utm_campaign','utm_content','utm_term','utm_id','gclid','gbraid','wbraid','fbclid','msclkid','ttclid'];
+ const routeKey=page?'halaman':slug!==null?'produk':category!==null?'kategori':null;
+ const plainRoute=[...u.searchParams.keys()].every(k=>k===routeKey||attribution.includes(k))&&(!routeKey||u.searchParams.getAll(routeKey).length===1);
  const plainHome=slug===null&&page===null&&[...u.searchParams.keys()].every(k=>attribution.includes(k));
  const plainCategory=slug===null&&page===null&&category!==null&&category!=='tersimpan'&&validSlug(category)&&u.searchParams.getAll('kategori').length===1&&[...u.searchParams.keys()].every(k=>k==='kategori'||attribution.includes(k));
  // The same prerender is served to every visitor; no user-agent specific content.
@@ -78,19 +84,28 @@ export async function publicMetadata(response:Response,u:URL,method:string,fetch
    // A transient data outage is not a deleted product. Return retryable 503 without a noindex directive.
    status=503;canonical=slug?productUrl(slug):plainCategory?site+'/?kategori='+encodeURIComponent(category!):site+'/';
   }
- }else if(slug!==null){if(!validSlug(slug)){index=false;status=404;}else try{const rows=await products({select:'slug,name,note,product_images(id,position)',slug:'eq.'+slug,limit:'1'},fetcher);const p=rows[0];if(!p){index=false;status=404;}else{t=String(p.name??'Produk')+' | OOTD';d=cleanDescription(String(p.note??'')).replace(/\s+/g,' ').trim().slice(0,160)||description;canonical=productUrl(slug);const photo=[...(p.product_images??[])].sort((a,b)=>a.position-b.position)[0];if(photo&&/^[a-f0-9-]{36}$/i.test(photo.id))image=site+'/thumb/'+photo.id;}}catch{status=503;canonical=productUrl(slug);}
+ }else if(slug!==null){if(!validSlug(slug)){index=false;status=404;}else try{const rows=await products({select:'slug,name,note,product_images(id,position)',slug:'eq.'+slug,limit:'1'},fetcher);const p=rows[0];if(!p){index=false;status=404;}else{t=cardTitle(String(p.name??'Produk'))+' | OOTD';d=cleanDescription(String(p.note??'')).replace(/\s+/g,' ').trim().slice(0,160)||description;canonical=productUrl(slug);const photo=[...(p.product_images??[])].sort((a,b)=>a.position-b.position)[0];if(photo&&/^[a-f0-9-]{36}$/i.test(photo.id))image=site+'/thumb/'+photo.id;}}catch{status=503;canonical=productUrl(slug);}
  }else if(page!==null){
   if(Object.hasOwn(info,page)){
    t=info[page]+' | OOTD';canonical=site+'/?halaman='+page;
    d=infoDescriptions[page];
-   if(method!=='HEAD'&&loadInfo){try{infoHtml=await loadInfo(page);}catch{/* Client route remains available. */}}
+   if(loadInfo){try{infoHtml=await loadInfo(page);if(!infoHtml)status=503;}catch{status=503;}}
   }else{index=false;status=404;}
  }
- else if([...u.searchParams.keys()].some(k=>!['src','utm_source','utm_medium','utm_campaign','utm_content','utm_term'].includes(k)))index=false;
+ else if([...u.searchParams.keys()].some(k=>!attribution.includes(k)))index=false;
+ // Match the UI route on mixed URLs while keeping them out of the index.
+ if(status!==503&&(selectedRouteCount>1||!plainRoute))index=false;
+ // On transient failures do not attach a persistent exclusion directive.
+ if(status===503)index=true;
  const headers=new Headers(response.headers);headers.delete('Content-Length');headers.delete('Content-Encoding');headers.delete('ETag');if(!index)headers.set('X-Robots-Tag','noindex, follow');else headers.delete('X-Robots-Tag');if(status===503){headers.set('X-OOTD-Metadata-Status','unavailable');headers.set('Retry-After','300');}
  if(method==='HEAD')return new Response(null,{status,headers});
- const markup='<title>'+esc(t)+'</title><meta name="description" content="'+esc(d)+'"><meta name="robots" content="'+(index?'index,follow':'noindex,follow')+'"><link rel="canonical" href="'+esc(canonical)+'"><meta property="og:type" content="website"><meta property="og:site_name" content="OOTD"><meta property="og:title" content="'+esc(t)+'"><meta property="og:description" content="'+esc(d)+'"><meta property="og:url" content="'+esc(canonical)+'"><meta property="og:image" content="'+esc(image)+'"><meta name="twitter:card" content="'+(image.endsWith('/brand-social.png')||(rendered&&slug&&rendered.status===200)?'summary_large_image':'summary')+'">'+(rendered?.schema?'<script type="application/ld+json">'+rendered.schema+'</script>':'');
- let html=(await response.text()).replace(/<title>[^<]*<\/title>/i,'').replace(/<meta name="robots" content="[^"]*">/i,'').replace('</head>',()=>markup+'</head>');
+ const markup='<title>'+esc(t)+'</title><meta name="description" content="'+esc(d)+'"><meta name="robots" content="'+(index?'index,follow':'noindex,follow')+'"><link rel="canonical" href="'+esc(canonical)+'"><meta property="og:type" content="website"><meta property="og:site_name" content="'+esc(brandSiteName)+'"><meta property="og:title" content="'+esc(t)+'"><meta property="og:description" content="'+esc(d)+'"><meta property="og:url" content="'+esc(canonical)+'"><meta property="og:image" content="'+esc(image)+'"><meta name="twitter:card" content="'+(image.endsWith('/brand-social.png')||(rendered&&slug&&rendered.status===200)?'summary_large_image':'summary')+'">'+(rendered?.schema?'<script type="application/ld+json">'+rendered.schema+'</script>':plainHome&&index?'<script type="application/ld+json">'+brandIdentitySchema()+'</script>':'');
+ // Strip only controlled SEO tags in the head, retaining verification, PWA and analytics.
+ let html=(await response.text()).replace(/<head\b[^>]*>[\s\S]*?<\/head>/i,head=>head
+  .replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi,'')
+  .replace(/<link\b[^>]*>/gi,tag=>/\brel\s*=\s*(?:"canonical"|'canonical'|canonical(?=\s|\/?>))/i.test(tag)?'':tag)
+  .replace(/<meta\b[^>]*>/gi,tag=>/\b(?:name|property)\s*=\s*(?:"(?:description|robots|googlebot|og:[^"]+|twitter:[^"]+)"|'(?:description|robots|googlebot|og:[^']+|twitter:[^']+)'|(?:description|robots|googlebot|og:[^\s>]+|twitter:[^\s>]+)(?=\s|\/?>))/i.test(tag)?'':tag)
+  .replace(/<\/head>/i,()=>markup+'</head>'));
  if(rendered){const body=rendered.body,seed=rendered.seed?'<script id="ootd-initial-catalog" type="application/json">'+jsonScript(rendered.seed)+'</script>':'';html=html.replace('<div id="root"></div>',()=>'<div id="root">'+body+'</div>'+seed);}
  if(infoHtml)html=html.replace('<div id="root"></div>',()=>'<div id="root">'+infoHtml+'</div>');
  return new Response(html,{status,headers});

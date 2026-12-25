@@ -1,0 +1,9 @@
+# P1 database efficiency — 2026-12-13
+
+Live baseline: database 70,039,219 bytes; public and ootd_private ordinary table relations including indexes 6,316,032 bytes; 35 non-deleted products and 381 photo records. These are PostgreSQL measurements, not Storage media bytes or Supabase billing totals.
+
+The nonunique product_images_product_idx used the same B-tree columns, order, collation and operators as the valid unique constraint index product_images_unique_slot. The redundant index had zero recorded scans and occupied 49,152 bytes; the retained index had 741,187 scans. The guarded migration removes only the redundant index (no CASCADE) and adds an article_id index to journal metrics for foreign-key checks and article-specific queries. The equivalent change was tested inside a rolled-back transaction before applying production migration 20261213160958. Readback confirmed 35 products, 381 photos, unique index preserved and journal index present.
+
+Do not drop other unused indexes solely from cumulative scan statistics. Do not change Journal RLS semantics to clear permissive-policy warnings; avoid adding indexes on tiny legacy archive tables without measured demand. Cron baseline: Story scheduler 1,440 runs and 288.52 seconds aggregate recorded execution in the prior 24 hours, social drafts 118.67 seconds, Threads 105.61 seconds. These durations are elapsed time, not CPU billing. Keep publication cadence unchanged until measured load and timing tests justify a change. No data, schedule, access rights, or media settings modified.
+
+Rollback if required: recreate the nonunique product_images_product_idx on public.product_images(product_id,position) and drop the new journal index in a controlled migration. Verify production and CI separately. Core Web Vitals, actual transfer savings and query latency improvement remain unmeasured.

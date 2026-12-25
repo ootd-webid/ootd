@@ -1,9 +1,8 @@
 import {readBoundedBody} from '../../../lib/bounded-body.ts';
 
-export const photoBusy='Pencarian foto sedang ramai digunakan. Silakan ketik atau deskripsikan produk yang Anda cari.';
 const site='https://ootd.web.id';
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const maxBody=1_450_000;
+const maxBody=4096;
 
 export function maxPrice(query:string){
  const match=query.match(/\b(maks(?:imal)?\.?|di bawah|kurang dari|hingga|sampai)\s*(?:rp\s*)?(\d{1,3}(?:\.\d{3})+|\d{1,9}(?:[.,]\d{1,2})?)\s*(ribu|rb|k|juta|jt)?\b/i);
@@ -14,16 +13,15 @@ export function maxPrice(query:string){
  return price>=0&&price<=2147483647?price:null;
 }
 
-type Features={text:boolean;photo:boolean};
+type Features={text:boolean};
 type IndexSource={id:string;name:string;description:string;photo_id:string|null;photo_path:string|null;fingerprint:string};
 type Backend={
  features():Promise<Features>;
- reserve(kind:'text'|'photo'):Promise<boolean>;
- embed(text:string,image?:string):Promise<number[]>;
- matches(embedding:number[],photo:boolean,price:number|null):Promise<string[]>;
+ reserve(kind:'text'):Promise<boolean>;
+ embed(text:string):Promise<number[]>;
+ matches(embedding:number[],price:number|null):Promise<string[]>;
  claim(ticket:string):Promise<IndexSource|null>;
- cover(path:string):Promise<string>;
- store(source:IndexSource,text:number[],photo:number[]|null):Promise<void>;
+ store(source:IndexSource,text:number[]):Promise<void>;
 };
 export class BusyError extends Error {}
 
@@ -35,12 +33,10 @@ async function searchInput(req:Request){
  const value:unknown=JSON.parse(new TextDecoder().decode(bytes));
  if(!value||typeof value!=='object'||Array.isArray(value))return null;
  const input=value as Record<string,unknown>;
- if(Object.keys(input).some(k=>k!=='query'&&k!=='image'))return null;
+ if(Object.keys(input).some(k=>k!=='query'))return null;
  const query=typeof input.query==='string'?input.query.trim():'';
- const image=typeof input.image==='string'?input.image:undefined;
- if(query.length>200||(!image&&query.length<2))return null;
- if(image&&(!image.startsWith('/9j/')||!/^[-A-Za-z0-9+/]+={0,2}$/.test(image)||image.length%4!==0))return null;
- return {query,image};
+ if(query.length>200||query.length<2)return null;
+ return {query};
 }
 
 export function searchHandler(key:string,backend:Backend){
@@ -57,11 +53,7 @@ export function searchHandler(key:string,backend:Backend){
     const source=await backend.claim(ticket);
     if(!source)return json(202,{indexed:false});
     const text=await backend.embed('title: '+source.name+' | text: '+source.description);
-    let photo:number[]|null=null;
-    if(source.photo_id&&source.photo_path===source.id+'/'+source.photo_id+'-1080.webp'){
-     try{photo=await backend.embed('',await backend.cover(source.photo_path));}catch{/* Keep text usable and retry the cover later. */}
-    }
-    await backend.store(source,text,photo);
+    await backend.store(source,text);
     return json(200,{indexed:true});
    }catch{return json(503,{indexed:false});}
   }
@@ -69,19 +61,17 @@ export function searchHandler(key:string,backend:Backend){
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(!key||req.headers.get('apikey')!==key)return json(403,{error:'denied'});
   if(req.method==='GET'&&path.endsWith('/ootd-search/status')){
-   try{return json(200,await backend.features());}catch{return json(200,{text:false,photo:false});}
+   try{return json(200,await backend.features());}catch{return json(200,{text:false});}
   }
   if(req.method!=='POST'||!path.endsWith('/ootd-search/search'))return json(404,{error:'not_found'});
   let input;
   try{input=await searchInput(req);}catch{return json(400,{error:'invalid'});}
   if(!input)return json(400,{error:'invalid'});
-  const kind=input.image?'photo':'text';
-  const busy=()=>json(429,{error:'busy',message:kind==='photo'?photoBusy:'Pencarian berdasarkan deskripsi sedang ramai. Pencarian biasa tetap tersedia.'});
+  const busy=()=>json(429,{error:'busy',message:'Pencarian berdasarkan deskripsi sedang ramai. Pencarian biasa tetap tersedia.'});
   try{
-   if(!(await backend.features())[kind]||!(await backend.reserve(kind)))return busy();
-   const query=input.image?input.query:'task: search result | query: '+input.query;
-   const vector=await backend.embed(query,input.image);
-   return json(200,{ids:await backend.matches(vector,kind==='photo',maxPrice(input.query))});
+   if(!(await backend.features()).text||!(await backend.reserve('text')))return busy();
+   const vector=await backend.embed('task: search result | query: '+input.query);
+   return json(200,{ids:await backend.matches(vector,maxPrice(input.query))});
   }catch(error){return error instanceof BusyError?busy():json(503,{error:'unavailable'});}
  };
 }

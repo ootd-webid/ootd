@@ -1,29 +1,104 @@
 name: Social media renditions
 on:
+  # UTC schedule for 01:00, 06:00, 12:00 and 22:00 WIB.
   schedule:
-    - cron: '17 */2 * * *'
+    - cron: '0 5,15,18,23 * * *'
+    # Recovery probes at 03:37, 09:37, 15:37 and 19:37 WIB.
+    - cron: '37 2,8,12,20 * * *'
   workflow_dispatch:
+    inputs:
+      legacy_dry_run:
+        description: 'Read-only legacy master compression pilot (one video; no uploads)'
+        type: boolean
+        default: false
+      legacy_stage:
+        description: 'Stage one verified candidate and rollback copy privately; no catalog replacement'
+        type: boolean
+        default: false
+      legacy_promote:
+        description: 'After visual review: promote ONE verified staged video; retain old bytes'
+        type: boolean
+        default: false
+      legacy_rollback:
+        description: 'Rollback ONE active pilot if revision and references are still safe'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
       - '.github/workflows/social-media.yml'
       - 'scripts/social-media.mjs'
+      - 'scripts/story-artwork.mjs'
       - 'scripts/drive-video-mp4.mjs'
       - 'supabase/functions/ootd-drive-archive/**'
       - 'supabase/migrations/*_ootd_social_media_renditions.sql'
       - 'supabase/migrations/*_ootd_social_three_day_media_buffer.sql'
+      - 'supabase/migrations/*_ootd_threads_video_profile.sql'
       - 'supabase/functions/ootd-social-media/**'
+      - 'supabase/migrations/*_ootd_p2_lookbook_fidelity_modes.sql'
+      - 'supabase/migrations/*_ootd_editorial_recovery.sql'
 permissions:
   contents: read
-  id-token: write
 concurrency:
   group: ootd-social-media-production
   cancel-in-progress: false
 jobs:
   convert:
-    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main'
+    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && (inputs.legacy_dry_run == true || inputs.legacy_stage == true || inputs.legacy_promote == true || inputs.legacy_rollback == true))
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    name: Prepare scheduled media
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check recovery queue
+        id: recovery
+        if: github.event.schedule == '37 2,8,12,20 * * *'
+        run: node scripts/social-media.mjs --check-recovery >> "$GITHUB_OUTPUT"
+      - name: Check FFmpeg
+        if: steps.recovery.outputs.needed != 'false'
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Ensure typography fonts
+        if: steps.recovery.outputs.needed != 'false'
+        run: |
+          if [ ! -r /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf ] || [ ! -r /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+          fi
+      - name: Prepare compatible media
+        if: ${{ !cancelled() && steps.recovery.outputs.needed != 'false' }}
+        timeout-minutes: 14
+        run: node scripts/social-media.mjs --lane=media
+      - name: Copy published media for Stories
+        if: ${{ !cancelled() && steps.recovery.outputs.needed != 'false' }}
+        timeout-minutes: 6
+        run: node scripts/story-artwork.mjs
+      - name: Prepare Journal audio
+        if: ${{ !cancelled() && steps.recovery.outputs.needed != 'false' }}
+        timeout-minutes: 7
+        run: node scripts/social-media.mjs --lane=journal
+      - name: Normalize Google Drive video archives
+        if: ${{ !cancelled() && steps.recovery.outputs.needed != 'false' }}
+        timeout-minutes: 5
+        run: node scripts/drive-video-mp4.mjs
+  legacy-audit:
+    if: github.repository == 'ootd-webid/ootd' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.legacy_dry_run == true || inputs.legacy_stage == true || inputs.legacy_promote == true || inputs.legacy_rollback == true)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,10 +112,24 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
-      - name: Ensure typography fonts
-        run: sudo apt-get install -y --no-install-recommends fonts-dejavu-core
-      - name: Normalize Google Drive video archives
-        run: node scripts/drive-video-mp4.mjs
-      - name: Prepare compatible media
-        if: ${{ !cancelled() }}
-        run: node scripts/social-media.mjs
+      - name: Execute one explicitly selected legacy operation
+        env:
+          LEGACY_STAGE: ${{ inputs.legacy_stage }}
+          LEGACY_DRY_RUN: ${{ inputs.legacy_dry_run }}
+          LEGACY_PROMOTE: ${{ inputs.legacy_promote }}
+          LEGACY_ROLLBACK: ${{ inputs.legacy_rollback }}
+        run: |
+          count=0
+          for flag in "$LEGACY_STAGE" "$LEGACY_DRY_RUN" "$LEGACY_PROMOTE" "$LEGACY_ROLLBACK"; do
+            if [ "$flag" = true ]; then count=$((count + 1)); fi
+          done
+          if [ "$count" != 1 ]; then echo 'Choose only one legacy mode.'; exit 1; fi
+          if [ "$LEGACY_PROMOTE" = true ]; then
+            node scripts/drive-video-mp4.mjs --legacy-promote
+          elif [ "$LEGACY_ROLLBACK" = true ]; then
+            node scripts/drive-video-mp4.mjs --legacy-rollback
+          elif [ "$LEGACY_STAGE" = true ]; then
+            node scripts/drive-video-mp4.mjs --legacy-stage
+          else
+            node scripts/drive-video-mp4.mjs --legacy-dry-run
+          fi

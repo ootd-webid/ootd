@@ -5,7 +5,7 @@ import {downloadProductMaster} from './drive-archive';
 import {masterDownloadSummary} from '../lib/drive-master-download';
 import {mediaExtension,photoMasterPath,videoMasterPath} from '../lib/media-master';
 import {photoPaths,validOwnedVideo} from '../lib/media-edit';
-import {productVideos} from '../lib/media-library';
+import {productVideos,maxProductPhotos} from '../lib/media-library';
 import {saveFile,zipFiles} from './download-photos';
 import {prepareVideo} from './video';
 import {mp4Download} from '../lib/mp4-download';
@@ -20,13 +20,13 @@ export function DownloadMedia({id}:{id:string}){
  const mounted=useRef(true),lock=useRef(false);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  useEffect(()=>{
-  let active=true;const urls:string[]=[];setLoading(true);setAssets([]);setSelected([]);setMessage('');setError(false);
+  let active=true;setLoading(true);setAssets([]);setSelected([]);setMessage('');setError(false);
   (async()=>{
    const sb=await requireAdmin();
    const [photos,product]=await Promise.all([sb.from('product_images').select('id,url,position').eq('product_id',id).order('position'),sb.from('products').select('video_path,video_paths').eq('id',id).is('deleted_at',null).single()]);
    if(photos.error||product.error||!product.data)throw Error('Media produk gagal dimuat. Coba lagi.');
    const next:Asset[]=[];
-   for(const [index,p] of photos.data.slice(0,10).entries()){
+   for(const [index,p] of photos.data.slice(0,maxProductPhotos).entries()){
     photoPaths(id,p);
     next.push({kind:'photo',id:p.id,path:p.url,label:index===0?'Foto 1 · Sampul':'Foto '+(index+1)});
    }
@@ -37,16 +37,16 @@ export function DownloadMedia({id}:{id:string}){
    if(!active)return;
    setAssets(next);setSelected(next.map(key));setLoading(false);
    // Thumbnails are optional. Never fetch full videos just to show the selection.
-   await Promise.all(next.filter(a=>a.kind==='photo').map(async a=>{
-    try{
-     const r=await sb.storage.from('fashion-images').download(a.path.replace(/-1080\.webp$/,'-360.webp'));
-     if(!active||r.error||!r.data)return;
-     const preview=URL.createObjectURL(r.data);urls.push(preview);
-     setAssets(old=>old.map(x=>key(x)===key(a)?{...x,preview}:x));
-    }catch{}
-   }));
+   const photosOnly=next.filter(a=>a.kind==='photo');
+   if(photosOnly.length){
+    const signed=await sb.storage.from('fashion-images').createSignedUrls(photosOnly.map(a=>a.path.replace(/-1080\.webp$/,'-360.webp')),3600);
+    if(active&&!signed.error){
+     const previews=new Map(photosOnly.map((a,i)=>[key(a),signed.data?.[i]?.signedUrl??'']));
+     setAssets(old=>old.map(x=>({...x,preview:previews.get(key(x))||x.preview})));
+    }
+   }
   })().catch(e=>{if(active){setError(true);setMessage(e instanceof Error?e.message:'Media gagal dimuat.');}}).finally(()=>{if(active)setLoading(false);});
-  return()=>{active=false;urls.forEach(u=>URL.revokeObjectURL(u));};
+  return()=>{active=false;};
  },[id,revision]);
  const chosen=assets.filter(a=>selected.includes(key(a)));
  async function download(){
@@ -92,7 +92,7 @@ export function DownloadMedia({id}:{id:string}){
    <div className="download-media-toolbar"><label><input type="checkbox" checked={selected.length===assets.length} disabled={busy} onChange={e=>setSelected(e.target.checked?assets.map(key):[])}/> Pilih semua</label><small>{assets.filter(a=>a.kind==='photo').length} foto · {assets.filter(a=>a.kind==='video').length} video</small></div>
    {(['photo','video'] as const).map(kind=>{
     const items=assets.filter(a=>a.kind===kind);if(!items.length)return null;
-    return <div key={kind} className="download-media-group"><h3>{kind==='photo'?'Foto':'Video'}</h3><div className="download-media-grid">{items.map(a=><label className="download-media-tile" key={key(a)}><span className="download-media-preview">{a.preview?<img src={a.preview} alt=""/>:kind==='video'?<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4z" fill="currentColor" stroke="none"/></svg>:<Icon name="image"/>}<input type="checkbox" aria-label={'Pilih '+a.label} checked={selected.includes(key(a))} disabled={busy} onChange={e=>setSelected(old=>e.target.checked?[...old,key(a)]:old.filter(v=>v!==key(a)))}/></span><span>{a.label}</span></label>)}</div></div>;
+    return <div key={kind} className="download-media-group"><h3>{kind==='photo'?'Foto':'Video'}</h3><div className="download-media-grid">{items.map(a=><label className="download-media-tile" key={key(a)}><span className="download-media-preview">{a.preview?<img src={a.preview} alt="" loading="lazy" decoding="async"/>:kind==='video'?<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4z" fill="currentColor" stroke="none"/></svg>:<Icon name="image"/>}<input type="checkbox" aria-label={'Pilih '+a.label} checked={selected.includes(key(a))} disabled={busy} onChange={e=>setSelected(old=>e.target.checked?[...old,key(a)]:old.filter(v=>v!==key(a)))}/></span><span>{a.label}</span></label>)}</div></div>;
    })}
    <button type="button" className="btn download-media-action" disabled={busy||!chosen.length} onClick={()=>void download()}><Icon name="download"/>{busy?'Menyiapkan…':'Unduh '+chosen.length+' media'+(chosen.length>1?' (ZIP)':'')}</button>
   </>}

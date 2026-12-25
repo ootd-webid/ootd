@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdtemp,readFile,writeFile,stat,rm} from 'node:fs/promises';
@@ -60,7 +61,38 @@ function verifyMp4Layout(bytes){
  scan(0,bytes.length,0);
  if(moov<0||mdat<0||moov>mdat||edits)throw problem('output_invalid');
 }
-async function convert(input,output,purpose){
+// Reuse an already conforming stream only under a conservative profile. Remux
+// rather than copy bytes so source container metadata is removed as before.
+function canRemuxReel(source,video,duration,size){
+ const streams=source.streams??[],audio=streams.find(s=>s.codec_type==='audio');
+ const ratio=String(video.avg_frame_rate??'').split('/').map(Number);
+ const fps=ratio[0]/ratio[1],bitrate=Number(video.bit_rate),audioRate=Number(audio?.bit_rate);
+ const limit=Math.min(1400000,Math.max(350000,(Math.floor((3*1024*1024*8)/duration/1000)-128)*1000));
+ return Number.isFinite(duration)&&duration>=3&&duration<=90&&size>12&&size<=3*1024*1024&&
+  streams.length===2&&video.codec_name==='h264'&&video.profile==='High'&&video.width===1080&&video.height===1920&&
+  video.pix_fmt==='yuv420p'&&video.sample_aspect_ratio==='1:1'&&video.r_frame_rate==='30/1'&&
+  Number.isFinite(fps)&&Math.abs(fps-30)<=0.5&&video.has_b_frames===0&&
+  Number.isFinite(bitrate)&&bitrate>0&&bitrate<=limit&&
+  !video.side_data_list?.length&&!video.tags?.rotate&&audio?.codec_name==='aac'&&audio.profile==='LC'&&
+  Number(audio.sample_rate)===48000&&audio.channels===2&&Number.isFinite(audioRate)&&audioRate>0&&audioRate<=128000;
+}
+async function verifyRendition(output,purpose,inputDuration){
+ const out=await probe(output),ov=out.streams?.find(s=>s.codec_type==='video'),oa=out.streams?.find(s=>s.codec_type==='audio');
+ const size=(await stat(output)).size;
+ if(size<12||size>maxOutput)throw problem('media_limit');
+ if(purpose==='feed'){
+  if(ov?.codec_name!=='mjpeg'||ov.width!==1080||ov.height!==1350)throw problem('output_invalid');
+ }else{
+  verifyMp4Layout(await readFile(output));
+  const duration=Number(out.format?.duration);
+  const [frameNumerator,frameDenominator]=String(ov?.avg_frame_rate??'').split('/').map(Number);
+  const averageFps=frameNumerator/frameDenominator;
+  if(purpose==='threads_video'&&(ov?.profile!=='High'||ov?.has_b_frames!==0||oa?.profile!=='LC'||Number(oa?.sample_rate)!==48000||oa?.channels!==2||!Number.isFinite(Number(oa?.bit_rate))||Number(oa.bit_rate)>160000))throw problem('output_invalid');
+  if(ov?.codec_name!=='h264'||ov.width!==1080||ov.height!==1920||ov.pix_fmt!=='yuv420p'||ov.r_frame_rate!=='30/1'||!Number.isFinite(averageFps)||Math.abs(averageFps-30)>0.5||oa?.codec_name!=='aac'||!Number.isFinite(duration)||Math.abs(duration-inputDuration)>0.5)throw problem('output_invalid');
+ }
+ return size;
+}
+async function convert(input,output,purpose,onReuse=()=>{}){
  const b=await readFile(input);
  const format=b.subarray(0,4).toString()==='RIFF'&&b.subarray(8,12).toString()==='WEBP'?'webp_pipe':
   b[0]===255&&b[1]===216?'jpeg_pipe':b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'png_pipe':
@@ -72,32 +104,31 @@ async function convert(input,output,purpose){
  const common=['-nostdin','-v','error','-y','-threads','2','-filter_threads','1','-protocol_whitelist','file,pipe','-f',format,'-i',input];
  if(purpose==='feed'){
   if(!['webp','mjpeg','png'].includes(v.codec_name))throw problem('unsupported_source');
-  await command('ffmpeg',[...common,'-map','0:v:0','-frames:v','1','-vf',geometry(1080,1350),'-q:v','3','-pix_fmt','yuvj420p','-an','-map_metadata','-1',output]);
- }else if(purpose==='reels'){
+  await command('ffmpeg',[...common,'-map','0:v:0','-frames:v','1','-vf',geometry(1080,1350),'-q:v','2','-pix_fmt','yuvj420p','-an','-map_metadata','-1',output]);
+ }else if(purpose==='reels'||purpose==='threads_video'){
   const duration=await videoDuration(input,format,source,v);
   inputDuration=duration;
   if(!Number.isFinite(duration)||duration<3||duration>90)throw problem('duration_invalid');
+  if(purpose==='reels'&&format==='mov'&&canRemuxReel(source,v,duration,b.length)){
+   try{
+    verifyMp4Layout(b);
+    await command('ffmpeg',[...common,'-map','0:v:0','-map','0:a:0','-c','copy','-movflags','+faststart','-use_editlist','0','-avoid_negative_ts','make_zero','-map_metadata','-1','-map_chapters','-1',output],30000);
+    const size=await verifyRendition(output,purpose,duration);
+    // Do not return a stream-copy rendition that exceeds the reuse budget.
+    if(size<=3*1024*1024){console.log('Compatible Reel streams reused.');onReuse();return size;}
+   }catch{/* Any uncertainty falls through to the existing normalized encoder. */}
+  }
   const audio=source.streams.some(s=>s.codec_type==='audio');
-  const kbps=Math.min(1400,Math.max(350,Math.floor((3*1024*1024*8)/duration/1000)-128));
+  const audioKbps=128;
+  // Reserve headroom for AAC, MP4 headers and encoder variability under 12 MiB.
+  const kbps=Math.min(8000,Math.floor(10*1024*1024*8/duration/1000)-audioKbps);
   const args=[...common,...(!audio?['-f','lavfi','-i','anullsrc=channel_layout=stereo:sample_rate=48000']:[]),
-   '-map','0:v:0','-map',audio?'0:a:0':'1:a:0','-t',String(duration),'-vf',geometry(720,1280)+',fps=30',
+   '-map','0:v:0','-map',audio?'0:a:0':'1:a:0','-t',String(duration),'-vf',geometry(1080,1920)+',fps=30',
    '-c:v','libx264','-preset','fast','-profile:v','high','-pix_fmt','yuv420p','-bf','0','-g','60','-flags','+cgop','-b:v',kbps+'k','-maxrate',kbps+'k','-bufsize',2*kbps+'k','-threads','2',
-   '-c:a','aac','-b:a','96k','-ar','48000','-ac','2','-movflags','+faststart','-use_editlist','0','-avoid_negative_ts','make_zero','-map_metadata','-1','-map_chapters','-1',output];
+   '-c:a','aac','-b:a',audioKbps+'k','-ar','48000','-ac','2','-movflags','+faststart','-use_editlist','0','-avoid_negative_ts','make_zero','-map_metadata','-1','-map_chapters','-1',output];
   await command('ffmpeg',args,180000);
  }else throw problem('unsupported_source');
- const out=await probe(output),ov=out.streams?.find(s=>s.codec_type==='video'),oa=out.streams?.find(s=>s.codec_type==='audio');
- const size=(await stat(output)).size;
- if(size<12||size>maxOutput)throw problem('media_limit');
- if(purpose==='feed'){
-  if(ov?.codec_name!=='mjpeg'||ov.width!==1080||ov.height!==1350)throw problem('output_invalid');
- }else{
-  verifyMp4Layout(await readFile(output));
-  const duration=Number(out.format?.duration);
-  const [frameNumerator,frameDenominator]=String(ov?.avg_frame_rate??'').split('/').map(Number);
-  const averageFps=frameNumerator/frameDenominator;
-  if(ov?.codec_name!=='h264'||ov.width!==720||ov.height!==1280||ov.pix_fmt!=='yuv420p'||ov.r_frame_rate!=='30/1'||!Number.isFinite(averageFps)||Math.abs(averageFps-30)>0.5||oa?.codec_name!=='aac'||!Number.isFinite(duration)||Math.abs(duration-inputDuration)>0.5)throw problem('output_invalid');
- }
- return size;
+ return verifyRendition(output,purpose,inputDuration);
 }
 async function token(){
  const raw=process.env.ACTIONS_ID_TOKEN_REQUEST_URL,requestToken=process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
@@ -109,9 +140,43 @@ async function token(){
  if(typeof value!=='string')throw problem('oidc_failed');
  return value;
 }
+const archiveEndpoint=endpoint.replace(/ootd-social-media$/, 'ootd-drive-archive');
+async function driveRequest(action,headers={}){
+ const auth=await token();
+ const response=await fetch(archiveEndpoint,{
+  method:'POST',redirect:'error',signal:AbortSignal.timeout(100000),
+  headers:{Authorization:'Bearer '+auth,'x-ootd-archive-action':action,...headers}
+ });
+ if(!response.ok)throw problem('source_unavailable');
+ return response;
+}
+
+async function originalMedia(headers){
+ const response=await driveRequest('social-master',headers);
+ if(response.status===204)return null;
+ const size=Number(response.headers.get('x-ootd-bytes'));
+ const hash=response.headers.get('x-ootd-sha256');
+ if(!Number.isSafeInteger(size)||size<1||size>maxSource)throw problem('media_limit');
+ const bytes=Buffer.from(await response.arrayBuffer());
+ if(bytes.length!==size||createHash('sha256').update(bytes).digest('hex')!==hash)
+  throw problem('source_invalid');
+ return bytes;
+}
+
+async function archiveRun(){
+ const deadline=Date.now()+150000;
+ for(let batch=0;batch<10&&Date.now()<deadline;batch++){
+  const response=await driveRequest('social-archive');
+  const result=await response.json();
+  console.log('Drive verified: '+result.saved+'; deferred: '+result.failed);
+  if(result.failed)throw problem('archive_deferred');
+  if(!result.pending)break;
+ }
+}
+
 async function call(action,headers={},body){
  const t=await token();
- const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+t,'x-ootd-media-action':action,...headers},body,redirect:'error',signal:AbortSignal.timeout(action==='journal-claim'?145000:60000)});
+ const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+t,'x-ootd-media-action':action,...headers},body,redirect:'error',signal:AbortSignal.timeout(['journal-claim','journal-refresh-claim'].includes(action)?145000:60000)});
  if(!r.ok)throw problem(action==='upload'?'upload_failed':'worker_http_'+r.status);
  return await r.json();
 }
@@ -152,15 +217,25 @@ async function renderEditorial(dir,output,body,style){
  await command('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i','color=c=0x'+bg+':s=1080x1350','-vf',filters.join(','),'-frames:v','1','-q:v','3','-pix_fmt','yuvj420p',output]);
  const p=await probe(output),v=p.streams?.[0];if(v?.codec_name!=='mjpeg'||v.width!==1080||v.height!==1350||(await stat(output)).size>2*1024*1024)throw problem('output_invalid');
 }
-async function editorialRun(){
+// A failed artwork must not block unrelated jobs. The database lease expires
+// naturally; do not resubmit a claimed asset or bypass the attempt cap.
+async function editorialBatch(claim,process,report=()=>{}){
+ let ready=0,deferred=0;
  for(let i=0;i<8;i++){
-  const {job}=await call('editorial-claim');if(!job)break;
+  const job=await claim();if(!job)break;
+  try{await process(job);ready++;}catch(e){deferred++;report(safeCode(e));}
+ }
+ return {ready,deferred};
+}
+async function editorialRun(){
+ const result=await editorialBatch(async()=>{const {job}=await call('editorial-claim');return job;},async job=>{
   const dir=await mkdtemp(join(tmpdir(),'ootd-editorial-'));
   try{const out=join(dir,'editorial.jpg');await renderEditorial(dir,out,job.caption,job.style);const bytes=await readFile(out);
    await call('editorial-upload',{'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease,'Content-Type':'image/jpeg','Content-Length':String(bytes.length)},bytes);
-   console.log('Editorial artwork ready.');
   }finally{await rm(dir,{recursive:true,force:true});}
- }
+ },code=>console.log('Editorial artwork deferred: '+code));
+ console.log('Editorial artwork ready: '+result.ready+'; deferred: '+result.deferred);
+ return result;
 }
 async function convertJournal(input,output,mime){
  const b=await readFile(input);
@@ -172,22 +247,58 @@ async function convertJournal(input,output,mime){
  if(stream?.codec_name!=='mp3'||stream.channels!==1||!Number.isFinite(duration)||duration<1||duration>900||size>8000000)throw problem('output_invalid');
  return Math.round(duration);
 }
-async function journalRun(){
- for(let i=0;i<4;i++){
-  const {job}=await call('journal-claim');if(!job)break;
+async function journalRun(refresh=false){
+ let ready=0,deferred=0;
+ const prefix=refresh?'journal-refresh-':'journal-';
+ for(let i=0;i<(refresh?2:4);i++){
+  const {job}=await call(prefix+'claim');if(!job)break;
   const headers={'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease};
   const dir=await mkdtemp(join(tmpdir(),'ootd-journal-'));
   try{
    const input=join(dir,'source'),output=join(dir,'narration.mp3');
    await writeFile(input,Buffer.from(job.audio,'base64'));
    const seconds=await convertJournal(input,output,job.mime),bytes=await readFile(output);
-   await call('journal-upload',{...headers,'x-ootd-audio-duration':String(seconds),'Content-Type':'audio/mpeg','Content-Length':String(bytes.length)},bytes);
-   console.log('Journal narration ready.');
-  }catch{try{await call('journal-fail',headers);}catch{}console.log('Journal narration deferred.');}
+   await call(prefix+'upload',{...headers,'x-ootd-audio-duration':String(seconds),'Content-Type':'audio/mpeg','Content-Length':String(bytes.length)},bytes);
+   ready++;console.log('Journal narration ready.');
+  }catch{deferred++;try{await call(prefix+'fail',headers);}catch{}console.log('Journal narration deferred.');}
   finally{await rm(dir,{recursive:true,force:true});}
  }
+ return {ready,deferred};
+}
+async function refreshEditorialRun(){
+ let ready=0,deferred=0;
+ for(let i=0;i<12;i++){
+  const {job}=await call('refresh-editorial-claim');if(!job)break;
+  const headers={'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease};
+  const dir=await mkdtemp(join(tmpdir(),'ootd-refresh-editorial-'));
+  try{
+   if(job.photo){
+    const path=join(dir,'editorial.jpg');
+    await renderEditorial(dir,path,job.caption,job.style);
+    const bytes=await readFile(path);
+    await call('refresh-editorial-upload',{...headers,'x-ootd-refresh-asset':'editorial','Content-Type':'image/jpeg','Content-Length':String(bytes.length)},bytes);
+   }
+   await call('refresh-editorial-finish',headers);ready++;console.log('Replacement editorial draft ready.');
+  }catch{deferred++;try{await call('refresh-editorial-fail',headers);}catch{}console.log('Replacement artwork deferred; original retained.');}
+  finally{await rm(dir,{recursive:true,force:true});}
+ }
+ return {ready,deferred};
 }
 async function selfTest(){
+ if(selectLane([])!=='all'||selectLane(['--lane=media'])!=='media'||selectLane(['--lane=journal'])!=='journal')throw problem('lane_selection_regression');
+ for(const args of [['--lane=invalid'],['--lane=media','--lane=journal']]){
+  let rejected=false;try{selectLane(args);}catch{rejected=true;}if(!rejected)throw problem('lane_validation_regression');
+ }
+ const stageOrder=[];
+ const failures=await runStages([
+  ['fixture failure',async()=>{stageOrder.push(1);throw Error('synthetic');}],
+  ['fixture deferred',async()=>{stageOrder.push(2);return {deferred:1};}],
+  ['fixture success',async()=>{stageOrder.push(3);return {deferred:0};}]
+ ]);
+ if(failures!==2||stageOrder.join(',')!=='1,2,3')throw problem('stage_isolation_regression');
+ let next=0;const seen=[];
+ const batch=await editorialBatch(async()=>next<3?++next:null,async job=>{seen.push(job);if(job===1)throw problem('conversion_failed');});
+ if(batch.ready!==2||batch.deferred!==1||seen.join(',')!=='1,2,3')throw problem('editorial_batch_regression');
  const dir=await mkdtemp(join(tmpdir(),'ootd-media-test-'));
  try{
   const webp=join(dir,'photo.webp'),jpg=join(dir,'out.jpg'),webm=join(dir,'video.webm'),mp4=join(dir,'out.mp4'),live=join(dir,'live.webm'),liveMp4=join(dir,'live.mp4');
@@ -195,6 +306,26 @@ async function selfTest(){
   await convert(webp,jpg,'feed');
   await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x240:r=24','-t','4','-c:v','libvpx','-threads','2','-an',webm]);
   await convert(webm,mp4,'reels');
+  // A high-motion transcode can exceed its target average bitrate. It is
+  // intentionally not guaranteed eligible for reuse; use a controlled fixture.
+  const eligible=join(dir,'eligible.mp4');
+  await command('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i','color=c=blue:s=1080x1920:r=30','-f','lavfi','-i','sine=frequency=440:sample_rate=48000','-t','4','-vf','setsar=1','-c:v','libx264','-profile:v','high','-pix_fmt','yuv420p','-bf','0','-g','60','-flags','+cgop','-b:v','350k','-maxrate','350k','-bufsize','700k','-threads','2','-c:a','aac','-profile:a','aac_low','-b:a','96k','-ac','2','-ar','48000','-movflags','+faststart','-use_editlist','0','-avoid_negative_ts','make_zero','-map_metadata','-1','-map_chapters','-1',eligible]);
+  const compatible=await probe(eligible,'mov'),video=compatible.streams.find(s=>s.codec_type==='video'),seconds=Number(compatible.format.duration);
+  const compatibleBytes=await readFile(eligible);
+  if(!canRemuxReel(compatible,video,seconds,compatibleBytes.length))throw problem('compatible_reel_fixture_regression');
+  const remux=join(dir,'remux.mp4');
+  let reused=false;
+  await convert(eligible,remux,'reels',()=>{reused=true;});
+  if(!reused)throw problem('compatible_reel_remux_regression');
+  await verifyRendition(remux,'reels',seconds);
+  for(const altered of [{width:720},{has_b_frames:2},{pix_fmt:'yuv444p'},{side_data_list:[{rotation:90}]}]){
+   if(canRemuxReel(compatible,{...video,...altered},seconds,compatibleBytes.length))throw problem('unsafe_reuse_regression');
+  }
+  if(canRemuxReel(compatible,video,seconds,4*1024*1024)||canRemuxReel(compatible,video,91,compatibleBytes.length))throw problem('reuse_budget_regression');
+  await convert(webm,join(dir,'threads.mp4'),'threads_video');
+  const audible=join(dir,'audible.mp4');
+  await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x240:r=24','-f','lavfi','-i','sine=frequency=440:sample_rate=44100','-t','4','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',audible]);
+  await convert(audible,join(dir,'threads-audio.mp4'),'threads_video');
   await command('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x240:r=24','-t','4','-c:v','libvpx','-threads','2','-an','-live','1',live]);
   const liveProbe=await probe(live,'matroska');
   if(Number.isFinite(Number(liveProbe.format?.duration)))throw problem('live_webm_fixture_has_duration');
@@ -206,22 +337,54 @@ async function selfTest(){
   console.log('FFmpeg rendition self-test passed.');
  }finally{await rm(dir,{recursive:true,force:true});}
 }
-async function run(){
- let ready=0,failed=0,cleanupFailed=false;
- try{await journalRun();}catch{console.log('Journal narration worker deferred.');}
- try{await editorialRun();}catch{console.log('Editorial artwork deferred.');}
- try{const {removed}=await call('cleanup');console.log('Expired social cache files removed: '+removed);}catch{cleanupFailed=true;console.log('Cache cleanup deferred.');}
- for(let i=0;i<8;i++){
+async function auditThreadsVideo(){
+ const {files}=await call('threads-video-audit');
+ if(!Array.isArray(files)||files.length>2)throw problem('source_invalid');
+ const dir=await mkdtemp(join(tmpdir(),'ootd-threads-audit-'));
+ try{for(const file of files){
+  if(!['reels','threads_video'].includes(file.profile))throw problem('source_invalid');
+  const input=join(dir,file.profile+'.mp4');await writeFile(input,await getSource(file.url));
+  const p=await probe(input,'mov'),v=p.streams?.find(s=>s.codec_type==='video'),a=p.streams?.find(s=>s.codec_type==='audio');
+  verifyMp4Layout(await readFile(input));
+  const fields={profile:file.profile,bytes:(await stat(input)).size,duration:Number(p.format?.duration),width:Number(v?.width),height:Number(v?.height),fps:Number(v?.avg_frame_rate?.split('/')[0])/Number(v?.avg_frame_rate?.split('/')[1]),h264:v?.codec_name==='h264',high:v?.profile==='High',yuv420p:v?.pix_fmt==='yuv420p',b_frames:Number(v?.has_b_frames),aac:a?.codec_name==='aac',aac_lc:a?.profile==='LC',audio_bitrate:Number(a?.bit_rate),audio_rate:Number(a?.sample_rate),channels:Number(a?.channels),faststart_no_editlist:true};
+  console.log('Threads video audit: '+JSON.stringify(fields));
+ }}finally{await rm(dir,{recursive:true,force:true});}
+}
+// Run every independent stage even if a previous stage fails. Never repeat a
+// claimed operation in-process: database leases own retries and attempt limits.
+async function runStages(stages){
+ let failed=0;
+ for(const [name,task] of stages){
+  try{const result=await task();if(result?.deferred>0)failed++;}
+  catch{failed++;console.log(name+' deferred.');}
+ }
+ return failed;
+}
+async function renditionRun(){
+ // Photos are small and fast; drain a bounded larger batch without increasing polling.
+ // Check the deadline BEFORE taking a lease; preserve the original video count ceiling.
+ let ready=0,failed=0,videos=0;const started=Date.now();
+ for(let i=0;i<24&&videos<8&&Date.now()-started<6*60*1000;i++){
   const {job}=await call('claim');
   if(!job)break;
+  if(job.purpose!=='feed')videos++;
   const headers={'x-ootd-media-job':job.id,'x-ootd-media-lease':job.lease};
   const dir=await mkdtemp(join(tmpdir(),'ootd-social-'));
   try{
-   const input=join(dir,'source'),output=join(dir,job.purpose==='reels'?'output.mp4':'output.jpg');
-   await writeFile(input,await getSource(job.url));
-   await convert(input,output,job.purpose);
+   const input=join(dir,'source'),output=join(dir,job.purpose==='feed'?'output.jpg':'output.mp4');
+   const master=await originalMedia(headers).catch(()=>null);
+   if(master)await writeFile(input,master);
+   try{
+    if(!master)throw problem('source_unavailable');
+    await convert(input,output,job.purpose);
+    console.log('Verified Drive master used.');
+   }catch{
+    console.log('Using catalog fallback.');
+    await writeFile(input,await getSource(job.url));
+    await convert(input,output,job.purpose);
+   }
    const data=await readFile(output);
-   await call('upload',{...headers,'Content-Type':job.purpose==='reels'?'video/mp4':'image/jpeg','Content-Length':String(data.length)},data);
+   await call('upload',{...headers,'Content-Type':job.purpose==='feed'?'image/jpeg':'video/mp4','Content-Length':String(data.length)},data);
    ready++;
   }catch(e){
    failed++;
@@ -230,7 +393,39 @@ async function run(){
   }finally{await rm(dir,{recursive:true,force:true});}
  }
  console.log('Renditions ready: '+ready+'; deferred: '+failed);
- if(cleanupFailed)throw problem('cleanup_failed');
+ return {ready,deferred:failed};
 }
-try{if(process.argv.includes('--self-test'))await selfTest();else await run();}
-catch(e){console.error('Media worker stopped: '+(String(e?.message).match(/^(oidc_[a-z]+|worker_http_[0-9]+)$/)?.[0]??safeCode(e)));process.exitCode=1;}
+async function cleanupRun(){
+ const {removed}=await call('cleanup');console.log('Expired social cache files removed: '+removed);
+}
+function selectLane(args){
+ const lanes=args.filter(arg=>arg.startsWith('--lane='));
+ if(lanes.length>1||lanes.length===1&&!['--lane=media','--lane=journal'].includes(lanes[0]))throw problem('invalid_lane');
+ return lanes.length?lanes[0].slice(7):'all';
+}
+async function run(){
+ const lane=selectLane(process.argv.slice(2));
+ let failed=0;
+ if(lane!=='journal')failed+=await runStages([
+  ['Drive archive',archiveRun],['Cache cleanup',cleanupRun],['Social renditions',renditionRun],['Editorial artwork',editorialRun],['Replacement editorial',refreshEditorialRun]
+ ]);
+ if(lane!=='media')failed+=await runStages([
+  ['Journal narration',()=>journalRun()],['Replacement narration',()=>journalRun(true)]
+ ]);
+ if(failed){console.error('Media stages deferred: '+failed);process.exitCode=1;}
+}
+async function checkRecovery(){
+ // A failed probe must never suppress a recovery run.
+ try{
+  const result=await call('recovery-needed');
+  console.log('needed='+(result.needed!==false));
+ }catch{
+  console.log('needed=true');
+ }
+}
+try{
+ if(process.argv.includes('--self-test'))await selfTest();
+ else if(process.argv.includes('--check-recovery'))await checkRecovery();
+ else await run();
+}
+catch(e){if(process.argv.includes('--self-test')&&/^[a-z_]+_regression$/.test(String(e?.message)))console.error('Synthetic media assertion: '+e.message);console.error('Media worker stopped: '+(String(e?.message).match(/^(oidc_[a-z]+|worker_http_[0-9]+|invalid_lane)$/)?.[0]??safeCode(e)));process.exitCode=1;}

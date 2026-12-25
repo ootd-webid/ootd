@@ -1,14 +1,14 @@
 import {readBoundedBody} from '../lib/bounded-body';
 import config from '../config/public-project.json';
 import {upstreamFetch} from './upstream';
-const ttl=60_000,smallMaxBytes=512*1024,fullMaxBytes=2*1024*1024;
+const ttl=60_000,browserTtl=3600,smallMaxBytes=512*1024,fullMaxBytes=2*1024*1024;
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type EdgeCache=Pick<Cache,'match'|'put'>;
 type Context={waitUntil(promise:Promise<unknown>):void};
 function unavailable(status=404){return new Response(null,{status,headers:{'Cache-Control':'no-store'}});}
 function browserResponse(response:Response,request:Request){
- const headers=new Headers(response.headers),remaining=Math.max(0,Math.floor((ttl-(Date.now()-Number(headers.get('x-ootd-cached-at'))))/1000));
- headers.delete('x-ootd-cached-at');headers.set('Cache-Control','public, max-age='+Math.min(30,remaining)+', must-revalidate');
+ const headers=new Headers(response.headers),remaining=Math.max(0,browserTtl-Math.floor(Math.max(0,Date.now()-Number(headers.get('x-ootd-cached-at')))/1000));
+ headers.delete('x-ootd-cached-at');headers.set('Cache-Control','public, max-age='+remaining+', must-revalidate');
  const etag=headers.get('ETag'),condition=request.headers.get('If-None-Match');
  const unchanged=!!etag&&!!condition&&condition.split(',').some(tag=>{const value=tag.trim();return value==='*'||value.replace(/^W\//,'')===etag;});
  if(unchanged||request.method==='HEAD'){void response.body?.cancel().catch(()=>{});return new Response(null,{status:unchanged?304:200,headers});}

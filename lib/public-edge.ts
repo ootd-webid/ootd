@@ -1,4 +1,4 @@
-import {affiliateMarketplace} from './affiliate-marketplace';
+import {purchaseDestination,PurchaseError} from './purchase-navigation';
 const base=process.env.NEXT_PUBLIC_OOTD_EDGE_URL||'';
 const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'';
 const project=process.env.NEXT_PUBLIC_SUPABASE_URL||'';
@@ -31,11 +31,19 @@ export function resolvePhoto(path:string){
  if(photos.size>=256)photos.delete(photos.keys().next().value!);
  photos.set(path,entry);return entry.promise;
 }
-export async function resolvePurchase(slug:string){
- if(!/^[a-z0-9][a-z0-9-]{0,250}$/i.test(slug))throw Error('Produk tidak valid.');
- const r=await request('/go/'+encodeURIComponent(slug));
- if(typeof r.url!=='string'||!affiliateMarketplace(r.url))throw Error('Tautan produk tidak tersedia.');
- return r.url;
+export async function resolvePurchase(slug:string,marketplace?:string,signal?:AbortSignal){
+ if(!edgeConfigured)throw new PurchaseError('temporary');
+ return purchaseDestination(slug,marketplace,async(path,cancel)=>{
+  const controller=new AbortController();
+  const abort=()=>controller.abort();cancel?.addEventListener('abort',abort,{once:true});
+  if(cancel?.aborted)abort();
+  const timer=setTimeout(abort,5000);
+  try{
+   const response=await fetch(base+path,{headers:{apikey:key},credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal});
+   if(response.status!==200){await response.body?.cancel().catch(()=>{});return {status:response.status};}
+   const body=await response.json();return {status:response.status,url:body?.url};
+  }finally{clearTimeout(timer);cancel?.removeEventListener('abort',abort);}
+ },signal);
 }
 
 import {normalizeTrafficSource,trafficDisabled,trafficSources,type TrafficKind,type TrafficSource} from './traffic';

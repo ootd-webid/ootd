@@ -7,6 +7,7 @@ const response=(value:string)=>({status:'completed',output:[{type:'message',cont
 test('cover generation is reference-based and produces a single compressed webp',()=>{
  assert.ok(webp(fake));assert.ok(!webp(new Uint8Array(16)));
  const f=imageForm(new Blob([fake],{type:'image/webp'}),hijab);
+ assert.match(String(f.get('prompt')),/MODEST LOOKBOOK/);
  assert.equal(f.get('model'),coverModel);assert.equal(f.get('n'),'1');assert.equal(f.get('output_format'),'webp');assert.equal(f.getAll('image[]').length,1);assert.ok(f.get('image[]') instanceof Blob);
  assert.match(coverPrompt,/Preserve exact product/);
  assert.throws(()=>imageForm(new Blob(['invalid'],{type:'image/jpeg'}),hijab),/source_invalid/);
@@ -15,7 +16,7 @@ test('hijab dominates rather than the model clothing; context drives both prompt
  assert.equal(productFocus(hijab),'hijab');assert.equal(productFocus({name:'Jilbab Instan Bergo',category:'Hijab'}),'hijab');
  assert.equal(productFocus(top),'top');assert.equal(productFocus({name:'Mahreen Abaya',category:'Busana Muslim'}),'dress');
  assert.equal(productFocus({name:'Tas selempang',category:'Tas'}),'bag');assert.equal(productFocus({name:'Sepatu',category:'Sepatu'}),'shoes');
- assert.match(promptFor(hijab),/tight head, neck and shoulder/);assert.match(promptFor(hijab),/Any shirt is secondary/);assert.match(promptFor(hijab),/Do not merely replace the background/);assert.match(promptFor(hijab),/Pashmina Kaos Rayon Premium/);assert.match(promptFor(top),/torso-focused/);
+ assert.match(promptFor(hijab),/tight head, neck and shoulder/);assert.match(promptFor(hijab),/Any shirt is secondary/);assert.match(promptFor(hijab),/OOTD modest-fashion magazine cover/);assert.match(promptFor(hijab),/Pashmina Kaos Rayon Premium/);assert.match(promptFor(top),/torso-focused/);
  const payload=fidelityPayload(fake,fake,hijab);assert.equal(payload.store,false);assert.equal(payload.input[1].content.length,3);assert.match(String(payload.input[0].content),/reject any shirt-/);
 });
 test('fidelity AND focus must explicitly pass; malformed, negative or incomplete results fail closed',()=>{
@@ -49,7 +50,7 @@ test('vertical review receives both final frame and usable-area evidence without
  assert.match(String(payload.input[0].content),/third image/);
 });
 
-test('catalog covers are native square with no padding or crop; social variants stay independent',async()=>{const {containSize,versionFor}=await import('../supabase/functions/ootd-cover/model');assert.deepEqual(containSize(1024,1024,'catalog_cover'),{width:1080,height:1080,innerWidth:1080,innerHeight:1080,x:0,y:0});assert.throws(()=>containSize(1024,1536,'catalog_cover'),/catalog_not_square/);assert.equal(versionFor('catalog_cover'),'catalog-square-v6');assert.equal(versionFor('social_thumbnail_feed'),'purpose-v4');assert.match(promptFor(top),/full-bleed/);assert.match(promptFor(top),/1024x1024 native square/);});
+test('catalog covers are native square with no padding or crop; social variants stay independent',async()=>{const {containSize,versionFor}=await import('../supabase/functions/ootd-cover/model');assert.deepEqual(containSize(1024,1024,'catalog_cover'),{width:1080,height:1080,innerWidth:1080,innerHeight:1080,x:0,y:0});assert.throws(()=>containSize(1024,1536,'catalog_cover'),/catalog_not_square/);assert.equal(versionFor('catalog_cover'),'catalog-lookbook-v1');assert.equal(versionFor('social_thumbnail_feed'),'purpose-v4');assert.match(promptFor(top),/full-bleed/);assert.match(promptFor(top),/1024x1024 native square/);});
 
 test('square hijab composition prohibits outfit-dominant images',()=>{assert.match(promptFor(hijab),/MANDATORY HIJAB FRAMING/);assert.match(promptFor(hijab),/no full-body person, dress, legs, arms/);assert.doesNotMatch(promptFor(top),/MANDATORY HIJAB FRAMING/);assert.doesNotMatch(promptFor(hijab,'social_thumbnail_feed'),/MANDATORY HIJAB FRAMING/);});
 
@@ -72,3 +73,17 @@ test('gallery reference preflight accepts only a complete bounded index and reje
 test('source review distinguishes evidence of the sold garment from final model framing',async()=>{const {referencePayload}=await import('../supabase/functions/ootd-cover/model');const refs=[{id:'a',bytes:fake,rejected:false}];const dress=String(referencePayload({name:'Gamis Dhelisa',category:'Busana Muslim'},refs).input[0].content);assert.match(dress,/Supporting model crown, face, shoes and feet are not sold/);assert.match(dress,/FINAL OUTPUT framing/);assert.match(dress,/do not require one/);const bottom=String(referencePayload({name:'Celana Kulot',category:'Bawahan'},refs).input[0].content);assert.match(bottom,/Supporting head, torso, hands, footwear or feet need not be visible/);assert.match(bottom,/specific missing PRODUCT construction/);assert.match(promptFor({name:'Gamis Dhelisa',category:'Busana Muslim'}),/permissible to extend the plain studio scene/);});
 
 test('dress generation has an input-only wide shot guide, while output framing stays strict',async()=>{const {wideGuideSize}=await import('../supabase/functions/ootd-cover/model');assert.deepEqual(wideGuideSize(1080,1620),{width:480,height:720,x:272,y:152});assert.deepEqual(wideGuideSize(1080,1080),{width:720,height:720,x:152,y:152});const p={name:'Gamis Dhelisa',category:'Busana Muslim'};const f=imageForm(new Blob([fake],{type:'image/webp'}),p,'catalog_cover',true);assert.match(String(f.get('prompt')),/WIDE SHOT OUTPAINTING TASK/);assert.match(String(f.get('prompt')),/Never enlarge or crop the subject/);assert.equal(f.get('size'),'1024x1024');assert.match(String(fidelityPayload(fake,fake,p).input[0].content),/from head to toe/);assert.doesNotMatch(String(imageForm(new Blob([fake],{type:'image/webp'}),p).get('prompt')),/WIDE SHOT OUTPAINTING TASK/);});
+
+test('lookbook uses separate art direction and rejects duplicate source indices',async()=>{
+ const {lookbookPrompt,alternateReference}=await import('../supabase/functions/ootd-cover/model');
+ const product={name:'Gamis bordir',category:'Busana Muslim'};
+ const first=lookbookPrompt(product,0),second=lookbookPrompt(product,1);
+ assert.match(first,/espresso/);
+ assert.match(second,/Ivory plaster/);
+ assert.match(first,/Never recolor/);
+ assert.match(second,/Outfit Of The Deen/);
+ assert.equal(alternateReference(response('{"alternate":2}'),2,0),1);
+ for(const alternate of [0,1,3,1.5])assert.equal(alternateReference(response(JSON.stringify({alternate})),2,0),null);
+});
+
+test('Lookbook native source retains a higher WebP quality setting',()=>{assert.equal(imageForm(new Blob([fake],{type:'image/webp'}),hijab).get('output_compression'),'90');assert.equal(imageForm(new Blob([fake],{type:'image/webp'}),hijab,'social_thumbnail_feed').get('output_compression'),'72');});

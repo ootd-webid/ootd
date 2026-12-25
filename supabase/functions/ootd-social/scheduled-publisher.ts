@@ -1,24 +1,27 @@
+import {isInstagramEngagementComment} from './instagram-engagement.ts';
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
-import {metaCommentTags,prepareMeta,facebookReelState,PublishProblem,type MetaTransport,type MediaAsset,type PublishDraft,type ContainerCheckpoint} from './meta-publisher.ts';
+import {copyPublishedStory} from './story-copy.ts';
+import {persistAcknowledgedReceipt,metaRequestTimeout} from './receipt-reliability.ts';
+import {inspectMedia,publicationComments,prepareMeta,facebookReelState,PublishProblem,metaErrorDiagnostic,publicationFailureOutcome,type MetaTransport,type MediaAsset,type PublishDraft,type ContainerCheckpoint} from './meta-publisher.ts';
 
 type Credentials={token:string;appSecret:string};
 type VerifiedCredentials=Credentials&{scopes:string[]};
-type Work=PublishDraft&{mode:'publish'|'poll';queue_id:string;remote_id?:string;product_id?:string;media_paths?:string[]};
+type Work=PublishDraft&{mode:'publish'|'poll';queue_id:string;remote_id?:string;product_id?:string;media_paths?:string[];video_rendition_profile?:'reels'|'threads_video'};
 const safeId=(v:unknown):v is string=>typeof v==='string'&&/^[0-9_]{1,100}$/.test(v);
 const safeCode=(e:unknown)=>e instanceof PublishProblem?e.code:'worker_error';
-function transport(graphRoot:string,token:string):MetaTransport{
+export function transport(graphRoot:string,token:string,allowLongPublish=false):MetaTransport{
  async function call(method:string,path:string,params:Record<string,string>){
   if(!/^[0-9_]+(?:\/[a-z_]+)?$/.test(path))throw new PublishProblem('invalid_graph_path');
   const u=new URL(path,graphRoot);
   if(method==='GET')for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
   let r:Response;
-  try{r=await fetch(u,{method,headers:{Authorization:'Bearer '+token},body:method==='POST'?new URLSearchParams(params):undefined,signal:AbortSignal.timeout(12000),redirect:'error'});}
+  try{r=await fetch(u,{method,headers:{Authorization:'Bearer '+token},body:method==='POST'?new URLSearchParams(params):undefined,signal:AbortSignal.timeout(metaRequestTimeout(method,path,allowLongPublish)),redirect:'error'});}
   catch{throw new PublishProblem('meta_network_error',true);}
   if(!r.ok){
    let detail:any;try{detail=(await r.json()).error;}catch{/* non-JSON response */}
    const numeric=(x:unknown)=>typeof x==='number'&&Number.isSafeInteger(x)&&x>0&&x<100000000?String(x):'';
    const code=numeric(detail?.code),sub=numeric(detail?.error_subcode);
-   if(code)console.warn('Meta API failure:',r.status,code,sub);
+   console.warn(JSON.stringify({event:'meta_api_failure',...metaErrorDiagnostic(method,path,r.status,detail)}));
    throw new PublishProblem('meta_http_'+r.status+(code?'_'+code:'')+(sub?'_'+sub:''),r.status===429||r.status>=500);
   }
   try{return await r.json();}catch{throw new PublishProblem('meta_response_invalid',true);}
@@ -39,12 +42,13 @@ export async function assets(db:SupabaseClient,q:Work):Promise<MediaAsset[]>{
  if(!productId||!Array.isArray(paths)||paths.length>10||new Set(paths).size!==paths.length)throw new PublishProblem('invalid_media_paths');
  if(q.content_kind==='text'&&paths.length===0)return [];
  const [p,images,variants]=await Promise.all([
-  db.from('products').select('video_path,video_paths,affiliate_url').eq('id',productId).eq('status','active').is('deleted_at',null).maybeSingle(),
+  db.from('products').select('video_path,video_paths,affiliate_url,slug').eq('id',productId).eq('status','active').is('deleted_at',null).maybeSingle(),
   db.from('product_images').select('url,alt').eq('product_id',productId),
-  db.rpc('ootd_cover_social_media',{target:productId,kind:q.content_kind})
+  q.content_kind==='stories'?db.rpc('ootd_cover_social_media',{target:productId,kind:q.content_kind}):Promise.resolve({data:[],error:null})
  ]);
  if(p.error||images.error||variants.error)throw new PublishProblem('catalog_lookup_failed',true);
  if(!p.data||p.data.affiliate_url!==q.affiliate_url)throw new PublishProblem('product_changed');
+ if(q.platform.startsWith('facebook_'))q.product_slug=p.data.slug;
  const photos=new Map<string,string>((images.data??[]).map(i=>[String(i.url),String(i.alt??'')]));
  const approvedVariants:string[]=Array.isArray(variants.data)?variants.data:[];
  const videos:string[]=p.data.video_paths?.length?p.data.video_paths:p.data.video_path?[p.data.video_path]:[];
@@ -52,32 +56,72 @@ export async function assets(db:SupabaseClient,q:Work):Promise<MediaAsset[]>{
  for(const selected of paths){
   if(typeof selected!=='string'||!selected.startsWith(productId+'/')||selected.includes('..'))throw new PublishProblem('invalid_media_path');
   const video=q.content_kind==='reels';
-  let path=selected;
+  const path=selected;
   if(video){
    if(!videos.includes(path))throw new PublishProblem('video_not_current');
 
   }else{
-   if(!photos.has(path)&&!approvedVariants.includes(path))throw new PublishProblem('photo_not_current');
-   if(photos.get(path)?.startsWith('Visual AI:')){
-    if(q.content_kind!=='photo'||approvedVariants.length!==1)throw new PublishProblem('social_cover_required');
-    path=approvedVariants[0];
-   }
+   if(q.content_kind==='photo'||q.content_kind==='multi'){
+    // Scheduled product photos never use original/legacy AI/independent cover variants.
+    if(!photos.get(path)?.startsWith('Visual AI: Lookbook · ')||!path.endsWith('-1080.webp'))throw new PublishProblem('social_cover_required');
+   }else if(!photos.has(path)&&!approvedVariants.includes(path))throw new PublishProblem('photo_not_current');
 
   }
   const bucket=video?'product-videos':'fashion-images';
-  const rendered=await db.rpc('ootd_social_media_resolve',{bucket,path,kind:video?'reels':'feed'});
+  const rendered=await db.rpc('ootd_social_media_resolve',{bucket,path,kind:video?(q.platform==='threads'&&q.video_rendition_profile==='threads_video'?'threads_video':'reels'):'feed'});
   if(rendered.error)throw new PublishProblem('media_lookup_failed',true);
   if(typeof rendered.data!=='string'||! /^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(mp4|jpg)$/.test(rendered.data))throw new PublishProblem('social_rendition_pending',true);
   const signed=await db.storage.from('ootd-social-media').createSignedUrl(rendered.data,3600);
   if(signed.error||!signed.data?.signedUrl)throw new PublishProblem('media_unavailable',true);
-  const r=await fetch(signed.data.signedUrl,{method:'HEAD',signal:AbortSignal.timeout(8000),redirect:'error'});
-  const mime=(r.headers.get('content-type')??'').split(';')[0].toLowerCase();
-  const size=Number(r.headers.get('content-length'));
-  if(!r.ok||!Number.isFinite(size)||size<=0)throw new PublishProblem('media_unavailable',true);
+  const {mime}=await inspectMedia(signed.data.signedUrl);
   if(video?!['video/mp4','video/quicktime'].includes(mime):q.platform.startsWith('instagram_')?mime!=='image/jpeg':!['image/jpeg','image/png'].includes(mime))throw new PublishProblem('media_mime_mismatch');
   result.push({url:signed.data.signedUrl,type:video?'video':'photo'});
  }
  return result;
+}
+
+/** Read-only confirmation; a successful receipt is never replayed if the read fails. */
+export async function verifyInstagramHashtagComment(db:SupabaseClient,t:MetaTransport,queueId:string,commentId:string,expected?:string){
+ if(!safeId(commentId))return;
+ let code='unavailable';
+ try{
+  const row=await t.get(commentId,{fields:'id,text,hidden'});
+  if(row.id===commentId){
+   if(row.hidden===true)code='hidden';
+   else if(typeof row.text==='string'){
+    const normalize=(value:string)=>value.trim().replace(/\s+/g,' ').toLowerCase();
+    const text=normalize(row.text);
+    code=(expected?text===normalize(expected):(isInstagramEngagementComment(text)||/^#[\p{L}\p{N}_]+(?:\s+#[\p{L}\p{N}_]+)*$/u.test(text)))?'verified':'mismatch';
+   }
+  }
+ }catch{/* API read-back does not prove public visibility; retain the accepted receipt. */}
+ try{
+  await db.from('ootd_social_publications').update({comment_verification_code:code,comment_verified_at:new Date().toISOString()}).eq('queue_id',queueId).eq('comment_id',commentId).eq('state','published').eq('comment_state','published').in('platform',['instagram_feed','instagram_reels']);
+ }catch{/* Safe during staged rollout, and no retry of the write to Instagram. */}
+}
+async function publishTrackedComment(db:SupabaseClient,t:MetaTransport,ticket:string,remoteId:string,body:string,allowed:boolean,kind:'link'|'hashtags'){
+ const rpc=kind==='link'?'ootd_social_publish_link_comment':'ootd_social_publish_comment';
+ if(!body||!allowed||!safeId(remoteId))return 'not_started';
+ try{
+  const mark=await db.rpc(rpc,{run_ticket:ticket,outcome:'pending',meta_id:null});
+  if(mark.error||mark.data!==true)return 'not_started';
+  let outcome='uncertain',commentId:string|null=null;
+  try{const response=await t.post(remoteId+'/comments',{message:body});if(safeId(response.id)){outcome='published';commentId=response.id;}}catch{/* Never replay an ambiguous comment. */}
+  const recorded=await db.rpc(rpc,{run_ticket:ticket,outcome,meta_id:commentId});
+  if(recorded.error||recorded.data!==true)return 'not_recorded';
+  if(kind==='hashtags'&&outcome==='published'&&commentId){
+   const receipt=await db.from('ootd_social_publications').select('queue_id,platform').eq('ticket',ticket).eq('state','published').maybeSingle();
+   if(!receipt.error&&receipt.data?.platform.startsWith('instagram_'))await verifyInstagramHashtagComment(db,t,receipt.data.queue_id,commentId,body);
+  }
+  return outcome;
+ }catch{return 'not_recorded';}
+}
+
+async function publishComments(db:SupabaseClient,t:MetaTransport,ticket:string,remoteId:string,q:PublishDraft,allowed:boolean){
+ const bodies=publicationComments(q);
+ const link=await publishTrackedComment(db,t,ticket,remoteId,bodies.link,allowed,'link');
+ const hashtags=await publishTrackedComment(db,t,ticket,remoteId,bodies.hashtags,allowed,'hashtags');
+ return {link,hashtags};
 }
 
 export async function scheduledPublication(db:SupabaseClient,ticket:string,page:string,ig:string,graphRoot:string,verify:(c:Credentials)=>Promise<VerifiedCredentials>){
@@ -91,28 +135,47 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
  };
  let publicSendStarted=false;
  let completed=false;
+ let storyEligible=false;
+ let phase:'credentials'|'poll'|'media'|'checkpoint'|'prepare'|'begin'|'send'|'finish'='credentials';
  try{
   const saved=await db.rpc('ootd_social_read_secret');
   if(saved.error||!saved.data?.value)throw new PublishProblem('connection_unavailable');
   const credentials=await verify(JSON.parse(saved.data.value));
-  const t=transport(graphRoot,credentials.token);
+  const t=transport(graphRoot,credentials.token,q.mode==='publish'&&q.platform.startsWith('instagram_'));
   if(q.mode==='poll'){
+   phase='poll';
    if(!safeId(q.remote_id))throw new PublishProblem('invalid_meta_id');
    const state=facebookReelState(await t.get(q.remote_id,{fields:'status'}));
    await finish(state,q.remote_id,state==='failed'?'facebook_video_rejected':null);
+   completed=state==='published';
+   storyEligible=completed;
+   if(completed&&credentials.scopes.includes('pages_manage_engagement')){
+    // Poll claims omit the draft. Only comment against the exact published revision.
+    const [receipt,draft]=await Promise.all([
+     db.from('ootd_social_publications').select('draft_revision,remote_id,platform').eq('queue_id',q.queue_id).eq('ticket',ticket).eq('state','published').maybeSingle(),
+     db.from('ootd_social_queue').select('revision,platform,content_kind,caption,affiliate_url,comment_hashtags,editorial').eq('id',q.queue_id).maybeSingle()
+    ]);
+    if(!receipt.error&&!draft.error&&receipt.data&&draft.data&&receipt.data.remote_id===q.remote_id&&receipt.data.platform==='facebook_reels'&&draft.data.platform==='facebook_reels'&&receipt.data.draft_revision===draft.data.revision)
+     return {processed:true,state,comment:await publishComments(db,t,ticket,q.remote_id,draft.data,true)};
+   }
    return {processed:true,state};
   }
-  const tags=metaCommentTags(q.caption,q.comment_hashtags??[]);
-  const canComment=credentials.scopes.includes('instagram_manage_comments');
+  const canComment=credentials.scopes.includes(q.platform.startsWith('instagram_')?'instagram_manage_comments':'pages_manage_engagement');
   const editorial=q.editorial===true&&q.platform==='facebook_text'&&q.content_kind==='text'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===0;
-  const instagramEditorial=q.editorial===true&&q.platform==='instagram_feed'&&q.content_kind==='photo'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===1&&q.media_paths[0]===q.queue_id+'.jpg';
-  if(q.editorial&&!editorial&&!instagramEditorial)throw new PublishProblem('invalid_editorial_payload');
+  const photoEditorial=q.editorial===true&&['instagram_feed','facebook_feed'].includes(q.platform)&&q.content_kind==='photo'&&!q.product_id&&q.affiliate_url===''&&Array.isArray(q.media_paths)&&q.media_paths.length===1&&(q.media_paths[0]===q.queue_id+'.jpg'||(typeof q.media_paths[0]==='string'&&q.media_paths[0].startsWith(q.queue_id+'/')&&/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.jpg$/.test(q.media_paths[0])));
+  if(q.editorial&&!editorial&&!photoEditorial)throw new PublishProblem('invalid_editorial_payload');
+  phase='media';
   let media:MediaAsset[];
-  if(instagramEditorial){
-   const signed=await db.storage.from('ootd-instagram-editorial').createSignedUrl(q.queue_id+'.jpg',3600);
+  if(photoEditorial){
+   const editorialPath=q.media_paths?.[0];
+   if(typeof editorialPath!=='string')throw new PublishProblem('invalid_editorial_payload');
+   const signed=await db.storage.from('ootd-instagram-editorial').createSignedUrl(editorialPath,3600);
    if(signed.error||!signed.data?.signedUrl)throw new PublishProblem('editorial_media_pending',true);
+   const {mime}=await inspectMedia(signed.data.signedUrl);
+   if(mime!=='image/jpeg')throw new PublishProblem('media_mime_mismatch');
    media=[{url:signed.data.signedUrl,type:'photo'}];
   }else media=editorial?[]:await assets(db,q);
+  phase='checkpoint';
   let checkpoint:ContainerCheckpoint|undefined;
   if(q.platform.startsWith('instagram_')){
    const assetPath=media.map(asset=>new URL(asset.url).pathname).join(',');
@@ -135,27 +198,32 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
    checkpoint={container:existing??undefined,children,save:container=>persist({instagram_container_id:container}),
     saveChildren:ids=>persist({instagram_container_children:ids})};
   }
+  phase='prepare';
   const prepared=await prepareMeta(t,page,ig,q,media,checkpoint);
+  if(prepared.receiptId){
+   if(q.platform!=='facebook_reels'||!safeId(prepared.receiptId))throw new PublishProblem('invalid_meta_id');
+   const checkpoint=await db.from('ootd_social_publications').update({facebook_video_checkpoint:prepared.receiptId}).eq('queue_id',q.queue_id).eq('ticket',ticket).eq('state','preparing').is('remote_id',null).select('queue_id').maybeSingle();
+   if(checkpoint.error||!checkpoint.data)throw new PublishProblem('facebook_checkpoint_failed',true);
+  }
+  phase='begin';
   const begin=await db.rpc('ootd_social_publish_begin',{run_ticket:ticket});
   if(begin.error)throw new PublishProblem('begin_failed',true);
   if(begin.data!==true)return {processed:false};
   publicSendStarted=true;
+  phase='send';
   const sent=await prepared.send();
-  await finish(sent.state,sent.id);
+  phase='finish';
+  // Reconcile the exact acknowledged provider ID if the database response is lost.
+  // A second DB RPC is safe under the same ticket; prepared.send() is never replayed.
+  const recorded=await persistAcknowledgedReceipt(
+   async()=>{const r=await db.rpc('ootd_social_publish_finish',{run_ticket:ticket,outcome:sent.state,meta_id:sent.id,reason:null});return !r.error&&r.data===true;},
+   async()=>{const r=await db.from('ootd_social_publications').select('state,remote_id').eq('queue_id',q.queue_id).eq('ticket',ticket).eq('remote_id',sent.id).maybeSingle();
+    return !r.error&&!!r.data&&(r.data.state===sent.state||(sent.state==='submitted'&&r.data.state==='published'));});
+  if(!recorded)throw new PublishProblem('finish_not_recorded',true);
   completed=true;
-  if(sent.state==='published'&&q.platform.startsWith('instagram_')&&tags){
-   const mark=await db.rpc('ootd_social_publish_comment',{run_ticket:ticket,outcome:'pending',meta_id:null});
-   if(mark.error||mark.data!==true)return {processed:true,state:sent.state,comment:'not_started'};
-   let commentOutcome=canComment?'uncertain':'failed',commentId:string|null=null;
-   try{
-    if(canComment){
-     const response=await t.post(sent.id+'/comments',{message:tags});
-     if(safeId(response.id)){commentOutcome='published';commentId=response.id;}
-    }
-   }catch{/* Never blindly repeat an ambiguous comment. */}
-   const recorded=await db.rpc('ootd_social_publish_comment',{run_ticket:ticket,outcome:commentOutcome,meta_id:commentId});
-   return {processed:true,state:sent.state,comment:recorded.error||recorded.data!==true?'not_recorded':commentOutcome};
-  }
+  storyEligible=sent.state==='published'&&!editorial;
+  if(sent.state==='published'&&canComment)
+   return {processed:true,state:sent.state,comment:await publishComments(db,t,ticket,sent.id,q,true)};
   return {processed:true,state:sent.state};
  }catch(e){
   if(completed)return {processed:true,state:'published',comment:'not_recorded'};
@@ -164,8 +232,14 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
    await finish('submitted',q.remote_id??null,safeCode(e));
    return {processed:true,state:'submitted'};
   }
-  const state=publicSendStarted?'uncertain':e instanceof PublishProblem&&e.retryable?'retry':'failed';
-  await finish(state,null,safeCode(e));
+  const state=publicationFailureOutcome(e,publicSendStarted);
+  const code=safeCode(e);
+  console.warn(JSON.stringify({event:'scheduled_publication_failure',platform:['facebook_feed','facebook_text','facebook_reels','instagram_feed','instagram_reels'].includes(q.platform)?q.platform:'other',phase,outcome:state,code:/^[a-z0-9_]{1,80}$/.test(code)?code:'worker_error'}));
+  await finish(state,null,code);
   return {processed:true,state};
+ }finally{
+  // Publication and both comment receipts take priority. A copy failure cannot
+  // change their outcome or replay a provider request.
+  if(storyEligible)await copyPublishedStory(db,q.queue_id).catch(()=>false);
  }
 }

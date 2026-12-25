@@ -1,0 +1,7 @@
+# Owner manual activation
+
+In Studio → Kelola Akun, an active, unconfirmed contributor who has never signed in can be manually activated by the verified Owner. Confirm that the email belongs to the intended contributor, enter and repeat a password of at least eight characters (maximum 72 UTF-8 bytes), and submit. Share the initial password privately; recommend changing it after login.
+
+The existing Owner authorization and live session RPC remain mandatory. The endpoint rechecks the exact member after revoking sessions, refuses the Owner, confirmed accounts, banned/disabled/removed accounts and previously signed-in accounts. The standard Supabase Auth admin API confirms the email and sets the password without modifying the role or ban, or directly updating Auth tables. Supabase's project password requirements remain authoritative. The UI does not save or display passwords, and the API does not log or return them. No new public registration, no password-reset functionality, no change to Owner MFA settings.
+
+Eight-character minimum also applies to the contributor invitation activation form. A strong unique password is recommended. The normal invite path remains available. No real account has been activated during development or tests. Verify CI and deployment, and then test via the authenticated Owner UI using the intended pending member. Concurrent external Auth operations are not a single transaction; do not perform conflicting team actions from separate sessions.

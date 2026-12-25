@@ -1,0 +1,62 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: '/'
+    schedule:
+      interval: weekly
+      day: monday
+      time: '03:00'
+      timezone: Asia/Jakarta
+    open-pull-requests-limit: 3
+    # Routine updates only; major migrations require a separate reviewed PR.
+    # allow.update-types limits version updates, not security updates.
+    allow:
+      - update-types:
+          - version-update:semver-minor
+          - version-update:semver-patch
+    groups:
+      react-types:
+        patterns:
+          - '@types/react'
+          - '@types/react-dom'
+        update-types:
+          - minor
+          - patch
+      routine-npm-patches:
+        patterns:
+          - '*'
+        exclude-patterns:
+          - '@types/react'
+          - '@types/react-dom'
+        update-types:
+          - patch
+      routine-npm-minors:
+        patterns:
+          - '*'
+        exclude-patterns:
+          - '@types/react'
+          - '@types/react-dom'
+          - esbuild
+        update-types:
+          - minor
+  - package-ecosystem: github-actions
+    directory: '/'
+    schedule:
+      interval: weekly
+      day: monday
+      time: '03:30'
+      timezone: Asia/Jakarta
+    open-pull-requests-limit: 3
+    # Routine updates only; major migrations require a separate reviewed PR.
+    # allow.update-types limits version updates, not security updates.
+    allow:
+      - update-types:
+          - version-update:semver-minor
+          - version-update:semver-patch
+    groups:
+      routine-actions:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch

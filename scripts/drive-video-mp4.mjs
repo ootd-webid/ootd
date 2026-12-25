@@ -66,6 +66,64 @@ async function readSource(r){
  finally{reader.releaseLock();}
  if(n<16)throw Error('source_size');return Buffer.concat(parts,n);
 }
+// A bounded pilot encodes locally only; no product or archive write is made.
+const webLimit=5*1024*1024;
+async function legacyDerivative(input,output){
+ const source=await probe(input,'mov'),v=video(source),duration=num(source.format?.duration),tracks=audio(source);
+ if(!v||!duration||duration<1||duration>180||v.width<2||v.height<2||v.width>8192||v.height>8192||tracks.length>1)throw Error('legacy_source_profile');
+ if(v.side_data_list?.some(s=>s.rotation)||v.tags?.rotate)throw Error('legacy_source_rotation');
+ const audioRate=tracks.length?96000:0;
+ const rate=Math.min(1500000,Math.floor((webLimit*0.90*8)/duration)-audioRate);
+ if(rate<100000)throw Error('legacy_bitrate_budget');
+ for(const factor of [1,0.82]){
+  const bitrate=Math.floor(rate*factor);
+  await cmd('ffmpeg',['-nostdin','-v','error','-xerror','-y','-threads','2','-filter_threads','1','-protocol_whitelist','file,pipe','-f','mov','-i',input,
+   '-map','0:v:0','-map','0:a?','-vf',"scale='min(1080,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1",
+   '-c:v','libx264','-preset','medium','-pix_fmt','yuv420p','-b:v',String(bitrate),'-maxrate',String(bitrate),'-bufsize',String(bitrate*2),'-threads','2','-c:a','aac','-b:a','96k','-movflags','+faststart','-map_metadata','-1','-map_chapters','-1',output],180000);
+  const bytes=(await stat(output)).size;
+  if(bytes<16||bytes>webLimit)continue;
+  const p=await probe(output,'mov'),o=video(p),a=audio(p),d=num(p.format?.duration);
+  const srcSar=String(v.sample_aspect_ratio??'1:1');
+  if(!o||o.codec_name!=='h264'||o.pix_fmt!=='yuv420p'||a.length!==tracks.length||a.some(s=>s.codec_name!=='aac')||
+     !d||Math.abs(d-duration)>0.5||!['1:1','N/A'].includes(srcSar)||Math.abs(o.width/o.height-v.width/v.height)>0.02||
+     (num(v.nb_read_frames)>0&&num(o.nb_read_frames)!==num(v.nb_read_frames)))throw Error('legacy_output_profile');
+  await cmd('ffmpeg',['-nostdin','-v','error','-xerror','-protocol_whitelist','file,pipe','-f','mov','-i',output,'-map','0:v:0','-map','0:a?','-f','null','-']);
+  return bytes;
+ }
+ throw Error('legacy_output_size');
+}
+async function legacyDryRun(stage=false){
+ const {jobs}=await (await call(stage?'legacy-stage-list':'legacy-list')).json();
+ if(!Array.isArray(jobs)||jobs.length>1)throw Error('invalid_queue');
+ if(!jobs.length){console.log('Legacy pilot: no candidate.');return;}
+ const job=jobs[0];
+ if(!/^asset:[a-f0-9-]{36}:video:[a-f0-9-]{36}$/.test(job.archive_key)||!/^[a-f0-9]{64}$/.test(job.sha256)||
+    !Number.isSafeInteger(job.bytes)||job.bytes<16||job.bytes>limit||!Number.isSafeInteger(job.web_bytes)||job.web_bytes<=webLimit)throw Error('invalid_job');
+ if(stage&&!/^[a-f0-9]{64}$/.test(job.snapshot??''))throw Error('invalid_job');
+ const dir=await mkdtemp(join(tmpdir(),'ootd-legacy-pilot-'));
+ try{
+  const r=await call('legacy-read',{'x-ootd-archive-key':job.archive_key,'x-ootd-archive-sha':job.sha256});
+  if(r.headers.get('content-type')!=='video/mp4')throw Error('source_mime');
+  const bytes=await readSource(r);
+  if(bytes.length!==job.bytes||sha(bytes)!==job.sha256)throw Error('source_checksum');
+  const input=join(dir,'master.mp4'),output=join(dir,'derivative.mp4');
+  await writeFile(input,bytes);
+  const size=await legacyDerivative(input,output);
+  if(stage){
+   const candidate=await readFile(output);
+   if(candidate.length!==size||size>webLimit)throw Error('legacy_output_size');
+   const receipt=await (await call('legacy-stage',{'x-ootd-archive-key':job.archive_key,'x-ootd-archive-sha':job.sha256,'x-ootd-legacy-snapshot':job.snapshot,'x-ootd-legacy-sha':sha(candidate),'Content-Type':'video/mp4','Content-Length':String(candidate.length)},candidate)).json();
+   if(receipt.staged!==true||receipt.web_unchanged!==true||receipt.backup_bytes!==job.web_bytes||receipt.candidate_bytes!==size)throw Error('legacy_stage_receipt');
+   console.log('Legacy stage: rollback bytes='+receipt.backup_bytes+'; candidate bytes='+size+'; both verified; catalog unchanged.');
+  }else console.log('Legacy pilot: one verified master; candidate bytes='+size+'; potential reduction bytes='+(job.web_bytes-size)+'; no writes.');
+ }finally{await rm(dir,{recursive:true,force:true});}
+}
+async function legacySwitch(mode){
+ if(!['promote','rollback'].includes(mode))throw Error('legacy_switch_invalid');
+ const r=await (await call('legacy-'+mode)).json();
+ if(r.changed!==true||r.mode!==mode||r.old_retained!==true||!Number.isSafeInteger(r.old_bytes)||r.old_bytes<=webLimit||!Number.isSafeInteger(r.new_bytes)||r.new_bytes<16||r.new_bytes>webLimit)throw Error('legacy_switch_receipt');
+ console.log('Legacy '+mode+': verified old bytes='+r.old_bytes+'; new bytes='+r.new_bytes+'; old retained; atomic pointer switch confirmed.');
+}
 async function run(){
  const {jobs}=await (await call('list')).json();
  if(!Array.isArray(jobs)||jobs.length>20)throw Error('invalid_queue');
@@ -103,7 +161,13 @@ async function selfTest(){
    const data=await convert(input,output);
    if(data.subarray(4,8).toString()!=='ftyp')throw Error('output_signature');
   }
-  console.log('Drive archive MP4 conversion self-test passed.');
+  for(const audible of [false,true]){
+   const input=join(dir,audible?'pilot-audio.mp4':'pilot-silent.mp4'),output=join(dir,audible?'pilot-audio-out.mp4':'pilot-silent-out.mp4');
+   await cmd('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=s=320x240:r=24',...(audible?['-f','lavfi','-i','sine=frequency=440:sample_rate=48000']:[]),'-t','3','-c:v','libx264','-pix_fmt','yuv420p','-threads','2',...(audible?['-c:a','aac']:['-an']),input]);
+   const bytes=await legacyDerivative(input,output);
+   if(bytes>webLimit||bytes<16)throw Error('legacy_fixture_size');
+  }
+  console.log('Drive archive and legacy derivative self-tests passed.');
  }finally{await rm(dir,{recursive:true,force:true});}
 }
-try{if(process.argv.includes('--self-test'))await selfTest();else await run();}catch{console.error('Drive archive converter stopped.');process.exitCode=1;}
+try{if(process.argv.includes('--self-test'))await selfTest();else if(process.argv.includes('--legacy-promote'))await legacySwitch('promote');else if(process.argv.includes('--legacy-rollback'))await legacySwitch('rollback');else if(process.argv.includes('--legacy-stage'))await legacyDryRun(true);else if(process.argv.includes('--legacy-dry-run'))await legacyDryRun();else await run();}catch(e){console.error('Drive archive converter stopped: '+(String(e?.message).match(/^(legacy_[a-z_]+|archive_http_[0-9]+|source_[a-z]+|invalid_queue|invalid_job|ffmpeg_failed|ffprobe_failed)$/)?.[0]??'conversion_failed'));process.exitCode=1;}

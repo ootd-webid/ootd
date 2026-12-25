@@ -1,0 +1,7 @@
+# P5-A — Contextual discovery
+
+Existing public search offers optional text embeddings with a provider budget and ordinary local fallback. The image-search endpoint was retired; its test explicitly rejects image inputs. This increment keeps that boundary. Improve local search with a finite dictionary of fashion terms and recorded segment, sizes, and color fields, plus natural IDR maximum-budget phrases. Explicit maximum budget also constrains ranked results, without overriding the existing relevance order. No new provider calls, index, schema, telemetry or background jobs.
+
+Fashion Finder now offers dynamic neutral, earth-tone and soft-color collections only when matching active products have explicit recorded variants. These are defined palettes, not claims about trending products, visual color detection, or guaranteed marketplace availability. Other Finder constraints still apply. The interactive outfit route already exists; reject invalid or duplicate coordinates and do not render hotspots on fallback covers. Keep touch targets inside the image and show the chosen item price and stock state.
+
+No changes to approved catalogue grid, header search layout, marketplace buttons or Journal audio. Per-marketplace price comparison, price history, visual search and additional Journal discovery remain separate work: current catalogue price is not a verified multi-marketplace quote, and image upload must not be restored without a reviewed privacy/quota contract. Browser and unit regression coverage included; actual production rollout remains unverified.

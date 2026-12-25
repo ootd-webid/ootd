@@ -11,7 +11,7 @@ Frontend hanya memakai endpoint proyek dan publishable key di config/public-proj
 
 Admin lokal: npm run build:admin, npm run start:admin, buka http://127.0.0.1:4173. Launcher Windows tersedia pada artifact admin privat CI. Server loopback tidak boleh diekspos.
 
-Buat akun admin melalui Supabase Authentication setelah persetujuan pemilik, gunakan trusted app_metadata.role=admin. Konfirmasi email, native Auth limits, dan aturan MFA. Jangan mengubah role dari user_metadata. Uji autentikasi dengan akun nyata secara terotorisasi.
+Pemilik mengundang anggota dari Manajemen tim di Studio. Gunakan akun terverifikasi dengan app_metadata.role=admin dan keanggotaan aktif. Pemeriksaan server menentukan hak pemilik dan penerapan MFA. Jangan mengubah peran lewat user_metadata. Uji akses pemilik, anggota dan sesi tanpa login secara terpisah.
 
 Pratinjau offline: npm run build:static. Pratinjau terhubung: npm run build:catalog; origin API dapat membatasi akses. Konfigurasi lokal tidak diperlukan untuk build Cloudflare.
 

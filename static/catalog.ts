@@ -1,6 +1,8 @@
 import type {Product,Look} from '../lib/catalog-types';
-import {visibleLooks} from '../lib/catalog-integrity';
+import {cardTitle} from '../lib/storefront-labels';
+import {visibleLooks,purchasableLooks} from '../lib/catalog-integrity';
 import {rankRelated} from '../lib/recommendations';
+import {createSingleFlight} from '../lib/single-flight';
 import {parseStorefrontSettings,storefrontDefaults} from '../lib/storefront-config';
 import {categoryParams,settingParams,productParams,firstCatalogSize} from '../lib/public-catalog-fields';
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -12,23 +14,27 @@ export function readCatalogCache():PublicCatalog|null{
  if(!url||!key)return null;
  try{
   const e=JSON.parse(localStorage.getItem(cacheKey)||'null');
-  if(e?.project===url&&Number.isFinite(e.saved)&&Date.now()>=e.saved&&Date.now()-e.saved<cacheLifetime&&Array.isArray(e.products)&&e.products.every((p:Product)=>typeof p.audience==='string')&&Array.isArray(e.categories))return {...emptyCatalog,...parseStorefrontSettings([{key:'hero_title',value:e.title},{key:'hero_description',value:e.description},{key:'affiliate_disclosure',value:e.disclosure}]),products:e.products,categories:e.categories};
+  if(e?.project===url&&Number.isFinite(e.saved)&&Date.now()>=e.saved&&Date.now()-e.saved<cacheLifetime&&Array.isArray(e.products)&&e.products.every((p:Product)=>typeof p.audience==='string')&&Array.isArray(e.categories))return {...emptyCatalog,...parseStorefrontSettings([{key:'hero_title',value:e.title},{key:'hero_description',value:e.description},{key:'affiliate_disclosure',value:e.disclosure},{key:'quick_filters',value:e.quickFilters}]),products:e.products.map((p:Product)=>({...p,name:cardTitle(p.name)})),categories:e.categories};
   localStorage.removeItem(cacheKey);
  }catch{}
  return null;
 }
 function writeCatalogCache(data:PublicCatalog){
- try{const value=JSON.stringify({project:url,saved:Date.now(),products:data.products,categories:data.categories,title:data.title,description:data.description,disclosure:data.disclosure});if(value.length<=1_000_000)localStorage.setItem(cacheKey,value);else localStorage.removeItem(cacheKey);}catch{}
+ try{const value=JSON.stringify({project:url,saved:Date.now(),products:data.products,categories:data.categories,title:data.title,description:data.description,disclosure:data.disclosure,quickFilters:data.quickFilters});if(value.length<=1_000_000)localStorage.setItem(cacheKey,value);else localStorage.removeItem(cacheKey);}catch{}
 }
+const publicReads=createSingleFlight<unknown[]>();
 async function rows<T>(table:string,params:Record<string,string>){
  if(!url||!key)throw Error('Katalog belum dikonfigurasi.');
  const endpoint=new URL(url+'/rest/v1/'+table);
  endpoint.search=new URLSearchParams(params).toString();
- const response=await fetch(endpoint,{headers:{apikey:key},credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)});
- if(!response.ok)throw Error('Katalog gagal dimuat.');
- const data:unknown=await response.json();
- if(!Array.isArray(data))throw Error('Data katalog tidak valid.');
- return data as T[];
+ endpoint.searchParams.sort();
+ return publicReads(endpoint.href,async()=>{
+  const response=await fetch(endpoint,{headers:{apikey:key},credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw Error('Katalog gagal dimuat.');
+  const data:unknown=await response.json();
+  if(!Array.isArray(data))throw Error('Data katalog tidak valid.');
+  return data;
+ }) as Promise<T[]>;
 }
 type ProductRow=Omit<Product,'popularity'>;
 type SettingsRow={key:string;value:unknown};
@@ -47,7 +53,7 @@ async function edgeCatalog(slug?:string):Promise<FirstPage|null>{
   return Array.isArray(d.categories)&&Array.isArray(d.products)&&Array.isArray(d.settings)&&Number.isInteger(d.received)&&d.received>=d.products.length&&d.received<=(slug?1:firstCatalogSize)?d:null;
  }catch{return null;}
 }
-function asProduct(p:ProductRow):Product{return {...p,popularity:0,product_images:[...p.product_images].sort((a,b)=>a.position-b.position)};}
+function asProduct(p:ProductRow):Product{return {...p,name:cardTitle(p.name),popularity:0,product_images:[...p.product_images].sort((a,b)=>a.position-b.position)};}
 export function readInitialCatalog(slug:string|null):PublicCatalog|null{
  try{
   const node=document.getElementById('ootd-initial-catalog');if(!node)return null;
@@ -71,20 +77,20 @@ export async function loadProduct(slug:string):Promise<PublicCatalog>{
  const ids=new Set(categories.map(c=>c.id));
  return {...emptyCatalog,categories,products:products.filter(p=>p.slug===slug&&ids.has(p.category_id)&&['active','soldout'].includes(p.status)).map(asProduct)};
 }
-export async function loadLooks(products:Product[]){
+export async function loadLooks(products:Product[],completeOnly=false){
  const looks:Look[]=[];
  for(let offset=0;;offset+=500){
   const data=await rows<Look>('outfit_sets',{select:'id,slug,title,description,cover_url,outfit_set_items(product_id,position,hotspot_x,hotspot_y)',order:'position.asc,id.asc',offset:String(offset),limit:'500'});
   looks.push(...data);if(data.length<500)break;
  }
- return visibleLooks(looks,products);
+ return visibleLooks(completeOnly?purchasableLooks(looks,products):looks,products);
 }
 export async function loadCatalog(onFirst?:(data:PublicCatalog)=>void,seed?:PublicCatalog){
  if(!url||!key)return {...emptyCatalog,failed:true};
  const firstSize=firstCatalogSize,nextSize=100;
  const initial=seed&&Number.isInteger(seed.initialReceived)&&seed.initialReceived!>=seed.products.length&&seed.initialReceived!<=firstSize?seed:undefined;
  const edge=initial?null:await edgeCatalog();
- const initialSettings=initial?{title:initial.title,description:initial.description,disclosure:initial.disclosure}:undefined;
+ const initialSettings=initial?{title:initial.title,description:initial.description,disclosure:initial.disclosure,recommendations:initial.recommendations,quickFilters:initial.quickFilters}:undefined;
  const settings=initialSettings?Promise.resolve(initialSettings):edge?Promise.resolve(parseStorefrontSettings(edge.settings)):loadSettings().catch(()=>null);
  const [categories,first]=initial?[initial.categories,initial.products]:edge?[edge.categories,edge.products]:await Promise.all([rows<Category>('categories',categoryParams),productPage(0,firstSize)]);
  const categoryIds=new Set(categories.map(c=>c.id)),products=new Map<string,Product>();

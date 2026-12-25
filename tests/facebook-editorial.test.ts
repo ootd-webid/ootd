@@ -37,3 +37,10 @@ test('offline templates are validated, distinct and skip recently used copy',()=
 test('narrative tags are relevant, bounded and not affiliate advertising',()=>{const caption='Inspirasi busana muslim dan hijab untuk Lebaran, dengan warna senada.';const tags=facebookNarrativeHashtags(caption);assert.equal(tags.length,5);assert.equal(new Set(tags).size,tags.length);assert.ok(tags.includes('#HijabStyle'));assert.ok(tags.includes('#OOTDLebaran'));assert.ok(!tags.includes('#afiliasi'));assert.ok(facebookNarrativeCaption(caption).endsWith(tags.join(' ')));});
 
 test('Instagram editorial publishes photo plus topical caption without affiliate link',async()=>{const calls:{path:string;params:Record<string,string>}[]=[];const transport:MetaTransport={get:async()=>({status_code:'FINISHED'}),post:async(path,params)=>{calls.push({path,params});return {id:'123'};},upload:async()=>{},wait:async()=>{}};const draft={editorial:true,platform:'instagram_feed',content_kind:'photo',caption:body,affiliate_url:'',comment_hashtags:[]};const p=await prepareMeta(transport,'123','456',draft,[{type:'photo',url:'https://example.com/art.jpg'}]);assert.match(calls[0].params.caption,/#OOTD/);assert.doesNotMatch(calls[0].params.caption,/#afiliasi/);assert.equal((await p.send()).state,'published');});
+
+test('editorial fallback never repeats a caption outside the recent window',()=>{
+ const history:string[]=[];
+ for(let n=0;n<6;n++){const result=editorialFallback('education','2026-12-05T05:00:00Z',[],undefined,history);assert.ok(result);history.push(result);}
+ assert.equal(new Set(history).size,6);
+ assert.equal(editorialFallback('education','2026-12-05T05:00:00Z',[],undefined,history),null);
+});

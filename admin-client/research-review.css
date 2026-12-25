@@ -1,0 +1,11 @@
+dialog.research-dialog{position:relative;inset:auto;width:100%;max-width:100%;margin:.8rem 0;padding:0;border:1px solid var(--line);border-radius:18px;background:var(--bg);color:var(--ink);overflow:hidden}
+dialog.research-dialog::backdrop{background:rgb(14 26 19 / .38);backdrop-filter:blur(4px)}
+dialog.research-dialog:modal{position:fixed;inset:0 0 0 auto;margin:0;width:min(580px,100vw);height:100dvh;max-height:100dvh;border-radius:20px 0 0 20px}
+.research-dialog .research-review{display:flex;flex-direction:column;max-height:min(68dvh,720px);overflow:auto;overscroll-behavior:contain;padding:0 16px;gap:12px;overflow-wrap:anywhere}
+.research-dialog .research-review>*{flex-shrink:0}
+.research-dialog:modal .research-review{max-height:100%;height:100%}
+.research-review .research-heading,.research-review .research-actions{display:flex;align-items:center;position:sticky;background:var(--bg);z-index:2;padding:12px 0;gap:8px}
+.research-review .research-heading{top:0;justify-content:space-between;border-bottom:1px solid var(--line)}
+.research-review .research-actions{bottom:0;margin-top:auto;border-top:1px solid var(--line);padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.research-review .market-review-row small{display:block;margin-top:5px;line-height:1.5}
+@media(max-width:680px){dialog.research-dialog:modal{inset:auto 0 0;width:100%;height:88dvh;border-radius:20px 20px 0 0}.research-review .research-actions{flex-wrap:wrap}}

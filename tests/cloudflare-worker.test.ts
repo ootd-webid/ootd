@@ -7,7 +7,7 @@ const env={ASSETS:{fetch:async(r:Request)=>{requests.push(new URL(r.url).pathnam
 test('worker serves distinct public and admin shells, no shared HTML cache',async()=>{
  for(const [url,path] of [['https://ootd.web.id/','/index.html'],['https://studio.ootd.web.id/','/admin/index.html']]){
   const original=globalThis.fetch;let r:Response;try{globalThis.fetch=async()=>Response.json([]);r=await worker.fetch(new Request(url),env);}finally{globalThis.fetch=original;}
-  assert.equal(r.status,200);assert.equal(requests.at(-1),path);assert.equal(r.headers.get('cache-control'),'no-store');
+  assert.equal(r.status,200);assert.equal(requests.at(-1),path);assert.equal(r.headers.get('cache-control'),'no-store, no-transform');
   assert.match(r.headers.get('content-security-policy')??'',/frame-ancestors 'none'/);
   assert.match(r.headers.get('content-security-policy')??'',/manifest-src 'self'/);
   if(url.startsWith('https://studio.')){assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');assert.ok(!r.headers.get('content-security-policy')?.includes('unsafe-inline'));}
@@ -43,7 +43,7 @@ test('studio root serves only admin shell with private noindex headers',async()=
  const origin='https://studio.ootd.web.id';
  const r=await worker.fetch(new Request(origin+'/'),env);
  assert.equal(r.status,200);assert.equal(requests.at(-1),'/admin/index.html');
- assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');
+ assert.equal(r.headers.get('cache-control'),'no-store, no-transform');assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');
  assert.ok(!r.headers.get('content-security-policy')?.includes('unsafe-inline'));
  assert.match(await (await worker.fetch(new Request(origin+'/robots.txt'),env)).text(),/Disallow: \//);
  assert.equal((await worker.fetch(new Request(origin+'/assets/main-ABC123.js'),env)).status,404);
@@ -51,12 +51,12 @@ test('studio root serves only admin shell with private noindex headers',async()=
  assert.equal((await worker.fetch(new Request(origin+'/theme-init.js'),env)).status,404);
 });
 
-test('public and studio share only approved favicon assets with correct MIME and bounded cache',async()=>{
+test('public and studio serve separate approved icon assets with correct MIME and bounded cache',async()=>{
  for(const host of ['ootd.web.id','studio.ootd.web.id']){
-  for(const [path,type] of [['/favicon.svg','image/svg+xml'],['/favicon.ico','image/x-icon'],['/favicon-48.png','image/png'],['/apple-touch-icon.png','image/png'],['/app-icon-192.png','image/png'],['/app-icon-512.png','image/png'],['/brand-logo.png','image/png'],['/brand-social.png','image/png'],['/manifest.webmanifest','application/manifest+json']]){
+  for(const [path,type] of [['/favicon.svg','image/svg+xml'],['/favicon.ico','image/x-icon'],['/favicon-48.png','image/png'],['/favicon-96.png','image/png'],['/apple-touch-icon.png','image/png'],['/app-icon-192.png','image/png'],['/app-icon-512.png','image/png'],['/icon-maskable-512.png','image/png'],['/brand-logo.png','image/png'],['/brand-social.png','image/png'],['/manifest.webmanifest','application/manifest+json']]){
    const r=await worker.fetch(new Request('https://'+host+path),env);
-   assert.equal(r.status,200);assert.equal(requests.at(-1),path);assert.equal(r.headers.get('content-type'),type);
-   assert.match(r.headers.get('cache-control')??'',/max-age=3600/);
+   assert.equal(r.status,200);assert.equal(requests.at(-1),(host.startsWith('studio.')?'/admin':'')+path);assert.equal(r.headers.get('content-type'),type);
+   assert.equal(r.headers.get('cache-control'),path==='/manifest.webmanifest'?'no-cache, must-revalidate':'public, max-age=3600, must-revalidate');
    if(host.startsWith('studio.'))assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');
   }
  }
@@ -64,7 +64,7 @@ test('public and studio share only approved favicon assets with correct MIME and
 
 test('all public and workers.dev administrator entry points and assets return 404 without serving admin code',async()=>{
  for(const host of ['ootd.web.id','ootd.ootd-web-id.workers.dev']){
-  for(const route of ['/adminlogin','/adminlogin/','/admin','/admin/','/admin/produk','/admin/index.html','/admin/theme-init.js','/admin/assets/main-ABC123.js','/admin-demo']){
+  for(const route of ['/adminlogin','/adminlogin/','/admin','/admin/','/admin/produk','/admin/index.html','/admin/theme-init.js','/admin/assets/main-ABC123.js','/admin/favicon.svg','/admin/manifest.webmanifest','/admin/app-icon-512.png','/admin-demo']){
    const before=requests.length;
    const r=await worker.fetch(new Request('https://'+host+route),env);
    assert.equal(r.status,404,host+route);assert.equal(requests.length,before);
@@ -95,7 +95,7 @@ test('native fetch wrapper keeps the Workers receiver and accepts string URLs',a
 });
 test('sitemap retries transient upstream failures, caches only successful public XML and fails closed',async()=>{
  let calls=0,stored:Response|undefined;
- const fetcher:typeof fetch=async(input,init)=>{calls++;assert.equal(typeof input,'string');const url=new URL(String(input));if(calls===1){assert.equal(url.searchParams.get('select'),'slug,product_images(id,position)');assert.equal(url.searchParams.get('status'),'in.(active,soldout)');}else{assert.ok(url.pathname.endsWith('/seo/sitemap'));assert.equal(url.searchParams.get('offset'),'0');}assert.ok(new Headers(init?.headers).get('apikey')?.startsWith('sb_publishable_'));if(calls===1)return new Response(null,{status:503});return Response.json([{slug:'valid-product'},{slug:'<bad>'},{slug:'valid-product'}]);};
+ const fetcher:typeof fetch=async(input,init)=>{calls++;assert.equal(typeof input,'string');const url=new URL(String(input));if(calls===1){assert.equal(url.searchParams.get('select'),'slug,product_images(id,position),categories!inner(slug,is_visible)');assert.equal(url.searchParams.get('status'),'in.(active,soldout)');}else{assert.ok(url.pathname.endsWith('/seo/sitemap'));assert.equal(url.searchParams.get('offset'),'0');}assert.ok(new Headers(init?.headers).get('apikey')?.startsWith('sb_publishable_'));if(calls===1)return new Response(null,{status:503});return Response.json([{slug:'valid-product'},{slug:'<bad>'},{slug:'valid-product'}]);};
  const cache={match:async()=>stored?.clone(),put:async(_key:RequestInfo|URL,res:Response)=>{stored=res.clone();}};
  const map=await sitemap(fetcher,cache);assert.equal(map.status,200);assert.equal(calls,2);const xml=await map.text();assert.equal(xml.split('produk=valid-product').length,2);assert.ok(!xml.includes('<bad>'));
  assert.equal((await sitemap(fetcher,cache)).status,200);assert.equal(calls,2);
@@ -118,4 +118,11 @@ test('legacy public links use only canonical same-site query routes',async()=>{
   const r=await worker.fetch(new Request('https://ootd.web.id'+route+'?src=wa&halaman=kontak'),env);
   assert.equal(r.status,301);const u=new URL(r.headers.get('location')!);assert.equal(u.origin,'https://ootd.web.id');assert.equal(u.pathname,'/');assert.equal(u.searchParams.get('src'),'wa');assert.equal(u.searchParams.has('halaman'),false);assert.equal(u.searchParams.get(key),route.split('/').at(-1));
  }
+});
+
+test('OAuth callback is a private Studio-only no-store/no-referrer shell',async()=>{const r=await worker.fetch(new Request('https://studio.ootd.web.id/integrasi/oauth/callback?code=fixture&state=fixture'),env);assert.equal(r.status,200);assert.equal(requests.at(-1),'/admin/index.html');assert.equal(r.headers.get('referrer-policy'),'no-referrer');assert.equal(r.headers.get('cache-control'),'no-store, no-transform');assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');assert.equal((await worker.fetch(new Request('https://ootd.web.id/integrasi/oauth/callback?code=fixture'),env)).status,404);});
+
+test('legacy index.html redirects to the same canonical query route',async()=>{
+ const r=await worker.fetch(new Request('https://ootd.web.id/index.html?produk=baju&src=wa'),{ASSETS:{fetch:async()=>{throw Error('no asset lookup');}}});
+ assert.equal(r.status,301);assert.equal(r.headers.get('location'),'https://ootd.web.id/?produk=baju&src=wa');
 });

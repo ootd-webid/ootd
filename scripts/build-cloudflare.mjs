@@ -9,7 +9,7 @@ for(const name of ['assets','index.html','theme-init.js']){
  await cp('out/catalog-cloudflare/'+name,out+'/'+name,{recursive:true});
  await cp('out/admin-online/'+name,out+'/admin/'+name,{recursive:true});
 }
-for(const name of ['favicon.svg','favicon.ico','favicon-48.png','apple-touch-icon.png','app-icon-192.png','app-icon-512.png','brand-logo.png','brand-social.png','manifest.webmanifest'])await cp('out/catalog-cloudflare/'+name,out+'/'+name);
+for(const name of ['favicon.svg','favicon.ico','favicon-48.png','favicon-96.png','apple-touch-icon.png','app-icon-192.png','app-icon-512.png','icon-maskable-512.png','brand-logo.png','brand-social.png','manifest.webmanifest']){await cp('out/catalog-cloudflare/'+name,out+'/'+name);await cp('out/admin-online/'+name,out+'/admin/'+name);}
 await writeFile(out+'/journal-theme.css',(await Promise.all(['app/styles/tokens.css','app/styles/base.css','app/styles/storefront.css'].map(path=>readFile(path,'utf8')))).join('\n'));
 await cp('static/journal-theme.js',out+'/journal-theme.js');
 const publicHtml=await readFile(out+'/index.html','utf8');
@@ -17,6 +17,13 @@ if(!publicHtml.split('</head>')[0].includes('<meta name="p:domain_verify" conten
 const html=await readFile(out+'/admin/index.html','utf8');
 if(html.includes('p:domain_verify'))throw Error('Pinterest domain verification must remain on the public storefront');
 if(!html.includes('/admin/assets/')||!html.includes('/admin/theme-init.js'))throw Error('Admin asset paths invalid');
+// Studio and storefront ship as one Worker release. Reuse the validated public commit marker.
+const release=publicHtml.match(/<meta name="ootd-build-revision" content="([a-f0-9]{40})">/);
+if(release){
+ if(html.includes('name="ootd-build-revision"')||!html.includes('</head>'))throw Error('Invalid Studio release metadata');
+ await writeFile(out+'/admin/index.html',html.replace('</head>',()=>release[0]+'</head>'));
+}
+
 await writeFile(out+'/robots.txt','User-agent: *\nDisallow: /admin\nDisallow: /adminlogin\nSitemap: https://ootd.web.id/sitemap.xml\nSitemap: https://ootd.web.id/journal/sitemap.xml\n');
 execFileSync(process.execPath,['--import','tsx','scripts/build-site-info.tsx',out],{stdio:'inherit'});
 // A live fetch failure must not prevent the storefront from building.

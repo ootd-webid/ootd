@@ -1,0 +1,8 @@
+// Ownership is explicit and separate from favorites, collections, and swipe.
+export const wardrobeKey='ootd-wardrobe-owned-v1';
+const valid=(x:unknown):x is string=>typeof x==='string'&&x.length>0&&x.length<=128;
+export function parseOwned(v:unknown):string[]{return Array.isArray(v)?[...new Set(v.filter(valid))].slice(0,300):[];}
+export function toggleOwned(ids:string[],id:string){const clean=parseOwned(ids);return !valid(id)?clean:clean.includes(id)?clean.filter(x=>x!==id):parseOwned([...clean,id]);}
+function openWardrobe():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{if(typeof indexedDB==='undefined'){reject(Error('storage unavailable'));return;}const req=indexedDB.open('ootd-wardrobe-v1',1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('preferences'))req.result.createObjectStore('preferences');};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('storage blocked'));});}
+export async function readOwned(){try{const db=await openWardrobe();try{return await new Promise<string[]>((resolve,reject)=>{const tx=db.transaction('preferences','readonly'),r=tx.objectStore('preferences').get(wardrobeKey);r.onsuccess=()=>resolve(parseOwned(r.result));r.onerror=()=>reject(r.error);});}finally{db.close();}}catch{return [];}}
+export async function saveOwned(ids:string[]){try{const db=await openWardrobe();try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction('preferences','readwrite');tx.objectStore('preferences').put(parseOwned(ids),wardrobeKey);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});return true;}finally{db.close();}}catch{return false;}}

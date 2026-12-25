@@ -7,6 +7,8 @@
       "esnext"
     ],
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "allowJs": true,
     "skipLibCheck": true,
     "noEmit": true,
@@ -28,7 +30,14 @@
     "out",
     "supabase/functions/**/index.ts",
     "supabase/functions/ootd-social/scheduled-publisher.ts",
+    "supabase/functions/ootd-social/story-publisher.ts",
+    "supabase/functions/ootd-social/journal-story-image.ts",
     "supabase/functions/ootd-social/threads.ts",
-    "supabase/functions/ootd-social-media/journal-audio.ts"
+    "supabase/functions/ootd-social-media/journal-audio.ts",
+    "supabase/functions/ootd-social/social-oauth.ts",
+    "supabase/functions/ootd-social/comment-worker.ts",
+    "supabase/functions/ootd-social/message-worker.ts",
+    "supabase/functions/ootd-social/message-webhook.ts",
+    "supabase/functions/ootd-social/story-copy.ts"
   ]
 }

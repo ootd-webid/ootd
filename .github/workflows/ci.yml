@@ -6,6 +6,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 concurrency:
   group: ootd-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -13,32 +15,86 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Determine conservative test scope
+        id: scope
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          # Reuse only a successful check of the same PR head on the same base.
+          # Direct pushes, stale bases and API errors fall back to full verification.
+          if [ "$EVENT_NAME" = push ]; then
+            api="repos/$GITHUB_REPOSITORY"
+            parent=$(git rev-parse HEAD^1)
+            if pr=$(gh api "$api/commits/$GITHUB_SHA/pulls" | jq -r --arg sha "$GITHUB_SHA" --arg base "$parent" '.[] | select(.merged_at and .merge_commit_sha == $sha and .base.ref == "main" and .base.sha == $base and .head.repo.full_name == .base.repo.full_name) | [.number,.head.sha] | @tsv') &&
+               [[ "$pr" =~ ^([0-9]+)[[:space:]]([a-f0-9]{40})$ ]]; then
+              number=${BASH_REMATCH[1]}
+              head=${BASH_REMATCH[2]}
+              # GitHub can remove the pull_requests array from completed runs.
+              # Verify the actual files and require a successful run on this head.
+              if tree=$(gh api "$api/git/commits/$head" --jq '.tree.sha') &&
+                 [ "$tree" = "$(git rev-parse 'HEAD^{tree}')" ] &&
+                 gh api "$api/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success" |
+                 jq -e --arg head "$head" --arg repo "$GITHUB_REPOSITORY" \
+                   'any(.workflow_runs[]; .head_sha==$head and .head_repository.full_name==$repo and .event=="pull_request" and .conclusion=="success")' >/dev/null; then
+                echo "Verified PR #$number on the same parent, skipping duplicate build."
+                echo "skip_build=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            fi
+          fi
+          docs_only=false
+          if [ "$EVENT_NAME" = pull_request ] && git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/ootd-changed-paths"; then
+            if [ -s "$RUNNER_TEMP/ootd-changed-paths" ]; then
+              docs_only=true
+              while IFS= read -r -d '' file; do
+                case "$file" in
+                  README.md|docs/*.md) ;;
+                  *) docs_only=false; break ;;
+                esac
+              done < "$RUNNER_TEMP/ootd-changed-paths"
+            fi
+          fi
+          echo "skip_build=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "Documentation-only PR: $docs_only"
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.skip_build != 'true'
         with:
           node-version: '22'
           cache: npm
       - name: Reproducible install
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm ci
       - name: Dependency audit
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm run audit
       - name: Typecheck
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm run typecheck:production
       - name: Unit tests
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm test
       - uses: denoland/setup-deno@v2
+        if: steps.scope.outputs.skip_build != 'true'
         with:
           deno-version: v2.x
       - name: Scheduled publisher Edge typecheck
-        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-social/scheduled-publisher.ts supabase/functions/ootd-social/threads.ts supabase/functions/ootd-drive-archive/index.ts
+        if: steps.scope.outputs.skip_build != 'true'
+        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-social/scheduled-publisher.ts supabase/functions/ootd-social/threads.ts supabase/functions/ootd-social/threads-oauth.ts supabase/functions/ootd-social/social-oauth.ts supabase/functions/ootd-social/comment-worker.ts supabase/functions/ootd-social/message-worker.ts supabase/functions/ootd-social/message-webhook.ts supabase/functions/ootd-social/index.ts supabase/functions/ootd-drive-archive/index.ts
+      - name: Cover, team and media worker Edge typecheck
+        if: steps.scope.outputs.skip_build != 'true'
+        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-cover/index.ts supabase/functions/ootd-team/index.ts supabase/functions/ootd-social-media/index.ts supabase/functions/ootd-cloudflare-lookbook/index.ts supabase/functions/ootd-seo-monitor/index.ts
       - name: Catalog search Edge typecheck
+        if: steps.scope.outputs.skip_build != 'true'
         run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-search/index.ts
       - name: Isolated catalog search index tests
+        if: steps.scope.outputs.skip_build != 'true'
         run: |
           set -euo pipefail
           docker run -d --rm --name ootd-search-test -e POSTGRES_PASSWORD=fixture-only pgvector/pgvector:0.8.2-pg17
@@ -49,6 +105,7 @@ jobs:
           docker cp supabase ootd-search-test:/tmp/supabase
           docker exec ootd-search-test psql -U postgres -v ON_ERROR_STOP=1 -f /tmp/tests/catalog-search-db.sql
       - name: Isolated PostgreSQL Studio authorization tests
+        if: steps.scope.outputs.skip_build != 'true'
         run: |
           set -euo pipefail
           docker run -d --rm --name ootd-studio-test -e POSTGRES_PASSWORD=fixture-only postgres:17-alpine
@@ -58,6 +115,16 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/studio-access-fixture.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261201141208_ootd_studio_team_access.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/studio-access-verify.sql
+          # Run new policies and synthetic contributor data in a rollback-only transaction.
+          # Later legacy scheduler fixtures must retain their original isolated dataset.
+          {
+            echo 'begin;'
+            echo "alter table public.categories add column is_visible boolean not null default true; alter table public.products add column category_id uuid, add column first_published_at timestamptz; alter table public.settings add column key text;"
+            cat supabase/migrations/20261209142000_ootd_contributor_draft_boundary.sql
+            cat supabase/migrations/20261211030000_ootd_studio_own_products.sql
+            cat tests/studio-contributor-verify.sql
+            echo 'rollback;'
+          } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/owner-optional-authenticator-fixture.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261202032732_ootd_owner_optional_authenticator.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/owner-optional-authenticator-verify.sql
@@ -143,6 +210,9 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261204211110_ootd_studio_analytics_report.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/analytics-verify.sql
           docker exec ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 -c "alter table public.categories add column if not exists is_visible boolean not null default true;"
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261205081037_ootd_instagram_editorial.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261205082038_ootd_instagram_editorial_render_claim_alias.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261205082222_ootd_instagram_editorial_checkpoint_path.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261205085945_ootd_journal_articles.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261205091046_ootd_journal_daily_engine.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261205132500_ootd_journal_audio.sql
@@ -153,26 +223,156 @@ jobs:
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/threads-media-buffer-verify.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261205210144_ootd_balanced_daily_media_rotation.sql
           docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/balanced-media-rotation-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261207040000_ootd_threads_video_checkpoint.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/threads-video-checkpoint-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261207050000_ootd_social_oauth_foundation.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/social-oauth-foundation-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261207062000_ootd_social_oauth_config.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/social-oauth-config-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261207090000_ootd_social_health.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/social-health-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261207103000_ootd_threads_video_profile.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/threads-video-profile-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261207143000_ootd_publication_recovery.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/publication-recovery-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261207150000_ootd_comment_automation.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/comment-automation-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261207164000_ootd_messaging_webhook.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/messaging-webhook-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261208015000_ootd_threads_five_slot_strategy.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/threads-five-slot-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261208030000_ootd_facebook_photo_editorial.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/facebook-photo-editorial-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261208040000_ootd_social_intelligence_report.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/social-intelligence-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261208050000_ootd_independent_publication_comments.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/independent-publication-comments-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261208060000_ootd_operations_readiness.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/operations-readiness-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261208070000_ootd_instagram_editorial_story.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/instagram-editorial-story-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261208080000_ootd_meta_engagement_history.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/meta-engagement-history-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261208130000_ootd_product_caption_voice.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/product-caption-voice-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261208150000_ootd_unified_social_analytics.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/unified-social-analytics-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261208180000_ootd_expand_catalog_media.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/expanded-catalog-media-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261208191000_ootd_cover_expanded_gallery.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/expanded-cover-gallery-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261209230000_ootd_threads_video_prewarm.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261209230100_ootd_instagram_reel_story.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261209230200_ootd_hashtag_comment_verification.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/social-video-delivery-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261209233000_ootd_meta_story_capability.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261209234500_ootd_facebook_story_delivery.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/facebook-story-delivery-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261209235000_ootd_facebook_text_story.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/facebook-text-story-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261213223731_ootd_story_confirmed_media_retention.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/story-confirmed-retention-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210000000_ootd_content_intelligence_foundation.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/content-intelligence-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210003000_ootd_scheduled_caption_engine.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/scheduled-caption-engine-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210004500_ootd_catalog_topic_rotation.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/catalog-topic-rotation-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210010000_ootd_draft_refresh.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/draft-refresh-verify.sql
+          {
+            echo 'begin;'
+            cat tests/refresh-quota-fixture.sql
+            cat supabase/migrations/20261213224109_ootd_draft_refresh_quota_deferral.sql
+            cat tests/refresh-quota-verify.sql
+            echo 'rollback;'
+          } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210012000_ootd_refresh_media_swap.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/refresh-media-swap-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261214111530_ootd_story_superseded_retention.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/story-superseded-retention-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210014000_ootd_studio_funnel_controls.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/studio-funnel-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210020000_ootd_studio_operations.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/studio-operations-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261214130000_ootd_seo_monitor.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/seo-monitor-access-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210030000_ootd_refresh_original_editorial.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 < tests/refresh-original-editorial-verify.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210123000_ootd_missed_delivery_recovery.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210131000_ootd_content_v2_regeneration.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210131500_ootd_catalog_v2_refresh.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210134000_ootd_threads_primary_photo.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210134500_ootd_editorial_v21.sql
+          docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1 --single-transaction < supabase/migrations/20261210153500_ootd_editorial_recovery.sql
+          {
+            echo 'begin;'
+            cat supabase/migrations/20261211031000_ootd_weekday_posting_evidence.sql
+            cat supabase/migrations/20261211032000_ootd_threads_date_approval.sql
+            cat tests/weekday-posting-evidence-verify.sql
+            echo 'rollback;'
+          } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
+          {
+            echo 'begin;'
+            cat supabase/migrations/20261211180559_ootd_lookbook_media_integrity.sql
+            cat tests/lookbook-media-integrity-verify.sql
+            echo 'rollback;'
+          } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
+          {
+            echo 'begin;'
+            cat tests/threads-local-provider-fixture.sql
+            cat supabase/migrations/20261215173143_ootd_threads_local_provider.sql
+            cat tests/threads-local-provider-verify.sql
+            echo 'rollback;'
+          } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
+          {
+            echo 'begin;'
+            cat supabase/migrations/20261215180506_ootd_funnel_capacity.sql
+            cat tests/funnel-capacity-verify.sql
+            echo 'rollback;'
+          } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
+          {
+            echo 'begin;'
+            sed '/^CREATE OR REPLACE FUNCTION public.ootd_threads_plan_tick()/,$d' supabase/migrations/20261211164000_ootd_threads_link_ai_photo.sql
+            cat supabase/migrations/20261215181523_ootd_threads_product_rotation.sql
+            cat tests/threads-product-rotation-verify.sql
+            echo 'rollback;'
+          } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
+          {
+            echo 'begin;'
+            cat supabase/migrations/20261215182510_ootd_threads_performance_evidence.sql
+            cat tests/threads-performance-evidence-verify.sql
+            echo 'rollback;'
+          } | docker exec -i ootd-studio-test psql -U postgres -v ON_ERROR_STOP=1
       - name: Journal Edge typecheck
-        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-public/index.ts supabase/functions/ootd-caption/journal-editorial.ts
+        if: steps.scope.outputs.skip_build != 'true'
+        run: deno check --no-lock --node-modules-dir=none supabase/functions/ootd-public/index.ts supabase/functions/ootd-caption/journal-editorial.ts supabase/functions/ootd-caption/index.ts
       - name: Public edge live smoke test
+        if: steps.scope.outputs.skip_build != 'true'
         run: node scripts/edge-live.cjs
       - name: SEO live catalog smoke test
+        if: steps.scope.outputs.skip_build != 'true'
         run: npx --no-install tsx scripts/seo-live.ts
       - name: Static migration preview build
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm run build:static
       - name: Connected catalog build
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm run build:catalog
       - name: Private admin build
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm run build:admin
       - name: Cloudflare Worker assets build
+        if: steps.scope.outputs.skip_build != 'true'
         run: npm run build:cloudflare
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
+        if: steps.scope.outputs.skip_build != 'true'
         id: chromium
         with:
           path: ~/.cache/ms-playwright
           key: ootd-chromium-${{ runner.os }}-${{ runner.arch }}-playwright-1.56.1
       - name: Install isolated browser test tools
+        if: steps.scope.outputs.skip_build != 'true'
         run: |
           command -v ffmpeg && command -v ffprobe || (sudo apt-get update && sudo apt-get install -y ffmpeg)
           npm install --prefix /tmp/ootd-browser --no-save playwright@1.56.1 axe-core@4.10.3
@@ -181,35 +381,63 @@ jobs:
           fi
           /tmp/ootd-browser/node_modules/.bin/playwright install-deps chromium
       - name: Production and preview browser regression tests
+        if: steps.scope.outputs.skip_build != 'true'
         run: |
           mkdir -p browser-evidence
-          node scripts/static-browser.cjs
-          node scripts/browser-smoke.cjs
-          node scripts/catalog-browser.cjs
-          node scripts/catalog-connected-browser.cjs
-          node scripts/admin-local-browser.cjs
-          node scripts/cloudflare-browser.cjs
-      - uses: actions/upload-artifact@v4
+          # Two independent suites share one runner. Wait for both and propagate either failure.
+          (
+            set -e
+            node scripts/static-browser.cjs
+            node scripts/browser-smoke.cjs
+            node scripts/catalog-browser.cjs
+            node scripts/catalog-connected-browser.cjs
+          ) &
+          catalog=$!
+          (
+            set -e
+            node scripts/admin-local-browser.cjs
+            node scripts/video-audio-browser.cjs
+            node scripts/cloudflare-browser.cjs
+          ) &
+          studio=$!
+          result=0
+          wait "$catalog" || result=1
+          wait "$studio" || result=1
+          exit "$result"
+      - name: Live Lookbook network audit (read-only)
+        if: steps.scope.outputs.skip_build != 'true'
+        continue-on-error: true
+        run: node scripts/lookbook-live-browser.cjs
+      - uses: actions/upload-artifact@v7
+        if: github.event.repository.private == true && steps.scope.outputs.skip_build != 'true'
         with:
           name: ootd-cloudflare-assets
+          retention-days: 3
           path: out/cloudflare/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
+        if: github.event.repository.private == true && steps.scope.outputs.skip_build != 'true'
         with:
           name: ootd-admin-private
+          retention-days: 3
           path: out/admin-private/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
+        if: github.event.repository.private == true && steps.scope.outputs.skip_build != 'true'
         with:
           name: catalog-connected-preview
+          retention-days: 3
           path: out/catalog-preview/
           include-hidden-files: true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
+        if: github.event.repository.private == true && steps.scope.outputs.skip_build != 'true'
         with:
           name: static-migration-preview
+          retention-days: 3
           path: out/static-preview/
           include-hidden-files: true
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && github.event.repository.private == true && steps.scope.outputs.skip_build != 'true' }}
         with:
           name: ootd-browser-and-performance-evidence
+          retention-days: 3
           path: browser-evidence/
           if-no-files-found: warn
