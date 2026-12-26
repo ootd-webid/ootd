@@ -1,5 +1,6 @@
 export async function socialText(channel:string,input:string,take:()=>Promise<boolean>,limit=600){
- const read=(name:string)=>Deno.env.get(name)?.trim();
+ const runtime=globalThis as typeof globalThis & {Deno?:{env:{get:(name:string)=>string|undefined}}};
+ const read=(name:string)=>runtime.Deno?.env.get(name)?.trim();
  const key=read('Meta API Key ')||read('Meta API Key')||read('META_API_KEY');
  if(!key||input.length>12000)return null;
  try{
