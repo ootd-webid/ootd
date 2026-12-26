@@ -1,3 +1,4 @@
+import {socialText} from './social-text.ts';
 import {plannerGeminiKeys,plannerGeminiRequest,isAutomationGeminiText,automationGeminiResponse} from './planner-gemini.ts';
 import {isPlannerVoice,plannerSpeechPayload,readPlannerWav,validSpeechText} from './planner-voice.ts';
 import {createContentPlan,plannerAiPrompt,validatePlannerOptions} from './content-planner.ts';
@@ -44,7 +45,7 @@ const descriptionGeminiModel='gemini-3.1-flash-lite';
 const openai:string=''; // Legacy trend retrieval must not use a paid key.
 const groq=['Groq_ApiKey','GROQ_API_KEY','GROQ_APIKEY','Groq API Key'].map(name=>{try{return env(name).trim();}catch{return '';}}).find(Boolean)||'';
 const aiConfigured=Boolean(groq);
-console.info('ootd-caption config: groq_configured='+Boolean(groq)+' research_gemini_configured='+Boolean(descriptionGeminiKeys.research)+' free_only=true');
+
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const admin=createClient(url,secret,opts);
 const allowed=new Set(['https://studio.ootd.web.id','http://127.0.0.1:4173']);
@@ -62,15 +63,31 @@ async function geminiFetch(input:string,init:RequestInit){
  return fetch(input,init);
 }
 type AiScope='studio'|'journal'|'automation';
-async function aiFetch(input:string,init:RequestInit,responseSchema?:Record<string,unknown>,scope:AiScope='automation'){
+async function aiFetch(input:string,init:RequestInit,responseSchema?:Record<string,unknown>,scope:AiScope='automation',social?:string){
  const payload=JSON.parse(String(init.body));
+ if(social){
+  const part=payload.contents[0].parts[0];
+  const voice:Record<string,string>={
+   instagram:'Pancing perhatian dalam 125 karakter pertama dengan detail visual, beri ide padu padan yang layak disimpan. Maksimal 5 tag spesifik jika diminta.',
+   facebook:'Hangat dan jelas. Angkat satu kejadian sehari-hari yang mengundang cerita, tanpa sapaan massal. Pilih 1–3 tag spesifik jika diminta.',
+   threads:'Satu pikiran spontan dalam 1–3 kalimat. Boleh jenaka, beri ruang untuk beda pendapat. Tanpa hashtag.',
+   comment:'Pilih hashtag pencarian spesifik sesuai produk untuk bank tag, jangan gunakan tag viral umum.'
+  };
+  part.text+='\n'+(voice[social]||'Gunakan bahasa lisan yang ringkas sesuai kanal.')+
+   ' Ikuti tahap yang dipilih: TOFU situasi yang akrab, MOFU pertimbangan konkret, BOFU langkah memilih sebelum beli. Jangan sebut label tahap. Variasikan ritme, sudut dan penutup dari riwayat. Sisipkan kata kunci produk secara wajar. Jangan mengarang pemakaian pribadi, stok, cuaca, tren atau promo. Patuhi format JSON dan batas tag sebelumnya.';
+  init={...init,body:JSON.stringify(payload)};
+  const v=await socialText(social,part.text,async()=> (await admin.rpc('ootd_meta_text_take')).data===true);
+  if(v&&typeof v.caption==='string'&&(social==='comment'?Array.isArray(v.hashtags)&&v.hashtags.length:v.caption.trim())&&(social!=='threads'||typeof v.topic==='string')){
+   return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(v)}]}}]},{headers:{'x-ootd-ai-provider':'meta'}});
+  }
+ }
  const take=async()=>{const r=await admin.rpc('ootd_groq_take',{scope});return !r.error&&r.data===true;};
  // Scope to automatic text/JSON tasks, never send research photos or Studio requests to these keys.
- if(scope==='automation'&&isAutomationGeminiText(input,payload)){
+ if((social||scope==='automation')&&isAutomationGeminiText(input,payload)){
   const keys=plannerGeminiKeys(env);
   if(keys.length){
    const r=await automationGeminiResponse({keys,variant:crypto.getRandomValues(new Uint32Array(1))[0],endpoint:input,payload,take,fetcher:fetch});
-   console.info('ootd-caption: automation provider=gemini status='+r.status);
+  if(!r.ok)console.warn('automation status='+r.status);
    if(r.ok||r.status===422)return r;
    // Availability/quota only; the secondary Groq route still enforces free-tier headers and shared budget.
   }
@@ -115,13 +132,13 @@ async function generate(platform:Platform,product:unknown,recent:string[],hint='
  '\nPakai nama pendek yang dikenali pembeli, sebut jenis barang secara alami. Jangan menyalin judul SEO lengkap. Jangan klaim tren terkini tanpa bukti. Harga dapat berubah: jangan tulis harga. Jangan gunakan kata afiliasi atau affiliate maupun hashtag yang memuatnya. Server menambahkan hashtag niche dan produk serta penanda komersial internal. Untuk selain komentar, hashtags harus []. Pilih maksimal satu hashtag_candidates dari daftar yang telah divalidasi sistem, atau kosong jika tidak relevan.'+hint+
  '\nSudut pembahasan: '+(contentPlan?plan.topic:nextContentAngle(contentAngles,recent,attempt))+
  '\nJangan mengulang pembuka atau susunan contoh berikut. Keluarkan hanya JSON {"caption":"teks atau kosong untuk komentar","hashtags":[],"hashtag_candidates":[]}.\nData produk: '+JSON.stringify(product)+'\nContoh terdahulu: '+JSON.stringify(recent.slice(0,8).map(x=>x.slice(0,180)))+'\nKandidat hashtag tervalidasi: '+JSON.stringify(allowedTags);
- const res=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.8,maxOutputTokens:platform==='comment'?750:platform==='shopee'?350:850,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})},undefined,scope);
+ const res=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.8,maxOutputTokens:platform==='comment'?750:platform==='shopee'?350:850,responseMimeType:'application/json',...(thinkingConfig?{thinkingConfig}:{})}})},undefined,scope,platform);
  if(res.status===429)throw new AIQuotaError();
  if(!res.ok)throw Error('AI belum dapat membuat caption. Coba lagi.');
  const data=await res.json(),candidate=data.candidates?.[0];
  const raw=candidate?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
  const reviewPrompt=reviewHint?prompt+'\n'+reviewHint(raw,plan):prompt;
- const reviewed=await editorialReview(reviewPrompt,raw,platform==='shopee'?350:850,undefined,scope);
+ const reviewed=res.headers.get('x-ootd-ai-provider')==='meta'?{raw,provider:'meta'}:await editorialReview(reviewPrompt,raw,platform==='shopee'?350:850,undefined,scope);
  return {value:parseOutput(reviewed.raw),grounded:false,provider:reviewed.provider,plan};
 }
 async function refreshFinish(ticket:string,job:string,output:unknown,provider:string|null,reason:string|null){
@@ -150,7 +167,7 @@ async function generateScheduledCaption(ticket:string,refresh=false){
   });
   const output=validateScheduledCaption(generated.value,context(generated.plan));
   if(!output.ok){reason=output.reason;throw Error(reason);}
-  if(!['openai','gemini','groq'].includes(generated.provider??'')){reason='caption_provider_invalid';throw Error(reason);}
+  if(!['openai','gemini','groq','meta'].includes(generated.provider??'')){reason='caption_provider_invalid';throw Error(reason);}
   reason='caption_store_failed';
   if(refresh)return await refreshFinish(ticket,q.refresh_job,{caption:output.text},generated.provider,null);
   const done=await admin.rpc('ootd_scheduled_caption_finish',{run_ticket:ticket,body:output.text,ai_provider:generated.provider,reason_code:null});
@@ -381,19 +398,19 @@ async function generateThreads(ticket:string,refresh=false){
   const schemas={gemini:{type:'OBJECT',properties:{caption:{type:'STRING'},topic:{type:'STRING'}},required:['caption','topic']},openai:{type:'object',additionalProperties:false,properties:{caption:{type:'string'},topic:{type:'string'}},required:['caption','topic']}};
   const qualityOK=(output:ReturnType<typeof formatThreadsDraft>)=>!hasBureaucraticThreadsVoice(output.caption)&&respectsFunnel(output.caption,plan,commercial)&&(!commercial||supportedCatalogClaims(output.caption.split(/\n\s*#afiliasi\b/i)[0],JSON.stringify(q.product)))&&acceptableContent(output.caption,q.recent)&&!repeatedOpening(output.caption,q.recent);
   async function requestDraft(instruction:string){
-   const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:instruction}]}],generationConfig:{temperature:0.8,maxOutputTokens:500,responseMimeType:'application/json',responseSchema:schemas.gemini,...(thinkingConfig?{thinkingConfig}:{})}})},schemas.openai);
+   const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:instruction}]}],generationConfig:{temperature:0.8,maxOutputTokens:500,responseMimeType:'application/json',responseSchema:schemas.gemini,...(thinkingConfig?{thinkingConfig}:{})}})},schemas.openai,'automation','threads');
    if(!response.ok){reason='ai_http_'+response.status;throw Error(reason);}
    const result=await response.json(),raw=result.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
    reason='threads_caption_invalid';
    // Keep a complete valid first draft. Repair only when the existing gates reject it.
    const firstProvider=response.headers.get('x-ootd-ai-provider');
-   if(firstProvider==='groq'||firstProvider==='openai'||firstProvider==='gemini'){
+   if(firstProvider==='meta'||firstProvider==='groq'||firstProvider==='openai'||firstProvider==='gemini'){
     try{const first=formatThreadsDraft(parseOutput(raw),q.style,q.affiliate_url);if(qualityOK(first))return {output:first,provider:firstProvider};}catch{/* use structured repair */}
    }
    const reviewed=await editorialReview(instruction,raw,500,schemas);
    const output=formatThreadsDraft(parseOutput(reviewed.raw),q.style,q.affiliate_url);
    const provider=reviewed.provider;
-   if(provider!=='openai'&&provider!=='gemini'&&provider!=='groq'){reason='provider_missing';throw Error(reason);}
+   if(provider!=='openai'&&provider!=='gemini'&&provider!=='groq'&&provider!=='meta'){reason='provider_missing';throw Error(reason);}
    return {output,provider};
   }
   let draft:Awaited<ReturnType<typeof requestDraft>>|null=null;
@@ -437,17 +454,17 @@ async function generateFacebookEditorial(ticket:string,instagram=false,refresh=f
  try{
   const selected=await model(),thinkingConfig=fastThinking(selected);
   const prompt=facebookEditorialPrompt(q.style,q.recent,q.slot,seasonalHint(seasonal))+(instagram?' Instagram: hook 3–8 kata yang menarik dibaca di kartu tipografi, diikuti 1–2 kalimat yang konkret. Jangan salin gaya Facebook atau Threads.':'')+funnelPrompt(plan,false);
-  const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.8,maxOutputTokens:700,responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{caption:{type:'STRING'}},required:['caption']},...(thinkingConfig?{thinkingConfig}:{})}})});
+  const response=await aiFetch(api+'models/'+selected+':generateContent',{method:'POST',headers:geminiHeaders,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.8,maxOutputTokens:700,responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{caption:{type:'STRING'}},required:['caption']},...(thinkingConfig?{thinkingConfig}:{})}})},undefined,'automation',instagram?'instagram':'facebook');
   if(!response.ok){reason='ai_http_'+response.status;allowFallback=!refresh&&response.status!==422;throw Error(reason);}
   const data=await response.json(),candidate=data.candidates?.[0];
   if(data.promptFeedback?.blockReason||['SAFETY','BLOCKLIST','PROHIBITED_CONTENT','RECITATION'].includes(candidate?.finishReason)){allowFallback=false;reason='editorial_provider_blocked';throw Error(reason);}
   const raw=candidate?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
   reason='editorial_caption_invalid';
-  const reviewed=await editorialReview(prompt,raw,700);
+  const reviewed=response.headers.get('x-ootd-ai-provider')==='meta'?{raw,provider:'meta'}:await editorialReview(prompt,raw,700);
   const parsed=parseFacebookEditorial(reviewed.raw);
   if(!respectsFunnel(parsed,plan,false)||!acceptableContent(parsed,q.recent)||repeatedOpening(parsed,q.recent)){reason='editorial_quality_rejected';throw Error(reason);}
   body=parsed;provider=reviewed.provider;
-  if(provider!=='openai'&&provider!=='gemini'&&provider!=='groq'){body=null;reason='provider_missing';throw Error(reason);}
+  if(provider!=='openai'&&provider!=='gemini'&&provider!=='groq'&&provider!=='meta'){body=null;reason='provider_missing';throw Error(reason);}
  }catch{console.warn('ootd-caption: facebook_editorial '+reason);}
  if(!body&&allowFallback){const history=await historicalEditorialCaptions(true);body=history?editorialFallback(q.style,q.slot,q.recent,seasonal?.occasion?.id,history):null;if(body&&(!respectsFunnel(body,plan,false)||repeatedOpening(body,q.recent)))body=null;if(body){provider='template';console.info('ootd-caption: facebook_editorial template_fallback');}}
  if(refresh)return await refreshFinish(ticket,q.refresh_job,body&&provider?{caption:body}:null,provider,body?null:reason);
