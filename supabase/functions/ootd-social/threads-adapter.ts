@@ -20,7 +20,7 @@ function knownContainerStatus(value:unknown){return ['FINISHED','IN_PROGRESS','P
 export type ThreadsVideoCheckpoint={container?:string;save:(container:string)=>Promise<void>};
 export function threadsRetryReason(code:string){return ['media_probe_network','media_unavailable','social_rendition_pending','media_lookup_failed','catalog_lookup_failed'].includes(code)?'threads_network_error':code;}
 export function threadsContainerRetryable(code:string){code=threadsRetryReason(code);return code==='threads_container_processing'||code==='threads_network_error'||code==='threads_response_invalid'||code==='threads_http_429'||/^threads_http_5[0-9]{2}$/.test(code);}
-export async function prepareThreads(t:ThreadsTransport,account:string,text:string,topic:string,kind:string,media:{url:string;type:'photo'|'video'}[],checkpoint?:ThreadsVideoCheckpoint){
+export async function prepareThreads(t:ThreadsTransport,account:string,text:string,topic:string,kind:string,media:{url:string;type:'photo'|'video'}[],checkpoint?:ThreadsVideoCheckpoint,replyTo?:string){
  const root=id(account)+'/threads';
  const ready=async(container:string,video=false)=>{
   // Bound each Edge invocation; a saved video container is polled again by the scheduler.
@@ -49,7 +49,7 @@ export async function prepareThreads(t:ThreadsTransport,account:string,text:stri
   }
   throw Error('threads_container_processing');
  };
- const fields={text:threadsPublicText(text),...(topic?{topic_tag:topic}:{})};let container:string;
+ const fields={text:threadsPublicText(text),...(replyTo!==undefined?{reply_to_id:id(replyTo)}:{}),...(topic?{topic_tag:topic}:{})};let container:string;
  if(kind==='text'&&media.length===0)container=id((await t.post(root,{...fields,media_type:'TEXT'})).id);
  else if(kind==='photo'&&media.length===1&&media[0].type==='photo')container=id((await t.post(root,{...fields,media_type:'IMAGE',image_url:media[0].url})).id);
  else if(kind==='reels'&&media.length===1&&media[0].type==='video'){

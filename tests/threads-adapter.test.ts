@@ -88,3 +88,18 @@ test('text readiness is double-checked before a public send',async()=>{
  assert.equal(posts,1);assert.equal(polls,2);
  assert.equal(threadsErrorDiagnostic(400,{error:{code:24,error_subcode:4279009}}).category,'media_not_found');
 });
+
+test('Threads product links belong only to a reply to the published root',async()=>{
+ const calls:Record<string,string>[]=[];
+ const t:ThreadsTransport={get:async()=>({status:'FINISHED'}),post:async(_,params)=>{calls.push(params);return {id:String(10+calls.length)};},wait:async()=>{}};
+ const root=await prepareThreads(t,'99','Pilih warna apa?','','photo',[{url:'https://example.com/a.jpg',type:'photo'}]);
+ const parent=await root();
+ const reply=await prepareThreads(t,'99','Beli di sini: https://example.com/item','','text',[],undefined,parent);
+ assert.equal(calls[0].text,'Pilih warna apa?');
+ assert.equal(calls[0].reply_to_id,undefined);
+ assert.equal(calls[2].reply_to_id,parent);
+ assert.equal(calls[2].media_type,'TEXT');
+ assert.match(calls[2].text,/example.com\/item/);
+ await reply();
+ assert.equal(calls.length,4);
+});

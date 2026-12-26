@@ -1,11 +1,16 @@
-import {linkedSlug,productCopy} from './product-copy.ts';
+import {productCopy} from './product-copy.ts';
 import type {SupabaseClient} from 'npm:@supabase/supabase-js@2.89.0';
 import {THREADS_APP,THREADS_USER,validId,threadsText,threadsPublicText,prepareThreads,validateThreadsMetadata,threadsContainerRetryable,threadsRetryReason,threadsErrorDiagnostic,type ThreadsTransport,type ThreadsVideoCheckpoint} from './threads-adapter.ts';
 import {assets} from './scheduled-publisher.ts';
 import {parseThreadsTokenResponse,threadsRequest,threadsOAuthFailure,threadsOAuthHttpCode} from './threads-oauth.ts';
 import {insightNames,parseThreadInsights} from './threads-insights.ts';
 const connectionFields='state,username,expires_at,checked_at,enabled,revision';
-const queueFields='products(slug),affiliate_url,id,slot,product_name,caption,topic,content_kind,state,remote_id,error_code,style,source,provider,publish_attempts,publish_retry_at,reconcile_code,reconcile_checked_at';
+function rootCaption(text:string){
+ const body=productCopy('threads',threadsPublicText(text),'').trim();
+ if(!body||/https?:\/\/|www\./i.test(body))throw Error('invalid_threads_caption');
+ return body;
+}
+const queueFields='affiliate_url,link_reply_state,id,slot,product_name,caption,topic,content_kind,state,remote_id,error_code,style,source,provider,publish_attempts,publish_retry_at,reconcile_code,reconcile_checked_at';
 const safeError=(e:unknown)=>e instanceof Error&&/^[a-z0-9_]{1,80}$/.test(e.message)?e.message:'threads_request_failed';
 type Credentials={token:string;appSecret:string};
 export async function threadsOAuthTransport(path:string,params:Record<string,string>,token='',method='GET'){
@@ -38,10 +43,9 @@ export async function validateThreadsOAuth(c:Credentials){
 async function status(db:SupabaseClient){
  const [c,q,s]=await Promise.all([db.from('ootd_threads_connection').select(connectionFields).eq('id',true).single(),db.from('ootd_threads_queue').select(queueFields).order('slot',{ascending:false}).limit(100),db.from('ootd_threads_strategy').select('enabled,times,revision').eq('id',true).single()]);
  if(c.error||q.error||s.error)throw Error('threads_status_failed');
- const queue=q.data.map(({products,affiliate_url,...row})=>{
-  const slug=linkedSlug(products);
+ const queue=q.data.map(({affiliate_url,...row})=>{
   const text=threadsPublicText(row.caption);
-  const caption=row.state==='queued'&&affiliate_url&&slug?productCopy('threads',text,affiliate_url,slug):text;
+  const caption=row.state==='queued'&&affiliate_url?rootCaption(text):text;
   return {...row,caption};
  });
  return {connection:c.data,queue,strategy:s.data};
@@ -127,10 +131,14 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
  try{
   const s=await secret(db);const me=await threadsOAuthTransport('me',{fields:'id,username'},s.credentials.token);if(me.id!==s.account_id||String(me.username).toLowerCase()!==THREADS_USER)throw Error('threads_account_mismatch');
   const original=threadsPublicText(q.caption);
+  let reply='',legacy=original;
   if(q.product_id&&q.affiliate_url){
    const product=await db.from('products').select('slug').eq('id',q.product_id).eq('status','active').is('deleted_at',null).single();
    if(!product.data?.slug)throw Error('product_changed');
-   q.caption=productCopy('threads',original,q.affiliate_url,product.data.slug);
+   legacy=productCopy('threads',original,q.affiliate_url,product.data.slug);
+   reply=productCopy('threads','',q.affiliate_url,product.data.slug).trim();
+   if(!/^https:\/\/\S+$/i.test(q.affiliate_url)||!reply.includes(q.affiliate_url))throw Error('invalid_threads_caption');
+   q.caption=rootCaption(original);
   }
   // Explicit missed-slot retry: read back this account's recent posts first.
   // Never create a duplicate if the exact original payload already exists.
@@ -139,7 +147,7 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
    const after=Date.parse(q.slot)-60000;
    const recent=await threadsOAuthTransport(s.account_id+'/threads',{fields:'id,text,timestamp',limit:'100',since:String(Math.floor(after/1000))},s.credentials.token);
    if(!Array.isArray(recent.data)||recent.paging?.next||recent.data.some((p:any)=>!validId(p.id)||!Number.isFinite(Date.parse(p.timestamp))))throw Error('threads_recovery_readback_incomplete');
-   const matches=recent.data.filter((p:any)=>Date.parse(p.timestamp)>=after&&[original,q.caption].some(v=>normalize(p.text)===normalize(v)));
+   const matches=recent.data.filter((p:any)=>Date.parse(p.timestamp)>=after&&[original,legacy,q.caption].some(v=>normalize(p.text)===normalize(v)));
    if(matches.length>0)throw Error('threads_recovery_existing_match');
   }
   if(q.affiliate_url||/https?:\/\/|www\./i.test(q.caption)){
@@ -174,7 +182,24 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
    return true;
   }
   const begin=await db.rpc('ootd_threads_begin',{run_ticket:ticket,expected:s.revision});if(begin.error||begin.data!==true)throw Error('threads_schedule_changed');
-  sending=true;const id=await send();const r=await db.from('ootd_threads_queue').update({state:'published',remote_id:id,error_code:null,publish_retry_at:null,updated_at:new Date().toISOString()}).eq('ticket',ticket).eq('state','sending').select('id').maybeSingle();if(r.error||!r.data)throw Error('threads_receipt_missing');
+  sending=true;const id=await send();const r=await db.from('ootd_threads_queue').update({state:'published',remote_id:id,link_reply_state:reply?'preparing':null,error_code:null,publish_retry_at:null,updated_at:new Date().toISOString()}).eq('ticket',ticket).eq('state','sending').select('id').maybeSingle();if(r.error||!r.data)throw Error('threads_receipt_missing');
+  if(reply){
+   const queueId=r.data.id;
+   // The root receipt is permanent. Never replay the root or an ambiguous reply.
+   const record=async(state:string,remote:string|null=null)=>{
+    const saved=await db.from('ootd_threads_queue').update({link_reply_state:state,link_reply_id:remote})
+     .eq('id',queueId).eq('remote_id',id).eq('state','published').eq('link_reply_state','preparing').select('id').maybeSingle();
+    if(saved.error||!saved.data)throw Error('reply_receipt_missing');
+   };
+   let attempted=false;
+   try{
+    const publishReply=await prepareThreads(t,s.account_id,reply,'','text',[],undefined,id);
+    attempted=true;
+    await record('published',await publishReply());
+   }catch{
+    await record(attempted?'uncertain':'failed').catch(()=>console.warn('Threads reply receipt unavailable'));
+   }
+  }
  }catch(e){
   const code=safeError(e);
   if(prewarm&&!sending){
