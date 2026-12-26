@@ -184,10 +184,11 @@ export async function threadsWorker(db:SupabaseClient,ticket:string,action:strin
   const begin=await db.rpc('ootd_threads_begin',{run_ticket:ticket,expected:s.revision});if(begin.error||begin.data!==true)throw Error('threads_schedule_changed');
   sending=true;const id=await send();const r=await db.from('ootd_threads_queue').update({state:'published',remote_id:id,link_reply_state:reply?'preparing':null,error_code:null,publish_retry_at:null,updated_at:new Date().toISOString()}).eq('ticket',ticket).eq('state','sending').select('id').maybeSingle();if(r.error||!r.data)throw Error('threads_receipt_missing');
   if(reply){
+   const queueId=r.data.id;
    // The root receipt is permanent. Never replay the root or an ambiguous reply.
    const record=async(state:string,remote:string|null=null)=>{
     const saved=await db.from('ootd_threads_queue').update({link_reply_state:state,link_reply_id:remote})
-     .eq('id',r.data.id).eq('remote_id',id).eq('state','published').eq('link_reply_state','preparing').select('id').maybeSingle();
+     .eq('id',queueId).eq('remote_id',id).eq('state','published').eq('link_reply_state','preparing').select('id').maybeSingle();
     if(saved.error||!saved.data)throw Error('reply_receipt_missing');
    };
    let attempted=false;
