@@ -137,7 +137,8 @@ async function conversation(db:SupabaseClient,q:PublishDraft){
 async function publishComments(db:SupabaseClient,t:MetaTransport,ticket:string,remoteId:string,q:PublishDraft,allowed:boolean){
  const bodies=publicationComments(q);
  const link=await publishTrackedComment(db,t,ticket,remoteId,bodies.link,allowed,'link');
- if(allowed&&bodies.hashtags)bodies.hashtags=await conversation(db,q).catch(()=>undefined)??bodies.hashtags;
+ const saved=q.meta_copy?.comment;
+ if(allowed&&bodies.hashtags)bodies.hashtags=typeof saved==='string'&&/^[^#@?:.\n]{12,125}\?$/.test(saved)?saved:await conversation(db,q).catch(()=>undefined)??bodies.hashtags;
  const hashtags=await publishTrackedComment(db,t,ticket,remoteId,bodies.hashtags,allowed,'hashtags');
  return {link,hashtags};
 }
@@ -171,10 +172,10 @@ export async function scheduledPublication(db:SupabaseClient,ticket:string,page:
     // Poll claims omit the draft. Only comment against the exact published revision.
     const [receipt,draft]=await Promise.all([
      db.from('ootd_social_publications').select('draft_revision,remote_id,platform').eq('queue_id',q.queue_id).eq('ticket',ticket).eq('state','published').maybeSingle(),
-     db.from('ootd_social_queue').select('revision,platform,content_kind,caption,affiliate_url,comment_hashtags,editorial').eq('id',q.queue_id).maybeSingle()
+     db.from('ootd_social_queue').select('revision,platform,content_kind,caption,affiliate_url,comment_hashtags,editorial,meta_copy').eq('id',q.queue_id).maybeSingle()
     ]);
     if(!receipt.error&&!draft.error&&receipt.data&&draft.data&&receipt.data.remote_id===q.remote_id&&receipt.data.platform==='facebook_reels'&&draft.data.platform==='facebook_reels'&&receipt.data.draft_revision===draft.data.revision)
-     return {processed:true,state,comment:await publishComments(db,t,ticket,q.remote_id,draft.data,true)};
+     return {processed:true,state,comment:await publishComments(db,t,ticket,q.remote_id,{...draft.data,meta_copy:draft.data.meta_copy?.revision===draft.data.revision?draft.data.meta_copy:undefined},true)};
    }
    return {processed:true,state};
   }
