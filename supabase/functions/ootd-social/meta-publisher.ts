@@ -8,7 +8,7 @@ export type MetaTransport = {
  wait(ms:number):Promise<void>;
 };
 export type MediaAsset={url:string;type:'photo'|'video'};
-export type PublishDraft={queue_id?:string;product_slug?:string|null;editorial?:boolean;platform:string;content_kind:string;caption:string;affiliate_url:string;comment_hashtags:string[]};
+export type PublishDraft={meta_copy?:{tags?:string[];comment?:string;revision?:number};queue_id?:string;product_slug?:string|null;editorial?:boolean;platform:string;content_kind:string;caption:string;affiliate_url:string;comment_hashtags:string[]};
 export type Prepared={receiptId?:string;send:()=>Promise<{state:'published'|'submitted';id:string}>};
 export class PublishProblem extends Error {
  constructor(public code:string,public retryable=false){super(code);}
@@ -143,7 +143,10 @@ export async function prepareMeta(t:MetaTransport,page:string,ig:string,q:Publis
   throw new PublishProblem('unsupported_content_or_media');
  if((kind==='reels')!==q.platform.endsWith('_reels')||(kind==='text')!==(q.platform==='facebook_text'))
   throw new PublishProblem('platform_kind_mismatch');
- const caption=makeCaption(q);
+ const original=makeCaption(q);
+ const tags=Array.isArray(q.meta_copy?.tags)?q.meta_copy.tags.filter(x=>typeof x==='string'&&/^#[\p{L}\p{N}_]{2,45}$/u.test(x)&&!nonTopicalTag(x)).slice(0,q.platform.startsWith('instagram')?5:3):[];
+ const revised=original.replace(/(^|\s)#[\p{L}\p{N}_]+/gu,'$1').trimEnd()+'\n\n'+tags.join(' ');
+ const caption=tags.length&&revised.length<=(q.platform.startsWith('instagram')?2200:5000)?revised:original;
  if(instagram){
   let container:string;
   if(checkpoint?.container)container=id(checkpoint.container);
