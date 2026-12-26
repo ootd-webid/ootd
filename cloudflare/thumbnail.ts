@@ -1,7 +1,7 @@
 import {readBoundedBody} from '../lib/bounded-body';
 import config from '../config/public-project.json';
 import {upstreamFetch} from './upstream';
-const ttl=60_000,browserTtl=3600,smallMaxBytes=512*1024,fullMaxBytes=2*1024*1024;
+const ttl=300_000,browserTtl=3600,smallMaxBytes=512*1024,fullMaxBytes=2*1024*1024;
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type EdgeCache=Pick<Cache,'match'|'put'>;
 type Context={waitUntil(promise:Promise<unknown>):void};
@@ -38,7 +38,7 @@ export async function thumbnail(request:Request,id:string,ctx?:Context,cache:Edg
   if(!bytes)return unavailable(503);
   const digest=await crypto.subtle.digest('SHA-256',bytes);
   const etag='"'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')+'"';
-  const response=new Response(bytes,{headers:{'Content-Type':'image/webp','Cache-Control':'public, max-age=60','ETag':etag,'x-ootd-cached-at':String(Date.now())}});
+  const response=new Response(bytes,{headers:{'Content-Type':'image/webp','Cache-Control':'public, max-age=300','ETag':etag,'x-ootd-cached-at':String(Date.now())}});
   if(cache){const save=cache.put(key,response.clone()).catch(()=>{});if(ctx)ctx.waitUntil(save);else await save;}
   return browserResponse(response,request);
  }catch{return unavailable(503);}

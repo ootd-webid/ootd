@@ -13,7 +13,7 @@ test('thumbnail caches public WebP only, with bounded TTL and no signed URL expo
  const first=await thumbnail(request,id,undefined,cache,fetcher);assert.equal(first.status,200);assert.equal(calls,2);assert.match(first.headers.get('cache-control')||'',/max-age=3600/);
  assert.equal(first.headers.has('x-ootd-cached-at'),false);assert.equal(first.headers.has('location'),false);
  const again=await thumbnail(request,id,undefined,cache,fetcher);assert.equal(again.status,200);assert.equal(calls,2);
- const expired=new Headers(stored!.headers);expired.set('x-ootd-cached-at',String(Date.now()-61000));stored=new Response(new Uint8Array([82,73,70,70]),{headers:expired});
+ const expired=new Headers(stored!.headers);expired.set('x-ootd-cached-at',String(Date.now()-301000));stored=new Response(new Uint8Array([82,73,70,70]),{headers:expired});
  const renewed=await thumbnail(request,id,undefined,cache,fetcher);assert.equal(renewed.status,200);assert.equal(calls,4);
  const bad=await thumbnail(request,'bad',undefined,cache,fetcher);assert.equal(bad.status,404);
 });
@@ -43,7 +43,7 @@ test('conditional thumbnail requests reuse bytes without extending visibility TT
  const first=await thumbnail(new Request(url),id,undefined,cache,fetcher);const etag=first.headers.get('etag')!;assert.match(etag,/^"[a-f0-9]{64}"$/);assert.deepEqual(new Uint8Array(await first.arrayBuffer()),bytes);assert.equal(calls,2);
  for(const value of [etag,'W/'+etag,'"other", W/'+etag,'*']){const r=await thumbnail(new Request(url,{headers:{'If-None-Match':value}}),id,undefined,cache,fetcher);assert.equal(r.status,304);assert.equal(r.headers.get('etag'),etag);assert.equal(await r.text(),'');assert.equal(r.headers.has('x-ootd-cached-at'),false);}
  const head=await thumbnail(new Request(url,{method:'HEAD'}),id,undefined,cache,fetcher);assert.equal(head.status,200);assert.equal(await head.text(),'');assert.equal(calls,2);
- const expire=()=>{const headers=new Headers(stored!.headers);headers.set('x-ootd-cached-at',String(Date.now()-61000));stored=new Response(new Uint8Array([1,2,3]),{headers});};
+ const expire=()=>{const headers=new Headers(stored!.headers);headers.set('x-ootd-cached-at',String(Date.now()-301000));stored=new Response(new Uint8Array([1,2,3]),{headers});};
  expire();bytes=new Uint8Array([4,5,6]);const changed=await thumbnail(new Request(url,{headers:{'If-None-Match':etag}}),id,undefined,cache,fetcher);assert.equal(changed.status,200);assert.notEqual(changed.headers.get('etag'),etag);assert.equal(calls,4);
  expire();visible=false;const deleted=await thumbnail(new Request(url,{headers:{'If-None-Match':etag}}),id,undefined,cache,fetcher);assert.equal(deleted.status,404);assert.equal(deleted.headers.get('cache-control'),'no-store');assert.equal(calls,5);
 });
